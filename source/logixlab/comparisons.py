@@ -183,37 +183,46 @@ def masked_equal(memory, args, scope):
     return source == compare
 
 
-def integer_relation(memory, op, scope, *, radix):
-    """Decide direct integer comparisons from values, addresses or a missing tag's range."""
+def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
+    """Compare integers or exact temporal ticks, using a value's domain when omitted."""
     compare = RELATIONS[op.name]
+    types = time_values.TYPES if temporal else INT_BITS
     values = []
     missing = None
-    for ref in op.args:
+    for index, ref in enumerate(op.args):
         try:
-            value = integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
+            if temporal:
+                value = time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(temporal[index])
+            else:
+                value = integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
         except UnknownValueError as error:
             key, parts, dtype = memory.resolve(ref, scope)
             address = (key, parts)
             if missing is not None:
-                if dtype in INT_BITS and address == missing[3]:
-                    # Every integer compares the same way with itself.
+                if dtype in types and address == missing[3]:
                     return compare(0, 0)
                 raise missing[2] from None
-            if dtype not in INT_BITS:
+            if dtype not in types:
                 raise
-            missing = (len(values), dtype, error, address)
+            missing = (index, dtype, error, address)
             value = None
         values.append(value)
     if missing is None:
         return compare(*values)
 
     index, dtype, error, _ = missing
-    low, high = integer_bounds(dtype)
+    if temporal:
+        step = time_values.ns_per_tick(dtype)
+        minimum, maximum = time_values.BOUNDS[dtype]
+        low, high = minimum * step, maximum * step
+    else:
+        step = 1
+        low, high = integer_bounds(dtype)
     known = values[1 - index]
     if type(known) is not int:
         raise error
     if op.name in ('EQU', 'NEQ'):
-        if low <= known <= high:
+        if low <= known <= high and known % step == 0:
             raise error
         return op.name == 'NEQ'
 
@@ -280,9 +289,7 @@ def execute(engine, op, power, scope):
     radix=None if floating else integer_math.radix_profile(engine,op,scope)
     temporal = None if floating or radix else time_specification(memory, op, scope)
     if temporal:
-        ticks = [time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(dtype)
-                 for ref, dtype in zip(op.args, temporal)]
-        return RELATIONS[op.name](*ticks)
+        return scalar_relation(memory, op, scope, temporal=temporal)
     if floating:
         read_source = lreal_math_source if floating == 'LREAL' else real_math_source
         values = [read_source(memory, arg, scope, execute=True, radix=True, allow_nonfinite_tag=True)
@@ -294,7 +301,7 @@ def execute(engine, op, power, scope):
         ordering_profile(engine, op, scope)
     if op.name == 'LIM':
         return integer_limit(memory, op.args, scope, radix=bool(radix))
-    return integer_relation(memory, op, scope, radix=bool(radix))
+    return scalar_relation(memory, op, scope, radix=bool(radix))
 
 
 def description(project):
@@ -309,6 +316,7 @@ def description(project):
                     scope='Ladder v35 5580; exceptional values are read from tags', native_runtime_parity=False),
                 time_date=dict(types=sorted(time_values.TYPES), instructions=sorted(RELATIONS),
                     operands='Same-family scalar tags or typed literals; exact ordering at nanosecond precision',
+                    omitted_operands='Direct ladder comparisons can resolve from a shared address, declared time/date range, or tick precision.',
                     conditions=dict(consumers=['CMP','FSC'],
                         operands='Temporal scalar tags or typed temporal literals, BOOL tags and built-in/declared strings',
                         literal_types=sorted(time_values.TYPES),literal_prefixes=sorted(time_values.PREFIXES),literal_only=True,

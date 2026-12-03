@@ -86,8 +86,18 @@ outside this profile.
 
 Preflight checks types, scalar shape, permissions, literal bounds and index
 grammar. False rungs and prescan skip live values and indices. A complete MOV
-or CLR can establish an unknown selected element. Reached unknown sources,
-bad indices and later faults roll back the advance.
+or CLR can establish an unknown selected element. Bad indices, required
+unknown values and later faults roll back the advance.
+
+### Direct comparisons with omitted values
+
+The six ladder relations can compare two references to the same omitted
+time/date tag, including through aliases and live indices. If one operand
+is known, the declared range of an omitted operand can fix the ordering.
+For example, every TIME32 is less than `LT#1h`. Tick precision also matters
+for equality. An omitted DT cannot equal an LDT whose nanoseconds fall
+between microsecond ticks. A result that could change with the missing
+value still faults.
 
 ## Exact time arithmetic
 

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Direct ladder time/date comparisons](time-date-storage.md#direct-comparisons-with-omitted-values)
+resolve some omitted operands by address, declared range and tick precision.
+
 [SRT](array-sort.md#supported-operation) completes one-element sorts with
 omitted data in ladder and ST after validating the selected address.
 

@@ -55,7 +55,8 @@ keeps its bounded retry window and version checks; see
 LINT timestamp bridges for DT microseconds and LDT nanoseconds. In **Data Lab**,
 enable `TimeDateDemo` for duration arithmetic, or set `MicrosecondIndex=1` and
 enable `MicrosecondBridge` for an exact legacy timestamp round trip.
-[Time and date storage](docs/time-date-storage.md)
+[Direct ladder comparisons](docs/time-date-storage.md#direct-comparisons-with-omitted-values)
+can resolve some omitted operands through their address, range or tick precision.
 
 [Structured Text time and date assignments](docs/time-date-storage.md#structured-text-time-and-date-assignments)
 copy scalar tags or typed literals within the duration or timestamp family at exact destination precision.

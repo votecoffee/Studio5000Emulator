@@ -163,6 +163,77 @@ class TimeValueTests(unittest.TestCase):
                 e.step()
                 self.assertTrue(e.memory.read('RunLatch'))
 
+    def test_same_omitted_temporal_cell_compares_through_alias_and_live_index(self):
+        for op, expected in (('EQU', True), ('NEQ', False), ('LES', False),
+                             ('LEQ', True), ('GRT', False), ('GEQ', True)):
+            with self.subTest(instruction=op):
+                e = self.checked([
+                    f'XIC(StartPB){op}(FirstTick,Packet.Ticks[SpeedSetpoint])OTE(RunLatch);',
+                    'CPT(SpeedCommand,100/DisplayedPartCount);',
+                ], mutate=self.array_tags)
+                m = e.memory
+                m.write('DisplayedPartCount', 1)
+                m.write('SpeedSetpoint', 99)
+                e.step()
+                self.assertFalse(m.read('RunLatch'))
+                m.write('StartPB', True)
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'outside bounds'):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+                m.write('SpeedSetpoint', 1)
+                before = copy.deepcopy(m.values)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    e.step()
+                self.assertEqual(m.values, before)
+
+                m.write('SpeedSetpoint', 0)
+                m.write('DisplayedPartCount', 0)
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'zero'):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+                m.write('DisplayedPartCount', 1)
+                e.step()
+                self.assertIs(m.read('RunLatch'), expected)
+                self.assertEqual(m.read('Packet')['Ticks'], [None, None, 9])
+
+    def test_omitted_time_bounds_and_precision_can_determine_comparisons(self):
+        for dtype, instruction, expected in (
+            ('TIME32', 'LES(Source,LT#1h)', True),
+            ('TIME32', 'GEQ(Source,LT#1h)', False),
+            ('TIME32', 'LES(LT#-1h,Source)', True),
+            ('TIME32', 'NEQ(Source,LT#1h)', True),
+            ('TIME', 'EQU(Source,LT#-1ns)', False),
+            ('DT', 'NEQ(LDT#1970-01-01-00:00:00.000_000_001,Source)', True),
+            ('LDT', 'GEQ(Source,DT#1970-01-01-00:00:00)', True),
+        ):
+            with self.subTest(dtype=dtype, instruction=instruction):
+                e = self.checked([instruction + 'OTE(RunLatch);'], dtype=dtype, values=(0, 0, 0))
+                e.memory.values['source'] = None
+                e.step()
+                self.assertIs(e.memory.read('RunLatch'), expected)
+                self.assertIsNone(e.memory.values['source'])
+
+    def test_omitted_temporal_comparison_faults_when_different_values_can_change_result(self):
+        for dtype, instruction, known, expected in (
+            ('TIME32', 'GRT(T32#35m_47s_483ms_647us,Source)', 2147483647, False),
+            ('TIME', 'EQU(Source,LT#-1us)', -1, True),
+            ('LDT', 'EQU(Source,LDT#1970-01-01-00:00:00.000_000_001)', 1, True),
+        ):
+            with self.subTest(dtype=dtype, instruction=instruction):
+                e = self.checked([instruction + 'OTE(RunLatch);'], dtype=dtype, values=(0, 0, 0))
+                m = e.memory
+                m.values['source'] = None
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+                m.write('Source', known)
+                e.step()
+                self.assertIs(m.read('RunLatch'), expected)
+
     def test_lossy_moves_and_out_of_range_bridges_roll_back_only_when_reached(self):
         for source, dest, raw, reason in (
             ('LTIME', 'TIME', 'LT#-1ns', 'fractional ticks'),
