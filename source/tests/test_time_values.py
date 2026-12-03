@@ -672,6 +672,32 @@ class TimeValueTests(unittest.TestCase):
                 e.step()
                 self.assertIsNone(e.memory.values['dest'])
 
+    def test_ladder_temporal_arithmetic_with_two_omissions_checks_combined_bounds(self):
+        for operation, left, right, dest, safe in (
+            ('ADD', 'TIME32', 'TIME32', 'TIME', True),
+            ('SUB', 'TIME32', 'TIME32', 'LTIME', True),
+            ('ADD', 'TIME32', 'TIME32', 'TIME32', False),
+            ('ADD', 'TIME32', 'TIME', 'LTIME', False),
+            ('SUB', 'TIME', 'LTIME', 'TIME', False),
+            ('SUB', 'DT', 'DT', 'LTIME', False),
+            ('ADD', 'DT', 'TIME32', 'LDT', False),
+            ('ADD', 'LINT', 'TIME32', 'LDT', False),
+        ):
+            with self.subTest(operation=operation, left=left, right=right, dest=dest):
+                e = fixtures.BitTransferTests.engine(
+                    self, [f'{operation}(Source,Mask,Dest);'], types=(left, right, dest), values=(0, 0, 99))
+                self.assertEqual(e.blockers, [])
+                e.memory.values['source'] = None
+                e.memory.values['mask'] = None
+                if safe:
+                    e.step()
+                    self.assertIsNone(e.memory.values['dest'])
+                    continue
+                before = copy.deepcopy((e.memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+                    e.step()
+                self.assertEqual((e.memory.values, e.scan_count, e.time_ms), before)
+
     def test_temporal_arithmetic_cannot_discard_range_precision_or_invalid_lint(self):
         for text, source_type, other_type, other, dest_type, message in (
             ('ADD(Source,LT#1ns,Dest);', 'TIME32', 'DINT', 0, 'TIME', 'Unknown'),

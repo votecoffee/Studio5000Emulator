@@ -4,8 +4,8 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
-[Temporal expressions with one omitted operand](time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)
-carry the omission through a single exact addition or subtraction in CPT, FAL and ST.
+[Temporal expressions with omitted operands](time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)
+carry one or both omissions through a single exact addition or subtraction in CPT, FAL and ST.
 
 [Temporal ladder arithmetic with an omitted source](time-date-storage.md#arithmetic-with-an-omitted-source)
 carries the omission through ADD or SUB when every possible result fits.

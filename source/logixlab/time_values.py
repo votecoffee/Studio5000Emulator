@@ -147,6 +147,12 @@ def ns_per_tick(dtype):
     return 1 if dtype in ('LTIME', 'LDT', 'LINT') else 1000
 
 
+def nanosecond_bounds(dtype):
+    minimum, maximum = BOUNDS[dtype]
+    step = ns_per_tick(dtype)
+    return minimum * step, maximum * step
+
+
 def move_preserves_omission(source, dest):
     """Check if every declared source tick converts exactly and fits the destination."""
     if dest == 'LINT':
@@ -159,16 +165,27 @@ def move_preserves_omission(source, dest):
 
 def affine_result_fits(source, dest, offset, *, reflect=False):
     """Check every possible tick of a qualified operand after a nanosecond offset."""
-    source_step, dest_step = ns_per_tick(source), ns_per_tick(dest)
-    if source_step % dest_step or offset % dest_step:
+    dest_step = ns_per_tick(dest)
+    if ns_per_tick(source) % dest_step or offset % dest_step:
         return False
-    source_min, source_max = BOUNDS[source]
+    source_min, source_max = nanosecond_bounds(source)
     if reflect:
         source_min, source_max = -source_max, -source_min
-    dest_min, dest_max = BOUNDS[dest]
-    low = offset + source_min * source_step
-    high = offset + source_max * source_step
-    return dest_min * dest_step <= low and high <= dest_max * dest_step
+    dest_min, dest_max = nanosecond_bounds(dest)
+    return dest_min <= offset + source_min and offset + source_max <= dest_max
+
+
+def binary_domain_fits(types, dest, *, subtract):
+    """Check the sum or difference of any two values in the declared source ranges."""
+    dest_step = ns_per_tick(dest)
+    if any(ns_per_tick(source) % dest_step for source in types):
+        return False
+    left_min, left_max = nanosecond_bounds(types[0])
+    right_min, right_max = nanosecond_bounds(types[1])
+    if subtract:
+        right_min, right_max = -right_max, -right_min
+    dest_min, dest_max = nanosecond_bounds(dest)
+    return dest_min <= left_min + right_min and left_max + right_max <= dest_max
 
 
 def exact_ticks(nanoseconds, dest, operation):
@@ -210,7 +227,7 @@ def read_nanoseconds(memory, ref, scope, dtype):
 
 
 def binary_arithmetic_result(memory, scope, references, types, destination, read, *, subtract):
-    """Evaluate two operands, allowing an omitted value when its entire result domain fits."""
+    """Evaluate two operands, allowing omissions when the entire result domain fits."""
     from .model import UnknownValueError
 
     values, omitted = [], []
@@ -232,6 +249,8 @@ def binary_arithmetic_result(memory, scope, references, types, destination, read
     if len(omitted) == 2:
         if subtract and address == omitted[1][1]:
             return 0
+        if binary_domain_fits(types, destination, subtract=subtract):
+            return None
         raise error
 
     known = values[1 - index]
@@ -403,7 +422,7 @@ def expression_description(project):
                 arithmetic='Exact nanoseconds; each duration/date node fits canonical LTIME/LDT bounds',
                 omitted_subtraction='Two direct references to the same omitted duration or date yield a zero duration.',
                 omitted_copy='A direct temporal tag copy in CPT, FAL or ST can preserve an omission when every source tick converts exactly and fits the destination.',
-                omitted_arithmetic='A single addition or subtraction in CPT, FAL or ST can preserve an omitted direct operand when every possible result fits the destination exactly.',
+                omitted_arithmetic='A single addition or subtraction in CPT, FAL or ST can preserve one or both omitted direct operands when every possible result fits the destination exactly.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',

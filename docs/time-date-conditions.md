@@ -144,13 +144,13 @@ advances stay committed. Temporal failures do not use FAL's REAL ER/prefix retry
 
 ### One addition or subtraction with an omitted operand
 
-CPT, FAL and Structured Text assignments can carry one omitted direct time
-or date operand through a single addition or subtraction. The other operand
-must be known, and every possible result must fit the destination's tick
-precision and range. For example, `CPT(FineDelay,Delay+LT#1ns)` can write an
-unknown LTIME when the TIME32 Delay was omitted. An indexed source must still
-resolve. FAL processes the unknown result as a completed cell, and a later
-fault rolls back the destination writes and CONTROL progress for the advance.
+CPT, FAL and Structured Text assignments can carry omitted direct time
+or date operands through a single addition or subtraction. Every possible
+result must fit the destination's tick precision and range. For example,
+`CPT(Total,DelayA+DelayB)` can write an unknown TIME when the export omitted
+both TIME32 tags. An indexed source must still resolve. FAL processes the
+unknown result as a completed cell, and a later fault rolls back the
+destination writes and CONTROL progress for the advance.
 
 In **Wide expression lab**, set TemporalMathIndex=1 and TemporalMathEnabled=true.
 Elapsed=1ns, Next=1767225600000001001ns, Total=2001ns, Negative=-1ns,

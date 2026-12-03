@@ -159,7 +159,7 @@ adds elapsed-time and future-timestamp expressions across CPT/CMP/FAL/FSC.
 Direct time/date copies in CPT, FAL and ST can carry omitted values through
 exact same-type and widening conversions.
 A [single temporal addition or subtraction](docs/time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)
-can also carry one omitted operand when every possible result fits exactly.
+can also carry one or both omitted operands when every possible result fits exactly.
 Try TemporalMathEnabled with TemporalMathIndex=1, including exact result conversions.
 The six direct ladder relations also compare [legacy LINT timestamps](docs/time-date-storage.md#comparing-legacy-lint-timestamps)
 with DT or LDT using exact nanoseconds.

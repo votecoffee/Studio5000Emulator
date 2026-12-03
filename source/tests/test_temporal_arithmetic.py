@@ -1,4 +1,5 @@
 """Bounded exact temporal calculations and result conversion across ladder files."""
+import copy
 import itertools
 import unittest
 from pathlib import Path
@@ -193,6 +194,46 @@ class TemporalArithmeticTests(unittest.TestCase):
         memory.write('SpeedSetpoint', 2)
         e.step()
         self.assertEqual(self.read(e, 'Dest'), -9)
+
+    def test_cpt_and_fal_process_two_omitted_operands_when_the_result_fits(self):
+        def fields(root):
+            self.target(root, 'TIME')
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]')
+            array = queue.find('Data/Array')
+            array.remove(array.find('Element[@Index="[1]"]'))
+            alternate = copy.deepcopy(queue)
+            alternate.set('Name', 'Alternate')
+            tags.append(alternate)
+            preview = E.SubElement(tags, 'Tag', Name='Preview', DataType='LTIME', TagType='Base')
+            E.SubElement(E.SubElement(preview, 'Data', Format='Decorated'), 'DataValue',
+                         DataType='LTIME', Value='77')
+
+        e = self.make([
+            'XIC(StartPB)CPT(Preview,Queue[1]-Alternate[1]);',
+            'XIC(StartPB)FAL(Ctl,?,?,ALL,Target[Ctl.POS],Queue[Ctl.POS]+Alternate[Ctl.POS]);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='TIME32', file=True, change=fields)
+        memory = e.memory
+        memory.write('StartPB', True)
+        memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertEqual(self.read(e, 'Preview'), 77)
+        self.assertFalse(memory.read('Ctl.DN'))
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertIsNone(memory.values['preview'])
+        self.assertEqual(self.read(e, 'Target'), [4, None, 12, 16, 99])
+        self.assertTrue(memory.read('Ctl.DN'))
+
+        memory.write('StartPB', False)
+        e.step()
+        memory.write('Queue[1]', 4)
+        memory.write('Alternate[1]', 5)
+        memory.write('StartPB', True)
+        e.step()
+        self.assertEqual(self.read(e, 'Preview'), -1000)
+        self.assertEqual(self.read(e, 'Target'), [4, 9, 12, 16, 99])
 
     def test_mixed_duration_addition_and_date_arithmetic_results(self):
         for source,other,dest in itertools.product(DURATIONS,repeat=3):

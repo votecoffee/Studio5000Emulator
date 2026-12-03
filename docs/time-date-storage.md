@@ -171,13 +171,15 @@ both source addresses still have to resolve.
 
 ### Arithmetic with an omitted source
 
-Ladder ADD and SUB can carry one omitted time/date operand through to an
-unknown result when the other operand is known and every possible result
-fits the destination exactly. For example, an omitted TIME32 plus one
+Ladder ADD and SUB can carry omitted time/date operands through to an
+unknown result when every possible result fits the destination exactly.
+For example, an omitted TIME32 plus one
 nanosecond fits LTIME over the entire TIME32 range. The same operation into
 TIME would require fractional destination ticks, so it faults. Subtraction
 checks the source order and both result extremes. A raw LINT source still
-needs a value for the calendar check.
+needs a value for the calendar check. With two omitted TIME32 tags,
+either a sum or a difference fits TIME but may exceed TIME32. A subtraction
+that selects the same cell on both sides still returns zero.
 
 Structural validation checks both source types, scalar shape, destination
 permissions and literal bounds. False rungs and prescan skip saved source
