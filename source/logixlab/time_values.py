@@ -296,14 +296,18 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     condition = consumer == 'CMP' or (consumer == 'ST' and destination_type not in TYPES)
     if consumer == 'ST':
         tree = expression.tree
-        if not condition and tree[0] in ('ref', 'time_literal'):
+        operands = ('ref', 'time_literal')
+        if not condition and tree[0] in operands:
             source_type = declared[tree[1]] if tree[0] == 'ref' else tree[2]
             if not same_family('LDT' if source_type == 'LINT' else source_type, destination_type):
                 raise ModelError('ST time/date assignment requires a source from the same time/date family')
         else:
             operators = RELATIONS if condition else ('+', '-')
-            if (tree[0] != 'binary' or tree[1] not in operators
-                    or any(operand[0] not in ('ref', 'time_literal') for operand in tree[2:])):
+            single_binary = (tree[0] == 'binary' and tree[1] in operators
+                             and all(operand[0] in operands for operand in tree[2:]))
+            duration_sign = (not condition and tree[0] == 'unary' and tree[1] in ('+', '-')
+                             and tree[2][0] in operands)
+            if not (single_binary or duration_sign):
                 if condition:
                     raise ModelError('ST time/date expressions require one comparison of scalar tags or typed literals')
                 raise ModelError('ST time/date assignment requires a temporal tag or typed literal, or one + or - operation')
@@ -518,7 +522,7 @@ def evaluate_expression(expression, memory, scope, profile):
                 raise
             memory.resolve(tree[1], scope)
             return None
-        if profile['consumer'] not in ('CPT', 'FAL'):
+        if profile['consumer'] == 'ST' and tree[0] != 'unary':
             raise
         result = evaluate_omitted_expression(tree, memory, scope, profile, visit, error)
     if profile['condition'] or result is None:return result
@@ -549,5 +553,6 @@ def expression_description(project):
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',
                 st_arithmetic='One + or - between temporal scalar tags or typed literals; exact destination ticks and declared range required',
+                st_duration_signs='Unary + and - apply to one duration tag or typed duration literal. An omitted duration may propagate when every result fits exactly.',
                 excluded='Numeric mixtures, multiplication/division/functions, date + date, duration - date, compound ST expressions, FBD/SFC and native numerical/status/fault/layout parity',
                 native_runtime_parity=False)

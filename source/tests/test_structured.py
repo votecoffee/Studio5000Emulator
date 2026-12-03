@@ -428,6 +428,70 @@ class StructuredTests(unittest.TestCase):
         for ref, ticks in (('FineDelay', -1), ('Elapsed', -1001), ('Times', [2001, 2001]), ('Backdated', 1)):
             self.assertEqual(e.memory.read(ref, allow_time=True), ticks, ref)
 
+    def test_st_single_duration_signs_keep_exact_ticks(self):
+        self.time_tag('Delay', 'TIME32', -2147483647)
+        self.time_tag('Fine', 'LTIME', 0)
+        self.time_tag('Coarse', 'TIME', 0)
+        self.time_tag('NegativeLiteral', 'LTIME', 0)
+        self.time_tag('PositiveLiteral', 'TIME32', 0)
+        e = self.engine('Fine:=-Delay; Coarse:=+Delay; NegativeLiteral:=-LT#1ns; '
+                        'PositiveLiteral:=-T32#-1us;')
+        self.assertEqual(e.blockers, [])
+        e.step()
+        for ref, ticks in (('Fine', 2147483647000), ('Coarse', -2147483647),
+                           ('NegativeLiteral', -1), ('PositiveLiteral', 1)):
+            self.assertEqual(e.memory.read(ref, allow_time=True), ticks)
+
+    def test_st_omitted_duration_sign_is_lazy_and_rolls_back_on_a_later_fault(self):
+        self.time_tag('Delays', 'TIME32', elements=(None, 4))
+        self.time_tag('Signs', 'LTIME', elements=(77, 99))
+        self.scalar_tags('DINT', Limit=1)
+        e = self.engine('IF Enable THEN Signs[BitIndex]:=-Delays[Selector]; State:=100/Limit; END_IF;')
+        self.assertEqual(e.blockers, [])
+        memory = e.memory
+        memory.write('Enable', False)
+        memory.write('Selector', 99)
+        memory.write('BitIndex', 1)
+        memory.write('Limit', 0)
+        e.step()
+        self.assertEqual(memory.read('Signs', allow_time=True), [77, 99])
+        memory.write('Enable', True)
+        for index, diagnostic in ((99, 'outside bounds'), (0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('Selector', index)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, diagnostic):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+
+        memory.write('Limit', 4)
+        e.step()
+        self.assertEqual(memory.read('Signs', allow_time=True), [77, None])
+        memory.write('Selector', 1)
+        e.step()
+        self.assertEqual(memory.read('Signs', allow_time=True), [77, -4000])
+
+    def test_st_duration_sign_checks_exact_narrowing_and_rejects_dates_and_compound_forms(self):
+        self.time_tag('Saved', 'LTIME', elements=(None, 1, 2000))
+        self.time_tag('Coarse', 'TIME32', 77)
+        self.time_tag('Stamp', 'DT', 0)
+        e = self.engine('Coarse:=-Saved[Selector];')
+        self.assertEqual(e.blockers, [])
+        for index, diagnostic in ((0, 'Unknown.*Saved'), (1, 'fractional ticks')):
+            with self.subTest(index=index):
+                e.memory.write('Selector', index)
+                with self.assertRaisesRegex(ModelError, diagnostic):
+                    e.step()
+                self.assertEqual(e.memory.read('Coarse', allow_time=True), 77)
+        e.memory.write('Selector', 2)
+        e.step()
+        self.assertEqual(e.memory.read('Coarse', allow_time=True), -2)
+
+        for statement in ('Stamp:=-Stamp;', 'Coarse:=-(Saved[0]+LT#1ns);', 'Coarse:=-(-Saved[0]);'):
+            with self.subTest(statement=statement):
+                e = self.engine('IF FALSE THEN ' + statement + ' END_IF;')
+                self.assertTrue(e.blockers)
+
     def test_temporal_arithmetic_defers_faults_and_restores_earlier_writes(self):
         self.time_tag('Coarse', 'TIME', 7)
         self.time_tag('Narrow', 'TIME32', 8)

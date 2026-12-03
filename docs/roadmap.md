@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Unary duration signs in Structured Text](time-date-conditions.md#unary-duration-signs-in-structured-text)
+preserve exact units, checked narrowing and safe omitted results.
+
 [Legacy LINT timestamps in Structured Text](time-date-conditions.md#legacy-lint-timestamps-in-structured-text)
 support exact copies, one-operation assignments and direct temporal comparisons.
 

@@ -242,6 +242,15 @@ assigning `T#1us + LT#1ns` to TIME faults because 1001 nanoseconds is a
 fractional microsecond. A reached fault rolls back earlier writes in the
 same advance. Unreached branches leave live indices and values unevaluated.
 
+### Unary duration signs in Structured Text
+
+An assignment can apply unary `+` or `-` to one duration tag, selected
+element or typed duration literal. For example, `Offset := -Delay;`
+negates a TIME32 Delay and can store it as TIME32, TIME or LTIME when the
+result fits exactly. With an omitted source, every possible result must fit
+the destination's precision and range before the emulator can write an
+unknown result.
+
 Chained operations and mixed arithmetic with ordinary numbers are outside
 this profile. Native Studio 5000 v35 behavior remains unverified.
 

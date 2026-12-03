@@ -153,6 +153,8 @@ operands use the declared range and tick precision when a value is omitted.
 are accepted when a time/date operand selects a temporal CMP or FSC condition.
 [Structured Text](docs/time-date-conditions.md#legacy-lint-timestamps-in-structured-text)
 can read, write and compare legacy LINT timestamps in temporal expressions.
+[Unary duration signs](docs/time-date-conditions.md#unary-duration-signs-in-structured-text)
+support exact positive and negative duration assignments in Structured Text.
 [Arithmetic comparisons](docs/time-date-conditions.md#comparing-arithmetic-expressions-with-omitted-operands)
 can also resolve when every possible time value gives the same answer.
 Try TemporalEnabled
