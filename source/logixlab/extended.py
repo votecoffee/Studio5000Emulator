@@ -121,9 +121,9 @@ class Extensions:
         else:
             expression.validate(self.memory, scope, dtype)
 
-    def block(self,op,scope,execute=False):
+    def block(self,op,scope,execute=False,*,kind=None):
         n,a=op.name,op.args
-        if n=='FLL' and numeric_fill.handle(self.engine,op,scope,execute=execute):return
+        if n=='FLL' and numeric_fill.handle(self.engine,op,scope,execute=execute,kind=kind):return
         if n=='FLL' and numeric_fill.aggregate_handle(self.engine,op,scope,execute=execute):return
         if n in ('COP','CPS') and aggregate_copy.handle(self.engine,op,scope,execute=execute):return
         if n in ('COP','CPS') and not execute and numeric_copy.preflight(self.engine,op,scope):return
@@ -229,7 +229,7 @@ class Extensions:
         finally:self.memory.structural=previous
         return True
 
-    def validate(self,op,scope):
+    def validate(self,op,scope,*,kind=None):
         n,a=op.name,op.args
         if self.string_preflight(op,scope):return True
         if n in COMPARE and any(self.is_string(x,scope) for x in a):
@@ -247,7 +247,7 @@ class Extensions:
         elif n=='MEQ':
             dtype=self.wide_mask_profile(a,scope)
             for arg in a:self.masked(arg,scope,dtype)
-        elif n in ('COP','CPS','FLL'):self.block(op,scope)
+        elif n in ('COP','CPS','FLL'):self.block(op,scope,kind=kind)
         elif n=='SIZE':
             value=self.memory.read(a[0],scope)
             dim=self.integer(a[1],scope)

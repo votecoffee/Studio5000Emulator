@@ -585,7 +585,7 @@ class Engine:
         if scalar_math.validate(self,op,scope):return
         if numeric_storage.validate(self,op,scope):return
         if bit_logic.validate(self,op,scope,kind=kind):return
-        if self.extensions.validate(op,scope):return
+        if self.extensions.validate(op,scope,kind=kind):return
         if n in ("TND", "AFI", "NOP"): return
         if n in ("TON", "TOF", "RTO", "CTU", "CTD", "RES"):
             key, _, dtype = self.memory.resolve(a[0], scope)

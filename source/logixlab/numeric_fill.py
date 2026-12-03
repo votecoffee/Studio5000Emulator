@@ -43,12 +43,9 @@ def converted(value, source_type, destination_type, *, ladder=False):
     return coerce(value, destination_type)
 
 
-def extend_dint_record_window(memory, key, paths, count):
+def flat_dint_fields(memory, key):
     # Every represented slot has the same size and alignment. The declaration,
     # rather than saved data order, gives the placement of consecutive members.
-    record = memory.values[key]
-    if not isinstance(record, dict):
-        return
     tag = memory.project.tags[key]
     schema = memory.project.udts.get(tag.dtype.lower())
     if (schema is None or tag.tag_class != 'Standard'
@@ -59,35 +56,66 @@ def extend_dint_record_window(memory, key, paths, count):
            or member.get('Hidden', 'false').lower() != 'false'
            or member.get('AOILocal', 'false').lower() != 'false'
            or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
-           or len(dimensions(member.get('Dimension', '0'))) > 1 for member in members):
+           for member in members):
         return
-    names = [member.get('Name') for member in members]
+    fields = [(member.get('Name'), dimensions(member.get('Dimension', '0'))) for member in members]
+    if any(len(extent) > 1 for _, extent in fields):
+        return
+    return fields
+
+
+def extend_dint_record_window(memory, key, paths, count):
+    root = memory.values[key]
+    if isinstance(root, dict):
+        records = (root,)
+        start_record = 0
+        start_name = paths[-1][0]
+    elif isinstance(root, list) and root and isinstance(root[0], dict):
+        records = root
+        start_record, start_name = paths[-1][:2]
+    else:
+        return
+    fields = flat_dint_fields(memory, key)
+    if not fields:
+        return
+    names = [name for name, _ in fields]
+    record = records[start_record]
     if len(names) != len(record) or set(names) != record.keys():
         return
 
-    last = names.index(paths[-1][0])
-    for name in names[last + 1:]:
-        value = record[name]
-        if isinstance(value, list):
-            paths.extend([name, index] for index in range(min(count - len(paths), len(value))))
-        else:
-            paths.append([name])
-        if len(paths) == count:
-            break
+    first_field = names.index(start_name) + 1
+    for record_index in range(start_record, len(records)):
+        base = [record_index] if isinstance(root, list) else []
+        for name, extent in fields[first_field:]:
+            member_path = base + [name]
+            if extent:
+                paths.extend(member_path + [i] for i in range(min(count - len(paths), extent[0])))
+            else:
+                paths.append(member_path)
+            if len(paths) == count:
+                return
+        first_field = 0
 
 
-def handle(engine, op, scope, *, execute=False):
+def handle(engine, op, scope, *, execute=False, kind=None):
     """Handle qualified numeric destinations; leave legacy aggregate fills alone."""
     project = engine.project
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         return False
     memory = engine.memory
+    routine = engine._executing_routine
+    ladder = (routine.kind if execute and routine is not None else kind) == 'RLL'
     previous = memory.structural
     memory.structural = True
     try:
-        _, _, dtype = memory.check_writable(op.args[1], scope)
+        key, parts, dtype = memory.check_writable(op.args[1], scope)
         if dtype not in NUMERIC:return False
-        memory.region(op.args[1], 0, scope)
+        # A scalar member can be the fill start inside a qualified record array.
+        scalar_record_member = (ladder and scope not in memory.frames and dtype == 'DINT'
+                                and len(parts) == 2 and isinstance(parts[0], int) and isinstance(parts[1], str)
+                                and flat_dint_fields(memory, key))
+        if not scalar_record_member:
+            memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
         _, count = operand_spec(memory, op.args[2], scope, length=True)
     finally:
@@ -101,8 +129,6 @@ def handle(engine, op, scope, *, execute=False):
     key, paths, dtype = prefix(memory,op.args[1],scope,count,writable=True)
     memory.check_writable(op.args[1], scope)
     if count:
-        routine = engine._executing_routine
-        ladder = routine is not None and routine.kind == 'RLL'
         if ladder and scope not in memory.frames and dtype == 'DINT' and 0 < len(paths) < count:
             extend_dint_record_window(memory, key, paths, count)
         source = immediate if immediate is not None else memory.read(op.args[0], scope)
@@ -257,10 +283,10 @@ def description(project):
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
                 clipping_boundary='Selected logical numeric array/member or scalar, with a flat DINT base-record profile in ladder',
-                dint_base_record='A scalar explicit DINT-only UDT with visible scalar or one-dimensional members follows declaration order to the base-tag boundary; aliases use the backing tag',
+                dint_base_record='An explicit DINT-only UDT or a one-dimensional array of such records follows declaration order and array index order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
                 failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
-                remaining=['Other cross-member layouts, UDT arrays and native packed-layout qualification',
+                remaining=['Nested or mixed records, multidimensional UDT arrays and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
                            'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])

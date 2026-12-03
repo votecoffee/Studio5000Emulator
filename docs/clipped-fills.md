@@ -15,18 +15,21 @@ flat DINT ladder profile below.
 
 ## Flat DINT base tags
 
-In v35 ControlLogix 5580 ladder, a fill can continue into successive members
-of one scalar, explicitly declared DINT-only UDT. The members can be visible
-DINT scalars or one-dimensional DINT arrays. The fill follows declaration
-order from the selected member or element and clips at the base tag's end.
-An alias uses its backing tag. For example, in a record with `Values[3]`
-followed by `Tail`, `FLL(7,Packet.Values[1],3)` writes `Values[1]`,
-`Values[2]` and `Tail`.
+In v35 ControlLogix 5580 ladder, a fill can continue through a scalar
+DINT-only UDT or a one-dimensional array of those records. The UDT requires
+visible DINT scalars or one-dimensional DINT array members. FLL follows
+member declaration order and then record index order, clipping at the end of
+the base tag. An alias uses its backing tag.
+
+In a record with `Head`, `Values[3]` and `Tail`, `FLL(7,Packet.Values[1],3)`
+writes `Values[1]`, `Values[2]` and `Tail`. For a record array,
+`FLL(7,Packets[1].Tail,3)` reaches `Packets[2].Head` and
+`Packets[2].Values[0]` when element 2 exists. The start may use a live index.
 
 This profile models Rockwell's documented base-tag limit for uniform DINT
-slots. Mixed, nested, packed and array-of-records layouts, AOIs and the
-emulator's ST extension use the selected logical member boundary. Native
-controller execution and partial effects remain unverified.
+slots. Mixed, nested, packed and multidimensional record layouts, AOIs and
+the emulator's ST extension use the selected logical member boundary.
+Native controller execution and partial effects remain unverified.
 
 ## Operands and capture
 

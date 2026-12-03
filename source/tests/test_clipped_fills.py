@@ -112,6 +112,79 @@ class ClippedFillTests(unittest.TestCase):
                 E.SubElement(data, 'DataValueMember', Name=name, DataType='DINT', Value=str(values))
         E.SubElement(tags, 'Tag', Name='View', TagType='Alias', AliasFor='Packet1.Values')
 
+    @classmethod
+    def flat_dint_array(cls, root, *, matrix=False):
+        cls.flat_dint_record(root)
+        tags = root.find('Controller/Tags')
+        tag = tags.find("Tag[@Name='Packet1']")
+        shape = '1,3' if matrix else '3'
+        tag.set('Dimensions', shape)
+        data = tag.find('Data')
+        saved = data.find('Structure')
+        data.remove(saved)
+        array = E.SubElement(data, 'Array', DataType='FlatDints', Dimensions=shape)
+        for index in range(3):
+            position = f'[0,{index}]' if matrix else f'[{index}]'
+            record = copy.deepcopy(saved)
+            for number in record.iter():
+                if number.get('Value') is not None:
+                    number.set('Value', str(int(number.get('Value')) + 100 * index))
+            E.SubElement(array, 'Element', Index=position).append(record)
+        selected = 'Packet1[0,1]' if matrix else 'Packet1[1]'
+        tags.find("Tag[@Name='View']").set('AliasFor', selected + '.Next[1]')
+
+    def test_flat_dint_array_fill_crosses_elements_and_clips_at_the_base_tag(self):
+        engine = self.checked(['FLL(Source,View,Mask);'], value=1024, count=4,
+                              mutate=self.flat_dint_array)
+        memory = engine.memory
+        first = copy.deepcopy(memory.read('Packet1[0]'))
+        guard = copy.deepcopy(memory.read('Fills'))
+        engine.step()
+        self.assertEqual(memory.read('Packet1[0]'), first)
+        self.assertEqual(memory.read('Packet1[1]'),
+                         {'Head': 107, 'Values': [111, 122, 133], 'Next': [144, 1024], 'Tail': 1024})
+        self.assertEqual(memory.read('Packet1[2]'),
+                         {'Head': 1024, 'Values': [1024, 222, 233], 'Next': [244, 255], 'Tail': 266})
+
+        memory.write('Mask', 100000)
+        memory.write('Source', -37)
+        engine.step()
+        self.assertEqual(memory.read('Packet1[0]'), first)
+        self.assertEqual(memory.read('Packet1[1]'),
+                         {'Head': 107, 'Values': [111, 122, 133], 'Next': [144, -37], 'Tail': -37})
+        self.assertEqual(memory.read('Packet1[2]'),
+                         {'Head': -37, 'Values': [-37, -37, -37], 'Next': [-37, -37], 'Tail': -37})
+        self.assertEqual(memory.read('Fills'), guard)
+
+    def test_flat_dint_array_fill_restores_both_elements_on_a_later_fault(self):
+        engine = self.checked(['FLL(Source,Packet1[Dest].Tail,3);', 'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=143, mutate=self.flat_dint_array)
+        memory = engine.memory
+        memory.write('Dest', 1)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet1[1].Tail'), 143)
+        self.assertEqual(memory.read('Packet1[2]'),
+                         {'Head': 143, 'Values': [143, 222, 233], 'Next': [244, 255], 'Tail': 266})
+
+    def test_flat_dint_record_matrix_clips_at_the_selected_member(self):
+        def matrix(root):
+            self.flat_dint_array(root, matrix=True)
+
+        engine = self.checked(['FLL(Source,View,100000);'], value=1024, mutate=matrix)
+        memory = engine.memory
+        before = copy.deepcopy(memory.read('Packet1[0,2]'))
+        engine.step()
+        self.assertEqual(memory.read('Packet1[0,1].Next'), [144, 1024])
+        self.assertEqual(memory.read('Packet1[0,1].Tail'), 166)
+        self.assertEqual(memory.read('Packet1[0,2]'), before)
+
     def test_flat_dint_fill_follows_member_order_and_clips_at_the_base_tag(self):
         engine = self.checked(['FLL(Source,View[Dest],Mask);'], value=1024, count=3,
                               mutate=self.flat_dint_record)
