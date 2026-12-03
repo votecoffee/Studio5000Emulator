@@ -39,6 +39,23 @@ class AOIStatisticsTests(unittest.TestCase):
         e=self.checked();self.write(e,Calculate=True);e.step()
         self.assertEqual(tuple(e.memory.read(t) for t in ('DriverA.ColumnMean','DriverA.RowMean','DriverA.PlaneMean','DriverB.ColumnMean','DriverB.RowMean','DriverB.PlaneMean')),(7,10,7,19,14,20))
 
+    def test_multidimensional_inout_extent_preserves_outputs_and_other_calculations(self):
+        engine = self.checked()
+        memory = engine.memory
+        saved = {tag: memory.read(tag) for tag in ('DriverB.ColumnMean', 'DriverB.PlaneMean')}
+        self.write(engine, Calculate=True, ColumnBState__LEN=3, PlaneB__LEN=3)
+        engine.step()
+
+        for tag, value in saved.items():
+            self.assertEqual(memory.read(tag), value, tag)
+        for control in ('ColumnBState', 'PlaneB'):
+            self.assertEqual([memory.read(f'{control}.{field}') for field in ('EN', 'DN', 'ER', 'POS')],
+                             [True, False, True, 2])
+        self.assertEqual(memory.read('DriverA.ColumnMean'), 7)
+        self.assertEqual(memory.read('DriverA.PlaneMean'), 7)
+        self.assertEqual(memory.read('DriverB.RowMean'), 14)
+        self.assertIsNone(engine.last_cleared_program_fault)
+
     def test_completed_controls_skip_invalid_live_indices_while_inputs_are_known(self):
         e=self.checked();self.write(e,Calculate=True);e.step();self.write(e,IndexA=999,RowA=999,ColumnA=999);e.step()
         self.assertEqual(e.memory.read('DriverA.Mean'),4);self.assertTrue(e.memory.read('DriverA.Ready'))

@@ -561,11 +561,13 @@ can supply JSR inputs and RET values.
 [Statistics operand selection](docs/statistics-operands.md) defers dormant
 AVE/STD result indices and establishes unknown REAL/integer result elements.
 [AVE error latches](docs/array-statistics.md#ave-error-latches) retain results
-on arithmetic overflow or one-dimensional range overruns; CONTROL RES rearms them.
+on arithmetic overflow or an overrun of the selected dimension. CONTROL RES
+rearms AVE.
 [STD arithmetic overflow](docs/array-statistics.md#std-arithmetic-overflow)
 latches CONTROL.ER/POS, retains the result and allows ladder execution to continue.
-[One-dimensional STD range overruns](docs/array-statistics.md#std-one-dimensional-range-overruns)
-also latch ER and retain the result, with false-rung/reset rearming.
+[STD range overruns](docs/array-statistics.md#std-range-overruns) record the
+first unavailable sample offset and retain the result. A false rung or RES
+rearms STD.
 [SRT range recovery](docs/controller-handlers.md#recover-sort-and-statistics-array-faults)
 raises Type 4 Code 20 when LEN extends past the selected dimension or member,
 so a handler can repair the range before the next sort.

@@ -60,9 +60,12 @@ class StatisticsReferenceTests(unittest.TestCase):
 
     def test_valid_start_short_dimension_cannot_spill_to_next_row(self):
         def matrix(root):self.tags(root);self.multidimensional((2,3),range(6))(root)
-        e=self.checked(['AVE(WholeView[0,Index],1,Result,Ctl,?,?);'],length=3,mutate=matrix);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'dimension/member'):e.step()
-        self.assertEqual(self.snapshot(e),before)
+        e=self.checked(['AVE(WholeView[0,Index],1,Result,Ctl,?,?);'],length=3,mutate=matrix)
+        e.step()
+        self.assertEqual(e.memory.read('Result'), 7)
+        self.assertEqual([e.memory.read('Ctl.' + field) for field in ('EN', 'DN', 'ER', 'POS')],
+                         [True, False, True, 2])
+        self.assertEqual(e.memory.read('Queue'), [[0, 1, 2], [3, 4, 5]])
 
     def test_two_dimensional_alias_column_uses_selected_axis(self):
         def matrix(root):self.tags(root);self.multidimensional((2,3),(2,4,6,8,10,12))(root)

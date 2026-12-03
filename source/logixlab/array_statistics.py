@@ -10,9 +10,9 @@ INSTRUCTIONS = frozenset(('AVE', 'STD'))
 
 
 class StatisticsExtentError(ModelError):
-    """A valid one-dimensional start whose requested window exceeds its member."""
+    """A valid start whose requested window extends past the selected dimension."""
     def __init__(self, instruction, key, prefix, position):
-        super().__init__(f'{instruction} exceeds the selected one-dimensional array/member boundary')
+        super().__init__(f'{instruction} exceeds the selected dimension/member boundary')
         self.key = key
         self.prefix = list(prefix)
         self.position = position
@@ -52,11 +52,12 @@ def selected_region(memory, op, scope, count, *, writable, references):
         except ValueError as error:raise ModelError('Statistics dimension must be immediate 0, 1 or 2') from error
     if type(dimension) is not int or not 0 <= dimension < len(shape):
         raise ModelError('Statistics dimension must select a declared array dimension')
-    if indices[dimension] + count > shape[dimension]:
+    available = shape[dimension] - indices[dimension]
+    if count > available:
         if op.name == 'SRT':
             raise ArrayBoundsError('SRT LEN exceeds the selected dimension/member boundary (Type 4 Code 20)')
-        if op.name in INSTRUCTIONS and len(shape) == 1:
-            raise StatisticsExtentError(op.name, key, prefix, shape[0] - indices[0])
+        if op.name in INSTRUCTIONS:
+            raise StatisticsExtentError(op.name, key, prefix, available)
         raise ModelError('Statistics exceed the selected dimension/member boundary')
     paths = []
     for offset in range(count):
@@ -175,9 +176,9 @@ def description():
                 source_types=sorted(controls.NUMERIC), destination='AVE: SINT/INT/DINT/REAL; STD: REAL',
                 destinations={'AVE':sorted(controls.NUMERIC),'STD':['REAL']}, max_elements=controls.MAX_ELEMENTS,
                 integer_ave='Float32 mean rounded to nearest integer, ties to even; rounded range errors roll back the advance',
-                ave_errors='Float32 calculation overflow or a valid one-dimensional range overrun latches EN/ER, clears DN, records the failing offset in POS and retains the result; false retains errors, CONTROL RES rearms',
+                ave_errors='Float32 calculation overflow or a selected-dimension range overrun latches EN/ER, clears DN, records the failing offset in POS and retains the result. False retains errors, CONTROL RES rearms.',
                 std_overflow='Finite-sample float32 calculation overflow latches EN/ER, clears DN, records the failing sample offset in POS and retains the result; false/RES rearms',
-                std_extent='Valid one-dimensional starts with LEN beyond the array/member latch EN/ER, clear DN and record the first unavailable offset in POS before reading samples; preserve the result',
+                std_extent='LEN beyond the selected dimension latches EN/ER, clears DN and records the first unavailable offset in POS before reading samples. The result is preserved.',
                 result_storage='Scalar aliases/members/AOI results disjoint from the source array and its CONTROL record',
                 selection='Structural source/result/control preflight; false or EN/DN/ER-inhibited calls skip live result indices and values',
                 result_writes='A fresh calculation resolves the actual result before reading samples; full writes establish unknown destinations',

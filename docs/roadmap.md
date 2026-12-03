@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder AVE and STD](array-statistics.md#std-range-overruns) latch range errors
+for any supported array dimension. CONTROL.POS records the first unavailable
+offset and the destination retains its value.
+
 [Ladder SQL member row overruns](controller-handlers.md#recover-sequencer-array-faults)
 set CONTROL.ER for Type 4 Code 20 recovery. The handler can repair the table
 start and retry without advancing the cursor again.

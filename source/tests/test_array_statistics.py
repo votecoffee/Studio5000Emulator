@@ -67,7 +67,10 @@ class ArrayStatisticsTests(unittest.TestCase):
             e=self.checked([f'AVE({source},{dimension},Result,Ctl,?,?);'],length=length,mutate=change)
             e.step();self.assertEqual(e.memory.read('Result'),expected)
         e=self.checked(['AVE(Queue[0,2],1,Result,Ctl,?,?);'],length=2,mutate=change)
-        with self.assertRaisesRegex(ModelError,'dimension/member'):e.step()
+        e.step()
+        self.assertEqual(e.memory.read('Result'), 7)
+        self.assertTrue(e.memory.read('Ctl.ER'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
 
     def test_three_dimensional_axis_selection(self):
         change=self.multidimensional((2,2,3),range(12))
@@ -276,12 +279,46 @@ class ArrayStatisticsTests(unittest.TestCase):
         self.assertEqual(e.memory.values,before)
         self.assertEqual((e.scan_count,e.time_ms),(0,0))
 
-    def test_multidimensional_std_window_keeps_dimension_spill_rollback(self):
-        e = self.checked(['STD(Queue[0,1],1,Result,Ctl,?,?);'],length=3,
-                         mutate=self.multidimensional((2,3),range(6)))
-        before = copy.deepcopy(e.memory.values)
-        with self.assertRaisesRegex(ModelError,'dimension/member boundary'):e.step()
-        self.assertEqual(e.memory.values,before)
+    def test_multidimensional_extent_latches_before_samples_and_recalculates_after_rearm(self):
+        for op in ('AVE', 'STD'):
+            with self.subTest(op=op):
+                change = self.multidimensional((3, 2, 3), range(18))
+                engine = self.checked([f'XIC(StartPB){op}(Queue[SpeedCommand,1,2],0,Result,Ctl,?,?)OTE(RunLatch);',
+                                       'XIC(PartSensor)RES(Ctl);'], length=3, mutate=change)
+                memory = engine.memory
+                memory.values['queue'][1][1][2] = None
+                memory.values['result'] = None
+                source = copy.deepcopy(memory.values['queue'])
+                memory.write('SpeedCommand', 1)
+                memory.write('StartPB', True)
+                engine.step()
+
+                names = ['Ctl.' + name for name in ('EN', 'DN', 'ER', 'POS')]
+                self.assertEqual([memory.read(name) for name in names], [True, False, True, 2])
+                self.assertIsNone(memory.values['result'])
+                self.assertEqual(memory.values['queue'], source)
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('SpeedCommand', 999)
+                engine.step()
+                self.assertTrue(memory.read('Ctl.ER'))
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertIs(memory.read('Ctl.ER'), op == 'AVE')
+                if op == 'AVE':
+                    memory.write('PartSensor', True)
+                    engine.step()
+                    memory.write('PartSensor', False)
+                self.assertEqual([memory.read(name) for name in names], [False, False, False, 0])
+
+                memory.write('Queue[1,1,2]', 11)
+                memory.write('SpeedCommand', 1)
+                memory.write('Ctl.LEN', 2)
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertAlmostEqual(memory.read('Result'), 14.0 if op == 'AVE' else 18 ** 0.5, places=6)
+                self.assertEqual([memory.read(name) for name in names], [True, True, False, 2])
 
     def test_ave_arithmetic_overflow_latches_at_failing_sample_and_continues(self):
         for values,position in (((3e38,3e38),1),((1e38,1e38,1e38,1e38),3)):

@@ -56,12 +56,12 @@ unqualified. STD is not widened by the integer AVE profile.
 
 ## AVE error latches
 
-App `26.1112.190744` latches AVE EN/ER, clears DN and retains its result on
-float32 accumulation overflow or a valid one-dimensional array/member start
-whose LEN extends past its end. POS records the failing sample offset or the
-first unavailable offset. The rung continues true and earlier ladder/AOI work
-is retained. Range checks precede sample reads; live destination-address checks
-still precede the range-error latch. Unknown results remain unknown.
+AVE latches EN/ER, clears DN and retains its result on float32 accumulation
+overflow or when LEN exceeds the available samples along the selected dimension.
+POS records the failing sample offset or the first unavailable offset from the
+start. The rung continues true and earlier ladder/AOI work is retained. The
+live destination address is validated before the range-error latch. A range
+overrun leaves all samples untouched and retains an unknown result.
 
 AVE retains its error state on a false rung. Correct the input range or values
 and execute CONTROL RES to clear EN/ER/POS before a fresh call. This differs
@@ -69,8 +69,8 @@ from STD's false-rung rearm. Held error states skip live source/result operands.
 A later fault still rolls back the entire advance, including both latches and
 AOI output transfers. Integer destination range checks keep their rollback policy.
 
-Invalid starting subscripts retain Type 4 Code 20. Multidimensional window
-spill, unsupported cursors and lengths above 4096 keep existing rollback.
+Invalid starting subscripts retain Type 4 Code 20. Unsupported cursors and
+lengths above 4096 use scan rollback.
 Native intermediate precision, partial results/read order, packed traversal,
 exact error positions and math flags remain unqualified. The source basis is
 installed v35 AVE help 14507 and its false-rung flowchart, also documented in the
@@ -95,10 +95,12 @@ Native intermediate precision, partial results, exact error positions and math
 status remain unqualified. Installed v35 help 14501 documents ER on expression
 overflow. [Rockwell STD reference](https://www.rockwellautomation.com/en-id/docs/factorytalk-design-studio/current/contents-ditamap/instructions/instruction-set/array-file-misc-instructions/std.html).
 
-## STD one-dimensional range overruns
+<a id="std-one-dimensional-range-overruns"></a>
 
-App `26.1112.174015` also latches EN/ER and clears DN when a valid start in
-a one-dimensional array or numeric UDT array member has LEN beyond its end.
+## STD range overruns
+
+STD latches EN/ER and clears DN when LEN exceeds the samples available from
+a valid start along the selected dimension.
 POS records the first unavailable offset relative to that start. The range is
 checked before sample reads; the destination and source retain their values,
 including unknowns. Live destination-address checks still precede the latch.
@@ -107,14 +109,13 @@ Other instructions continue and no Program/controller fault handler is invoked.
 Held EN/ER retains the error and skips live source/result operands. Correct the
 range and use a false rung or CONTROL RES to rearm the calculation. A later
 fault still rolls back the whole advance, including the error latch and AOI
-output transfers. Matching one-dimensional AOI arrays use the same behavior.
+output transfers. This also applies to the modeled AOI array forms.
 
 Invalid starting subscripts retain their Type 4 Code 20 handler path.
-Multidimensional window overruns, limits above 4096 and other invalid cursors
-retain the existing rollback policy. Packed cross-member traversal, native
-partial results/read order and exact native cursor behavior remain unqualified.
-The source basis is installed v35 STD help 14501 and the
-[Rockwell STD reference](https://www.rockwellautomation.com/en-id/docs/factorytalk-design-studio/current/contents-ditamap/instructions/instruction-set/array-file-misc-instructions/std.html).
+Lengths above 4096 and other invalid cursors use scan rollback. The selected
+dimension bounds the emulator's range check. Native partial results, read order
+and exact cursor behavior remain unqualified. The source basis is installed v35
+STD help 14501 and the [Rockwell STD reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-standard-deviation-std.html).
 
 ## Operand selection
 
@@ -147,9 +148,9 @@ In a whole-project ladder scan, a handler can
 and skip both the result write and CONTROL update. A reached negative
 STD LEN or POS raises [Type 4 Code 21](controller-handlers.md#recover-negative-sort-and-deviation-cursors)
 before writing the result or changing CONTROL. Other invalid cursors,
-unknown values, multidimensional short windows and unrecovered faults roll back
-the modeled advance. AVE [errors](#ave-error-latches), one-dimensional STD
-[range overruns](#std-one-dimensional-range-overruns) and arithmetic overflow use
+unknown values and unrecovered faults roll back the modeled advance.
+AVE [errors](#ave-error-latches), STD [range overruns](#std-range-overruns)
+and arithmetic overflow use
 their documented error latches. Native partial results, precision,
 math flags and complete fault classifications remain unfinished.
 Wider types, partial-state execution and broader AOI forms remain open.
