@@ -527,6 +527,9 @@ can combine 8-, 16-, 32- and 64-bit fields when the layout needs no padding.
 For [whole unpadded numeric UDT records](docs/aggregate-fill.md#unpadded-numeric-record-patterns),
 ladder FLL repeats the SINT, INT, DINT or REAL source's byte pattern through every field.
 
+[Ladder FIND](docs/string-operations.md#find-search-suffixes) can return zero
+from partially exported strings when no match is possible.
+
 [Wide integer file operations](docs/integer-files.md) add exact LINT and
 unsigned FAL transforms and wide FSC comparisons, including values beyond
 floating-point integer precision.

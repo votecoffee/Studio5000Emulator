@@ -80,19 +80,21 @@ The software profile uses single-byte strings. Native fault and status handling 
 ## FIND search suffixes
 
 FIND searches active source bytes beginning at Start. Source bytes before
-Start and inactive DATA may be unknown. Source LEN must be known, valid and
-nonzero, and the search string must be known and nonempty.
+Start and inactive DATA may be unknown. Both LEN values must be known, valid
+and nonzero.
 
 Scheduled ladder reports Type 4 Code 56 for a known empty source after
 checking the lengths, even when the search DATA is incomplete.
 
 In a scheduled Standard v35 ControlLogix 5580 ladder Program, FIND can rule out
-a candidate position when any known byte differs from the search string. It can
-therefore return a later confirmed first match or zero even when earlier source
-bytes are unknown. If the earliest remaining candidate depends on an unknown
-byte, the scan rolls back. If the remaining length is shorter than the search
-string, FIND returns zero without reading source bytes. Structured Text and
-other execution contexts still require all active source bytes from Start.
+a candidate when two corresponding known bytes differ. An incomplete search
+string can therefore yield zero when every candidate has a known mismatch.
+A complete search string can also yield a later confirmed first match even
+when earlier source bytes are unknown. If the earliest remaining candidate
+depends on an unknown byte in either string, the scan rolls back. If the
+remaining source length is shorter than the search length, FIND returns zero
+without reading either string's DATA. Other execution contexts require all
+active search bytes and the active source bytes from Start.
 
 Results are one-based positions in the original source, not offsets into the
 suffix. A valid Start beyond active LEN returns zero without reading source

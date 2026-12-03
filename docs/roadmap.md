@@ -1864,6 +1864,10 @@ LINT, ULINT and LREAL members. [Mixed-width records](numeric-copies.md#ladder-mi
 also qualify where 8-, 16-, 32- and 64-bit fields require no padding, including at member array boundaries.
 Transfers use each field's actual width and preserve partial destination bytes.
 
+[Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
+no-match result with partially exported search data when lengths or known
+bytes rule out all candidates. Ambiguous searches still fault transactionally.
+
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
 forms. See [integer constants](ladder-integer-literals.md). Mixed typed forms,

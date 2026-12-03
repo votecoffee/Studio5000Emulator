@@ -102,16 +102,51 @@ class FindWindowTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Result'), 4)
         self.assertEqual(e.memory.read('SpeedCommand'), 77)
 
-    def test_search_data_is_required_even_without_a_source_suffix(self):
-        for start in (7, 82):
-            e = self.checked(['MOV(77,SpeedCommand);', 'FIND(SourceA,Search,Start,Result);'])
-            e.memory.write('Start', start)
-            self.unknown(e, 0, start - 1)
-            self.unknown(e, 1, 1, 'search')
-            self.fault(e, 'unknown active DATA')
-            e.memory.values['search']['DATA'][1] = ord('B')
-            e.step()
-            self.assertEqual(e.memory.read('Result'), 7 if start == 7 else 0)
+    def test_search_data_is_required_only_when_a_match_is_possible_in_ladder(self):
+        for st, start in ((False, 7), (False, 8), (False, 82), (True, 82)):
+            with self.subTest(structured_text=st, start=start):
+                e = self.checked(['FIND(SourceA,Search,Start,Result);'], st=st)
+                e.memory.write('Start', start)
+                self.unknown(e, 0, start - 1)
+                self.unknown(e, 1, 1, 'search')
+                if st or start == 7:
+                    self.fault(e, 'unknown active DATA')
+                    e.memory.write('Search.DATA[1]', ord('B'))
+                e.step()
+                self.assertEqual(e.memory.read('Result'), 7 if start == 7 else 0)
+
+    def test_ladder_find_rules_out_partial_needles_using_known_bytes(self):
+        for source, search in (
+            ('AAAA', '?Z'),
+            ('AA?AA', 'X?X'),
+            ('\xff?\0\xff', '\xff?X'),
+            ('A' * 82, 'A' * 64 + '?B'),
+        ):
+            with self.subTest(source=source, search=search):
+                e = self.checked(['FIND(SourceA,Search,1,Result);'])
+                for text, ref in ((source, 'SourceA'), (search, 'Search')):
+                    e.memory.write(ref, text)
+                    for index, char in enumerate(text):
+                        if char == '?':
+                            self.unknown(e, index, 1, ref.lower())
+                before = copy.deepcopy((e.memory.values['sourcea'], e.memory.values['search']))
+                e.step()
+                self.assertEqual(e.memory.read('Result'), 0)
+                self.assertEqual((e.memory.values['sourcea'], e.memory.values['search']), before)
+
+    def test_ladder_find_rolls_back_if_partial_needle_could_match_then_retries(self):
+        e = self.checked(['MOV(77,SpeedCommand);', 'FIND(SourceA,Search,1,Result);'])
+        e.memory.write('SourceA', 'A?BXX')
+        e.memory.write('Search', 'A?B')
+        self.unknown(e, 1, 1)
+        self.unknown(e, 1, 1, 'search')
+        self.fault(e, 'unknown active DATA')
+        e.memory.write('SourceA.DATA[1]', ord('C'))
+        self.fault(e, 'unknown active DATA')
+        e.memory.write('Search.DATA[1]', ord('C'))
+        e.step()
+        self.assertEqual(e.memory.read('Result'), 1)
+        self.assertEqual(e.memory.read('SpeedCommand'), 77)
 
     def test_ladder_find_diagnoses_empty_source_before_reading_partial_search_data(self):
         for st in (False, True):
@@ -261,7 +296,7 @@ class FindWindowTests(unittest.TestCase):
         self.assertEqual(e.memory.read('FindResult'), 5)
         profile = e.report()['string_operations']['find']
         self.assertIn('rules out candidate positions with any known mismatch', profile['reads'])
-        self.assertIn('Other contexts require the full active source suffix', profile['reads'])
+        self.assertIn('Other contexts require the active search bytes and source suffix', profile['reads'])
         self.assertFalse(profile['native_runtime_parity'])
 
 

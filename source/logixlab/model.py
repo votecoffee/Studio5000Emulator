@@ -1699,14 +1699,18 @@ class Memory:
             if not allow_partial:
                 self._decode_string_data(search_data[:search_length])
             raise StringPositionError('FIND requires nonempty source and search strings in this model')
-        search = self._decode_string_data(search_data[:search_length])
-        if not search:
+        if not search_length:
             raise ModelError('FIND requires nonempty source and search strings in this model')
         first = start - 1
         end = length
+        if allow_partial and length - first < search_length:
+            return 0
+
+        needle = search_data[:search_length]
+        if allow_partial and None in needle:
+            return self._find_with_unknown_data(data, first, length, needle)
+        search = self._decode_string_data(needle)
         if allow_partial:
-            if length - first < len(search):
-                return 0
             try:
                 end = data.index(None, first, length)
             except ValueError:
@@ -1718,18 +1722,21 @@ class Memory:
             return start + position
         if end < length:
             first_unchecked = max(first, end - len(search) + 1)
-            return self._find_with_unknown_data(data, first_unchecked, length, search)
+            return self._find_with_unknown_data(data, first_unchecked, length, needle)
         return 0
 
     @staticmethod
-    def _find_with_unknown_data(data, first, length, search):
+    def _find_with_unknown_data(data, first, length, needle):
         # Each bit marks a prefix of the needle that could end at the current byte.
-        # Advance those prefixes and start a new one at every source position.
-        needle = search.encode('latin-1')
+        # A missing byte keeps a candidate possible without confirming a match.
         mask_size = (len(needle) + 7) // 8
-        packed = {byte: bytearray(mask_size) for byte in set(needle)}
+        packed = {}
         for index, byte in enumerate(needle):
-            packed[byte][index // 8] |= 1 << (index % 8)
+            key = None if byte is None else byte & 255
+            if key not in packed:
+                packed[key] = bytearray(mask_size)
+            packed[key][index // 8] |= 1 << (index % 8)
+        missing_needle = int.from_bytes(packed.pop(None, b''), 'little')
         byte_masks = {byte: int.from_bytes(mask, 'little') for byte, mask in packed.items()}
         match_bit = 1 << (len(needle) - 1)
         unknown_mask = (match_bit << 1) - 1
@@ -1741,11 +1748,11 @@ class Memory:
                 last_unknown = index
                 mask = unknown_mask
             else:
-                mask = byte_masks.get(byte & 255, 0)
+                mask = byte_masks.get(byte & 255, 0) | missing_needle
             possible = ((possible << 1) | 1) & mask
             if possible & match_bit:
                 position = index - len(needle) + 1
-                if last_unknown >= position:
+                if missing_needle or last_unknown >= position:
                     raise ModelError('String contains unknown active DATA bytes')
                 return position + 1
         return 0
