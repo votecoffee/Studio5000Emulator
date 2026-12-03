@@ -74,6 +74,42 @@ class SystemValueTests(unittest.TestCase):
                         ('IF StartPB THEN GSV(Controller,,AuditValue,GsvWide); END_IF;',True)):
             e=self.engine(text,st=st);self.assertFalse(e.blockers);e.step();self.assertEqual(e.memory.read('GsvWide'),91)
 
+    def test_gsv_resolves_omitted_destinations_and_indices_only_when_reached(self):
+        tags = self.root.find('Controller/Tags')
+        for name, dtype in (('GsvLongs', 'LINT'), ('GsvIndices', 'DINT')):
+            array = tag(tags, name, dtype, count=3).find('Data/Array')
+            array.remove(array.find('Element[@Index="[1]"]'))
+        words = tags.find('Tag[@Name="GsvWords"]/Data/Array')
+        for index in (1, 2):
+            words.remove(words.find(f'Element[@Index="[{index}]"]'))
+
+        reads = ('GSV(Controller,,AuditValue,GsvLongs[1])',
+                 'GSV(Controller,,ChangesToDetect,GsvWords[GsvIndices[1]])')
+        for st, text in ((False, 'XIC(StartPB)' + ''.join(reads) + ';'),
+                         (True, 'IF StartPB THEN ' + '; '.join(reads) + '; END_IF;')):
+            with self.subTest(structured_text=st):
+                engine = self.engine(text, st=st)
+                self.assertFalse(engine.blockers, engine.blockers)
+                engine.step()
+                self.assertEqual(engine.memory.read('GsvLongs'), [91, None, 93])
+                self.assertEqual(engine.memory.read('GsvWords'), [91, None, None, 94])
+
+                engine.memory.write('StartPB', True)
+                before = copy.deepcopy((engine.memory.values, engine.scan_count, engine.time_ms))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*GsvIndices'):
+                    engine.step()
+                self.assertEqual((engine.memory.values, engine.scan_count, engine.time_ms), before)
+
+                # An unclassified failed scan invalidates this audit epoch.
+                engine = self.engine(text, st=st)
+                engine.memory.write('GsvIndices[1]', 1)
+                engine.memory.write('StartPB', True)
+                engine.step()
+                wide = struct.unpack('<q', struct.pack('<Q', SEED))[0]
+                mask_words = struct.unpack('<ii', struct.pack('<Q', MASK))
+                self.assertEqual(engine.memory.read('GsvLongs'), [91, wide, 93])
+                self.assertEqual(engine.memory.read('GsvWords'), [91, *mask_words, 94])
+
     def test_structured_text_reads_the_same_values_and_keeps_for_loop_contract(self):
         e=self.engine('FOR GsvIndex:=0 TO 2 DO GSV(Controller,,AuditValue,GsvWide); END_FOR; GSV(Controller,,ChangesToDetect,GsvWords);',st=True)
         self.assertFalse(e.blockers);e.step()
@@ -86,6 +122,24 @@ class SystemValueTests(unittest.TestCase):
         for expr in ('TO GsvWords[0]','TO GsvWords[1]','TO 2 BY GsvWords[1]'):
             e=self.engine('FOR GsvIndex:=0 '+expr+' DO GSV(Controller,,AuditValue,GsvWords[0]); END_FOR;',st=True)
             self.assertTrue(any('bounds/step' in b for b in e.blockers),e.blockers)
+
+    def test_gsv_for_contract_tracks_indirect_alias_windows(self):
+        tags = self.root.find('Controller/Tags')
+        last = tags.find('Tag[@Name="GsvWords"]/Data/Array/Element[@Index="[3]"]')
+        last.set('Value', '2')
+        alias = E.SubElement(tags, 'Tag', Name='GsvAlias', DataType='DINT',
+                             TagType='Alias', AliasFor='GsvWords[GsvIndex]')
+        text = ('FOR GsvIndex := 0 TO GsvWords[3] DO '
+                'GSV(Controller,,AuditValue,GsvAlias); END_FOR;')
+        blocked = self.engine(text, st=True)
+        self.assertTrue(any('bounds/step' in problem for problem in blocked.blockers), blocked.blockers)
+
+        alias.set('AliasFor', 'GsvWords[0]')
+        allowed = self.engine(text, st=True)
+        self.assertFalse(allowed.blockers, allowed.blockers)
+        allowed.step()
+        self.assertEqual(allowed.memory.read('GsvWords[3]'), 2)
+        self.assertEqual(allowed.memory.read('GsvIndex'), 3)
 
     def test_cip_and_logic_share_the_identical_audit_epoch_and_mask_bytes(self):
         e=self.engine('GSV(Controller,,AuditValue,GsvWords)GSV(Controller,,ChangesToDetect,GsvWide);');e.step()

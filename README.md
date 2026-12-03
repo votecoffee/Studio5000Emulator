@@ -1404,7 +1404,7 @@ Source-authored L5X demos are bundled; generated ACD files are kept local.
 | Catalog refresh | Controller class revision/inventory and source-bound comparison tokens |
 | Identity revisions | Read-only virtual hardware revision and profile firmware build, alongside source-based major/minor revision |
 | Controller configuration | Source-backed legacy SecurityCode, name/description and read-only pass-through configuration; limited Metadata Definition discovery; security enforcement and pass-through routing remain unsupported |
-| Change detection | Explicit source mask plus a simulator-owned Audit Value; SDK mode/import updates and upload field reads verified on `.144`; State Detection signatures remain unsupported |
+| Change detection | Explicit source mask and simulator-owned Audit Value. [GSV reads](docs/controller-gsv.md#destinations-and-execution) populate omitted destinations when reached. SDK mode/import updates and upload field reads verified on `.144`. State Detection signatures remain unsupported. |
 | Get System Value | Ladder/ST audit values and [Task/Controller settings](docs/gsv-configuration.md). Prior `.145` native acceptance applies to audit reads. Qualified Standard tasks support [inhibition](docs/task-inhibition.md), [Periodic rate changes](docs/gsv-configuration.md#changing-a-periodic-task-rate) [task priority changes](docs/gsv-configuration.md#changing-a-task-priority) and [watchdog settings](docs/gsv-configuration.md#changing-a-task-watchdog). |
 | Software device metadata | Read-only location/locale and empty trusted-slot/operator state, explicitly identified as emulator defaults |
 | File Manager | Read-only class discovery; reports zero emulated storage devices |

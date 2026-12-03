@@ -1,6 +1,7 @@
 """Bounded GSV audit values and explicit source-configuration reads."""
 import struct
 from .model import ModelError
+from .numeric_copy import static_reference
 from . import event_status, fault_log, gsv_configuration, gsv_timing, gsv_wall_clock, ladder_message, program_control, task_inhibit
 
 
@@ -21,7 +22,7 @@ def source(engine,op):
 def destination(engine,ref,scope):
     memory=engine.memory
     key,parts,dtype=memory.check_writable(ref,scope)
-    if dtype=='LINT' and type(memory.at(key,parts)) is int:
+    if dtype=='LINT' and not isinstance(memory.at(key,parts,mutable=False),(dict,list)):
         return key,[parts],'LINT'
     if dtype=='DINT':
         key,parts,dtype=memory.region(ref,2,scope)
@@ -46,7 +47,13 @@ def validate(engine,op,scope,*,kind='RLL'):
     if gsv_wall_clock.matches(op):return gsv_wall_clock.validate(engine,op,scope)
     if not legacy(op):return gsv_configuration.validate(engine,op,scope)
     source(engine,op)
-    return destination(engine,op.args[3],scope)
+    memory = engine.memory
+    previous = memory.structural
+    memory.structural = True
+    try:
+        return destination(engine,op.args[3],scope)
+    finally:
+        memory.structural = previous
 
 
 def execute(engine,op,scope):
@@ -79,8 +86,14 @@ def write_effects(engine,op,scope):
     if gsv_timing.matches(op):return gsv_timing.write_effects(engine,op,scope)
     if gsv_wall_clock.matches(op):return gsv_wall_clock.write_effects(engine,op,scope)
     if not legacy(op):return gsv_configuration.write_effects(engine,op,scope)
-    key,parts,_=validate(engine,op,scope)
-    return [(key,part) for part in parts]
+    ref = op.args[3]
+    key, paths, _ = validate(engine,op,scope)
+    if static_reference(engine.memory, ref, scope, follow_aliases=True):
+        return [(key, path) for path in paths]
+    # A live subscript can select any element of its enclosing array.
+    first = paths[0]
+    boundary = next((index for index, part in enumerate(first) if isinstance(part, int)), len(first))
+    return [(key, first[:boundary])]
 
 
 def validate_set(engine, op, scope, *, kind='RLL'):
@@ -131,7 +144,7 @@ def execute_set(engine, op, power, scope):
 
 
 def description():
-    return dict(legacy='Controller AuditValue/ChangesToDetect into LINT or two DINT elements',
+    return dict(legacy='Controller AuditValue/ChangesToDetect into LINT or two DINT elements. Structural preflight defers live indices and full writes establish omitted destinations.',
                 configuration=gsv_configuration.description(), wall_clock=gsv_wall_clock.description(),
                 timing=gsv_timing.description(), event_status=event_status.description(),
                 minor_fault_log='Ladder FaultLog MinorFaultBits DINT access and MinorEvents INT read or zero reset; modeled instruction minor faults set bit 4 and increment the controller-wide count.',

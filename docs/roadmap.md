@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Controller change-detection GSV](controller-gsv.md#destinations-and-execution)
+can populate omitted LINT and DINT destinations, and checks live indices only
+when the call executes.
+
 [Ladder MOV](numeric-storage.md), [REAL-profile arithmetic](real-destination-math.md)
 and [REAL-profile comparisons](mixed-real-comparisons.md) round LINT and ULINT
 tags and typed immediates directly to REAL, including near binary32 midpoints.

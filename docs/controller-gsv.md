@@ -33,11 +33,13 @@ uses the current simulator epoch or configuration; it does not advance the Audit
 Value. A stopped controller's tag retains its last scanned value until execution
 reads the newer epoch, just like other modeled logic destinations.
 
-The complete destination span is validated before writing. Scalar DINTs, short
-arrays, bits, constants and other element types are rejected. Indirect bounds
-are rechecked at execution. A failed read or later instruction fault rolls back
-the scan's writes. Structured Text FOR validation checks both written DINTs so
-the second word cannot overwrite a bound or step dependency.
+Preflight checks the declared shape, permissions and static bounds. Live
+indices are checked when the instruction executes, and a full write can
+establish a LINT or both DINT words when the export omitted their values.
+Scalar DINTs, short arrays, bits, constants and other element types are rejected.
+A failed read or later instruction fault rolls back the scan's writes.
+Structured Text FOR validation protects both words of a static destination
+and the enclosing array for an indirect destination, including through aliases.
 
 The historical native checkpoint below applies to the audit-value profile.
 Configuration GSV reads have separate software-model checks.
