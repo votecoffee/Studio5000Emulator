@@ -64,28 +64,34 @@ def flat_dint_fields(memory, key):
     return fields
 
 
+def record_paths(value, start, path=()):
+    if not isinstance(value, list):
+        yield list(path)
+        return
+    first = start[0] if start else 0
+    for index in range(first, len(value)):
+        # The first branch keeps the remaining start coordinates. Later
+        # branches begin at their first record.
+        child_start = start[1:] if index == first else ()
+        yield from record_paths(value[index], child_start, path + (index,))
+
+
 def extend_dint_record_window(memory, key, paths, count):
-    root = memory.values[key]
-    if isinstance(root, dict):
-        records = (root,)
-        start_record = 0
-        start_name = paths[-1][0]
-    elif isinstance(root, list) and root and isinstance(root[0], dict):
-        records = root
-        start_record, start_name = paths[-1][:2]
-    else:
+    last_path = paths[-1]
+    first_member = next((index for index, part in enumerate(last_path) if isinstance(part, str)), None)
+    if first_member is None:
         return
     fields = flat_dint_fields(memory, key)
     if not fields:
         return
+    start = last_path[:first_member]
+    record = memory.at(key, start, mutable=False)
     names = [name for name, _ in fields]
-    record = records[start_record]
-    if len(names) != len(record) or set(names) != record.keys():
+    if not isinstance(record, dict) or len(names) != len(record) or set(names) != record.keys():
         return
 
-    first_field = names.index(start_name) + 1
-    for record_index in range(start_record, len(records)):
-        base = [record_index] if isinstance(root, list) else []
+    first_field = names.index(last_path[first_member]) + 1
+    for base in record_paths(memory.values[key], start):
         for name, extent in fields[first_field:]:
             member_path = base + [name]
             if extent:
@@ -112,7 +118,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         if dtype not in NUMERIC:return False
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (ladder and scope not in memory.frames and dtype == 'DINT'
-                                and len(parts) == 2 and isinstance(parts[0], int) and isinstance(parts[1], str)
+                                and 2 <= len(parts) <= 4 and isinstance(parts[-1], str)
+                                and all(isinstance(index, int) for index in parts[:-1])
                                 and flat_dint_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
@@ -283,10 +290,10 @@ def description(project):
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
                 clipping_boundary='Selected logical numeric array/member or scalar, with a flat DINT base-record profile in ladder',
-                dint_base_record='An explicit DINT-only UDT or a one-dimensional array of such records follows declaration order and array index order to the base-tag boundary; aliases use the backing tag',
+                dint_base_record='An explicit DINT-only UDT or an array of such records follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
                 failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
-                remaining=['Nested or mixed records, multidimensional UDT arrays and native packed-layout qualification',
+                remaining=['Nested or mixed records and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
                            'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])

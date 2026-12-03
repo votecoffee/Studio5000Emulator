@@ -1,5 +1,6 @@
 """Clipped numeric FLL windows, capture, scope and conservative ST effects."""
 import copy
+from itertools import product
 import unittest
 from xml.etree import ElementTree as E
 
@@ -113,25 +114,26 @@ class ClippedFillTests(unittest.TestCase):
         E.SubElement(tags, 'Tag', Name='View', TagType='Alias', AliasFor='Packet1.Values')
 
     @classmethod
-    def flat_dint_array(cls, root, *, matrix=False):
+    def flat_dint_array(cls, root, *, shape=(3,)):
         cls.flat_dint_record(root)
         tags = root.find('Controller/Tags')
         tag = tags.find("Tag[@Name='Packet1']")
-        shape = '1,3' if matrix else '3'
-        tag.set('Dimensions', shape)
+        dimension_text = ','.join(map(str, shape))
+        tag.set('Dimensions', dimension_text)
         data = tag.find('Data')
         saved = data.find('Structure')
         data.remove(saved)
-        array = E.SubElement(data, 'Array', DataType='FlatDints', Dimensions=shape)
-        for index in range(3):
-            position = f'[0,{index}]' if matrix else f'[{index}]'
+        array = E.SubElement(data, 'Array', DataType='FlatDints', Dimensions=dimension_text)
+        for index, coordinate in enumerate(product(*(range(extent) for extent in shape))):
+            position = '[' + ','.join(map(str, coordinate)) + ']'
             record = copy.deepcopy(saved)
             for number in record.iter():
                 if number.get('Value') is not None:
                     number.set('Value', str(int(number.get('Value')) + 100 * index))
             E.SubElement(array, 'Element', Index=position).append(record)
-        selected = 'Packet1[0,1]' if matrix else 'Packet1[1]'
-        tags.find("Tag[@Name='View']").set('AliasFor', selected + '.Next[1]')
+        selected = (1,) if len(shape) == 1 else (0, *(extent - 1 for extent in shape[1:]))
+        address = ','.join(map(str, selected))
+        tags.find("Tag[@Name='View']").set('AliasFor', f'Packet1[{address}].Next[1]')
 
     def test_flat_dint_array_fill_crosses_elements_and_clips_at_the_base_tag(self):
         engine = self.checked(['FLL(Source,View,Mask);'], value=1024, count=4,
@@ -173,17 +175,47 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet1[2]'),
                          {'Head': 143, 'Values': [143, 222, 233], 'Next': [244, 255], 'Tail': 266})
 
-    def test_flat_dint_record_matrix_clips_at_the_selected_member(self):
+    def test_flat_dint_record_matrix_follows_row_order_and_clips_at_the_base(self):
         def matrix(root):
-            self.flat_dint_array(root, matrix=True)
+            self.flat_dint_array(root, shape=(2, 3))
 
-        engine = self.checked(['FLL(Source,View,100000);'], value=1024, mutate=matrix)
+        engine = self.checked(['FLL(Source,View,Mask);'], value=1024, count=4, mutate=matrix)
         memory = engine.memory
-        before = copy.deepcopy(memory.read('Packet1[0,2]'))
+        guard = copy.deepcopy(memory.read('Fills'))
+        first = copy.deepcopy(memory.read('Packet1[0,1]'))
         engine.step()
-        self.assertEqual(memory.read('Packet1[0,1].Next'), [144, 1024])
-        self.assertEqual(memory.read('Packet1[0,1].Tail'), 166)
-        self.assertEqual(memory.read('Packet1[0,2]'), before)
+        self.assertEqual(memory.read('Packet1[0,1]'), first)
+        self.assertEqual(memory.read('Packet1[0,2].Next'), [244, 1024])
+        self.assertEqual(memory.read('Packet1[0,2].Tail'), 1024)
+        self.assertEqual(memory.read('Packet1[1,0]'),
+                         {'Head': 1024, 'Values': [1024, 322, 333], 'Next': [344, 355], 'Tail': 366})
+
+        memory.write('Mask', 100000)
+        engine.step()
+        self.assertEqual(memory.read('Packet1[1,2]'),
+                         {'Head': 1024, 'Values': [1024] * 3, 'Next': [1024] * 2, 'Tail': 1024})
+        self.assertEqual(memory.read('Fills'), guard)
+
+    def test_flat_dint_record_cube_crosses_a_plane_and_rolls_back(self):
+        def cube(root):
+            self.flat_dint_array(root, shape=(2, 2, 3))
+
+        engine = self.checked(['FLL(Source,Packet1[0,1,Dest].Tail,3);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=143, mutate=cube)
+        memory = engine.memory
+        memory.write('Dest', 2)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet1[0,1,2].Tail'), 143)
+        self.assertEqual(memory.read('Packet1[1,0,0]'),
+                         {'Head': 143, 'Values': [143, 622, 633], 'Next': [644, 655], 'Tail': 666})
 
     def test_flat_dint_fill_follows_member_order_and_clips_at_the_base_tag(self):
         engine = self.checked(['FLL(Source,View[Dest],Mask);'], value=1024, count=3,

@@ -1850,9 +1850,9 @@ The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 
 [Flat DINT base-tag fills](clipped-fills.md#flat-dint-base-tags) extend ladder
-FLL across consecutive members of a flat DINT UDT and across records in a
-one-dimensional array. The model clips at the base-tag boundary and rolls
-back on a later scan fault.
+FLL across consecutive members of a flat DINT UDT and across records in
+one- to three-dimensional arrays. The model uses row-major record order,
+clips at the base-tag boundary and rolls back on a later scan fault.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
