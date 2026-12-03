@@ -28,6 +28,17 @@ def wide_record(root, *, shape=()):
                 node.set('DataType', wide_types[node.get('DataType')])
 
 
+def mixed_width_record(root, *, shape=()):
+    wide_record(root, shape=shape)
+    controller = root.find('Controller')
+    members = controller.find("DataTypes/DataType[@Name='FlatDints']/Members")
+    data = controller.find("Tags/Tag[@Name='Packet1']/Data")
+    for name, kind, element in (('Head', 'DINT', 'DataValueMember'), ('Values', 'UDINT', 'ArrayMember')):
+        members.find(f"Member[@Name='{name}']").set('DataType', kind)
+        for item in data.findall(f".//{element}[@Name='{name}']"):
+            item.set('DataType', kind)
+
+
 class LrealCopyTests(unittest.TestCase):
     setUp=copies.NumericCopyTests.setUp
     engine=copies.NumericCopyTests.engine
@@ -179,7 +190,7 @@ class LrealCopyTests(unittest.TestCase):
         closer.step()
         self.assertEqual(closer.memory.read('Dst'), [3366, 3999, 9])
 
-    def test_wide_windows_require_ladder_and_a_uniform_field_width(self):
+    def test_wide_windows_require_ladder_and_an_unpadded_layout(self):
         def mixed(root):
             wide_record(root)
             controller = root.find('Controller')
@@ -192,6 +203,46 @@ class LrealCopyTests(unittest.TestCase):
                                  mutate=fixture, st=st)
                 e.step()
                 self.assertEqual(e.memory.read('Dst'), [struct.unpack('<Q', struct.pack('<d', 155.0))[0], 0, 9])
+
+    def test_ladder_mixed_width_source_counts_bytes_through_the_nested_members(self):
+        e = self.checked(['COP(View,Dst[0],4);'], dest_type='ULINT',
+                         dest=[0] * 4, dest_dims=(4,), mutate=mixed_width_record)
+        e.step()
+        expected = struct.unpack('<4Q', struct.pack('<dqiiii', 155.0, 166, 207, 211, 222, 233))
+        self.assertEqual(e.memory.read('Dst'), list(expected))
+        self.assertEqual(e.memory.read('Packet1.Child.Tail'), 166)
+
+    def test_mixed_width_destination_length_uses_the_starting_field_size(self):
+        e = self.checked(['CPS(Src[0],Packet1.Child.Values[2],2);',
+                          'COP(Packet1.Child.Values[2],Dst[0],3);'],
+                         source_type='UDINT', source=[0x11223344, 1, 99],
+                         dest_type='UDINT', dest=[0, 0, 0], mutate=mixed_width_record)
+        e.memory.write('Packet1.Child.Next[0]', 1.0)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [0x11223344, 1, 0x3ff00000])
+        self.assertEqual(e.memory.read('Packet1.Child.Next'), [1.0000000000000002, 155.0])
+
+    def test_mixed_width_base_tags_capture_both_windows_before_writing(self):
+        e = self.checked(['CPS(View,Packet1.Rows[0].Values[2],3);'],
+                         mutate=mixed_width_record)
+        e.step()
+        memory = e.memory
+        raw = struct.pack('<dq', 155.0, 166)
+        self.assertEqual(memory.read('Packet1.Rows[0].Values[2]'), int.from_bytes(raw[:4], 'little'))
+        self.assertEqual(struct.pack('<d', memory.read('Packet1.Rows[0].Next[0]')), raw[4:12])
+        self.assertEqual(memory.read('Packet1.Rows[0].Next[1]'), 255.0)
+
+    def test_internal_alignment_gap_stops_copy_at_the_member_boundary(self):
+        def padded(root):
+            mixed_width_record(root)
+            controller = root.find('Controller')
+            controller.find("DataTypes/DataType[@Name='FlatDints']/Members/Member[@Name='Head']").set('DataType', 'LINT')
+            for head in controller.findall("Tags/Tag[@Name='Packet1']/Data//DataValueMember[@Name='Head']"):
+                head.set('DataType', 'LINT')
+
+        e = self.checked(['COP(View,Dst[0],3);'], dest_type='ULINT', dest=[0, 0, 9], mutate=padded)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [struct.unpack('<Q', struct.pack('<d', 155.0))[0], 0, 9])
 
     def test_report_lists_ten_formats_and_keeps_native_limits(self):
         d=self.scalar().report()['numeric_copy'];self.assertEqual(len(d['types']),10);self.assertIn('LREAL',d['types']);self.assertEqual(d['endianness'],'little');self.assertFalse(d['native_runtime_parity'])

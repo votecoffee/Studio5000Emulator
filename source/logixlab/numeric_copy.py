@@ -14,7 +14,13 @@ MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
 FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
-RECORD_FIELDS_BY_SIZE = {4: FOUR_BYTE_FIELDS, 8: frozenset(('LINT', 'ULINT', 'LREAL'))}
+COPY_RECORD_FIELDS = FOUR_BYTE_FIELDS | {'LINT', 'ULINT', 'LREAL'}
+
+
+class RecordLayout(NamedTuple):
+    fields: dict
+    size: int
+    alignment: int
 
 
 class NumericWindow(NamedTuple):
@@ -22,6 +28,22 @@ class NumericWindow(NamedTuple):
     paths: list[list[str | int]]
     dtype: str
     member_types: tuple[str, ...] = ()
+
+    @property
+    def byte_size(self):
+        if self.member_types:
+            return sum(SIZES[kind] for kind in self.member_types)
+        return len(self.paths) * SIZES[self.dtype]
+
+    def count_for_bytes(self, size):
+        if not self.member_types:
+            width = SIZES[self.dtype]
+            return (size + width - 1) // width
+        for i, kind in enumerate(self.member_types):
+            if size <= 0:
+                return i
+            size -= SIZES[kind]
+        return len(self.member_types)
 
 
 def available(project):
@@ -111,32 +133,43 @@ def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELD
             or schema.get('Family', 'NoFamily') != 'NoFamily'):
         return
 
-    # Each layout uses a single field width. Arrays and nested records
-    # built only from those fields need no alignment gaps.
     fields = {}
+    offset = 0
+    alignment = 4
     for member in schema.findall('./Members/Member'):
         field = member.get('Name', '')
+        extent = dimensions(member.get('Dimension', '0'))
         if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
                 or member.get('AOILocal', 'false').lower() != 'false'
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
-                or len(dimensions(member.get('Dimension', '0'))) > 1):
+                or len(extent) > 1):
             return
         children = record_fields(project, member.get('DataType', ''), layouts, depth - 1,
                                  field_types=field_types)
         if children is None:
             return
+        if isinstance(children, str):
+            size = member_alignment = SIZES[children]
+        else:
+            size, member_alignment = children.size, children.alignment
+        if offset % member_alignment:
+            return
+        alignment = max(alignment, member_alignment)
+        offset += size * (extent[0] if extent else 1)
         fields[field] = children
-    if fields and len({field.casefold() for field in fields}) == len(fields):
-        layouts[cache_key] = fields
-        return fields
+    # Member alignment and the array stride must both be free of padding.
+    if fields and offset % alignment == 0 and len({field.casefold() for field in fields}) == len(fields):
+        layout = RecordLayout(fields, offset, alignment)
+        layouts[cache_key] = layout
+        return layout
 
 
 def base_record_fields(memory, key, *, field_types=FOUR_BYTE_FIELDS):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
-        fields = record_fields(memory.project, tag.dtype, {}, 8, field_types=field_types)
-        if isinstance(fields, dict):
-            return fields
+        layout = record_fields(memory.project, tag.dtype, {}, 8, field_types=field_types)
+        if isinstance(layout, RecordLayout):
+            return layout
 
 
 def record_slots(value, schema, start, path=()):
@@ -149,27 +182,39 @@ def record_slots(value, schema, start, path=()):
     if isinstance(schema, str):
         yield list(path), schema
         return
-    if not isinstance(value, dict) or value.keys() != schema.keys():
+    fields = schema.fields
+    if not isinstance(value, dict) or value.keys() != fields.keys():
         raise ModelError('Numeric record storage differs from its declared fields')
 
-    names = list(schema)
+    names = list(fields)
     first = names.index(start[0]) if start else 0
     for index in range(first, len(names)):
         name = names[index]
         child_start = start[1:] if index == first else ()
-        yield from record_slots(value[name], schema[name], child_start, path + (name,))
+        yield from record_slots(value[name], fields[name], child_start, path + (name,))
 
 
-def record_window(memory, key, parts, dtype, count):
-    field_types = RECORD_FIELDS_BY_SIZE.get(SIZES.get(dtype))
-    if not count or field_types is None or not any(isinstance(part, str) for part in parts):
+def record_window(memory, key, parts, dtype, length, *, by_bytes):
+    field_types = COPY_RECORD_FIELDS if by_bytes else FOUR_BYTE_FIELDS
+    if not length or dtype not in field_types or not any(isinstance(part, str) for part in parts):
         return
-    fields = base_record_fields(memory, key, field_types=field_types)
-    if fields is not None:
-        slots = list(islice(record_slots(memory.values[key], fields, parts), count))
-        if not slots or slots[0][0][:len(parts)] != parts or slots[0][1] != dtype:
-            raise ModelError('Numeric window start does not match a declared record slot')
-        return slots
+    layout = base_record_fields(memory, key, field_types=field_types)
+    if layout is None:
+        return
+
+    slots = record_slots(memory.values[key], layout, parts)
+    if by_bytes:
+        selected = []
+        for path, kind in slots:
+            selected.append((path, kind))
+            length -= SIZES[kind]
+            if length <= 0:
+                break
+    else:
+        selected = list(islice(slots, length))
+    if not selected or selected[0][0][:len(parts)] != parts or selected[0][1] != dtype:
+        raise ModelError('Numeric window start does not match a declared record slot')
+    return selected
 
 
 def logical_paths(parts, candidate, count):
@@ -204,13 +249,17 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, count, *, writable=False, base_tag=False):
+def numeric_window(memory, ref, scope, length, *, writable=False, base_tag=False, by_bytes=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
-        slots = record_window(memory, key, parts, dtype, count)
+        slots = record_window(memory, key, parts, dtype, length, by_bytes=by_bytes)
         if slots is not None:
             paths, members = zip(*slots)
             return NumericWindow(key, list(paths), dtype, members)
+    count = length
+    if by_bytes:
+        width = SIZES[dtype]
+        count = (length + width - 1) // width
     return NumericWindow(key, logical_paths(parts, candidate, count), dtype)
 
 
@@ -223,11 +272,10 @@ def plan(engine,op,scope,count,*,ladder=False):
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
     requested=count*SIZES[dt]
     base_tag = ladder and scope not in memory.frames
-    source_count = min((requested + SIZES[st] - 1) // SIZES[st], MAX_BYTES // SIZES[st] + 1)
-    dest_count = min(count, MAX_BYTES // SIZES[dt] + 1)
-    source = numeric_window(memory, op.args[0], scope, source_count, base_tag=base_tag)
-    dest = numeric_window(memory, op.args[1], scope, dest_count, writable=True, base_tag=base_tag)
-    size = min(requested, len(source.paths) * SIZES[st], len(dest.paths) * SIZES[dt])
+    limit = min(requested, MAX_BYTES + 1)
+    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag, by_bytes=True)
+    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag, by_bytes=True)
+    size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
 
@@ -273,10 +321,8 @@ def execute(engine, specification):
     if not size:
         return
 
-    source_width = SIZES[source.dtype]
-    dest_width = SIZES[dest.dtype]
-    source_count = (size + source_width - 1) // source_width
-    dest_count = (size + dest_width - 1) // dest_width
+    source_count = source.count_for_bytes(size)
+    dest_count = dest.count_for_bytes(size)
     source_paths = source.paths[:source_count]
     dest_paths = dest.paths[:dest_count]
     source_types = source.member_types[:source_count]
@@ -294,9 +340,12 @@ def execute(engine, specification):
     raw = b''.join(encode(memory.at(source.key, path), kind, allow_nonfinite=True)
                    for path, kind in zip(source_paths, source_types or repeat(source.dtype)))[:size]
     writes = []
-    for i, (path, kind) in enumerate(zip(dest_paths, dest_types or repeat(dest.dtype))):
-        chunk = raw[i * dest_width:(i + 1) * dest_width]
-        if len(chunk) < dest_width:
+    offset = 0
+    for path, kind in zip(dest_paths, dest_types or repeat(dest.dtype)):
+        width = SIZES[kind]
+        chunk = raw[offset:offset + width]
+        offset += width
+        if len(chunk) < width:
             try:
                 chunk += encode(memory.at(dest.key, path), kind, allow_nonfinite=True)[len(chunk):]
             except ModelError as error:
@@ -316,8 +365,7 @@ def write_effects(engine,op,scope):
     if spec is None:key,parts,_=memory.region(op.args[1],count,scope)
     else:
         _, dest, size = spec
-        width = SIZES[dest.dtype]
-        key, parts = dest.key, dest.paths[:(size + width - 1) // width]
+        key, parts = dest.key, dest.paths[:dest.count_for_bytes(size)]
     parse_length = block_literal if available(memory.project) else literal
     try:parse_length(op.args[2]);static=True
     except ValueError:static=False
@@ -333,7 +381,8 @@ def description(project):
                 length='Destination element count, 0..100000; scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate',
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
-                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit or 64-bit UDTs use the base-tag boundary',
+                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit, 64-bit and unpadded mixed-width UDTs use the base-tag boundary',
+                mixed_width_udt='Ladder copies span naturally aligned DINT, UDINT, REAL, LINT, ULINT and LREAL members when no internal or trailing padding is required',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

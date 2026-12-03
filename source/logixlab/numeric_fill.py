@@ -171,7 +171,7 @@ def fill_record_pattern(template, layout, values):
     if isinstance(layout, str):
         return values[layout]
     return {name: fill_record_pattern(template[name], fields, values)
-            for name, fields in layout.items()}
+            for name, fields in layout.fields.items()}
 
 
 def scalar_count(value):

@@ -104,9 +104,23 @@ and the operand widths listed in installed v35 help topic 14516.
 
 The other operand can use a supported numeric type of a different width.
 A partial write to an LREAL field preserves the bytes outside the copied
-portion, and mixed copies preserve the exact binary64 payload. Records
-that combine different member widths use their logical selection boundaries.
-Native controller execution remains unverified.
+portion, and mixed copies preserve the exact binary64 payload.
+
+## Ladder mixed-width UDT members
+
+A record can mix DINT, UDINT, REAL, LINT, ULINT and LREAL when all its fields
+are naturally aligned and its total size needs no trailing padding. Nested
+records have to meet the same condition. For example, two DINT fields
+followed by an LREAL occupy 16 contiguous bytes. A single DINT followed by
+an LREAL introduces alignment padding and uses the logical member boundary
+in this model. See Rockwell's
+[UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
+
+Length times the width of the starting destination element determines the
+requested bytes. Each subsequent field contributes its own width to the
+available span. A copy can end within a wider field and preserve the bytes
+beyond the transfer. Source and destination spans are captured before any
+writes. Native controller execution remains unverified.
 
 ## Operand selection
 

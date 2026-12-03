@@ -1860,7 +1860,9 @@ the selected record array or member boundary.
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.
 [A separate 64-bit layout](numeric-copies.md#ladder-64-bit-udt-members) covers
-LINT, ULINT and LREAL members and preserves the existing partial-byte rules.
+LINT, ULINT and LREAL members. [Mixed-width records](numeric-copies.md#ladder-mixed-width-udt-members)
+also qualify where the declared 32-bit and 64-bit fields require no padding.
+Transfers use each field's actual width and preserve partial destination bytes.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
