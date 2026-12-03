@@ -517,8 +517,9 @@ can round and narrow to SINT or INT while retaining math flags, edge behavior,
 and rollback. **Control lab** includes an example for both queues and stacks.
 
 [Clipped numeric fills](docs/clipped-fills.md) let FLL stop oversized requests
-at the selected logical array boundary while preserving source capture and
-transactional rollback.
+at the selected array boundary. In ladder, a [flat DINT-only UDT](docs/clipped-fills.md#flat-dint-base-tags)
+can also fill successive members through the end of its base tag. Both forms
+capture the source once and roll back on a failed advance.
 
 [Wide integer file operations](docs/integer-files.md) add exact LINT and
 unsigned FAL transforms and wide FSC comparisons, including values beyond

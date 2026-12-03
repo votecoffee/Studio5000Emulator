@@ -1849,6 +1849,10 @@ widths and bit boundaries.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 
+[Flat DINT base-tag fills](clipped-fills.md#flat-dint-base-tags) extend ladder
+FLL across consecutive DINT members of an explicit scalar UDT. The model clips
+the fill at the end of the base tag and rolls back on a later scan fault.
+
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
 forms. See [integer constants](ladder-integer-literals.md). Mixed typed forms,

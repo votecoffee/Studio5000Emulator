@@ -53,11 +53,11 @@ data and binding metadata.
 Required copied AOI inputs are still consumed before the body, independently
 of an FLL instruction's lazy reads.
 
-The window can traverse adjacent rows in row-major order within the selected
-logical array/member. [Oversized requests now clip](clipped-fills.md) at that boundary. Invalid
-starting indices still fault. Requests do not cross other members/base tags. Native FLL
-can use different packed-memory boundaries and clipping; that behavior remains
-unqualified. Timing, native partial effects and math-status parity remain open.
+The window traverses adjacent rows in row-major order. [Oversized requests
+clip](clipped-fills.md) at the selected array or member boundary. Ladder fills in
+a [flat DINT-only UDT](clipped-fills.md#flat-dint-base-tags) can also reach later
+members through the end of the base tag. Invalid starting indices still fault.
+Native packed layouts, timing, partial effects and math status remain open.
 
 [Aggregate zero fills](aggregate-fill.md) have a separate declared-schema
 profile. Other controller profiles and languages retain their earlier contracts.

@@ -10,13 +10,23 @@ FLL(Source,Values[3],100000);
 For a five-element Values array, this fills elements 3 and 4. Earlier elements
 stay unchanged. A scalar destination receives one value even if the requested
 length is larger. Whole-array starts and fully selected one/two/three-dimensional
-starts use row-major order. A member array ends at that member; sibling fields
-and other tags are never included.
+starts use row-major order. Member arrays use their own boundary outside the
+flat DINT ladder profile below.
 
-This advances the modeled clipping behavior toward the FLL reference, which
-defines a byte request limited by the destination base tag. The simulator's
-logical member boundary is deliberately narrower. Packed layouts, native
-cross-member/base-tag traversal and partial effects remain unqualified.
+## Flat DINT base tags
+
+In v35 ControlLogix 5580 ladder, a fill can continue into successive members
+of one scalar, explicitly declared DINT-only UDT. The members can be visible
+DINT scalars or one-dimensional DINT arrays. The fill follows declaration
+order from the selected member or element and clips at the base tag's end.
+An alias uses its backing tag. For example, in a record with `Values[3]`
+followed by `Tail`, `FLL(7,Packet.Values[1],3)` writes `Values[1]`,
+`Values[2]` and `Tail`.
+
+This profile models Rockwell's documented base-tag limit for uniform DINT
+slots. Mixed, nested, packed and array-of-records layouts, AOIs and the
+emulator's ST extension use the selected logical member boundary. Native
+controller execution and partial effects remain unverified.
 
 ## Operands and capture
 

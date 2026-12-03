@@ -93,6 +93,64 @@ class ClippedFillTests(unittest.TestCase):
         e = self.checked(['FLL(Source,View[1],100000);'], value=128, mutate=member); e.step()
         self.assertEqual(e.memory.read('Packet1.Values'), [11, -128, -128]); self.assertEqual(e.memory.read('Packet1.Guard'), 777)
 
+    @staticmethod
+    def flat_dint_record(root):
+        controller = root.find('Controller')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='FlatDints', Family='NoFamily', Class='User')
+        members = E.SubElement(schema, 'Members')
+        tags = controller.find('Tags')
+        tag = E.SubElement(tags, 'Tag', Name='Packet1', DataType='FlatDints', TagType='Base')
+        data = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='FlatDints')
+        for name, values in (('Head', 7), ('Values', [11, 22, 33]), ('Next', [44, 55]), ('Tail', 66)):
+            extent = len(values) if isinstance(values, list) else 0
+            E.SubElement(members, 'Member', Name=name, DataType='DINT', Dimension=str(extent))
+            if extent:
+                array = E.SubElement(data, 'ArrayMember', Name=name, DataType='DINT', Dimensions=str(extent))
+                for index, value in enumerate(values):
+                    E.SubElement(array, 'Element', Index=f'[{index}]', Value=str(value))
+            else:
+                E.SubElement(data, 'DataValueMember', Name=name, DataType='DINT', Value=str(values))
+        E.SubElement(tags, 'Tag', Name='View', TagType='Alias', AliasFor='Packet1.Values')
+
+    def test_flat_dint_fill_follows_member_order_and_clips_at_the_base_tag(self):
+        engine = self.checked(['FLL(Source,View[Dest],Mask);'], value=1024, count=3,
+                              mutate=self.flat_dint_record)
+        memory = engine.memory
+        memory.write('Dest', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet1'),
+                         {'Head': 7, 'Values': [11, 1024, 1024], 'Next': [1024, 55], 'Tail': 66})
+
+        guard = copy.deepcopy(memory.read('Fills'))
+        memory.write('Mask', 100000)
+        memory.write('Source', -37)
+        engine.step()
+        self.assertEqual(memory.read('Packet1'),
+                         {'Head': 7, 'Values': [11, -37, -37], 'Next': [-37, -37], 'Tail': -37})
+        self.assertEqual(memory.read('Fills'), guard)
+
+    def test_flat_dint_fill_from_a_scalar_member_rolls_back_with_a_later_fault(self):
+        engine = self.checked(['FLL(Source,Packet1.Head,4);', 'CPT(SpeedCommand,1/Dest);'],
+                              value=143, mutate=self.flat_dint_record)
+        memory = engine.memory
+        memory.write('Dest', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('Dest', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet1'),
+                         {'Head': 143, 'Values': [143, 143, 143], 'Next': [44, 55], 'Tail': 66})
+
+    def test_st_flat_dint_fill_keeps_the_selected_member_boundary(self):
+        engine = self.st('FLL(Source,View[1],100000);', value=1024, mutate=self.flat_dint_record)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Packet1'),
+                         {'Head': 7, 'Values': [11, 1024, 1024], 'Next': [44, 55], 'Tail': 66})
+
     def test_bad_lengths_conversion_ranges_and_later_faults_are_atomic(self):
         for count in (-1, 100001):
             e = self.checked(['XIC(StartPB)FLL(Source,Fills[3],Mask);'], count=count); e.step(); e.memory.write('StartPB', True); before = self.snapshot(e)

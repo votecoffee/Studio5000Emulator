@@ -1,6 +1,6 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
-from .model import INT_BITS, ModelError, coerce
+from .model import INT_BITS, ModelError, coerce, dimensions
 from .numeric_copy import block_literal, static_reference, location, prefix
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
@@ -43,6 +43,39 @@ def converted(value, source_type, destination_type, *, ladder=False):
     return coerce(value, destination_type)
 
 
+def extend_dint_record_window(memory, key, paths, count):
+    # Every represented slot has the same size and alignment. The declaration,
+    # rather than saved data order, gives the placement of consecutive members.
+    record = memory.values[key]
+    if not isinstance(record, dict):
+        return
+    tag = memory.project.tags[key]
+    schema = memory.project.udts.get(tag.dtype.lower())
+    if (schema is None or tag.tag_class != 'Standard'
+            or schema.get('Class', 'User') != 'User' or schema.get('Family', 'NoFamily') != 'NoFamily'):
+        return
+    members = schema.findall('./Members/Member')
+    if any(member.get('DataType') != 'DINT'
+           or member.get('Hidden', 'false').lower() != 'false'
+           or member.get('AOILocal', 'false').lower() != 'false'
+           or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
+           or len(dimensions(member.get('Dimension', '0'))) > 1 for member in members):
+        return
+    names = [member.get('Name') for member in members]
+    if len(names) != len(record) or set(names) != record.keys():
+        return
+
+    last = names.index(paths[-1][0])
+    for name in names[last + 1:]:
+        value = record[name]
+        if isinstance(value, list):
+            paths.extend([name, index] for index in range(min(count - len(paths), len(value))))
+        else:
+            paths.append([name])
+        if len(paths) == count:
+            break
+
+
 def handle(engine, op, scope, *, execute=False):
     """Handle qualified numeric destinations; leave legacy aggregate fills alone."""
     project = engine.project
@@ -64,14 +97,16 @@ def handle(engine, op, scope, *, execute=False):
     if count is None:count = memory.read(op.args[2], scope)
     if type(count) is not int or not 0 <= count <= MAX_ELEMENTS:
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
-    # Capture the complete target window before writing. Keep the existing
-    # logical array/member boundary rather than assuming a native packed layout.
+    # Capture the complete target window and source before writing.
     key, paths, dtype = prefix(memory,op.args[1],scope,count,writable=True)
     memory.check_writable(op.args[1], scope)
     if count:
-        source = immediate if immediate is not None else memory.read(op.args[0], scope)
         routine = engine._executing_routine
-        value = converted(source, source_type, dtype, ladder=routine is not None and routine.kind == 'RLL')
+        ladder = routine is not None and routine.kind == 'RLL'
+        if ladder and scope not in memory.frames and dtype == 'DINT' and 0 < len(paths) < count:
+            extend_dint_record_window(memory, key, paths, count)
+        source = immediate if immediate is not None else memory.read(op.args[0], scope)
+        value = converted(source, source_type, dtype, ladder=ladder)
         for path in paths:memory.store(key, path, value)
     return True
 
@@ -221,10 +256,11 @@ def description(project):
                 zero_length='Validate the live destination reference without reading the source value',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
-                clipping_boundary='Selected logical numeric array/member or scalar; requests stop at its end, without crossing sibling members',
+                clipping_boundary='Selected logical numeric array/member or scalar, with a flat DINT base-record profile in ladder',
+                dint_base_record='A scalar explicit DINT-only UDT with visible scalar or one-dimensional members follows declaration order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
                 failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
-                remaining=['Native clipping/base-tag cross-member traversal and packed layouts',
+                remaining=['Other cross-member layouts, UDT arrays and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
                            'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])
