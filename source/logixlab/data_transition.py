@@ -1,7 +1,7 @@
 """DINT ladder DTR, including reference updates on false scans and prescan."""
 from .bit_transfer import operand, unsigned
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, ModelError
+from .model import ArrayBoundsError, ModelError, UnknownValueError
 
 
 def validate(memory, op, scope):
@@ -34,7 +34,19 @@ def execute(memory, op, power, scope):
     source, mask, reference = op.args
     # Read all required values before writing, including aliased operands.
     mask_bits = unsigned(memory, mask, scope, 32, radix=True)
-    masked = unsigned(memory, source, scope, 32, radix=True) & mask_bits if mask_bits else 0
+    try:
+        masked = unsigned(memory, source, scope, 32, radix=True) & mask_bits if mask_bits else 0
+    except UnknownValueError:
+        if mask_bits != 0xffffffff:
+            raise
+        target = memory.check_writable(reference, scope)
+        if power:
+            if memory.resolve(source, scope) != target:
+                raise
+        else:
+            key, parts, _ = target
+            memory.store(key, parts, None)
+        return False
     changed = power and masked != unsigned(memory, reference, scope, 32)
     if not power or changed:
         memory.write(reference, bit_value(masked, 'DINT'), scope)
@@ -48,7 +60,7 @@ def description():
                 true_scan='Changed comparison energizes rung-out and replaces reference with masked source',
                 false_scan='Replace reference with masked source; rung-out remains false',
                 prescan='Replace reference with masked source unless a live array subscript is out of bounds',
-                unknowns='Required unknown values fault. After address validation, a zero mask skips the source value. True rungs still require the complete prior reference; false/prescan can establish it.',
+                unknowns='After address validation, zero masks skip the source value. Full masks can copy an omitted source on false/prescan or compare the same omitted DINT on true. Required unknown values still fault.',
                 array_recovery='A cleared Type 4 Code 20 during a whole-project scan skips the reference write',
                 native_runtime_parity=False,
                 remaining=['Other controller profiles', 'Complete native operand, status and fault parity'])

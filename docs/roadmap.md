@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Full-mask DTR](data-transition.md#values-faults-and-qualification) carries omitted
+data through false scans and prescan, and resolves true comparisons when both
+operands select the same omitted DINT.
+
 [Ladder SQL and full-mask SQO](sequencer-operations.md#operand-selection) carry
 omitted source values through sequencer table loads and output writes.
 

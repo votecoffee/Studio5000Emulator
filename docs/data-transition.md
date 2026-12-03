@@ -51,11 +51,12 @@ Other controller profiles and ST/FBD calls remain unqualified.
 All three addresses are checked before the instruction reads the mask. With a
 known zero mask, the masked source is zero even when the export omits Source.
 A true rung compares this zero with the entire prior Reference and pulses
-if Reference was nonzero. False execution and prescan can establish an unknown
-Reference without a pulse. An unknown Mask, a Source selected by a nonzero
-mask, or a prior Reference required by a true rung still faults if its value is
-missing. In a whole-project
-scan, a handler can
+if Reference was nonzero. With a full 32-bit mask, false execution and prescan
+copy an omitted Source to Reference as unknown. A true rung with a full mask
+reports no change if Source and Reference resolve to the same omitted DINT,
+including through aliases and live indices. Partial masks require a known
+source, and true comparisons between distinct locations require both values.
+An omitted Mask still faults. In a whole-project scan, a handler can
 [clear a reached array subscript fault](controller-handlers.md#recover-bit-diagnostic-and-data-transition-array-faults)
 and skip the reference write. A later fault rolls back reference changes,
 downstream outputs and other writes with the existing whole-advance

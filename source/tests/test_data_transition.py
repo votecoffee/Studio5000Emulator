@@ -254,7 +254,8 @@ class DataTransitionTests(unittest.TestCase):
     def test_required_unknown_source_or_mask_faults_on_either_rung_state(self):
         for prefix in ('','AFI()'):
             for unknown in ('source','mask'):
-                e=self.checked([prefix+'DTR(Source,Mask,Dest);']);e.memory.values[unknown]=None
+                e=self.checked([prefix+'DTR(Source,Mask,Dest);'], values=(0, 255, 0))
+                e.memory.values[unknown]=None
                 before=copy.deepcopy(e.memory.values)
                 with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
                 self.assertEqual(e.memory.values,before);self.assertEqual((e.scan_count,e.time_ms),(0,0))
@@ -300,6 +301,74 @@ class DataTransitionTests(unittest.TestCase):
         m.write('Words[1]', 3)
         e.step()
         self.assertEqual(m.read('Words'), [1, 3, 999])
+
+    def omit_first_word(self, root):
+        self.array_tags(root)
+        words = root.find('./Controller/Tags/Tag[@Name="Words"]/Data/Array')
+        words.remove(words.find('Element[@Index="[0]"]'))
+
+    def test_full_mask_prescan_and_false_scan_copy_omitted_source_with_rollback(self):
+        e = self.checked([
+            'XIC(StartPB)DTR(ReferenceAlias,Mask,Words[1])OTE(RunLatch);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], mutate=self.omit_first_word)
+        m = e.memory
+        self.assertEqual(m.read('Words'), [None, None, 999])
+        m.write('Words[1]', 88)
+        m.write('SpeedSetpoint', 0)
+        before = copy.deepcopy(m.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms), (before, 0, 0))
+
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(m.read('Words'), [None, None, 999])
+        self.assertFalse(m.read('RunLatch'))
+
+        m.write('StartPB', True)
+        before = copy.deepcopy(m.values)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*ReferenceAlias'):
+            e.step()
+        self.assertEqual(m.values, before)
+        m.write('StartPB', False)
+        m.write('Words[0]', -73)
+        e.step()
+        m.write('StartPB', True)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        m.write('Words[0]', -74)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertEqual(m.read('Words'), [-74, -74, 999])
+
+    def test_full_mask_compares_same_omitted_word_through_alias_and_live_index(self):
+        e = self.checked(['XIC(StartPB)DTR(ReferenceAlias,Mask,Words[Index])OTE(RunLatch);'],
+                         mutate=self.omit_first_word)
+        m = e.memory
+        m.write('StartPB', True)
+        m.write('RunLatch', True)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        self.assertEqual(m.read('Words'), [None, 88, 999])
+
+        for index, mask, fault in ((1, -1, 'Unknown.*ReferenceAlias'),
+                                   (3, -1, 'outside bounds'),
+                                   (0, 255, 'Unknown.*ReferenceAlias')):
+            with self.subTest(index=index, mask=mask):
+                m.write('Index', index)
+                m.write('Mask', mask)
+                before = copy.deepcopy(m.values), e.scan_count, e.time_ms
+                with self.assertRaisesRegex(ModelError, fault):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+        m.write('Mask', -1)
+        m.write('Words[0]', 7)
+        m.write('Index', 1)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertEqual(m.read('Words'), [7, 7, 999])
 
     def test_zero_mask_still_checks_source_address_in_prescan_and_execution(self):
         e = self.checked(['DTR(Words[Index],0,Dest)OTE(RunLatch);'], mutate=self.array_tags)
@@ -366,8 +435,9 @@ class DataTransitionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Prescan.*budget'):e.enter_run()
         self.assertEqual(e.memory.values,before);self.assertEqual(e.prescan_count,count)
 
-    def test_unknown_prescan_source_rolls_back_and_preserves_old_reference(self):
-        e=self.checked(['DTR(Source,Mask,Dest);']);e.memory.values['source']=None;e.memory.write('Dest',37)
+    def test_required_unknown_prescan_source_rolls_back_and_preserves_old_reference(self):
+        e=self.checked(['DTR(Source,Mask,Dest);'], values=(0, 255, 0))
+        e.memory.values['source']=None;e.memory.write('Dest',37)
         before=copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'Prescan.*Unknown'):e.enter_run()
         self.assertEqual(e.memory.values,before)
