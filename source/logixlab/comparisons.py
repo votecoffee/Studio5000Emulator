@@ -193,12 +193,7 @@ def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
     def read(index):
         ref = op.args[index]
         if temporal:
-            dtype = temporal[index]
-            ticks = time_values.read_operand(memory, ref, scope)
-            if dtype == 'LINT':
-                # Legacy timestamp operands use LDT nanoseconds and calendar bounds.
-                return coerce(ticks, 'LDT')
-            return ticks * time_values.ns_per_tick(dtype)
+            return time_values.read_nanoseconds(memory, ref, scope, temporal[index])
         return integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
 
     return exact_relation(memory, op.args, scope, RELATIONS[op.name], read, temporal=bool(temporal))

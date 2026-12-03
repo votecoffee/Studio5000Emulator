@@ -192,6 +192,15 @@ def read_operand(memory, ref, scope):
     return typed[1] if typed is not None else memory.read(ref, scope, allow_time=True)
 
 
+def read_nanoseconds(memory, ref, scope, dtype):
+    """Read a qualified ladder operand in nanoseconds since the epoch or as a duration."""
+    from .model import coerce
+    ticks = read_operand(memory, ref, scope)
+    if dtype == 'LINT':
+        return coerce(ticks, 'LDT')
+    return ticks * ns_per_tick(dtype)
+
+
 def display_changes(changes, tags):
     """Keep exact ticks in the browser and HTTP history as in tag snapshots."""
     if not changes:

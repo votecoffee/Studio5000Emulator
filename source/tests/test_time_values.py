@@ -447,6 +447,83 @@ class TimeValueTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('Source', allow_time=True), 0)
 
+    def test_ladder_add_sub_accept_legacy_lint_timestamp_sources(self):
+        stamp = 1767225600000001000
+        for operation, left_type, left, right_type, right, dest, expected in (
+            ('ADD', 'LINT', stamp, 'LTIME', 1, 'LDT', stamp + 1),
+            ('ADD', 'TIME', 2, 'LINT', stamp, 'DT', stamp // 1000 + 2),
+            ('SUB', 'LINT', stamp + 1, 'DT', stamp // 1000, 'LTIME', 1),
+            ('SUB', 'LDT', stamp - 1, 'LINT', stamp, 'LTIME', -1),
+            ('SUB', 'LINT', stamp + 1000, 'LINT', stamp, 'TIME32', 1),
+            ('SUB', 'LINT', stamp + 1001, 'LTIME', 1, 'DT', stamp // 1000 + 1),
+        ):
+            with self.subTest(operation=operation, left_type=left_type, right_type=right_type, dest=dest):
+                e = fixtures.BitTransferTests.engine(
+                    self, [f'{operation}(Source,Mask,Dest);'],
+                    types=(left_type, right_type, dest), values=(left, right, 0))
+                self.assertEqual(e.blockers, [])
+                e.step()
+                self.assertEqual(e.memory.read('Dest', allow_time=True), expected)
+
+    def test_ladder_legacy_timestamp_arithmetic_rolls_back_and_retries(self):
+        stamp = 1767225600000001000
+
+        def inputs(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Raw', DataType='LINT', TagType='Base', Dimensions='4')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='LINT', Dimensions='4')
+            for index, ticks in ((0, -1), (2, stamp), (3, stamp + 999)):
+                E.SubElement(array, 'Element', Index=f'[{index}]', Value=str(ticks))
+            E.SubElement(tags, 'Tag', Name='SelectedRaw', TagType='Alias',
+                         AliasFor='Raw[SpeedSetpoint]')
+
+        e = self.checked([
+            'XIC(StartPB)ADD(SelectedRaw,LT#1ns,Dest)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/DisplayedPartCount);',
+        ], dtype='DT', values=(0, 0, 99), mutate=inputs)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 99)
+        memory.write('DisplayedPartCount', 1)
+        e.step()
+        self.assertEqual(memory.read('Dest', allow_time=True), 99)
+        memory.write('StartPB', True)
+        for index, divisor, error in ((99, 1, 'outside bounds'), (0, 1, 'LDT requires exact ticks'),
+                                      (1, 1, 'Unknown'), (2, 1, 'fractional ticks'), (3, 0, 'zero')):
+            with self.subTest(index=index, divisor=divisor):
+                memory.write('SpeedSetpoint', index)
+                memory.write('DisplayedPartCount', divisor)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+
+        memory.write('DisplayedPartCount', 4)
+        e.step()
+        self.assertEqual(memory.read('Dest', allow_time=True), stamp // 1000 + 1)
+        self.assertTrue(memory.read('RunLatch'))
+
+    def test_ladder_legacy_timestamps_require_calendar_validity_even_when_subtracting_self(self):
+        e = fixtures.BitTransferTests.engine(
+            self, ['SUB(Source,Source,Dest);'], types=('LINT', 'LINT', 'LTIME'), values=(42, 17, 99))
+        self.assertEqual(e.blockers, [])
+        for ticks, error in ((None, 'Unknown'), (time_values.BOUNDS['LDT'][1] + 1, 'LDT requires exact ticks')):
+            with self.subTest(ticks=ticks):
+                e.memory.values['source'] = ticks
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual(e.memory.read('Dest', allow_time=True), 99)
+        e.memory.write('Source', time_values.BOUNDS['LDT'][1])
+        e.step()
+        self.assertEqual(e.memory.read('Dest', allow_time=True), 0)
+
+        e = self.checked(['SUB(Source,Mask,Dest);'], dtype='LINT', values=(-10, 7, 0))
+        e.step()
+        self.assertEqual(e.memory.read('Dest'), -17)
+        e = fixtures.BitTransferTests.engine(
+            self, ['AFI()ADD(Source,Mask,Dest);'], types=('LINT', 'LINT', 'DT'), values=(0, 0, 0))
+        self.assertTrue(any('two timestamps' in problem for problem in e.blockers))
+
     def test_ladder_temporal_subtracts_same_omitted_cell_after_live_index_checks(self):
         e = self.checked([
             'XIC(StartPB)SUB(FirstTick,Packet.Ticks[SpeedSetpoint],Dest)OTE(RunLatch);',

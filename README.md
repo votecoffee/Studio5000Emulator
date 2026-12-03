@@ -161,6 +161,8 @@ exact same-type and widening conversions.
 Try TemporalMathEnabled with TemporalMathIndex=1, including exact result conversions.
 The six direct ladder relations also compare [legacy LINT timestamps](docs/time-date-storage.md#comparing-legacy-lint-timestamps)
 with DT or LDT using exact nanoseconds.
+Ladder [ADD and SUB](docs/time-date-storage.md#legacy-lint-source-tags)
+accept those legacy timestamps as sources when writing a time or date tag.
 [Checked integer math](docs/scalar-math.md#checked-integer-input-conversions) now
 accepts narrower or mixed-signedness results when inputs and results fit exactly.
 Try CheckedMathEnabled with CheckedMathIndex=1 in **Integer lab**.

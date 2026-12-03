@@ -138,6 +138,20 @@ declared destination precision and check its range.
 | ADD or SUB | One timestamp and one duration | Timestamp |
 | SUB | Two timestamps | Signed elapsed duration |
 
+### Legacy LINT source tags
+
+With a temporal destination, either source can be a scalar LINT tag holding
+UTC nanoseconds. It is treated as a timestamp and checked against the LDT
+calendar range before calculating the result. For example,
+`ADD(LegacyStamp,LT#1ns,NextStamp)` advances a legacy timestamp by one
+nanosecond when NextStamp is LDT. `SUB(NewStamp,LegacyStamp,Elapsed)` can
+write a signed LTIME duration. The destination must be a temporal tag to
+select this profile. All-LINT arithmetic retains its signed integer semantics.
+An omitted LINT must be supplied even if both sources refer to the same tag,
+because the operation still has to check the calendar range.
+
+### Precision and lifecycle
+
 SUB preserves source order. ADD of two timestamps is rejected. The
 signed-duration result for two timestamps is the emulator's interpretation
 of timestamp subtraction. An exact result can combine sub-microsecond sources
@@ -150,8 +164,9 @@ both source addresses still have to resolve.
 Structural validation checks both source types, scalar shape, destination
 permissions and literal bounds. False rungs and prescan skip saved source
 values and live indices. Reached operations can write unknown destinations
-and preserve unwritten siblings. LINT remains available through the separate
-MOV bridge. See installed v35 help 14623 (ADD), 14616 (SUB) and 414477 and
+and preserve unwritten siblings. Legacy LINT microseconds can use the
+separate raw MOV bridge into DT first. See installed v35 help 14623 (ADD),
+14616 (SUB) and 414477 and
 [Rockwell's time and date rules](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/time-and-date-data-types.html).
 
 In **Data Lab**, enable TimeDateDemo and step. The TimeAndDate routine copies

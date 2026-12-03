@@ -65,10 +65,10 @@ def time_arithmetic(engine, op, scope, *, execute=False):
         raise ModelError('Time/date arithmetic requires one scalar destination')
 
     sources = op.args[:2]
-    types = [time_values.operand_type(memory, ref, scope) for ref in sources]
-    if any(source not in time_values.TYPES for source in types):
-        raise ModelError('Time/date arithmetic requires time/date source operands')
-    timestamps = sum(source in time_values.DATE_TYPES for source in types)
+    types = [time_values.operand_type(memory, ref, scope, include_lint=True) for ref in sources]
+    if None in types:
+        raise ModelError('Time/date arithmetic requires time/date source operands or scalar LINT timestamp tags')
+    timestamps = sum(source in time_values.DATE_TYPES or source == 'LINT' for source in types)
     if op.name == 'ADD' and timestamps == 2:
         raise ModelError('Time/date ADD cannot sum two timestamps')
     if (dtype in time_values.DATE_TYPES) != (timestamps == 1):
@@ -77,10 +77,12 @@ def time_arithmetic(engine, op, scope, *, execute=False):
 
     if execute:
         try:
-            left, right = (time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(source)
+            left, right = (time_values.read_nanoseconds(memory, ref, scope, source)
                            for ref, source in zip(sources, types))
         except UnknownValueError:
-            if (op.name != 'SUB' or any(time_values.literal(ref) is not None for ref in sources)
+            # An omitted raw LINT cannot establish that its value fits the LDT calendar.
+            if (op.name != 'SUB' or 'LINT' in types
+                    or any(time_values.literal(ref) is not None for ref in sources)
                     or memory.resolve(sources[0], scope) != memory.resolve(sources[1], scope)):
                 raise
             result = 0
