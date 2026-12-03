@@ -105,6 +105,27 @@ class DeleteWindowTests(unittest.TestCase):
                     e.memory.write(tag, value)
                 self.fault(e, 'DELETE|LEN|Unknown')
 
+    def test_zero_quantity_faults_before_reading_bytes_and_retries_when_corrected(self):
+        e = self.checked(['MOV(77,SpeedCommand);',
+                          'XIC(StartPB)DELETE(SourceA,Qty,4,Dest);'])
+        e.memory.write('Qty', 0)
+        self.unknown(e, 3, 3)
+        e.step()
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
+        e.memory.write('StartPB', True)
+        self.fault(e, 'DELETE: Type 4 Code 56:.*positive quantity')
+        e.memory.write('Qty', 3)
+        e.step()
+        self.assertEqual(e.memory.string('Dest'), 'ABCABC')
+        self.assertEqual(e.memory.read('SpeedCommand'), 77)
+
+    def test_zero_quantity_still_checks_source_length_before_the_range(self):
+        e = self.checked(['DELETE(SourceA,0,1,Dest);'])
+        e.memory.write('SourceA.LEN', 83)
+        self.fault(e, 'DELETE: Type 4 Code 51:.*LEN')
+        e.memory.write('SourceA.LEN', 9)
+        self.fault(e, 'DELETE: Type 4 Code 56:.*positive quantity')
+
     def test_false_ladder_and_unreached_st_skip_unknown_metadata(self):
         for st, text in ((False, 'AFI()DELETE(SourceA,Qty,Start,Dest);'),
                          (True, 'IF FALSE THEN DELETE(SourceA,Qty,Start,Dest); END_IF;')):

@@ -238,9 +238,9 @@ def description():
                     writes='Complete logical string writes establish unknown LEN/active DATA while preserving unused bytes and other elements',
                     array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips the instruction result write',
                     capacity_diagnostics='Qualified ladder CONCAT continues with Type 4 Code 51 on invalid oversized LEN or output clipping. MID, DELETE, LOWER and UPPER can diagnose Type 4 Code 52 from result size before reading bytes. Modeled capacity faults outside CONCAT roll back the advance.',
-                    position_diagnostics='Ladder FIND, INSERT, MID and DELETE report Type 4 Code 56 for documented invalid ranges and roll back the advance',
+                    position_diagnostics='Ladder FIND, INSERT, MID and DELETE report Type 4 Code 56 for documented invalid ranges, including zero DELETE quantity, and roll back the advance',
                     comparisons='Scheduled ladder CMP can decide string relations from valid lengths or a decisive byte; both logical operands remain required',
-                    excluded='New algorithms, empty-search/zero-delete edge behavior, broader types/encoding/controller rules and native status/fault/lifecycle parity',
+                    excluded='New algorithms, empty-search edge behavior, broader types/encoding/controller rules and native status/fault/lifecycle parity',
                     native_runtime_parity=False),
                 remaining=['Empty FIND search', 'Zero-quantity DELETE', 'INSERT beyond active text plus one',
                            'Native minor faults and math/status parity', 'FBD execution'])

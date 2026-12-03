@@ -1762,10 +1762,8 @@ class Memory:
         data, length = self._string_data(ref, scope)
         first = start - 1
         end = first + count
-        if not 1 <= start <= len(data) or count < 0 or end > length:
+        if not 1 <= start <= len(data) or count <= 0 or end > length:
             raise StringPositionError('DELETE requires positive quantity within the active source string')
-        if count == 0:
-            raise ModelError('DELETE requires positive quantity within the active source string')
         if destination is not None:
             self._check_string_result_size(destination, length - count, scope)
         return self._decode_string_data(data[:first] + data[end:length])

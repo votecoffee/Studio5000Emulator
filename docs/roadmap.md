@@ -1867,6 +1867,8 @@ Transfers use each field's actual width and preserve partial destination bytes.
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known
 bytes rule out all candidates. Ambiguous searches still fault transactionally.
+[Ladder DELETE](string-operations.md#ladder-capacity-diagnostics) reports
+Type 4 Code 56 for a reached zero quantity.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise

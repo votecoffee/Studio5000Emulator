@@ -4755,6 +4755,8 @@ class ProgramFaultTests(unittest.TestCase):
             ('MID(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', -1, 56),
             ('MID(LabText[0],3,LabPositions[0],LabTextResults[0])', 'LabPositions[0]', 9, 56),
             ('DELETE(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', -1, 56),
+            ('DELETE(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', 0, 56),
+            ('DELETE(LabText[0],16#0000 0000,1,LabTextResults[0])', 'LabText[0]', 'abc', 56),
             ('DELETE(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', 10, 56),
         )
         for instruction, operand, value, code in cases:
@@ -4804,7 +4806,6 @@ class ProgramFaultTests(unittest.TestCase):
             ('FIND(LabText[0],LabText[1],1,LabValues[0])', 'LabText[1]', '', 'nonempty'),
             ('INSERT(LabText[0],LabText[1],LabPositions[0],LabTextResults[0])',
              'LabPositions[0]', 11, 'modeled active string boundary'),
-            ('DELETE(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', 0, 'positive quantity'),
             ('MID(LabText[0],LabPositions[0],1,LabTextResults[0])', 'LabPositions[0]', None, 'unknown'),
         ):
             with self.subTest(instruction=instruction, operand=operand, value=value):
