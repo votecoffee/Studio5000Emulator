@@ -51,6 +51,12 @@ indices. Zero masks skip compared-source and output references after the
 reached row address is checked. Held SQO/SQL still consume current data on
 every true call when their row is valid.
 
+SQL loads an omitted source as an unknown DINT row. SQO can propagate an
+omitted row to the selected output with a full 32-bit mask. A partial mask
+needs the row and the previous destination value. SQI needs known compared
+values for a nonzero mask. Live indices must resolve wherever the instruction
+selects an operand. The same rollback rules apply to writes of unknown values.
+
 ## Errors and limits
 
 SQO/SQL clear ER on a new enable edge; SQI clears ER on a true evaluation.

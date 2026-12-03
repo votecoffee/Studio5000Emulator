@@ -1,7 +1,7 @@
 """Bounded DINT ladder sequencers with canonical table references and CONTROL."""
 from . import bit_transfer, control_operations as controls
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, BlockExtentError, ModelError
+from .model import ArrayBoundsError, BlockExtentError, ModelError, UnknownValueError
 
 INSTRUCTIONS = frozenset(('SQI', 'SQO', 'SQL'))
 
@@ -145,17 +145,31 @@ def _execute_powered(memory, op, scope, obj, set_control):
         set_control(ER=True)
         return n == 'SQO'
     if n == 'SQL':
-        memory.store(key, paths[0], source_value(memory, a[1], scope))
+        try:
+            value = source_value(memory, a[1], scope)
+        except UnknownValueError:
+            # A missing payload can be loaded; a missing subscript still faults.
+            memory.resolve(a[1], scope)
+            value = None
+        memory.store(key, paths[0], value)
         return True
     width = bit_transfer.operand(memory, a[1], scope, radix=True)
     mask = bit_transfer.unsigned(memory, a[1], scope, width, radix=True)
     if not mask:return True
-    source = memory.read(memory.address(key, paths[0]))
+    full_mask = mask == 0xffffffff
+    try:
+        source = memory.read(memory.address(key, paths[0]))
+    except UnknownValueError:
+        if n != 'SQO' or not full_mask:
+            raise
+        output_key, output_parts, _ = memory.check_writable(a[2], scope)
+        memory.store(output_key, output_parts, None)
+        return True
     if type(source) is not int:raise ModelError('Sequencer table row is unknown or not DINT')
     if n == 'SQI':
         value = source_value(memory,a[2],scope)
         return (source & mask) == (value & mask)
-    old = 0 if mask == 0xffffffff else memory.read(a[2], scope)
+    old = 0 if full_mask else memory.read(a[2], scope)
     memory.write(a[2], bit_value((old & ~mask) | (source & mask), 'DINT'), scope)
     return True
 
@@ -173,6 +187,7 @@ def description():
                 starting_references='Aliases and bounded indirect starts; no CONTROL.POS-dependent subscripts; false/invalid CONTROL calls do not consume live table indices',
                 selection='Structural preflight for table, mask and payload references; false/invalid-state paths skip live mask/source/destination indices',
                 zero_mask='Row address checked first; zero mask skips row values and live compared-source/output references',
+                omitted_values='SQL can load an omitted source; SQO can propagate an omitted row with a full DINT mask.',
                 control_selection='Actual CONTROL address still required at runtime; SQO/SQL prescan sets actual EN; held true calls consume live data without advancing again',
                 aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',
                 array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20. Original CONTROL fields are restored, with ER set for SQL member row overruns.',

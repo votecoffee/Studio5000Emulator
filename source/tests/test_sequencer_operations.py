@@ -181,7 +181,7 @@ class SequencerTests(unittest.TestCase):
                             'SQI(Queue[Ctl.POS],-1,Incoming,Ctl,?,?);','SQO(Queue[0],-1,Queue[1],Ctl,?,?);',
                             'SQO(Queue[0],-1,Outgoing,Ctl,3,Incoming);'):
             self.assertTrue(self.engine([instruction],length=3).blockers)
-        e=self.checked(['SQL(Queue[0],Incoming,Ctl,?,?);'],length=3);e.memory.values['incoming']=None
+        e=self.checked(['SQI(Queue[0],-1,Incoming,Ctl,?,?);'],length=3);e.memory.values['incoming']=None
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
 
     def test_v35_5580_profile_required_and_report_exposes_remaining_forms(self):

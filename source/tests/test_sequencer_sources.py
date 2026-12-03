@@ -53,7 +53,14 @@ class SequencerSourceTests(unittest.TestCase):
     def test_false_invalid_control_and_zero_masks_skip_live_narrow_references(self):
         for dtype in ('SINT','INT','DINT'):
             e=self.checked(['XIC(StartPB)SQL(Queue[0],Samples[PayloadIndex],Ctl,?,?);'],source_type=dtype);e.enter_run();e.step()
-            e.memory.write('StartPB',True);self.fault(e,'outside bounds');e.memory.write('PayloadIndex',1);self.fault(e,'Unknown');e.memory.write('Samples[1]',-1);e.step();self.assertEqual(e.memory.read('Queue[1]'),-1)
+            e.memory.write('StartPB', True)
+            self.fault(e, 'outside bounds')
+            e.memory.write('PayloadIndex', 1)
+            e.step()
+            self.assertEqual(e.memory.read('Queue'), [-1, None, 0, 999])
+            e.memory.write('Samples[1]', -1)
+            e.step()
+            self.assertEqual(e.memory.read('Queue')[1], -1)
             e=self.checked(['SQI(Queue[0],0,Samples[PayloadIndex],Ctl,?,?)OTE(RunLatch);'],source_type=dtype);e.memory.values['queue'][0]=None;e.step();self.assertTrue(e.memory.read('RunLatch'))
             for op in ('SQL','SQI'):
                 call='SQL(Queue[0],Samples[PayloadIndex],Ctl,?,?);' if op=='SQL' else 'SQI(Queue[0],-1,Samples[PayloadIndex],Ctl,?,?);'

@@ -34,8 +34,9 @@ Structural preflight validates types, shapes, references, permissions and
 immediate bounds without reading saved values or dynamic indices. False and
 invalid-CONTROL paths skip live payload references. SQI zero masks skip row and
 compared-source values and references after the reached row is checked. SQL
-full writes establish unknown selected rows. SQO full masks establish unknown
-DINT results; partial masks require preserved destination bits.
+can write a known or omitted source to the selected row. A full SQO mask
+copies a known or omitted row to its DINT destination. Partial SQO masks
+require the source row and the previous destination value.
 
 The reached row may be startup row zero or a cyclic row from 1 through LEN.
 Held SQL reloads, held SQO writes and SQI comparisons use that row. Aliases,

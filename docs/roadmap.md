@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder SQL and full-mask SQO](sequencer-operations.md#operand-selection) carry
+omitted source values through sequencer table loads and output writes.
+
 [SWPB in ladder and ST](numeric-conversions.md#byte-orders) propagates omitted
 source values through byte swaps and INT-to-DINT sign extension.
 

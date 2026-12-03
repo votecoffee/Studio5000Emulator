@@ -963,7 +963,9 @@ and INC transforms/searches with per-CONTROL progress. **AOI file lab** shows
 two independent scaled arrays, local scratch data and match inhibition.
 Choose **Control lab** to inspect shifts and queues. **Sequence lab** demonstrates
 a stack plus [DINT SQO/SQI/SQL](docs/sequencer-operations.md) for masked pattern
-outputs, feedback comparison and teaching a table. [Sequencer references and AOIs](docs/sequencer-references.md)
+outputs, feedback comparison and teaching a table. SQL carries omitted source
+values into the table. Full-mask SQO carries omitted rows to the output.
+[Sequencer references and AOIs](docs/sequencer-references.md)
 add alias/indirect starts, caller-scope indices and independent InOut/local tables.
 One-dimensional tables resolve the current row directly, including at large
 CONTROL.POS values.

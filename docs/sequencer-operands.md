@@ -25,13 +25,14 @@ paths also skip them while applying their established ER/data-retention policy.
 
 Reached SQI and SQO paths check the selected row address before reading
 the actual mask. A zero mask skips table-row values and live compared-source
-or SQO-output references. A nonzero mask requires
-the selected known table row and the actual compared input or writable output.
-Full-mask SQO writes establish unknown destinations. Partial masks require
-known old output bits to preserve them.
+or SQO-output references. A nonzero SQI mask requires both compared values.
+For SQO, a full 32-bit mask replaces the destination with the selected row,
+including an omitted row. Partial masks require the row and the previous
+output value.
 
 SQL checks the reached row against the selected array or member before
-reading its source. Held true SQL
+reading its source. An omitted source writes an unknown row. Any index needed
+to select a source or destination must resolve. Held true SQL
 calls reload current data, and held true SQO calls reapply the current row and
 mask to the current destination. Their POS does not advance again without a
 new enable edge. A changed indirect payload or mask index therefore matters
@@ -52,8 +53,8 @@ Aliases, constant sources and supported AOI local/InOut references retain
 canonical storage and frame scope. In whole-project ladder scans, a handler
 can [clear a reached subscript or SQL row fault](controller-handlers.md#recover-sequencer-array-faults)
 after the emulator restores CONTROL. The skipped instruction leaves table and
-destination values untouched. Unrecovered faults, unknown consumed values and
-later errors still roll back data, flags, time, scheduler and AOI bindings.
+destination values untouched. Unrecovered faults, required unknown values and
+later errors roll back data, flags, time, scheduler and AOI bindings.
 Completed prescan is a separate boundary.
 
 SQI/SQO set ER when the reached row falls outside the table. All three

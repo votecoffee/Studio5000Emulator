@@ -96,9 +96,14 @@ class SequencerOperandTests(unittest.TestCase):
         e = self.checked(['XIC(StartPB)SQL(Queue[0],Samples[PayloadIndex],Ctl,?,?);'], length=2, queue=(10, 0, 0, 999))
         e.step(); e.memory.write('StartPB', True); before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError, 'outside bounds'):e.step()
-        self.assertEqual(self.snapshot(e), before); e.memory.write('PayloadIndex', 0); before = self.snapshot(e)
-        with self.assertRaisesRegex(ModelError, 'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e), before); e.memory.write('Samples[0]', -41); e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('PayloadIndex', 0)
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [10, None, 0, 999])
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        e.memory.write('Samples[0]', -41)
+        e.step()
+        self.assertEqual(e.memory.read('Queue')[1], -41)
         e.memory.write('PayloadIndex', 1); e.memory.write('Samples[1]', 55); e.step()
         self.assertEqual(e.memory.read('Queue'), [10, 55, 0, 999]); self.assertEqual(e.memory.read('Ctl.POS'), 1)
         e.memory.write('PayloadIndex', 99); before = self.snapshot(e)
@@ -133,6 +138,46 @@ class SequencerOperandTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModelError, 'Unknown'):e.step()
                 self.assertEqual(self.snapshot(e), before); e.memory.write('Outputs[1]', 0x120000); e.step()
                 self.assertEqual(e.memory.read('Outputs')[1], 0x12000a)
+
+    def test_sql_and_sqo_keep_omitted_data_and_roll_back_failed_scans(self):
+        e = self.checked([
+            'XIC(StartPB)SQL(Queue[0],Samples[PayloadIndex],Ctl,?,?)'
+            'SQO(Queue[0],Masks[0],Outputs[OutputIndex],Ctl,?,?)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], length=2, queue=(10, 20, 30, 999))
+        for tag, value in (('Masks[0]', -1), ('Outputs[1]', 91),
+                           ('Outputs[2]', 99), ('SpeedSetpoint', 1)):
+            e.memory.write(tag, value)
+        # Omitting the index itself must still fault. The omitted payload is Samples[1].
+        e.memory.values['payloadindex'] = None
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [10, 20, 30, 999])
+        e.memory.write('StartPB', True)
+        for expected, repairs in (
+            ('Unknown.*PayloadIndex', []),
+            ('outside bounds', [('PayloadIndex', 1)]),
+            (r'Unknown.*[Qq]ueue\[1\]', [('OutputIndex', 1), ('Masks[0]', 255)]),
+            ('zero', [('Masks[0]', -1), ('SpeedSetpoint', 0)]),
+        ):
+            with self.subTest(fault=expected):
+                for tag, value in repairs:
+                    e.memory.write(tag, value)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, expected):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [10, None, 30, 999])
+        self.assertEqual(e.memory.read('Outputs'), [None, None, 99])
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        e.memory.write('Samples[1]', -73)
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [10, -73, 30, 999])
+        self.assertEqual(e.memory.read('Outputs'), [None, -73, 99])
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
 
     def test_runtime_checks_control_addresses_after_prescan(self):
         for text in ('SQO(Queue[0],0,Outgoing,Controls[PayloadIndex],?,?);',
@@ -172,16 +217,18 @@ class SequencerOperandTests(unittest.TestCase):
             for name in ('Masks', 'Values'):E.SubElement(record, 'ArrayMember', Name=name, DataType='DINT', Dimensions='3')
         for text in d.findall('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text'):
             text.text = text.text.replace('16#FF', 'Masks[Pick]').replace(',Value,', ',Values[Pick],')
+            if text.text == 'MOV(Scratch[2],LocalValue);':
+                text.text = 'NOP();'  # Observe the omitted row before an instruction consumes it.
 
     def test_aoi_local_operands_are_lazy_independent_and_restore_bindings(self):
         fixture = aoi.AOISequencerTests(); fixture.setUp(); self.addCleanup(fixture.doCleanups)
         e = fixture.checked(self.aoi_operands); e.step()
-        for tag, value in [('DriverA.Pick', 1), ('DriverA.Masks[1]', -1), ('DriverA.Values[1]', 61), ('DriverB.Masks[2]', -1), ('DriverB.Values[2]', 71), ('Step', True), ('Teach', True)]:e.memory.write(tag, value)
+        for tag, value in [('DriverA.Pick', 1), ('DriverA.Masks[1]', -1), ('DriverB.Masks[2]', -1), ('DriverB.Values[2]', 71), ('Step', True), ('Teach', True)]:e.memory.write(tag, value)
         before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError, 'outside bounds'):e.step()
         self.assertEqual(self.snapshot(e), before); e.memory.write('DriverB.Pick', 2); e.step()
         self.assertEqual((e.memory.read('OutputsA'), e.memory.read('OutputsB')), (1, 8))
-        self.assertEqual((e.memory.read('LearnedA[2]'), e.memory.read('LearnedB[3]')), (61, 71))
+        self.assertEqual((e.memory.read('LearnedA')[2], e.memory.read('LearnedB[3]')), (None, 71))
         e.memory.write('DriverA.Values[1]', 81); e.step(); self.assertEqual(e.memory.read('LearnedA[2]'), 81); self.assertEqual(e.memory.read('TeachA.POS'), 1)
 
     def test_structural_type_bounds_permissions_and_profile_guards_remain(self):
