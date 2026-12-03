@@ -570,7 +570,8 @@ first unavailable sample offset and retain the result. A false rung or RES
 rearms STD.
 [SRT range recovery](docs/controller-handlers.md#recover-sort-and-statistics-array-faults)
 raises Type 4 Code 20 when LEN extends past the selected dimension or member,
-so a handler can repair the range before the next sort.
+so a handler can repair the range. A member overrun sets CONTROL.ER, which
+logic clears before the next sort.
 
 [Sequencer operand selection](docs/sequencer-operands.md) defers dormant mask
 and payload indices while preserving held output and teach updates. SQI,

@@ -160,9 +160,10 @@ scan.
 
 AVE, STD and SRT preserve their result and CONTROL record when a selected
 array address faults. An SRT window that extends past the selected dimension
-also qualifies for Type 4 Code 20 recovery. AVE and STD retain their existing
-CONTROL error handling when a valid one-dimensional start has fewer than LEN
-elements and the result address is valid.
+also qualifies for Type 4 Code 20 recovery. A member overrun sets SRT's
+CONTROL.ER through the same recovery path. AVE and STD latch their range
+error when the selected dimension has fewer than LEN elements from a valid
+start and the result address is valid.
 
 FAL and FSC recover reached array faults in ALL, numeric and INC modes.
 Recovery restores the faulting call's CONTROL record and any partial FAL
@@ -656,8 +657,9 @@ inhibited calls continue to skip live array and result operands
 according to the instruction. The CONTROL address is still required.
 
 SRT also raises Type 4 Code 20 when LEN extends beyond the selected
-array dimension or member. The array and CONTROL retain their values for
-the handler. A cleared fault leaves the edge available for a later call.
+array dimension or member. The handler sees the original array and cursor.
+A member overrun sets CONTROL.ER before the handler runs. After repairing
+the range, clear ER to retry on a later call.
 Unknown consumed values use scan rollback. [AVE error latches](array-statistics.md#ave-error-latches) and
 [STD range overruns](array-statistics.md#std-range-overruns) preserve results
 and continue without invoking a fault handler, including when LEN exceeds

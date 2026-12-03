@@ -161,7 +161,9 @@ class ArraySortTests(unittest.TestCase):
         e=self.checked(['SRT(Packet1.Values[0],0,AliasControl,?,?);'],mutate=member);e.step()
         self.assertEqual(e.memory.read('Packet1.Values'),[2,4,6,8]);self.assertEqual(e.memory.read('Packet1.Guard'),999)
         e=self.checked(['SRT(Packet1.Values[0],0,Ctl,?,?);'],length=5,mutate=member)
+        before = copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'boundary'):e.step()
+        self.assertEqual(e.memory.values, before)
 
     def test_unqualified_types_references_dimensions_and_arities_block(self):
         for dtype in ('LINT','USINT','UINT','UDINT','ULINT'):

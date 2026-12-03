@@ -9,6 +9,10 @@ from .real_math import real
 INSTRUCTIONS = frozenset(('AVE', 'STD'))
 
 
+class SortMemberExtentError(ArrayBoundsError):
+    """A sort window extends past the selected array member."""
+
+
 class StatisticsExtentError(ModelError):
     """A valid start whose requested window extends past the selected dimension."""
     def __init__(self, instruction, key, prefix, position):
@@ -55,7 +59,8 @@ def selected_region(memory, op, scope, count, *, writable, references):
     available = shape[dimension] - indices[dimension]
     if count > available:
         if op.name == 'SRT':
-            raise ArrayBoundsError('SRT LEN exceeds the selected dimension/member boundary (Type 4 Code 20)')
+            fault = SortMemberExtentError if prefix else ArrayBoundsError
+            raise fault('SRT LEN exceeds the selected dimension/member boundary (Type 4 Code 20)')
         if op.name in INSTRUCTIONS:
             raise StatisticsExtentError(op.name, key, prefix, available)
         raise ModelError('Statistics exceed the selected dimension/member boundary')

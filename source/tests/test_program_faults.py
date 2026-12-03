@@ -369,11 +369,11 @@ def add_array_calculation_tags(root):
         ET.SubElement(array,'Element',Index=f'[{index}]',Value=value)
 
 
-def nested_aoi_array_calculation_fixture(root, work, **fault_options):
+def nested_aoi_array_calculation_fixture(root, work, *, window='LabQueue', **fault_options):
     nested_aoi_array_fault_fixture(root, work=work, **fault_options)
     add_array_calculation_tags(root)
     bind_nested_aoi_inouts(root, ('RecordData', 'CONTROL', 'LabRecords'),
-                           ('Window', 'DINT', 'LabQueue'),
+                           ('Window', 'DINT', window),
                            ('StatsResult', 'REAL', 'LabStats'))
 
 
@@ -404,11 +404,20 @@ def nested_aoi_file_all_fault_fixture(root, work):
         'MOV(LabRecords[0].POS,FaultWords[5])MOV(2,LabRecords[0].LEN);')
 
 
-def sort_extent_fault_fixture(root):
-    ladder_fault_fixture(root, handler_tail='MOV(1,LabIndex);')
+def sort_extent_fault_fixture(root, *, member=False):
+    ladder_fault_fixture(root, handler_tail='MOV(1,LabIndex);',
+                         main_tail='XIC(PartSensor)RES(LabRecords[0]);' if member else None)
     add_array_calculation_tags(root)
-    root.find('./Controller/Tags/Tag[@Name="LabIndex"]/Data/DataValue').set('Value', '4')
-    set_fault_instruction(root, 'SRT(LabQueue[LabIndex],0,LabRecords[0],?,?)')
+    tags = root.find('./Controller/Tags')
+    tags.find('Tag[@Name="LabIndex"]/Data/DataValue').set('Value', '4')
+    tags.find('Tag[@Name="FaultWitness"]/Data/DataValue').set('Value', '0')
+    root.find('.//Routine[@Name="RecoverMove"]/RLLContent/Rung/Text').text = (
+        'XIC(LabRecords[0].ER)OTE(FaultWitness);')
+    table = 'LabQueue'
+    if member:
+        wrap_fault_array_member(root, table, 'SortPacket')
+        table += '.Slots'
+    set_fault_instruction(root, f'SRT({table}[LabIndex],0,LabRecords[0],?,?)')
 
 
 def add_string_recovery_tags(root):
@@ -1198,13 +1207,23 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertEqual(engine.memory.read('SpeedCommand'), 125)
                     self.assertIs(engine.last_cleared_program_fault, fault)
 
-    def test_nested_aoi_sort_faults_leave_window_and_control_untouched(self):
+    def test_nested_aoi_sort_faults_leave_window_intact_and_latch_member_error(self):
         work = 'SRT(Window[Index+1],0,RecordData[0],?,?)MOV(Window[1],Scaled)'
-        for index, diagnostic in ((4, 'Array index outside bounds'),
-                                  (3, 'SRT LEN exceeds the selected dimension/member boundary')):
-            with self.subTest(index=index):
+        for member, index, diagnostic in (
+            (False, 4, 'Array index outside bounds'),
+            (False, 3, 'SRT LEN exceeds the selected dimension/member boundary'),
+            (True, 3, 'SRT LEN exceeds the selected dimension/member boundary'),
+        ):
+            with self.subTest(member=member, index=index):
                 self.setUp()
-                engine = self.engine(mutate=lambda root:nested_aoi_array_calculation_fixture(root, work))
+                table = 'LabQueue.Slots' if member else 'LabQueue'
+
+                def configure(root):
+                    nested_aoi_array_calculation_fixture(root, work, window=table)
+                    if member:
+                        wrap_fault_array_member(root, 'LabQueue', 'SortPacket')
+
+                engine = self.engine(mutate=configure)
                 self.assertEqual(engine.blockers, [])
                 engine.enter_run()
                 before = copy.deepcopy(engine.memory.read('LabRecords'))
@@ -1215,19 +1234,23 @@ class ProgramFaultTests(unittest.TestCase):
                 fault = engine.last_cleared_program_fault
                 self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4,20,'LABWRAPPER'))
                 self.assertIn(f'AOI:LabScale/Logic, SRT: {diagnostic}', fault['detail'])
-                self.assertEqual(engine.memory.read('LabQueue'), [99,6,2,4,77])
-                self.assertEqual(engine.memory.read('LabRecords'), before)
+                self.assertEqual(engine.memory.read(table), [99,6,2,4,77])
+                self.assertEqual(engine.memory.read('LabRecords'), [before[0] | dict(ER=member), before[1]])
                 self.assertEqual(engine.memory.read('LabIndex'), 0)
                 self.assertEqual(engine.memory.read('SpeedCommand'), 51)
+                if member:
+                    engine.memory.write('LabRecords[0].ER', False)
                 engine.step()
-                self.assertEqual(engine.memory.read('LabQueue'), [99,2,4,6,77])
+                self.assertEqual(engine.memory.read(table), [99,2,4,6,77])
                 self.assertEqual(engine.memory.read('LabRecords'),
                                  [before[0] | dict(EN=True, DN=True), before[1]])
                 self.assertEqual(engine.memory.read('SpeedCommand'), 114)
                 engine.memory.write('LabIndex', 4)
                 engine.step()
-                self.assertEqual(engine.memory.read('LabQueue'), [99,2,4,6,77])
+                self.assertEqual(engine.memory.read(table), [99,2,4,6,77])
                 self.assertIs(engine.last_cleared_program_fault, fault)
+                if member:
+                    self.assertEqual(engine.memory.read('LabQueue.Guard'), 777)
 
     def test_nested_aoi_statistics_extent_checks_result_before_latching_error(self):
         for name in ('AVE', 'STD'):
@@ -4484,29 +4507,46 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_sort_extent_fault_preserves_control_and_retries_after_start_repair(self):
-        engine = self.engine(mutate=sort_extent_fault_fixture)
-        self.assertEqual(engine.blockers, [])
-        memory = engine.memory
-        engine.step()
-        saved = memory.read('LabRecords')
-        memory.write('StartPB', True)
-        memory.write('SpeedCommand', 50)
-        engine.step()
-        fault = engine.last_cleared_program_fault
-        self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, 'SRT'))
-        self.assertIn('LEN exceeds the selected dimension/member boundary', fault['detail'])
-        self.assertEqual(memory.read('LabRecords'), saved)
-        self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
-        self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
-        self.assertEqual(memory.read('SpeedCommand'), 51)
+        for member in (False, True):
+            with self.subTest(member=member):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: sort_extent_fault_fixture(root, member=member))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                table = 'LabQueue.Slots' if member else 'LabQueue'
+                engine.step()
+                saved = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                memory.write('SpeedCommand', 50)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, 'SRT'))
+                self.assertIn('LEN exceeds the selected dimension/member boundary', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(ER=member), saved[1]])
+                self.assertIs(memory.read('FaultWitness'), member)
+                self.assertEqual(memory.read(table), [99, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
+                self.assertEqual(memory.read('SpeedCommand'), 51)
 
-        engine.step()
-        self.assertEqual(memory.read('LabQueue'), [99, 2, 4, 6, 77])
-        self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(EN=True, DN=True), saved[1]])
-        memory.write('LabIndex', 999)
-        engine.step()
-        self.assertIs(engine.last_cleared_program_fault, fault)
-        self.assertEqual(memory.read('LabQueue'), [99, 2, 4, 6, 77])
+                if member:
+                    engine.step()
+                    self.assertEqual(memory.read(table), [99, 6, 2, 4, 77])
+                    self.assertTrue(memory.read('LabRecords[0].ER'))
+                    memory.write('PartSensor', True)
+                    engine.step()
+                    memory.write('PartSensor', False)
+                    self.assertEqual(memory.read(table), [99, 6, 2, 4, 77])
+                    self.assertEqual(memory.read('LabRecords'), saved)
+
+                engine.step()
+                self.assertEqual(memory.read(table), [99, 2, 4, 6, 77])
+                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(EN=True, DN=True), saved[1]])
+                memory.write('LabIndex', 999)
+                engine.step()
+                self.assertIs(engine.last_cleared_program_fault, fault)
+                self.assertEqual(memory.read(table), [99, 2, 4, 6, 77])
+                if member:
+                    self.assertEqual(memory.read('LabQueue.Guard'), 777)
 
     def test_std_extent_error_continues_without_invoking_a_fault_handler(self):
         def configure(root):

@@ -40,8 +40,10 @@ unchanged LEN/POS may still supply loop bounds.
 
 In a whole-project ladder scan, a handler can
 [clear a reached array fault](controller-handlers.md#recover-sort-and-statistics-array-faults)
-and skip the sort before it changes data or CONTROL. This includes a valid
-start whose LEN extends beyond the selected dimension or array member. A reached negative
+and skip sorting. This includes a valid start whose LEN extends beyond the
+selected dimension or array member. A member overrun sets CONTROL.ER for
+the handler before the sort reads or writes any elements. Repair the range
+and clear ER to allow a retry. A reached negative
 LEN or POS raises [Type 4 Code 21](controller-handlers.md#recover-negative-sort-and-deviation-cursors)
 and sets ER before the handler runs. The array remains unchanged on a
 successful clear. Correct the cursor and clear ER to enable a later sort.
@@ -68,5 +70,6 @@ remain described in [array statistics](array-statistics.md).
 
 The baseline uses installed v35 help 14502. Rockwell's published
 [SRT reference](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/file-sort-srt.html)
-also describes the ladder transition and executed ST call behavior. These
-bounded software checks do not establish native controller or Studio acceptance.
+also describes the ladder transition and executed ST call behavior. The
+[Rockwell 5580 replacement guide](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf#page=177)
+describes the member boundary and ER behavior. Native execution remains unverified.

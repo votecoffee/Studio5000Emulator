@@ -46,7 +46,11 @@ def execute(memory, op, power, scope):
         raise
     if position != 0 or length < 1:
         raise ModelError('SRT qualified whole-region profile requires POS zero and positive LEN')
-    key, paths, _, dtype = geometry.region(memory, op, scope, length, writable=True, references=True)
+    try:
+        key, paths, _, dtype = geometry.region(memory, op, scope, length, writable=True, references=True)
+    except geometry.SortMemberExtentError:
+        controls.store_fields(memory, ck, cp, obj, {'ER': True})
+        raise
     values = list(memory.read_cells(key, paths))
     if any(type(value) not in (int, float) or dtype != 'REAL' and type(value) is not int
            or not math.isfinite(value) for value in values):
@@ -74,7 +78,7 @@ def description():
                 aoi='RLL/ST bodies with exact one/two/three-dimensional numeric InOut arrays or represented saved locals; existing copied-input/Prescan/EnableInFalse/binding rollback rules',
                 write_effects='Whole selected array member; enclosing parent arrays widened conservatively for FOR bounds/step; CONTROL EN/DN tracked separately',
                 position='Qualified POS zero retained; positive LEN, at most 4096 values in selected dimension/member',
-                array_recovery='Reached subscripts or LEN beyond the selected dimension/member raise Type 4 Code 20 before any writes in whole-project ladder',
+                array_recovery='Reached subscripts or LEN beyond the selected dimension/member raise Type 4 Code 20 before sorting in whole-project ladder. A member overrun sets ER for the handler.',
                 cursor_recovery='In whole-project ladder, negative LEN/POS latches ER and raises Type 4 Code 21 before sorting',
                 prescan='No state initialization', native_math_status=False, native_fault_classification=False,
                 remaining=['Native internal POS cursor and partial-state behavior', 'Native faults/side effects',
