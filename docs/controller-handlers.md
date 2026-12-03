@@ -177,9 +177,9 @@ state and any earlier completed work until the handler repairs the field.
 FIFO and LIFO recovery restores the queue and its CONTROL latch before the
 handler runs. If the destination index depends on the moved queue, the
 unload still evaluates that index after moving the queue and undoes the
-move on an address fault. A modeled LFU length overrun retains CONTROL.ER
-for the handler. A queue position greater than LEN still rolls back the
-scan.
+move on an address fault. LFU length overruns and FFU member length overruns
+set CONTROL.ER for the handler. A queue position greater than LEN still
+rolls back the scan.
 
 BSL and BSR preserve the array words and restore their CONTROL record before
 the handler runs. A qualified shift length overrun still sets CONTROL.ER. A
@@ -511,26 +511,22 @@ after moving the queue. False, held and full-load paths retain their
 existing rules for when to read an address.
 
 For v35 ControlLogix 5580 BSL and BSR, a positive LEN that exceeds the bits
-remaining at a valid standalone DINT array start also raises Type 4 Code 20.
-For BSL, the same rule applies at the selected member boundary.
-For [BSR across DINT members](control-operations.md#bsr-across-dint-members),
-the rule applies at the end of the base tag.
+remaining in the selected DINT array or array member raises Type 4 Code 20.
 The emulator preserves the array and the prior CONTROL state, then sets ER
 before entering the handler. A cleared fault leaves the edge available for
 the next scan.
 
 FFU and LFU also raise Type 4 Code 20 when a reached unload edge has a LEN
-that extends past a standalone array, including the empty-queue path. LFU
-also checks the selected member boundary. The queue, destination and prior
-CONTROL state are retained. LFU sets ER for the handler.
+that extends past the selected array or array member, including the
+empty-queue path. The queue, destination and prior CONTROL state are retained.
+LFU overruns and FFU member overruns set ER for the handler.
 
 In this profile FFL and LFL check the reached slot at the selected array
 start plus POS. This includes an array member of a structure. A slot that
 fits can load even if LEN extends past the array. An out-of-bounds slot
 raises Type 4 Code 20 before reading the source or writing the slot. The
 handler can repair POS or the array start, then the next scan can retry.
-Unsupported BSR cross-member layouts, FFU member overruns, emulator work
-limits and unknown consumed values use scan rollback.
+Emulator work limits and unknown consumed values use scan rollback.
 
 [Rockwell general instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm003_-en-p.pdf)
 [Rockwell FFU reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/array--file--shift-instructions/fifo-unload--ffu-.html)

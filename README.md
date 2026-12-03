@@ -589,9 +589,9 @@ CONTROL resets, bit shifts and idle queue calls journal individual CONTROL
 fields. FIFO/LIFO transfers journal the selected CONTROL record.
 A [shift or queue access past an array](docs/controller-handlers.md#recover-shift-and-queue-array-faults)
 can raise a recoverable Type 4 Code 20 fault. FFL and LFL check the slot
-selected by POS within the selected array or structure member. BSL and LFU
-also raise this fault when LEN overruns a structure member. The fault handler
-can inspect ER after BSL, BSR and LFU extent faults.
+selected by POS within the array or array member. BSL, BSR, FFU and LFU also
+raise this fault when LEN overruns an array member, with ER available to the
+fault handler.
 
 [Clipped record operations](docs/clipped-aggregates.md) stop COP/CPS and zero
 FLL at the selected logical region. **Data lab** demonstrates source-limited
@@ -927,9 +927,10 @@ while false or in prescan. Set `ConversionIndex` to 0 and enable
 
 [CONTROL, bit shifts and FIFO](docs/control-operations.md) add BSL/BSR, numeric
 FFL/FFU, LFL/LFU and CONTROL reset with explicit edge and bounds rules.
-BSL and BSR shift packed word windows and preserve bits outside LEN.
-[BSR can cross DINT members](docs/control-operations.md#bsr-across-dint-members)
-of a supported unpadded numeric UDT.
+BSL and BSR shift packed word windows within the selected array or array
+member and preserve bits outside LEN.
+[BSR and FFU member overruns](docs/controller-handlers.md#recover-shift-and-queue-array-faults)
+set CONTROL.ER and can recover through Type 4 Code 20 in the v35 5580 profile.
 FFL and LFL resolve the current slot directly in one-dimensional arrays.
 LFU resolves the newest slot directly after checking the configured stack length.
 Empty FFU checks the length without building slot addresses. Nonempty FFU

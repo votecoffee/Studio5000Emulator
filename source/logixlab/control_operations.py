@@ -9,7 +9,6 @@ from struct import iter_unpack
 from .model import ArrayBoundsError, BlockExtentError, ModelError, coerce, literal, split_indices
 from .integer_math import CONTROLLERS
 from . import fifo_values
-from .numeric_copy import record_window
 
 FLAGS = ('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD')
 INSTRUCTIONS = frozenset(('BSL', 'BSR', 'FFL', 'FFU', 'LFL', 'LFU'))
@@ -48,6 +47,10 @@ class ShiftExtentError(ArrayBoundsError):
 
 class UnloadExtentError(ArrayBoundsError):
     """An unload reached past the end of its array boundary."""
+
+    def __init__(self, message, *, set_error):
+        super().__init__(message)
+        self.set_error = set_error
 
 
 class NegativeFileCursorError(ModelError):
@@ -296,7 +299,7 @@ def reset(memory, ref, scope):
 
 
 def _transfer_region(memory, name, ref, count, scope, *, position=None):
-    array_key, parts, array_type = starting_array(memory, ref, scope)
+    _, parts, _ = starting_array(memory, ref, scope)
     _check_element_limit(count)
     qualified = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
     loading = name in ('FFL', 'LFL')
@@ -315,18 +318,11 @@ def _transfer_region(memory, name, ref, count, scope, *, position=None):
             raise
         if loading:
             raise ArrayBoundsError(f'{name} load position exceeds the array boundary (Type 4 Code 20)') from error
-        if name in ('BSR', 'FFU') and any(isinstance(part, str) for part in parts):
-            if name == 'FFU' or scope in memory.frames:
-                raise
-            slots = record_window(memory, array_key, parts, array_type, count * 4)
-            if slots is None or any(kind != 'DINT' for _, kind in slots):
-                raise
-            if len(slots) < count:
-                raise ShiftExtentError('BSR LEN exceeds the remaining base-tag bits (Type 4 Code 20)') from error
-            return array_key, [path for path, _ in slots], array_type
         if name in ('BSL', 'BSR'):
             raise ShiftExtentError(f'{name} LEN exceeds the remaining array bits (Type 4 Code 20)') from error
-        raise UnloadExtentError(f'{name} LEN exceeds the remaining array elements (Type 4 Code 20)') from error
+        member = any(isinstance(part, str) for part in parts)
+        raise UnloadExtentError(f'{name} LEN exceeds the remaining array elements (Type 4 Code 20)',
+                                set_error=name == 'LFU' or member) from error
 
 
 def shift(memory, op, power, scope):
@@ -424,7 +420,7 @@ def fifo(memory, op, power, scope):
         _fifo_transfer(memory, op, scope, current, length, position, loading)
     except ArrayBoundsError as error:
         current.update(previous)
-        if op.name == 'LFU' and isinstance(error, UnloadExtentError):
+        if isinstance(error, UnloadExtentError) and error.set_error:
             current['ER'] = True
         raise
     return True
@@ -456,8 +452,8 @@ def execute(memory, op, power, scope):
 def description():
     return dict(instructions=sorted(INSTRUCTIONS), language='RLL', control_fields=['LEN', 'POS', *FLAGS],
                 shifts='DINT arrays, rising EN, low-to-high word order, partial last word preserved',
-                bsr_member_window='v35 5580 ladder BSR can cross DINT members of supported unpadded numeric UDTs',
-                shift_extent='v35 5580 standalone BSL/BSR, BSL member, and qualified BSR base-tag overruns set ER for Type 4 Code 20 recovery',
+                shift_extent='v35 5580 BSL/BSR array and member overruns set ER for Type 4 Code 20 recovery',
+                unload_extent='v35 5580 FFU/LFU array and member overruns raise Type 4 Code 20. LFU and member FFU overruns set ER.',
                 fifo='SINT/INT/DINT/REAL plus qualified v35 5580 mixed numeric payloads and matching TIMER/COUNTER/CONTROL/PID, strings and explicit UDTs; rising EN/EU, saved LEN/POS, selected-member bounds',
                 numeric_conversions='v35 5580 RLL FFL/FFU/LFL/LFU: signed integer extension, low-bit narrowing, float32 REAL and nearest-even rounding. SINT/INT keep the low bits of a rounded DINT-range REAL payload.',
                 numeric_selection='Bounded DINT/finite REAL load immediates; structural payload preflight, lazy edge reads, complete unknown writes and whole-advance rollback',

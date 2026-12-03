@@ -4,9 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
-[Ladder BSR](control-operations.md#bsr-across-dint-members) crosses DINT
-members of supported unpadded numeric UDTs in the v35 5580 profile. A window
-past the base tag can recover through Type 4 Code 20.
+[Ladder BSR and FFU member overruns](controller-handlers.md#recover-shift-and-queue-array-faults)
+set CONTROL.ER and can recover through Type 4 Code 20 in the v35 5580 profile.
+The selected array member bounds both instructions.
 
 [Empty ladder FFU](control-operations.md) checks LEN without building
 one-dimensional slot addresses in `26.1124.113022`. [Record queue transfers](record-queues.md#copying-and-clearing)

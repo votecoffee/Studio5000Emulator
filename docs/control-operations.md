@@ -55,24 +55,14 @@ Prescan and false rungs clear EN/DN/ER/POS and retain array data and UL. A true
 rung with EN already set does not shift again. A new edge sets EN, clears other
 control bits and then performs the operation. Success sets DN and POS=LEN.
 LEN=0 sets DN, POS=0 and UL=SourceBit without changing data; negative LEN sets ER.
-A positive LEN that extends past a standalone array can
+A positive LEN that extends past the selected standalone array or array member can
 [raise Type 4 Code 20](controller-handlers.md#recover-shift-and-queue-array-faults)
-in the v35 5580 profile. BSL also raises that fault when LEN extends past the
-selected structure member. BSL/BSR record changed CONTROL fields at the
-resolved address, avoiding a copy of the containing tag. Recovery restores
-the pre-instruction fields before the handler, with ER set for a recoverable
-length fault. The emulator's work limit uses scan rollback.
-
-### BSR across DINT members
-
-For v35 ControlLogix 5580 ladder, BSR can start within a DINT array member
-and continue through DINT fields in declaration order and record arrays in
-row-major order. This uses the modeled layout of an unpadded Standard numeric
-UDT outside AOI execution. The shift preserves high bits outside LEN in the
-last word. LEN past the base tag raises Type 4 Code 20 and sets ER before the
-fault handler runs. A cross-member window with padding, unsupported fields
-or any reached non-DINT word uses scan rollback. Native execution remains
-unverified.
+in the v35 5580 profile. BSL/BSR record changed CONTROL fields at the resolved
+address, avoiding a copy of the containing tag. Recovery restores the
+pre-instruction fields before the handler, with ER set for a recoverable length
+fault. The emulator's work limit uses scan rollback. The selected-member rule
+follows the controller-specific
+[Rockwell replacement guide](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf#page=177).
 
 ## FIFO pair
 
@@ -99,9 +89,11 @@ resolved slots. That pass also retains the original values for recovery if
 the destination index faults after the shift.
 DN indicates POS>=LEN; EM indicates empty. LEN<=0 or negative POS sets both
 status bits without data movement. POS beyond LEN remains outside the qualified
-profile and stops execution. A reached FFU unload with LEN past a standalone
-array can [raise Type 4 Code 20](controller-handlers.md#recover-shift-and-queue-array-faults)
-before any data moves. Exact native invalid-state and edge parity remains open.
+profile and stops execution. A reached FFU unload with LEN past the selected
+array or array member can
+[raise Type 4 Code 20](controller-handlers.md#recover-shift-and-queue-array-faults)
+before any data moves, including when POS is zero. A member overrun sets ER
+for the handler. Exact native invalid-state and edge parity remains open.
 
 Scalar SINT/INT/DINT/REAL sources, destinations and arrays support
 [mixed numeric conversions](queue-conversions.md) in the v35 5580 profile.
