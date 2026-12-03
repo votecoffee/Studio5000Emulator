@@ -3,7 +3,6 @@
 Readers never acquire the application lock. Network and JSON work stays outside
 that lock; producers hand off immutable scalar rows at a command/scan boundary.
 """
-import copy
 import hashlib
 import json
 import math
@@ -187,21 +186,21 @@ class DeviceIO:
             self._expire()
             items = [self.pending.popleft() for _ in range(min(4,len(self.pending)))]
         for item in items:
-            before = {}
             try:
                 resolved = []
-                for tag,value in item['writes']:
-                    key,parts,_ = router.access(tag,True)
+                for tag, _ in item['writes']:
+                    key, parts, _ = router.access(tag, True)
                     memory.check_writable(tag)
-                    address = (key,tuple(parts))
-                    for other_key,other_parts in resolved:
-                        if key == other_key and (tuple(parts)[:len(other_parts)] == other_parts or other_parts[:len(parts)] == tuple(parts)):
+                    parts = tuple(parts)
+                    for other_key, other_parts in resolved:
+                        if key == other_key and (parts[:len(other_parts)] == other_parts
+                                                 or other_parts[:len(parts)] == parts):
                             raise ModelError('Device transaction contains overlapping destinations')
-                    resolved.append(address)
-                before = {key:copy.deepcopy(memory.values[key]) for key,_ in resolved}
-                for tag,value in item['writes']: memory.write(tag,value)
+                    resolved.append((key, parts))
+                with memory.atomic_stores():
+                    for tag, value in item['writes']:
+                        memory.write(tag, value)
                 result = {'status':'applied','applied_before_scan':engine.scan_count+1,'simulation_ms':engine.time_ms}
             except Exception as error:
-                memory.values.update(before)
                 result = {'status':'rejected','error':str(error)}
             with self.lock: self.receipts[item['request_id']].update(result)

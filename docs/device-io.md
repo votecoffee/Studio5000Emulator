@@ -170,7 +170,9 @@ string writes per transaction and 64 KiB per request. At most four transactions
 are applied before each scan, in arrival order. Access checks reuse the same
 external-access rules as CIP, including aliases, constants and hidden/AOI
 members. Overlapping destinations in one batch are rejected. If any write is
-invalid, the entire batch is rolled back.
+invalid, the entire batch is rolled back. Rollback records the storage locations
+each write changed, so updating one array element does not require copying the
+whole array.
 
 Writes wait while the simulation is paused. **Run** or **Step scan** consumes
 them; the bridge cannot start scans, change modes or replace projects. Inputs

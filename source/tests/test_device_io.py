@@ -55,12 +55,26 @@ class DeviceIOTests(unittest.TestCase):
         self.assertEqual(values['Command'],42);self.assertEqual(values['Observed'],42)
 
     def test_entire_batch_rolls_back_if_later_value_is_invalid(self):
-        before=copy.deepcopy(self.app.engine.memory.values)
-        writes=[{'tag':'Command','value':99},{'tag':'ControlWord','value':1<<80}]
+        memory = self.app.engine.memory
+        backing = memory.values['transfer']
+        backing[10] = None
+        before = copy.deepcopy(memory.values)
+        writes = [
+            {'tag': 'Transfer[10]', 'value': 20},
+            {'tag': 'Transfer[11]', 'value': 30},
+            {'tag': 'ControlWord.0', 'value': True},
+            {'tag': 'ControlWord.1', 'value': True},
+            {'tag': 'Command', 'value': 1 << 80},
+        ]
         self.io.enqueue(self.transaction(writes=writes))
-        with self.app.lock:self.io.apply(self.app)
-        self.assertEqual(self.app.engine.memory.values,before)
-        self.assertEqual(self.io.receipt('device1')['status'],'rejected')
+        with self.app.lock:
+            self.io.apply(self.app)
+
+        self.assertEqual(memory.values, before)
+        self.assertIs(memory.values['transfer'], backing)
+        receipt = self.io.receipt('device1')
+        self.assertEqual(receipt['status'], 'rejected')
+        self.assertIn('DINT overflow', receipt['error'])
 
     def test_read_only_constant_hidden_and_alias_access_restrictions_are_preserved(self):
         self.app.engine.project.tags['command'].constant=True
