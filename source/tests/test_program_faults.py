@@ -524,6 +524,9 @@ def queue_load_slot_fixture(root, name, *, member=False):
     ladder_fault_fixture(root, handler_tail='CLR(LabRecords[0].POS)MOV(66,LabValues[0]);')
     add_fault_record_array(root, 'CONTROL', LEN=4, POS=1, ER=False)
     add_fault_queue_start(root, member=member)
+    root.find('.//Tag[@Name="FaultWitness"]/Data/DataValue').set('Value', '0')
+    root.find('.//Routine[@Name="RecoverMove"]/RLLContent/Rung/Text').text = (
+        'XIC(LabRecords[0].ER)OTE(FaultWitness);')
     set_fault_instruction(root, f'{name}(LabValues[0],QueueStart,LabRecords[0],?,?)')
 
 
@@ -3498,7 +3501,7 @@ class ProgramFaultTests(unittest.TestCase):
 
                 memory.write('StartPB', False)
                 engine.step()
-                saved = memory.read('LabRecords')
+                saved = copy.deepcopy(memory.read('LabRecords'))
                 memory.values['labvalues'][0] = None
                 memory.write('StartPB', True)
                 engine.step()
@@ -3506,7 +3509,8 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, name))
                 self.assertIn('load position', fault['detail'])
                 self.assertEqual(memory.read(queue), [31, 47, 12])
-                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(POS=0), saved[1]])
+                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(POS=0, ER=member), saved[1]])
+                self.assertIs(memory.read('FaultWitness'), member)
                 if member:
                     self.assertEqual(memory.read('LabQueue.Guard'), 777)
 
@@ -3515,6 +3519,9 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(memory.read('LabRecords[0].POS'), 1)
                 if member:
                     self.assertEqual(memory.read('LabQueue.Guard'), 777)
+                engine.step()
+                self.assertEqual(memory.read(queue), [31, 66, 12])
+                self.assertEqual(memory.read('LabRecords[0].POS'), 1)
 
     def test_queue_unload_bounds_restore_queue_and_control_before_handlers(self):
         for name,value,shifted in (('FFU',31,[47,0,99]),('LFU',47,[31,0,99])):

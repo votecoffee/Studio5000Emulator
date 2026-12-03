@@ -589,9 +589,9 @@ CONTROL resets, bit shifts and idle queue calls journal individual CONTROL
 fields. FIFO/LIFO transfers journal the selected CONTROL record.
 A [shift or queue access past an array](docs/controller-handlers.md#recover-shift-and-queue-array-faults)
 can raise a recoverable Type 4 Code 20 fault. FFL and LFL check the slot
-selected by POS within the array or array member. BSL, BSR, FFU and LFU also
-raise this fault when LEN overruns an array member, with ER available to the
-fault handler.
+selected by POS. BSL, BSR, FFU and LFU check the window specified by LEN.
+In the v35 5580 profile, a slot or window that overruns an array member
+sets ER for the fault handler.
 
 [Clipped record operations](docs/clipped-aggregates.md) stop COP/CPS and zero
 FLL at the selected logical region. **Data lab** demonstrates source-limited

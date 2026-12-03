@@ -45,12 +45,16 @@ class ShiftExtentError(ArrayBoundsError):
     """The bit shift reached past the end of its array boundary."""
 
 
-class UnloadExtentError(ArrayBoundsError):
-    """An unload reached past the end of its array boundary."""
+class QueueExtentError(ArrayBoundsError):
+    """A FIFO or LIFO operation reached past its array boundary."""
 
     def __init__(self, message, *, set_error):
         super().__init__(message)
         self.set_error = set_error
+
+
+class UnloadExtentError(QueueExtentError):
+    """The configured unload length exceeds the selected array."""
 
 
 class NegativeFileCursorError(ModelError):
@@ -316,11 +320,12 @@ def _transfer_region(memory, name, ref, count, scope, *, position=None):
     except BlockExtentError as error:
         if not qualified:
             raise
-        if loading:
-            raise ArrayBoundsError(f'{name} load position exceeds the array boundary (Type 4 Code 20)') from error
         if name in ('BSL', 'BSR'):
             raise ShiftExtentError(f'{name} LEN exceeds the remaining array bits (Type 4 Code 20)') from error
         member = any(isinstance(part, str) for part in parts)
+        if loading:
+            raise QueueExtentError(f'{name} load position exceeds the array boundary (Type 4 Code 20)',
+                                   set_error=member) from error
         raise UnloadExtentError(f'{name} LEN exceeds the remaining array elements (Type 4 Code 20)',
                                 set_error=name == 'LFU' or member) from error
 
@@ -420,7 +425,7 @@ def fifo(memory, op, power, scope):
         _fifo_transfer(memory, op, scope, current, length, position, loading)
     except ArrayBoundsError as error:
         current.update(previous)
-        if isinstance(error, UnloadExtentError) and error.set_error:
+        if isinstance(error, QueueExtentError) and error.set_error:
             current['ER'] = True
         raise
     return True
@@ -458,7 +463,7 @@ def description():
                 numeric_conversions='v35 5580 RLL FFL/FFU/LFL/LFU: signed integer extension, low-bit narrowing, float32 REAL and nearest-even rounding. SINT/INT keep the low bits of a rounded DINT-range REAL payload.',
                 numeric_selection='Bounded DINT/finite REAL load immediates; structural payload preflight, lazy edge reads, complete unknown writes and whole-advance rollback',
                 fifo_empty='Empty unload checks the configured LEN without building slot paths and writes a typed zero element once per qualified rising edge',
-                load_position='v35 5580 FFL/LFL resolve just the slot at start + POS on the load edge; a reached missing slot raises Type 4 Code 20',
+                load_position='v35 5580 FFL/LFL check start + POS on the load edge. A reached missing slot raises Type 4 Code 20 and sets ER if it exceeds a member boundary.',
                 aggregate_values='Whole logical basic records/strings/UDTs including backing bytes; unknown represented fields remain unknown; no private instruction histories or native byte-layout claim',
                 basic_record_payloads=['TIMER','COUNTER','CONTROL'],
                 pid_payloads=dict(types=['PID'],nested_udts=True,
@@ -470,7 +475,7 @@ def description():
                 lifo='LFL writes current POS then increments. LFU checks the configured LEN, resolves only the reached slot at POS-1, and pops and zeroes it without shifting other elements.',
                 starting_references='v35 5580 shifts/FIFO/LIFO accept aliases and bounded indirect array starts; resolved on a data-moving edge',
                 skipped_references='v35 5580 structural preflight; false/latched calls skip live array starts and payload indices until needed',
-                array_recovery='Whole-project Type 4 Code 20 covers subscripts and v35 5580 standalone FFU/LFU and member-array LFU extent overruns; restores CONTROL and queue data before the handler, with ER set for LFU extent overruns',
+                array_recovery='Whole-project Type 4 Code 20 covers reached subscripts and v35 5580 shift/queue array extents. Queue recovery restores CONTROL and queue data, with ER set for member extent faults and LFU length overruns.',
                 reset_selection='v35 5580 CONTROL RES skips live indices on false/prescan; true establishes POS/flags, retains LEN and clears modeled incremental progress',
                 lifecycle='Shift/queue prescan still requires actual CONTROL addresses and queue LEN/POS; algorithms and runtime state selection unchanged',
                 aoi_arrays='v35 5580 RLL: selected elements in one-dimensional exact-type InOut arrays or represented local arrays; disjoint instance members permitted',

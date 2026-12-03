@@ -77,6 +77,9 @@ FFL writes the source at the current POS and increments POS. In the v35 5580
 profile, a load checks that slot within the selected array or structure member
 even if LEN exceeds the remaining storage. A reached slot outside the array can
 [raise Type 4 Code 20](controller-handlers.md#recover-shift-and-queue-array-faults).
+When the slot overruns an array member, the handler can inspect CONTROL.ER
+and repair POS or the array start. The load checks the slot before reading
+the source.
 FFL and LFL resolve the current slot directly for one-dimensional arrays.
 Validation inspects the queue shape without saving the array for rollback.
 An actual load still records its write so a later fault can undo it.

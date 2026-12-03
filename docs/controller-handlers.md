@@ -524,8 +524,10 @@ LFU overruns and FFU member overruns set ER for the handler.
 In this profile FFL and LFL check the reached slot at the selected array
 start plus POS. This includes an array member of a structure. A slot that
 fits can load even if LEN extends past the array. An out-of-bounds slot
-raises Type 4 Code 20 before reading the source or writing the slot. The
-handler can repair POS or the array start, then the next scan can retry.
+raises Type 4 Code 20 before reading the source or writing the slot. On a
+member extent fault, FFL and LFL set CONTROL.ER after restoring the prior
+CONTROL state. The handler can repair POS or the array start so the next
+scan can retry the same edge.
 Emulator work limits and unknown consumed values use scan rollback.
 
 [Rockwell general instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm003_-en-p.pdf)
