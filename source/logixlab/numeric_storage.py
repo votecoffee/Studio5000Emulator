@@ -6,7 +6,7 @@ from .st_literals import scan as typed_integer
 from .integer_math import (CONTROLLERS, NARROW_RESULT_TYPES, WIDE_TYPES, bit_value,
                            can_narrow_dint_result, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, coerce, literal
-from .real_math import real
+from .real_math import real, round_ratio_to_real
 
 INSTRUCTIONS = frozenset(('MOV', 'CLR'))
 TYPES = frozenset((*INT_BITS, 'REAL', 'LREAL'))
@@ -181,6 +181,8 @@ def convert(value, source, dest):
     if source in INT_BITS:
         if type(value) is not int:raise ModelError('MOV requires a known integer source')
         value = coerce(value, source)
+        if dest == 'REAL' and source in ('LINT', 'ULINT'):
+            return round_ratio_to_real(value, 1)
         return bit_value(value, dest) if dest in INT_BITS else coerce(value, dest)
     return coerce(coerce(value, source), dest)
 
@@ -283,6 +285,7 @@ def description(project):
                     native_runtime_parity=False),
                 integers='Preserve low destination bits; sign-extend signed sources and zero-extend unsigned sources when widening',
                 real='Finite REAL binary32 and LREAL binary64 retain source precision before nearest-even integer rounding',
+                wide_integer_to_real='LINT and ULINT MOV round directly to binary32 with ties to even, including typed constants.',
                 real_to_narrow_signed=dict(source='REAL', destinations=sorted(NARROW_RESULT_TYPES),
                     result='If the rounded value fits DINT, store the low bits and set S:V on narrowing',
                     native_runtime_parity=False),

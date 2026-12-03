@@ -5,6 +5,7 @@ import re
 
 from .integer_math import CONTROLLERS
 from .model import ModelError, StringNumericRangeError, coerce, literal
+from .real_math import round_ratio_to_real
 from .string_operations import INTEGERS, scheduled_ladder_context, string_operand
 
 INSTRUCTIONS = frozenset(('LOWER', 'UPPER', 'STOR', 'RTOS'))
@@ -79,28 +80,12 @@ def write_integer(engine, source, ref, scope):
 
 def _round_decimal_to_real(value):
     """Round an exact decimal to binary32, using round-to-nearest-even."""
-    negative = value.is_signed()
     decimal_exponent = value.adjusted()
     if decimal_exponent > 38:
         raise OverflowError('Decimal magnitude exceeds the finite REAL range')
     if value.is_zero() or decimal_exponent < -46:
-        return -0.0 if negative else 0.0
-
-    numerator, denominator = value.copy_abs().as_integer_ratio()
-    exponent = numerator.bit_length() - denominator.bit_length()
-    if numerator << max(-exponent, 0) < denominator << max(exponent, 0):
-        exponent -= 1
-
-    # Normal REALs use 24 significant bits. Subnormals use the fixed 2^-149 unit.
-    unit_exponent = max(exponent - 23, -149)
-    numerator <<= max(-unit_exponent, 0)
-    denominator <<= max(unit_exponent, 0)
-    units, remainder = divmod(numerator, denominator)
-    twice_remainder = 2 * remainder
-    if twice_remainder > denominator or (twice_remainder == denominator and units % 2):
-        units += 1
-    result = math.ldexp(units, unit_exponent)
-    return -result if negative else result
+        return -0.0 if value.is_signed() else 0.0
+    return round_ratio_to_real(*value.as_integer_ratio())
 
 
 def parse_real(text, *, complete=True):

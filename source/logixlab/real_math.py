@@ -34,6 +34,26 @@ def real(value):
         raise ModelError('Math value exceeds finite REAL range') from error
 
 
+def round_ratio_to_real(numerator, denominator):
+    """Round an integer ratio with a positive denominator to binary32 precision."""
+    negative = numerator < 0
+    numerator = abs(numerator)
+    exponent = numerator.bit_length() - denominator.bit_length()
+    if (numerator << max(-exponent, 0)) < (denominator << max(exponent, 0)):
+        exponent -= 1
+
+    # Normal REALs use 24 significant bits. Subnormals use the fixed 2^-149 unit.
+    unit_exponent = max(exponent - 23, -149)
+    numerator <<= max(-unit_exponent, 0)
+    denominator <<= max(unit_exponent, 0)
+    units, remainder = divmod(numerator, denominator)
+    twice_remainder = 2 * remainder
+    if twice_remainder > denominator or (twice_remainder == denominator and units % 2):
+        units += 1
+    result = math.ldexp(units, unit_exponent)
+    return -result if negative else result
+
+
 def rounded_integer_root(value):
     magnitude = abs(value)
     root = math.isqrt(magnitude)

@@ -184,8 +184,9 @@ and the ladder viewer retains exact values. See [radix moves](docs/radix-mov-lit
 
 **Typed MOV constants** now support decimal L/U/UL integers and finite LREAL
 floating constants, with declared source precision and existing numeric conversion.
-The viewer preserves typed constants and exact integer digits; see
-[typed MOV constants](docs/typed-mov-literals.md).
+The viewer preserves typed constants and exact integer digits. LINT and ULINT
+sources [round directly to REAL](docs/numeric-storage.md).
+See [typed MOV constants](docs/typed-mov-literals.md).
 
 **Wide integer constants in file expressions** now work in FAL transforms and
 FSC searches with matching LINT/UDINT/ULINT operands, exact values and existing

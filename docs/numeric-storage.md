@@ -21,8 +21,13 @@ When the stored integer differs from the source, MOV sets the modeled
 [rung overflow flag](scalar-math.md#overflow-status).
 
 LREAL uses binary64 storage and conversion. See [its supported forms](lreal-storage.md).
-Integer-to-REAL conversion produces float32, including precision loss for large
-integers. Integer results round to nearest, with ties going to the even integer.
+Integer-to-REAL MOV rounds directly to binary32, with ties going to the even
+significand. This applies to LINT and ULINT tags and typed immediates, including
+values just above or below a midpoint between adjacent REAL values. For
+example, LINT 4611686293305294848 rounds to 4611686018427387904, while
+4611686293305294849 rounds to 4611686568183201792. Native rounding for wide
+sources remains unverified. Floating-to-integer results round to the nearest
+integer, with ties going to the even integer.
 
 ### REAL moves into SINT or INT
 

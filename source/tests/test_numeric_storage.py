@@ -1,6 +1,7 @@
 """Typed scalar MOV/CLR, conversion bits, lazy values and rollback."""
 import copy
 import math
+import struct
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as E
@@ -56,6 +57,42 @@ class NumericStorageTests(unittest.TestCase):
         e = self.checked(dest='REAL', value=16777217);e.step();self.assertEqual(e.memory.read('Results[1]'), 16777216.0)
         e = self.checked(source='ULINT', dest='REAL', value=18446744073709551615);e.step()
         self.assertEqual(e.memory.read('Results[1]'), 18446744073709551616.0)
+
+    def test_wide_integer_mov_rounds_directly_to_real(self):
+        for dtype, power, bits in (('LINT', 62, 0x5E800000), ('ULINT', 63, 0x5F000000)):
+            engine = self.checked(source=dtype, dest='REAL')
+            half_ulp = 1 << (power - 24)
+            midpoint = (1 << power) + half_ulp
+            cases = [
+                (midpoint - 1, bits),
+                (midpoint, bits),
+                (midpoint + 1, bits + 1),
+                (midpoint + 2 * half_ulp - 1, bits + 1),
+                (midpoint + 2 * half_ulp, bits + 2),
+            ]
+            if dtype == 'LINT':
+                cases.append((-midpoint - 1, (1 << 31) | (bits + 1)))
+            for source, expected in cases:
+                with self.subTest(dtype=dtype, source=source):
+                    engine.memory.write('Source', source)
+                    engine.step()
+                    self.assertEqual(struct.pack('>f', engine.memory.read('Results[1]')),
+                                     struct.pack('>I', expected))
+                    self.assertEqual(engine.memory.read('Source'), source)
+
+    def test_typed_wide_integer_mov_uses_exact_decimal_and_radix_values(self):
+        signed = -((1 << 62) + (1 << 38) + 1)
+        unsigned = (1 << 63) + (1 << 39) + 1
+        engine = self.checked([f'MOV({signed}L,Results[0]);',
+                               f'MOV(16#{signed & ((1 << 64) - 1):016X}L,Results[1]);',
+                               f'MOV(16#{unsigned:016X}UL,Results[2]);',
+                               f'MOV({unsigned}UL,Dest);'], dest='REAL')
+        self.assertEqual(engine.memory.read('Results'), [None] * 3)
+        engine.step()
+        expected = (0xDE800001, 0xDE800001, 0x5F000001)
+        self.assertEqual([struct.pack('>f', result) for result in engine.memory.read('Results')],
+                         [struct.pack('>I', bits) for bits in expected])
+        self.assertEqual(struct.pack('>f', engine.memory.read('Dest')), struct.pack('>I', expected[-1]))
 
     def test_real_range_errors_remain_excluded_and_roll_back(self):
         for dest, value in (('SINT', 2**31), ('INT', -(2**31)-256), ('USINT', 255.5),
