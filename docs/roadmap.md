@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Structured Text CASE with an omitted integer selector](st-case-selection.md#omitted-integer-selectors)
+can decide the branch from the declared selector range while respecting first-match order.
+
 [Unary duration signs in Structured Text](time-date-conditions.md#unary-duration-signs-in-structured-text)
 preserve exact units, checked narrowing and safe omitted results.
 
@@ -1970,9 +1973,11 @@ Use the [complete remaining-work checklist](emulation-coverage.md) and
 Add supported forms with focused tests, keep unknown/unsupported data explicit
 and run broader integration checks at milestone gates.
 
-The app `26.1203.112930` regression checkpoint passed 7,361 Python cases on
-Windows and all 109 web tests. Two Linux-only listener cases were skipped.
-A separate 80-case SQL check covered member and standalone tables,
+The app `26.1203.154228` regression checkpoint covered 7,455 Python cases on
+Windows. 7,453 passed and two Linux-only listener cases were skipped. All
+109 web tests passed. An independent CASE check evaluated 1,200 branch
+layouts against all 256 SINT values.
+An earlier 80-case SQL check covered member and standalone tables,
 initial and held enables, and table-start, row and source faults.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.

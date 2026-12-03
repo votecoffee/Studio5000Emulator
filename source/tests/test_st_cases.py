@@ -366,6 +366,73 @@ class NumericCaseTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(e.memory.values,before)
 
+    def test_omitted_integer_selector_uses_the_first_branch_covering_its_range(self):
+        e = self.checked('CASE Selector OF -400..-200: State:=1; '
+                         '0..127, -128..-1, 0: State:=7; '
+                         '-128..127: State:=9; ELSE State:=-1; END_CASE;',
+                         0, dtype='SINT')
+        e.memory.values['selector'] = None
+        e.step()
+        self.assertEqual(e.memory.read('State'), 7)
+        self.assertIsNone(e.memory.values['selector'])
+
+        e = self.checked('CASE Selector OF -9223372036854775808L..9223372036854775807L: '
+                         'State:=11; END_CASE;', 0, dtype='LINT')
+        e.memory.values['selector'] = None
+        e.step()
+        self.assertEqual(e.memory.read('State'), 11)
+
+    def test_omitted_selector_can_take_else_when_the_declared_range_misses_all_labels(self):
+        for otherwise, expected in (('ELSE State:=7;', 7), ('', 31)):
+            with self.subTest(otherwise=otherwise):
+                e = self.checked(f'CASE Selector OF 128..200, -800: State:=1; {otherwise} END_CASE;',
+                                 0, dtype='SINT')
+                e.memory.values['selector'] = None
+                e.memory.write('State', 31)
+                e.step()
+                self.assertEqual(e.memory.read('State'), expected)
+
+    def test_omitted_case_still_faults_for_partial_matches_and_selector_arithmetic(self):
+        for statement in (
+            'CASE Selector OF 0: State:=1; -128..127: State:=2; END_CASE;',
+            'CASE Selector OF -128..-1, 1..127: State:=1; END_CASE;',
+            'CASE Selector+0 OF -128..127: State:=1; END_CASE;',
+        ):
+            with self.subTest(statement=statement):
+                e = self.checked('State:=7; ' + statement, 0, dtype='SINT')
+                e.memory.values['selector'] = None
+                before = copy.deepcopy((e.memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Selector'):
+                    e.step()
+                self.assertEqual((e.memory.values, e.scan_count, e.time_ms), before)
+
+    def test_omitted_case_validates_a_live_index_before_the_body_and_rolls_back(self):
+        fixtures.StructuredTests.time_tag(self, 'Choices', 'SINT', elements=(None, 5))
+        self.scalar_tags('DINT', Divisor=1)
+        E.SubElement(self.root.find('./Controller/Tags'), 'Tag', Name='ChoicesView',
+                     TagType='Alias', AliasFor='Choices')
+        e = self.checked('IF Enable THEN CASE ChoicesView[BitIndex] OF -128..127: State:=42; END_CASE; '
+                         'Sum:=100/Divisor; END_IF;')
+        memory = e.memory
+        memory.write('Enable', False)
+        memory.write('BitIndex', 99)
+        e.step()
+        memory.write('Enable', True)
+        for index, divisor, error in ((99, 4, 'outside bounds'), (0, 0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('BitIndex', index)
+                memory.write('Divisor', divisor)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+
+        memory.write('Divisor', 4)
+        e.step()
+        self.assertEqual(memory.read('State'), 42)
+        self.assertEqual(memory.read('Sum'), 25)
+        self.assertEqual(memory.read('Choices'), [None, 5])
+
     def test_nonretentive_case_assignment_prescan_remains_lexical(self):
         e=self.checked('CASE Selector OF 1.0: ClearedOnRun [:=] 7; END_CASE;',2)
         self.assertEqual(e.memory.read('ClearedOnRun'),0);e.step();self.assertEqual(e.memory.read('ClearedOnRun'),0)

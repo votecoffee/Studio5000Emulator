@@ -3,7 +3,7 @@ import copy
 import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass,field
-from .model import ModelError,Op,operand_problem,split_indices
+from .model import ModelError,Op,UnknownValueError,operand_problem,split_indices
 from .expressions import parse_subscript
 from .st_expression import STExpression
 from . import lreal_expressions, time_values, wide_st
@@ -361,6 +361,14 @@ class Structured:
         finally:self.memory.structural,self.memory.validating=previous
 
     def case_contract(self,node,scope):
+        previous = self.memory.structural
+        self.memory.structural = True
+        try:
+            return self._case_contract(node, scope)
+        finally:
+            self.memory.structural = previous
+
+    def _case_contract(self,node,scope):
         expression=self.expression(node.expr)
         declared={self.memory.resolve(ref,scope)[2] for ref in expression.refs}
         wide=bool(expression.typed_types or declared & WIDE_TYPES)
@@ -478,12 +486,27 @@ class Structured:
                         self.trace(routine,n,context,result,detail='branch selected' if result else 'else / no branch');run(chosen)
                     elif n.kind=='case':
                         cases,profile,evaluate=self.case_contract(n,scope)
-                        if evaluate is None:value=self.value(n.expr,scope)
-                        else:value=evaluate(self.expression(n.expr),self.memory,scope,profile)
-                        chosen=n.otherwise
-                        for ranges,body in cases:
-                            if any(lo<=value<=hi for lo,hi in ranges):chosen=body;break
-                        self.trace(routine,n,context,detail=value);run(chosen)
+                        expression = self.expression(n.expr)
+                        try:
+                            if evaluate is None:
+                                value = expression.evaluate(self.memory, scope)
+                            else:
+                                value = evaluate(expression, self.memory, scope, profile)
+                        except UnknownValueError as error:
+                            if expression.tree[0] != 'ref':
+                                raise
+                            _, _, dtype = self.memory.resolve(expression.tree[1], scope)
+                            chosen = st_cases.omitted_integer_branch(cases, dtype, n.otherwise, error)
+                            detail = 'unknown'
+                        else:
+                            chosen = n.otherwise
+                            for ranges, body in cases:
+                                if any(lo <= value <= hi for lo, hi in ranges):
+                                    chosen = body
+                                    break
+                            detail = value
+                        self.trace(routine, n, context, detail=detail)
+                        run(chosen)
                     elif n.kind=='for':
                         start = self.integer(n.start, scope)
                         # Keep the selected counter cell for this loop invocation.

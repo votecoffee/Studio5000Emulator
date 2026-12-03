@@ -131,6 +131,19 @@ it does not take ELSE. A fault in the selector or selected body rolls back the
 whole advance, including earlier tag writes and scheduled task progress.
 Unselected bodies are validated but their arithmetic is not evaluated.
 
+### Omitted integer selectors
+
+If the export omitted a direct integer selector, CASE can still choose a
+body when its entire declared range leads to the same branch. The first branch
+that intersects the range must cover all of it, including when its labels
+form a contiguous set of values and ranges. If all labels miss the range,
+CASE takes ELSE or leaves state alone when ELSE is absent.
+
+For example, `-128..127` covers every SINT. An earlier label of `0` makes
+the same selection ambiguous and the scan rolls back. The selector's live
+array index must still resolve. Floating selectors and selectors that
+calculate an expression continue to require the operand values.
+
 ## Try Text Lab
 
 Choose **Text lab** and step. RealCaseInput=2.5 and RealCaseDivisor=1 select

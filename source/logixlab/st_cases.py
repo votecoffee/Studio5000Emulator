@@ -1,8 +1,8 @@
 """Parse and normalize immediate CASE labels in the selector comparison type."""
 import re
-from .integer_math import WIDE_TYPES
+from .integer_math import WIDE_TYPES, integer_bounds
 from .lreal_expressions import immediate as floating_immediate
-from .model import ModelError,coerce,literal
+from .model import INT_BITS, ModelError,coerce,literal
 from .numeric_storage import typed_literal
 from .st_literals import RADIX, SUFFIX
 
@@ -63,8 +63,31 @@ def normalize(ranges,dtype):
     return result
 
 
+def omitted_integer_branch(cases, dtype, otherwise, error):
+    """Return the one branch that would run for every value of a missing tag."""
+    if dtype not in INT_BITS:
+        raise error
+    minimum, maximum = integer_bounds(dtype)
+    for ranges, body in cases:
+        intersecting = sorted((lo, hi) for lo, hi in ranges if lo <= maximum and hi >= minimum)
+        if not intersecting:
+            continue
+        next_value = minimum
+        for lo, hi in intersecting:
+            if lo > next_value:
+                break
+            next_value = max(next_value, hi + 1)
+            if next_value > maximum:
+                return body
+        # An earlier partial match prevents any later branch from applying to every value.
+        raise error
+    return otherwise
+
+
 def description():
     return dict(numeric_types=['SINT','INT','DINT',*sorted(WIDE_TYPES),'REAL','LREAL'],labels='Immediate numeric values, lists and inclusive ascending ranges',
                 comparison='DINT or exact wide integers, float32 REAL or binary64 LREAL; labels follow the selector type',
                 integer_promotion='Mixed wide selectors use the highest-ranked source tag type when it covers all source tag ranges',
-                selection='First matching branch; otherwise ELSE or retain previous values',native_runtime_parity=False)
+                selection='First matching branch; otherwise ELSE or retain previous values',
+                omitted_integer_selector='A direct omitted integer tag can select a branch when its entire declared range leads to the same body.',
+                native_runtime_parity=False)

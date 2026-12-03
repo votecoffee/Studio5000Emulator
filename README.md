@@ -155,6 +155,8 @@ are accepted when a time/date operand selects a temporal CMP or FSC condition.
 can read, write and compare legacy LINT timestamps in temporal expressions.
 [Unary duration signs](docs/time-date-conditions.md#unary-duration-signs-in-structured-text)
 support exact positive and negative duration assignments in Structured Text.
+[Structured Text CASE](docs/st-case-selection.md#omitted-integer-selectors)
+can select a branch for an omitted integer when its entire range leads to the same branch.
 [Arithmetic comparisons](docs/time-date-conditions.md#comparing-arithmetic-expressions-with-omitted-operands)
 can also resolve when every possible time value gives the same answer.
 Try TemporalEnabled
