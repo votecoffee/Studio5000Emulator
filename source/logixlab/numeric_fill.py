@@ -1,7 +1,7 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, coerce
-from .numeric_copy import block_literal, dint_base_fields, location, prefix, static_reference
+from .numeric_copy import DINT_FIELDS, base_record_fields, block_literal, location, prefix, static_reference
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 from . import time_values
@@ -60,7 +60,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         scalar_record_member = (ladder and scope not in memory.frames and dtype == 'DINT'
                                 and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and dint_base_fields(memory, key))
+                                and base_record_fields(memory, key, DINT_FIELDS))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)

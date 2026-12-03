@@ -25,6 +25,16 @@ def tag(parent,name,dtype,value,*,dims=None):
     return t
 
 
+def mixed_word_record(root):
+    clipped.ClippedFillTests.nested_dint_record(root)
+    members = root.find("./Controller/DataTypes/DataType[@Name='FlatDints']/Members")
+    data = root.find("./Controller/Tags/Tag[@Name='Packet1']/Data")
+    for name, dtype in (('Values', 'UDINT'), ('Next', 'REAL')):
+        members.find(f"Member[@Name='{name}']").set('DataType', dtype)
+        for member in data.findall(f".//ArrayMember[@Name='{name}']"):
+            member.set('DataType', dtype)
+
+
 class NumericCopyTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -298,6 +308,54 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Packet1[0,1].Tail'), 41)
         self.assertEqual(e.memory.read('Packet1[1,0].Head'), 42)
         self.assertEqual(e.memory.read('Packet1[1,0].Values'), [43, 222, 233])
+
+    def test_ladder_word_record_roundtrips_real_and_integer_images(self):
+        images = [0x7f800001, 0x80000000, 0xffffffff, 0xabcdef00, 9, 0]
+        e = self.checked(['COP(Src[0],View,6);', 'CPS(View,Dst[0],6);'],
+                         source_type='UDINT', source=images, source_dims=(6,),
+                         dest_type='UDINT', dest=[0xffffffff] * 7, dest_dims=(7,),
+                         mutate=mixed_word_record)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), images + [0xffffffff])
+        self.assertTrue(math.isnan(e.memory.read('Packet1.Child.Next[1]')))
+        self.assertEqual(e.memory.read('Packet1.Child.Tail'), -2147483648)
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), -1)
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Values'), [0xabcdef00, 9, 0])
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Next'), [244.0, 255.0])
+
+    def test_word_copy_partial_real_write_preserves_high_byte(self):
+        e = self.checked(['CPS(Src[0],Packet1.Child.Values[2],2);',
+                          'COP(Packet1.Child.Values[2],Dst[0],2);'],
+                         source_type='SINT', source=[1, 2, 3, 4, 5, 6, 7], source_dims=(7,),
+                         dest_type='UDINT', dest=[0, 0, 99], mutate=mixed_word_record)
+        e.memory.write('Packet1.Child.Next[0]', 1.0)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [0x04030201, 0x3f070605, 99])
+        self.assertEqual(e.memory.read('Packet1.Child.Next[1]'), 155.0)
+
+    def test_overlapping_word_copy_captures_mixed_source_before_writing(self):
+        e = self.checked(['COP(Packet1.Child.Values[0],Packet1.Child.Values[1],6);',
+                          'CPS(Packet1.Child.Values[1],Dst[0],6);'],
+                         dest_type='UDINT', dest=[0] * 6, dest_dims=(6,),
+                         mutate=mixed_word_record)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [111, 122, 133, 0x43100000, 0x431b0000, 166])
+
+    def test_word_copy_checks_only_types_inside_the_clipped_transfer(self):
+        e = self.checked(['COP(Packet1.Child.Values[2],Dst[0],100000);'],
+                         dest_type='UDINT', dest=[10], dest_dims=(1,), mutate=mixed_word_record)
+        e.memory.values['packet1']['Child']['Values'][2] = None
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [None])
+
+        e = self.checked(['MOV(41,SpeedCommand);',
+                          'CPS(Packet1.Child.Values[2],Dst[0],2);'],
+                         dest_type='UDINT', dest=[5, 6, 7], mutate=mixed_word_record)
+        e.memory.values['packet1']['Child']['Next'][0] = None
+        before = clipped.ClippedFillTests.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'known'):
+            e.step()
+        self.assertEqual(clipped.ClippedFillTests.snapshot(e), before)
 
     def test_grouped_radix_lengths_count_destination_elements_and_clip(self):
         for instruction, length in (('COP', '16#0000 0002'), ('CPS', '2#0000 0010')):

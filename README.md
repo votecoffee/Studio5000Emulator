@@ -520,8 +520,8 @@ and rollback. **Control lab** includes an example for both queues and stacks.
 at the selected array boundary. In ladder, [DINT-only UDTs and arrays
 of those records](docs/clipped-fills.md#flat-dint-base-tags) fill successive members,
 including nested records, through the end of the base tag. FLL captures the
-source once and rolls back on a failed advance. Ladder [COP/CPS](docs/numeric-copies.md#ladder-dint-only-udts)
-use the same DINT-only layout and clip at both the source and destination base tags.
+source once and rolls back on a failed advance. Ladder [COP/CPS](docs/numeric-copies.md#ladder-32-bit-udt-members)
+can span DINT, UDINT and REAL members and clip at both the source and destination base tags.
 
 [Wide integer file operations](docs/integer-files.md) add exact LINT and
 unsigned FAL transforms and wide FSC comparisons, including values beyond

@@ -57,7 +57,7 @@ keep the byte-budget and transfer rules on this page.
 Other controller profiles retain legacy matching copies; mixed numeric byte
 copies require the profile above.
 
-Matching numeric copies preserve the model's sequential forward propagation:
+Uniform same-type copies preserve the model's sequential forward propagation:
 copying array[0] to array[1] over overlapping elements replicates the first
 element through the destination. Backward copies read later source elements
 in order. Both COP and CPS use this behavior. Mixed numeric regions encode and
@@ -67,15 +67,25 @@ COP and CPS execute inside one model instruction. This does not establish
 native task/I/O interruption behavior, remote-client synchronization or a
 complete CPS concurrency model.
 
-## Ladder DINT-only UDTs
+<a id="ladder-dint-only-udts"></a>
 
-A DINT operand selected inside a [qualified DINT-only UDT](clipped-fills.md#flat-dint-base-tags)
-can span later members, nested records and records in an array. Declaration
-order determines member order. Row-major order determines array order. An alias
-uses the backing tag. This applies independently to the source and destination.
-The transfer stops at the smaller remaining span and still counts Length in
-destination elements. The other operand can use any of the supported numeric
-element types. Existing partial writes and sequential same-type overlap apply.
+## Ladder 32-bit UDT members
+
+A numeric member of an explicit Standard UDT can span later members, nested
+records and records in an array when every field is DINT, UDINT or REAL.
+The model uses declaration order for fields and row-major order for arrays.
+It supports up to eight record levels with one-dimensional member arrays.
+An alias uses the backing tag. Each operand qualifies independently. The
+transfer stops at the smaller remaining span and counts Length in destination
+elements. The other operand can use any supported numeric type. A copy that
+mixes types reads the source byte images before any writes, including when
+operands overlap. A copy entirely within one type retains sequential overlap
+and logical unknown propagation.
+
+Rockwell documents the structure alignment behind this profile in its
+[Data Access manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm020_-en-p.pdf#page=41)
+and the 32-bit element sizes in its
+[Design Considerations manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=83).
 
 For example, with `Packet.Values` containing three DINTs followed by a DINT
 `Tail`, `CPS(Packet.Values[2],Buffer[0],2)` can copy `Values[2]` and `Tail`
@@ -112,7 +122,7 @@ aggregate layouts, synchronization or native fault/status/lifecycle claims.
 
 ## Floating-point bit patterns and rollback
 
-Same-type copies retain logical unknown values. Mixed-type reads require known
+Uniform same-type copies retain logical unknown values. Mixed-type reads require known
 numeric source values. REAL and LREAL byte copies preserve signed zeros,
 infinities, and the sign and payload of quiet or signaling NaNs. This includes
 partial destination writes, which use the existing bytes of the floating-point

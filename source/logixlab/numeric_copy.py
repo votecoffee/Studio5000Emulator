@@ -1,8 +1,9 @@
 """Bounded little-endian numeric COP/CPS regions, without aggregate ABI guesses."""
-from itertools import islice
+from itertools import islice, repeat
 import math
 import re
 import struct
+from typing import NamedTuple
 from .integer_math import CONTROLLERS, dint_radix
 from .model import ModelError,coerce,dimensions,literal
 from .real_math import real
@@ -12,6 +13,15 @@ SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FORMATS.items()}
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
+DINT_FIELDS = frozenset(('DINT',))
+FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
+
+
+class CopyWindow(NamedTuple):
+    key: str
+    paths: list[list[str | int]]
+    dtype: str
+    member_types: tuple[str, ...] = ()
 
 
 def available(project):
@@ -87,9 +97,9 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def dint_record_fields(project, dtype, layouts, depth):
-    if dtype == 'DINT':
-        return {}
+def record_fields(project, dtype, allowed_types, layouts, depth):
+    if dtype in allowed_types:
+        return dtype
     if not depth or dtype.upper() in project.aois:
         return
     name = dtype.lower()
@@ -101,8 +111,8 @@ def dint_record_fields(project, dtype, layouts, depth):
             or schema.get('Family', 'NoFamily') != 'NoFamily'):
         return
 
-    # DINT leaves occupy complete four-byte slots. Arrays and nested
-    # records built only from those slots introduce no alignment gaps.
+    # These member types occupy complete four-byte slots. Arrays and
+    # nested records built only from them need no alignment gaps.
     fields = {}
     for member in schema.findall('./Members/Member'):
         field = member.get('Name', '')
@@ -111,7 +121,7 @@ def dint_record_fields(project, dtype, layouts, depth):
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
                 or len(dimensions(member.get('Dimension', '0'))) > 1):
             return
-        children = dint_record_fields(project, member.get('DataType', ''), layouts, depth - 1)
+        children = record_fields(project, member.get('DataType', ''), allowed_types, layouts, depth - 1)
         if children is None:
             return
         fields[field] = children
@@ -120,44 +130,49 @@ def dint_record_fields(project, dtype, layouts, depth):
         return fields
 
 
-def dint_base_fields(memory, key):
+def base_record_fields(memory, key, allowed_types):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
-        return dint_record_fields(memory.project, tag.dtype, {}, 8)
+        fields = record_fields(memory.project, tag.dtype, allowed_types, {}, 8)
+        if isinstance(fields, dict):
+            return fields
 
 
-def dint_slot_paths(value, fields, start, path=()):
+def record_slots(value, schema, start, path=()):
     if isinstance(value, list):
         first = start[0] if start else 0
         for index in range(first, len(value)):
             child_start = start[1:] if index == first else ()
-            yield from dint_slot_paths(value[index], fields, child_start, path + (index,))
+            yield from record_slots(value[index], schema, child_start, path + (index,))
         return
-    if not fields:
-        yield list(path)
+    if isinstance(schema, str):
+        yield list(path), schema
         return
-    if not isinstance(value, dict) or value.keys() != fields.keys():
-        raise ModelError('Numeric record storage differs from its declared DINT fields')
+    if not isinstance(value, dict) or value.keys() != schema.keys():
+        raise ModelError('Numeric record storage differs from its declared fields')
 
-    names = list(fields)
+    names = list(schema)
     first = names.index(start[0]) if start else 0
     for index in range(first, len(names)):
         name = names[index]
         child_start = start[1:] if index == first else ()
-        yield from dint_slot_paths(value[name], fields[name], child_start, path + (name,))
+        yield from record_slots(value[name], schema[name], child_start, path + (name,))
 
 
-def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
-    key,parts,dtype,candidate=location(memory,ref,scope,writable=writable)
-    if not count:return key,[],dtype
-    if dint_base and dtype == 'DINT' and any(isinstance(part, str) for part in parts):
-        fields = dint_base_fields(memory, key)
-        if fields:
-            paths = list(islice(dint_slot_paths(memory.values[key], fields, parts), count))
-            if not paths or paths[0][:len(parts)] != parts:
-                raise ModelError('Numeric window start does not match a declared DINT slot')
-            return key, paths, dtype
-    if candidate is None:return key,[parts],dtype
+def record_window(memory, key, parts, dtype, count, allowed_types):
+    if not count or dtype not in allowed_types or not any(isinstance(part, str) for part in parts):
+        return
+    fields = base_record_fields(memory, key, allowed_types)
+    if fields is not None:
+        slots = list(islice(record_slots(memory.values[key], fields, parts), count))
+        if not slots or slots[0][0][:len(parts)] != parts or slots[0][1] != dtype:
+            raise ModelError('Numeric window start does not match a declared record slot')
+        return slots
+
+
+def logical_paths(parts, candidate, count):
+    if not count:return []
+    if candidate is None:return [parts]
     base, array = candidate
     selection = parts[len(base):]
     if array and not isinstance(array[0], list) and len(selection) <= 1:
@@ -165,7 +180,7 @@ def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
         end = min(start + count, len(array))
         if end > MAX_VISITS:
             raise ModelError('Numeric-copy region traversal limit exceeded')
-        return key, [base + [index] for index in range(start, end)], dtype
+        return [base + [index] for index in range(start, end)]
 
     def flatten(path,value):
         if isinstance(value,list):
@@ -179,7 +194,26 @@ def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
             result.append(path)
             if len(result)==count:break
     if not started:raise ModelError('Numeric-copy start does not address an array element')
-    return key,result,dtype
+    return result
+
+
+def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
+    key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
+    if dint_base:
+        slots = record_window(memory, key, parts, dtype, count, DINT_FIELDS)
+        if slots is not None:
+            return key, [path for path, _ in slots], dtype
+    return key, logical_paths(parts, candidate, count), dtype
+
+
+def copy_window(memory, ref, scope, count, *, writable=False, base_tag=False):
+    key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
+    if base_tag:
+        slots = record_window(memory, key, parts, dtype, count, FOUR_BYTE_FIELDS)
+        if slots is not None:
+            paths, members = zip(*slots)
+            return CopyWindow(key, list(paths), dtype, members)
+    return CopyWindow(key, logical_paths(parts, candidate, count), dtype)
 
 
 def plan(engine,op,scope,count,*,ladder=False):
@@ -190,12 +224,12 @@ def plan(engine,op,scope,count,*,ladder=False):
         raise ModelError('Mixed numeric copies require the v35 ControlLogix 5580 software profile')
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
     requested=count*SIZES[dt]
-    dint_base = ladder and scope not in memory.frames
+    base_tag = ladder and scope not in memory.frames
     source_count = min((requested + SIZES[st] - 1) // SIZES[st], MAX_BYTES // SIZES[st] + 1)
     dest_count = min(count, MAX_BYTES // SIZES[dt] + 1)
-    source = prefix(memory, op.args[0], scope, source_count, dint_base=dint_base)
-    dest = prefix(memory, op.args[1], scope, dest_count, writable=True, dint_base=dint_base)
-    size=min(requested,len(source[1])*SIZES[st],len(dest[1])*SIZES[dt])
+    source = copy_window(memory, op.args[0], scope, source_count, base_tag=base_tag)
+    dest = copy_window(memory, op.args[1], scope, dest_count, writable=True, base_tag=base_tag)
+    size = min(requested, len(source.paths) * SIZES[st], len(dest.paths) * SIZES[dt])
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
 
@@ -233,25 +267,45 @@ def decode(raw,dtype,*,allow_nonfinite=False):
     return real(value) if dtype=='REAL' else coerce(value,'LREAL') if dtype=='LREAL' else value
 
 
-def execute(engine,specification):
-    source,dest,size=specification;sk,sparts,st=source;dk,dparts,dt=dest
-    engine.budget-=size
-    if engine.budget<0:raise ModelError('Numeric-copy byte budget exceeded')
-    memory=engine.memory
-    if st==dt:
-        # Retain established forward overlap propagation and unknown-value copies.
-        for source_part,dest_part in zip(sparts[:size//SIZES[st]],dparts):memory.store(dk,dest_part,memory.at(sk,source_part))
+def execute(engine, specification):
+    source, dest, size = specification
+    engine.budget -= size
+    if engine.budget < 0:
+        raise ModelError('Numeric-copy byte budget exceeded')
+    if not size:
         return
-    raw=b''.join(encode(memory.at(sk,p),st,allow_nonfinite=True)
-                 for p in sparts[:(size+SIZES[st]-1)//SIZES[st]])[:size]
-    writes=[]
-    for i,part in enumerate(dparts[:(size+SIZES[dt]-1)//SIZES[dt]]):
-        chunk=raw[i*SIZES[dt]:(i+1)*SIZES[dt]]
-        if len(chunk)<SIZES[dt]:
-            try:chunk+=encode(memory.at(dk,part),dt,allow_nonfinite=True)[len(chunk):]
-            except ModelError as error:raise ModelError('Partial numeric-copy destination must be known') from error
-        writes.append((part,decode(chunk,dt,allow_nonfinite=True)))
-    for part,value in writes:memory.store(dk,part,value)
+
+    source_width = SIZES[source.dtype]
+    dest_width = SIZES[dest.dtype]
+    source_count = (size + source_width - 1) // source_width
+    dest_count = (size + dest_width - 1) // dest_width
+    source_paths = source.paths[:source_count]
+    dest_paths = dest.paths[:dest_count]
+    source_types = source.member_types[:source_count]
+    dest_types = dest.member_types[:dest_count]
+    memory = engine.memory
+
+    if (source.dtype == dest.dtype
+            and all(kind == source.dtype for kind in source_types)
+            and all(kind == dest.dtype for kind in dest_types)):
+        # Retain forward overlap and logical unknowns for uniform transfers.
+        for source_path, dest_path in zip(source_paths, dest_paths):
+            memory.store(dest.key, dest_path, memory.at(source.key, source_path))
+        return
+
+    raw = b''.join(encode(memory.at(source.key, path), kind, allow_nonfinite=True)
+                   for path, kind in zip(source_paths, source_types or repeat(source.dtype)))[:size]
+    writes = []
+    for i, (path, kind) in enumerate(zip(dest_paths, dest_types or repeat(dest.dtype))):
+        chunk = raw[i * dest_width:(i + 1) * dest_width]
+        if len(chunk) < dest_width:
+            try:
+                chunk += encode(memory.at(dest.key, path), kind, allow_nonfinite=True)[len(chunk):]
+            except ModelError as error:
+                raise ModelError('Partial numeric-copy destination must be known') from error
+        writes.append((path, decode(chunk, kind, allow_nonfinite=True)))
+    for path, value in writes:
+        memory.store(dest.key, path, value)
 
 
 def write_effects(engine,op,scope):
@@ -263,7 +317,9 @@ def write_effects(engine,op,scope):
     spec=plan(engine,op,scope,count)
     if spec is None:key,parts,_=memory.region(op.args[1],count,scope)
     else:
-        _,(key,parts,dtype),size=spec;parts=parts[:(size+SIZES[dtype]-1)//SIZES[dtype]]
+        _, dest, size = spec
+        width = SIZES[dest.dtype]
+        key, parts = dest.key, dest.paths[:(size + width - 1) // width]
     parse_length = block_literal if available(memory.project) else literal
     try:parse_length(op.args[2]);static=True
     except ValueError:static=False
@@ -279,10 +335,11 @@ def description(project):
                 length='Destination element count, 0..100000; scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate',
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
-                boundaries='Scalar, member or array region; ladder DINT operands in qualified UDTs use the base-tag boundary',
+                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit UDTs use the base-tag boundary',
+                udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
-                overlap='Same-type copies propagate forward sequentially for COP and CPS, preserving established model behavior',
-                unknowns='Same-type copies retain logical unknowns; mixed-type reads require known numeric source values',
+                overlap='Uniform same-type copies propagate forward for COP and CPS; mixed-type windows capture source bytes before writing',
+                unknowns='Uniform same-type copies retain logical unknowns; mixed-type reads require known numeric source values',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
                 lreal='Eight-byte little-endian binary64 images; mixed numeric regions, partial bytes and logical same-type copies; no aggregate ABI or native synchronization claim',
                 selection='Structural numeric preflight; false/prescan skip live lengths, indices and values; true retains actual region and byte checks',
