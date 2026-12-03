@@ -44,7 +44,7 @@ and [Rockwell pseudo-operand reference](https://www.rockwellautomation.com/en-gb
 
 ## Bit shifts
 
-BSL/BSR operate on a bounded DINT array region. Word zero contains the lowest
+BSL/BSR operate on a bounded window of DINT words. Word zero contains the lowest
 bits. A rising EN edge shifts one bit through the low LEN bits; SourceBit fills
 the vacated position and UL receives the displaced bit. Bits outside LEN,
 including high bits in the final word and following words, remain unchanged.
@@ -58,11 +58,21 @@ LEN=0 sets DN, POS=0 and UL=SourceBit without changing data; negative LEN sets E
 A positive LEN that extends past a standalone array can
 [raise Type 4 Code 20](controller-handlers.md#recover-shift-and-queue-array-faults)
 in the v35 5580 profile. BSL also raises that fault when LEN extends past the
-selected structure member. The fault handler can observe ER. BSR member
-overruns and the emulator's work limit use scan rollback. BSL/BSR record
-changed CONTROL fields at the resolved address, avoiding a copy of the
-containing tag. Recovery restores the pre-instruction fields before the
-handler, with ER set for a recoverable length fault.
+selected structure member. BSL/BSR record changed CONTROL fields at the
+resolved address, avoiding a copy of the containing tag. Recovery restores
+the pre-instruction fields before the handler, with ER set for a recoverable
+length fault. The emulator's work limit uses scan rollback.
+
+### BSR across DINT members
+
+For v35 ControlLogix 5580 ladder, BSR can start within a DINT array member
+and continue through DINT fields in declaration order and record arrays in
+row-major order. This uses the modeled layout of an unpadded Standard numeric
+UDT outside AOI execution. The shift preserves high bits outside LEN in the
+last word. LEN past the base tag raises Type 4 Code 20 and sets ER before the
+fault handler runs. A cross-member window with padding, unsupported fields
+or any reached non-DINT word uses scan rollback. Native execution remains
+unverified.
 
 ## FIFO pair
 

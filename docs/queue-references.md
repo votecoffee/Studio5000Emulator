@@ -46,12 +46,13 @@ array region; an empty unload still checks its configured region before
 writing a typed zero destination. Other operands and CONTROL fields retain
 their existing validation and known-value requirements.
 
-A reached out-of-bounds subscript, v35 5580 shift or unload past a standalone
-array, or BSL, LFU, FFL or LFL past a member array can
-[use ladder fault recovery](controller-handlers.md#recover-shift-and-queue-array-faults).
-An uncleared fault, BSR or FFU member overrun, unknown required data or later error
-rolls back the entire advance, including array data, outputs, CONTROL state,
-time, scheduler and trace. Correct the input and retry the pending edge.
+Ladder fault recovery covers a reached out-of-bounds subscript, a v35 5580
+shift or unload past a standalone array, BSL, LFU, FFL or LFL past a member
+array, and qualified BSR past the base tag. Unsupported BSR cross-member
+layouts, FFU member overruns, uncleared faults, unknown required data and
+later errors roll back the entire advance, including array data, outputs,
+CONTROL state, time, scheduler and trace. Correct the input and retry the
+pending edge. [Shift and queue fault recovery](controller-handlers.md#recover-shift-and-queue-array-faults)
 Run entry preserves FIFO/LIFO startup inhibition and shift prescan rules.
 
 These are bounded software semantics. Native index-fault classification,

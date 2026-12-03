@@ -513,6 +513,8 @@ existing rules for when to read an address.
 For v35 ControlLogix 5580 BSL and BSR, a positive LEN that exceeds the bits
 remaining at a valid standalone DINT array start also raises Type 4 Code 20.
 For BSL, the same rule applies at the selected member boundary.
+For [BSR across DINT members](control-operations.md#bsr-across-dint-members),
+the rule applies at the end of the base tag.
 The emulator preserves the array and the prior CONTROL state, then sets ER
 before entering the handler. A cleared fault leaves the edge available for
 the next scan.
@@ -527,8 +529,8 @@ start plus POS. This includes an array member of a structure. A slot that
 fits can load even if LEN extends past the array. An out-of-bounds slot
 raises Type 4 Code 20 before reading the source or writing the slot. The
 handler can repair POS or the array start, then the next scan can retry.
-BSR and FFU member overruns, emulator work limits and unknown consumed
-values use scan rollback.
+Unsupported BSR cross-member layouts, FFU member overruns, emulator work
+limits and unknown consumed values use scan rollback.
 
 [Rockwell general instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm003_-en-p.pdf)
 [Rockwell FFU reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/array--file--shift-instructions/fifo-unload--ffu-.html)

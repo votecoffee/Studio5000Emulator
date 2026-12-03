@@ -3441,6 +3441,44 @@ class ProgramFaultTests(unittest.TestCase):
                 engine.step()
                 self.assertEqual(memory.read('LabValues'), [12, expected])
 
+    def test_right_shift_base_tag_fault_sets_error_and_retries_after_handler_repairs_length(self):
+        import test_clipped_fills as fills
+
+        def configure(root):
+            ladder_fault_fixture(root, handler_tail='MOV(65,LabRecords[0].LEN);')
+            add_fault_record_array(root, 'CONTROL', LEN=97)
+            fills.ClippedFillTests.nested_dint_record(root)
+            tags = root.find('./Controller/Tags')
+            tags.remove(tags.find('Tag[@Name="View"]'))
+            tags.find('Tag[@Name="FaultWitness"]/Data/DataValue').set('Value', '0')
+            root.find('.//Routine[@Name="RecoverMove"]/RLLContent/Rung/Text').text = (
+                'XIC(LabRecords[0].ER)OTE(FaultWitness);')
+            set_fault_instruction(root, 'BSR(Packet1.Rows[1].Next[1],LabRecords[0],LabValues[0].0,?)')
+
+        engine = self.engine(mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        record = copy.deepcopy(memory.read('Packet1'))
+        control = copy.deepcopy(memory.read('LabRecords[0]'))
+        memory.write('StartPB', True)
+        engine.step()
+
+        fault = engine.last_cleared_program_fault
+        self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, 'BSR'))
+        self.assertIn('remaining base-tag bits', fault['detail'])
+        self.assertEqual(memory.read('Packet1'), record)
+        self.assertEqual(memory.read('LabRecords[0]'), control | dict(LEN=65, ER=True))
+        self.assertTrue(memory.read('FaultWitness'))
+
+        engine.step()
+        record['Rows'][1]['Next'][1] = 177
+        record['Rows'][1]['Tail'] = -2147483465
+        record['Tail'] = 998
+        self.assertEqual(memory.read('Packet1'), record)
+        expected_control = dict.fromkeys(control, False) | dict(LEN=65, POS=65, DN=True, EN=True, UL=True)
+        self.assertEqual(memory.read('LabRecords[0]'), expected_control)
+
     def test_queue_load_bounds_preserve_position_and_skip_full_payload_reads(self):
         for instruction,expected in (
             ('FFL(LabValues[LabIndex],LabQueue[0],LabRecords[0],?,?)',[31,13,99]),

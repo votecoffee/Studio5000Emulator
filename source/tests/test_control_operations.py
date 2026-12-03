@@ -62,6 +62,62 @@ class ControlOperationTests(unittest.TestCase):
         e.step();self.assertEqual(e.memory.read('Words'),[-2147483648,0x12345679,7])
         self.assertTrue(e.memory.read('Ctl.UL'));self.assertEqual(e.memory.read('Ctl.POS'),33)
 
+    def test_right_shift_crosses_nested_members_from_an_alias(self):
+        import test_clipped_fills as fills
+
+        engine = self.checked(['BSR(View,Ctl,BitIn,?);'], length=65,
+                              mutate=fills.ClippedFillTests.nested_dint_record)
+        memory = engine.memory
+        memory.write('BitIn', False)
+        expected = copy.deepcopy(memory.read('Packet1'))
+        expected['Child']['Next'][1] = 77
+        expected['Child']['Tail'] = -2147483565
+        expected['Rows'][0]['Head'] = 206
+        for _ in range(2):
+            engine.step()
+            self.assertEqual(memory.read('Packet1'), expected)
+            self.assertEqual(memory.read('Ctl'), default() | dict(LEN=65, POS=65, EN=True, DN=True, UL=True))
+
+    def test_right_shift_crosses_record_array_rows_from_a_live_index(self):
+        import test_clipped_fills as fills
+
+        engine = self.checked(['BSR(Packet1[0,SpeedCommand].Next[1],Ctl,BitIn,?);'], length=65,
+                              mutate=lambda root: fills.ClippedFillTests.flat_dint_array(root, shape=(2, 2)))
+        memory = engine.memory
+        memory.write('SpeedCommand', 1)
+        memory.write('BitIn', False)
+        expected = copy.deepcopy(memory.read('Packet1'))
+        expected[0][1]['Next'][1] = 77
+        expected[0][1]['Tail'] = -2147483565
+        expected[1][0]['Head'] = 206
+        engine.step()
+        self.assertEqual(memory.read('Packet1'), expected)
+
+    def test_member_shift_rejects_left_crossing_and_mixed_right_crossing(self):
+        import test_clipped_fills as fills
+
+        def mixed_tail(root):
+            fills.ClippedFillTests.nested_dint_record(root)
+            tail = root.find(".//DataType[@Name='FlatDints']/Members/Member[@Name='Tail']")
+            tail.set('DataType', 'REAL')
+            packet = root.find(".//Tag[@Name='Packet1']")
+            for value in packet.findall(".//Structure[@DataType='FlatDints']/DataValueMember[@Name='Tail']"):
+                value.set('DataType', 'REAL')
+            packet.find(".//StructureMember[@Name='Child']/DataValueMember[@Name='Tail']").set('DataType', 'REAL')
+
+        cases = (
+            ('BSL', fills.ClippedFillTests.nested_dint_record, ShiftExtentError),
+            ('BSR', mixed_tail, BlockExtentError),
+        )
+        for instruction, configure, error_type in cases:
+            with self.subTest(instruction=instruction):
+                engine = self.checked([f'{instruction}(View,Ctl,BitIn,?);'], mutate=configure)
+                before = copy.deepcopy(engine.memory.values)
+                with self.assertRaises(ModelError) as fault:
+                    engine.step()
+                self.assertIs(type(fault.exception.__cause__), error_type)
+                self.assertEqual(engine.memory.values, before)
+
     def test_shift_runs_once_per_edge_and_false_resets_status(self):
         e=self.checked(['XIC(StartPB)BSL(Words[0],Ctl,BitIn,?);'],length=8)
         e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Words[0]'),1)
