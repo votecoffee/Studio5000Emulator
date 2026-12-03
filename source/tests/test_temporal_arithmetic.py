@@ -123,6 +123,77 @@ class TemporalArithmeticTests(unittest.TestCase):
                 e.step()
                 self.assertEqual(self.read(e, 'Dest'), output)
 
+    def test_cpt_single_operation_with_an_omission_checks_the_whole_result_domain(self):
+        for expression, source, dest, safe in (
+            ('Source+LT#1ns', 'TIME32', 'LTIME', True),
+            ('LT#1ns-Source', 'TIME32', 'LTIME', True),
+            ('Source-T#1us', 'TIME32', 'TIME', True),
+            ('Source+LT#999ns', 'DT', 'LDT', True),
+            ('Source+LT#1000ns', 'DT', 'LDT', False),
+            ('Source+LT#1ns', 'TIME32', 'TIME', False),
+            ('(Source+LT#1ns)-LT#1ns', 'LTIME', 'LTIME', False),
+        ):
+            with self.subTest(expression=expression, source=source, dest=dest):
+                e = self.make([f'CPT(Dest,{expression});'], source=source, dest=dest, values=(0, 0, 99))
+                e.memory.values['source'] = None
+                if safe:
+                    e.step()
+                    self.assertIsNone(e.memory.values['dest'])
+                else:
+                    self.fault(e, 'Unknown.*Source')
+
+    def test_fal_omitted_arithmetic_restores_partial_writes_and_control_on_later_fault(self):
+        def fields(root):
+            self.target(root)
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            target = tags.find('Tag[@Name="Target"]/Data/Array')
+            E.SubElement(target, 'Element', Index='[1]', Value='77')
+
+        e = self.make([
+            'FAL(Ctl,?,?,ALL,Target[Ctl.POS],LT#1ns-Queue[Ctl.POS]);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='TIME32', file=True, change=fields)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertEqual(self.read(e, 'Target'), [None, 77, None, None, 99])
+        self.assertFalse(memory.read('Ctl.DN'))
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(self.read(e, 'Target'), [-1999, None, -5999, -7999, 99])
+        self.assertTrue(memory.read('Ctl.DN'))
+        self.assertFalse(memory.read('Ctl.ER'))
+
+    def test_st_omitted_arithmetic_is_lazy_and_recovers_with_a_known_tick(self):
+        from test_time_values import TimeValueTests
+
+        def st(root):
+            TimeValueTests.array_tags(root)
+            routine = root.find('./Controller/Programs/Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = (
+                'IF StartPB THEN Dest:=LT#0ns-Packet.Ticks[SpeedSetpoint]; END_IF;'
+            )
+
+        e = self.make([], values=(0, 0, 99), change=st)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 99)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 99)
+        memory.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        memory.values['speedsetpoint'] = None
+        self.fault(e, 'Unknown.*SpeedSetpoint')
+        memory.write('SpeedSetpoint', 0)
+        e.step()
+        self.assertIsNone(memory.values['dest'])
+        memory.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), -9)
+
     def test_mixed_duration_addition_and_date_arithmetic_results(self):
         for source,other,dest in itertools.product(DURATIONS,repeat=3):
             e=self.make(['CPT(Dest,Source+Mask);'],source=source,other=other,dest=dest,values=(1000//time_values.ns_per_tick(source),2000//time_values.ns_per_tick(other),0))

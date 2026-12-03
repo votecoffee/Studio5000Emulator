@@ -84,7 +84,10 @@ def time_arithmetic(engine, op, scope, *, execute=False):
         raise ModelError(f'Time/date {op.name} requires a {expected} destination')
 
     if execute:
-        result = time_values.ladder_arithmetic_result(memory, scope, sources, types, op.name, result_type)
+        result = time_values.binary_arithmetic_result(
+            memory, scope, sources, types, result_type,
+            lambda index: time_values.read_nanoseconds(memory, sources[index], scope, types[index]),
+            subtract=op.name == 'SUB')
         if result is not None:
             ticks = time_values.exact_ticks(result, result_type, f'{op.name} to {dtype}')
             result = coerce(ticks, result_type)

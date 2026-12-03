@@ -209,23 +209,22 @@ def read_nanoseconds(memory, ref, scope, dtype):
     return ticks * ns_per_tick(dtype)
 
 
-def ladder_arithmetic_result(memory, scope, sources, types, operation, destination):
+def binary_arithmetic_result(memory, scope, references, types, destination, read, *, subtract):
     """Evaluate two operands, allowing an omitted value when its entire result domain fits."""
     from .model import UnknownValueError
 
     values, omitted = [], []
-    for index, (ref, dtype) in enumerate(zip(sources, types)):
+    for index, ref in enumerate(references):
         try:
-            value = read_nanoseconds(memory, ref, scope, dtype)
+            value = read(index)
         except UnknownValueError as error:
-            if dtype == 'LINT':
+            if types[index] == 'LINT':
                 raise  # A raw LINT needs a value to check its calendar range.
             address = memory.resolve(ref, scope)
             omitted.append((index, address, error))
             value = None
         values.append(value)
 
-    subtract = operation == 'SUB'
     if not omitted:
         left, right = values
         return left - right if subtract else left + right
@@ -341,14 +340,15 @@ def evaluate_expression(expression, memory, scope, profile):
     from .conditions import RELATIONS
     from .model import ModelError, UnknownValueError, coerce
     tree = expression.tree
+    dtype = profile['destination_type']
 
     def bounded(value,category):return coerce(value,'LDT' if category=='date' else 'LTIME')
     def visit(node):
         kind,value=node[:2];category=profile['nodes'][id(node)]
         if kind=='time_literal':return bounded(value*ns_per_tick(node[2]),category)
         if kind=='ref':
-            dtype=profile['declared'][value]
-            if category in ('date','duration'):return bounded(read_operand(memory,value,scope)*ns_per_tick(dtype),category)
+            source_type=profile['declared'][value]
+            if category in ('date','duration'):return bounded(read_operand(memory,value,scope)*ns_per_tick(source_type),category)
             if category=='string':return memory.string(value,scope)
             return coerce(memory.read(value,scope),'BOOL')
         if kind=='unary':
@@ -362,6 +362,14 @@ def evaluate_expression(expression, memory, scope, profile):
             refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
             return exact_relation(memory, refs, scope, RELATIONS[value],
                                   lambda index: visit(operands[index]), temporal=True)
+        if (node is tree and not profile['condition'] and value in ('+', '-')
+                and left_node[0] in ('ref', 'time_literal') and right_node[0] in ('ref', 'time_literal')):
+            operands = (left_node, right_node)
+            refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
+            types = tuple(profile['declared'][item[1]] if item[0] == 'ref' else item[2] for item in operands)
+            result = binary_arithmetic_result(memory, scope, refs, types, dtype,
+                                              lambda index: visit(operands[index]), subtract=value == '-')
+            return None if result is None else bounded(result, category)
         try:
             left, right = visit(left_node), visit(right_node)
         except UnknownValueError:
@@ -374,7 +382,6 @@ def evaluate_expression(expression, memory, scope, profile):
         if value in ('||','OR'):return left or right
         if value in ('^^','XOR'):return left!=right
         return bounded(left+right if value=='+' else left-right,category)
-    dtype = profile['destination_type']
     try:
         result = visit(tree)
     except UnknownValueError:
@@ -384,7 +391,7 @@ def evaluate_expression(expression, memory, scope, profile):
         # A direct copy can carry an omitted value, but it still needs an address.
         memory.resolve(tree[1], scope)
         return None
-    if profile['condition']:return result
+    if profile['condition'] or result is None:return result
     try:ticks=exact_ticks(result,dtype,profile['consumer']+' temporal result')
     except ValueError as error:raise ModelError(str(error)) from error
     return coerce(ticks,dtype)
@@ -396,6 +403,7 @@ def expression_description(project):
                 arithmetic='Exact nanoseconds; each duration/date node fits canonical LTIME/LDT bounds',
                 omitted_subtraction='Two direct references to the same omitted duration or date yield a zero duration.',
                 omitted_copy='A direct temporal tag copy in CPT, FAL or ST can preserve an omission when every source tick converts exactly and fits the destination.',
+                omitted_arithmetic='A single addition or subtraction in CPT, FAL or ST can preserve an omitted direct operand when every possible result fits the destination exactly.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
