@@ -184,7 +184,7 @@ def masked_equal(memory, args, scope):
 
 
 def integer_relation(memory, op, scope, *, radix):
-    """Decide direct integer comparisons from values or a missing tag's range."""
+    """Decide direct integer comparisons from values, addresses or a missing tag's range."""
     compare = RELATIONS[op.name]
     values = []
     missing = None
@@ -192,18 +192,22 @@ def integer_relation(memory, op, scope, *, radix):
         try:
             value = integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
         except UnknownValueError as error:
+            key, parts, dtype = memory.resolve(ref, scope)
+            address = (key, parts)
             if missing is not None:
+                if dtype in INT_BITS and address == missing[3]:
+                    # Every integer compares the same way with itself.
+                    return compare(0, 0)
                 raise missing[2] from None
-            _, _, dtype = memory.resolve(ref, scope)
             if dtype not in INT_BITS:
                 raise
-            missing = (len(values), dtype, error)
+            missing = (len(values), dtype, error, address)
             value = None
         values.append(value)
     if missing is None:
         return compare(*values)
 
-    index, dtype, error = missing
+    index, dtype, error, _ = missing
     low, high = integer_bounds(dtype)
     known = values[1 - index]
     if type(known) is not int:
@@ -311,6 +315,7 @@ def description(project):
                     operands='Tags with optional bounded constants; highest-ranked tag type must cover every complete declared tag range',
                     promotion='Preserve numeric values and signs; no floating-point conversion and no invented wider common type',
                     selection='Read-only inputs. Direct relations and LIM with known limits can decide a result when every value in the declared range of the omitted tag agrees.',
+                    same_cell='Direct integer relations can compare the same omitted cell through aliases or live indices.',
                     constants='Mixed LIM accepts signed-DINT integer literals in any operand position, representable in the highest-ranked tag type; constants do not justify tag-range conversion',
                     immediates='Homogeneous and narrow immediate rules remain separate; larger/typed/REAL mixed constants are excluded',
                     native_runtime_parity=False),

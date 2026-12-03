@@ -226,11 +226,17 @@ value in its declared range gives the same result. For example,
 is false, while `EQU(PartCount,127)` still needs the actual value.
 The same rules apply when the omitted tag is the second operand.
 
-The check uses exact signed or unsigned bounds at the tag's declared width,
-including 64-bit endpoints. Both operand addresses and the instruction's
-type and conversion rules still apply. Two omitted values or a result that
-depends on a missing value stop and roll back the advance. Floating-point,
-time/date, string and expression comparisons use their existing rules.
+When both operands resolve to the same omitted integer cell, EQU, LEQ and GEQ
+return true. NEQ, LES and GRT return false. For example, `EQU(FirstCount,Counts[Slot])`
+returns true if `FirstCount` aliases `Counts[0]` and `Slot` is zero, even when
+`Counts[0]` has no saved value. Each scan resolves the current addresses.
+
+The range check uses exact signed and unsigned bounds, including 64-bit
+endpoints. Both operand addresses and the instruction's type and conversion
+rules still apply. An invalid address or a result that depends on an omitted
+value stops and rolls back the advance. This covers the emulator's direct
+integer comparisons with incomplete exports. Native runtime parity remains
+unverified.
 
 ## LIM with an omitted integer Test
 

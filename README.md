@@ -878,7 +878,8 @@ can skip an out-of-bounds destination and continue initialization.
 [Numeric ladder comparisons](docs/numeric-comparisons.md) validate unknown values
 without consuming them on false rungs, including MEQ and LIM dynamic indices.
 [Direct integer comparisons](docs/numeric-comparisons.md#direct-comparisons-with-omitted-integer-values)
-can use an omitted tag’s declared range when it determines the outcome.
+can resolve operands that select the same omitted integer cell, or use an omitted
+tag’s declared range when it determines the outcome.
 [Integer LIM](docs/numeric-comparisons.md#lim-with-an-omitted-integer-test)
 applies the same rule to its Test operand with known normal or reversed limits.
 Direct ladder comparisons and `CMP` relations handle NaN and infinity stored

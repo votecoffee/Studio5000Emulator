@@ -59,8 +59,9 @@ can decide an omitted Test value from its declared range and known inclusive
 or reversed limits in `26.1124.093935`.
 
 [Direct ladder integer comparisons](numeric-comparisons.md#direct-comparisons-with-omitted-integer-values)
-can decide results from an omitted operand's declared range in `26.1124.093359`.
-Live-address faults and comparisons that depend on the missing value still roll back.
+can compare the same omitted cell through an alias or live array index. They
+can also decide results from an omitted operand's declared range. Invalid
+addresses and results that depend on the missing value roll back.
 
 [Integer XOR](scalar-math.md#xor-of-the-same-integer-address) and
 [MEQ](numeric-comparisons.md#meq-of-the-same-integer-address) can evaluate

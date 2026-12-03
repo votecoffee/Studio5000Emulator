@@ -40,6 +40,39 @@ class NumericComparisonTests(unittest.TestCase):
             self.assertEqual(self.snapshot(e), before)
             e.memory.write('Values[0]', 7);e.step();self.assertEqual(e.memory.read('RunLatch'), expected)
 
+    def test_direct_relations_compare_same_omitted_cell_through_alias_and_live_index(self):
+        def add_alias(root):
+            E.SubElement(root.find('Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        cases = (('EQU', True, False), ('NEQ', False, True), ('LES', False, True),
+                 ('LEQ', True, True), ('GRT', False, False), ('GEQ', True, False))
+        for name, equal, increasing in cases:
+            with self.subTest(instruction=name):
+                e = self.checked(['MOV(77,SpeedCommand);',
+                                  f'{name}(FirstValue,Values[Index])OTE(RunLatch);'],
+                                 types=('ULINT', 'DINT', 'DINT'), mutate=add_alias)
+                e.memory.write('Index', 0)
+                e.memory.write('RunLatch', not equal)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), equal)
+                self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+                for index, fault in ((1, 'Unknown.*FirstValue'), (3, 'outside bounds')):
+                    with self.subTest(index=index):
+                        e.memory.write('Index', index)
+                        e.memory.write('SpeedCommand', 123)
+                        before = self.snapshot(e)
+                        with self.assertRaisesRegex(ModelError, fault):
+                            e.step()
+                        self.assertEqual(self.snapshot(e), before)
+
+                e.memory.write('Index', 1)
+                e.memory.write('Values[0]', (1 << 64) - 2)
+                e.memory.write('Values[1]', (1 << 64) - 1)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), increasing)
+
     def test_direct_relations_decide_results_at_omitted_integer_range_boundaries(self):
         cases = (
             ('EQU(Values[0],128)', False), ('NEQ(128,Values[0])', True),
@@ -104,6 +137,7 @@ class NumericComparisonTests(unittest.TestCase):
             ('LES(Values[0],128.0)', 'SINT'),
             ('LEQ(Values[0],Values[1])', 'SINT'),
             ('LES(128.0,Values[0])', 'REAL'),
+            ('EQU(Values[0],Values[0])', 'REAL'),
         )
         for call, dtype in cases:
             with self.subTest(call=call):
