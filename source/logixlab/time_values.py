@@ -154,13 +154,21 @@ def move_preserves_omission(source, dest):
         return source in DATE_TYPES and BOUNDS[source][1] <= (1 << 63) - 1
     if not same_family(source, dest):
         return False
+    return affine_result_fits(source, dest, 0)
+
+
+def affine_result_fits(source, dest, offset, *, reflect=False):
+    """Check every possible tick of a qualified operand after a nanosecond offset."""
     source_step, dest_step = ns_per_tick(source), ns_per_tick(dest)
-    if source_step % dest_step:
+    if source_step % dest_step or offset % dest_step:
         return False
-    factor = source_step // dest_step
     source_min, source_max = BOUNDS[source]
+    if reflect:
+        source_min, source_max = -source_max, -source_min
     dest_min, dest_max = BOUNDS[dest]
-    return dest_min <= source_min * factor and source_max * factor <= dest_max
+    low = offset + source_min * source_step
+    high = offset + source_max * source_step
+    return dest_min * dest_step <= low and high <= dest_max * dest_step
 
 
 def exact_ticks(nanoseconds, dest, operation):
@@ -199,6 +207,39 @@ def read_nanoseconds(memory, ref, scope, dtype):
     if dtype == 'LINT':
         return coerce(ticks, 'LDT')
     return ticks * ns_per_tick(dtype)
+
+
+def ladder_arithmetic_result(memory, scope, sources, types, operation, destination):
+    """Evaluate two operands, allowing an omitted value when its entire result domain fits."""
+    from .model import UnknownValueError
+
+    values, omitted = [], []
+    for index, (ref, dtype) in enumerate(zip(sources, types)):
+        try:
+            value = read_nanoseconds(memory, ref, scope, dtype)
+        except UnknownValueError as error:
+            if dtype == 'LINT':
+                raise  # A raw LINT needs a value to check its calendar range.
+            address = memory.resolve(ref, scope)
+            omitted.append((index, address, error))
+            value = None
+        values.append(value)
+
+    subtract = operation == 'SUB'
+    if not omitted:
+        left, right = values
+        return left - right if subtract else left + right
+    index, address, error = omitted[0]
+    if len(omitted) == 2:
+        if subtract and address == omitted[1][1]:
+            return 0
+        raise error
+
+    known = values[1 - index]
+    offset = -known if subtract and index == 0 else known
+    if affine_result_fits(types[index], destination, offset, reflect=subtract and index == 1):
+        return None
+    raise error
 
 
 def display_changes(changes, tags):

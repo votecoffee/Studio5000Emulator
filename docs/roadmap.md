@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Temporal ladder arithmetic with an omitted source](time-date-storage.md#arithmetic-with-an-omitted-source)
+carries the omission through ADD or SUB when every possible result fits.
+
 [Legacy LINT results in ladder ADD and SUB](time-date-storage.md#legacy-lint-timestamp-destinations)
 store checked UTC nanoseconds directly when combining a timestamp and a duration.
 

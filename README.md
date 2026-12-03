@@ -164,6 +164,9 @@ with DT or LDT using exact nanoseconds.
 Ladder [ADD and SUB](docs/time-date-storage.md#legacy-lint-source-tags)
 accept those legacy timestamps as sources and can write timestamp results
 directly to LINT.
+[Temporal ADD and SUB](docs/time-date-storage.md#arithmetic-with-an-omitted-source)
+also carry omitted time/date values through operations whose entire result
+range fits the destination exactly.
 [Checked integer math](docs/scalar-math.md#checked-integer-input-conversions) now
 accepts narrower or mixed-signedness results when inputs and results fit exactly.
 Try CheckedMathEnabled with CheckedMathIndex=1 in **Integer lab**.

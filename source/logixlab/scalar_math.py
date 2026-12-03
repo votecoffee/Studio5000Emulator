@@ -84,20 +84,11 @@ def time_arithmetic(engine, op, scope, *, execute=False):
         raise ModelError(f'Time/date {op.name} requires a {expected} destination')
 
     if execute:
-        try:
-            left, right = (time_values.read_nanoseconds(memory, ref, scope, source)
-                           for ref, source in zip(sources, types))
-        except UnknownValueError:
-            # An omitted raw LINT cannot establish that its value fits the LDT calendar.
-            if (op.name != 'SUB' or 'LINT' in types
-                    or any(time_values.literal(ref) is not None for ref in sources)
-                    or memory.resolve(sources[0], scope) != memory.resolve(sources[1], scope)):
-                raise
-            result = 0
-        else:
-            result = left + right if op.name == 'ADD' else left - right
-        ticks = time_values.exact_ticks(result, result_type, f'{op.name} to {dtype}')
-        memory.store(key, parts, coerce(ticks, result_type))
+        result = time_values.ladder_arithmetic_result(memory, scope, sources, types, op.name, result_type)
+        if result is not None:
+            ticks = time_values.exact_ticks(result, result_type, f'{op.name} to {dtype}')
+            result = coerce(ticks, result_type)
+        memory.store(key, parts, result)
     return True
 
 

@@ -169,6 +169,16 @@ fault and roll back the advance. SUB can write zero when its two source
 references select the same omitted duration or date. The destination and
 both source addresses still have to resolve.
 
+### Arithmetic with an omitted source
+
+Ladder ADD and SUB can carry one omitted time/date operand through to an
+unknown result when the other operand is known and every possible result
+fits the destination exactly. For example, an omitted TIME32 plus one
+nanosecond fits LTIME over the entire TIME32 range. The same operation into
+TIME would require fractional destination ticks, so it faults. Subtraction
+checks the source order and both result extremes. A raw LINT source still
+needs a value for the calendar check.
+
 Structural validation checks both source types, scalar shape, destination
 permissions and literal bounds. False rungs and prescan skip saved source
 values and live indices. Reached operations can write unknown destinations

@@ -650,10 +650,79 @@ class TimeValueTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('Dest', allow_time=True), 0)
                 self.assertIsNone(e.memory.values['source'])
 
-        e = self.checked(['SUB(Source,T#0us,Dest);'])
+        e = self.checked(['SUB(Source,LT#1ns,Dest);'])
         e.memory.values['source'] = None
         with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
             e.step()
+
+    def test_temporal_arithmetic_carries_omissions_when_all_ticks_fit(self):
+        for text, source_type, dest_type in (
+            ('ADD(Source,LT#1ns,Dest);', 'TIME32', 'LTIME'),
+            ('SUB(LT#1ns,Source,Dest);', 'TIME32', 'LTIME'),
+            ('SUB(Source,T#1us,Dest);', 'TIME32', 'TIME'),
+            ('ADD(Source,LT#999ns,Dest);', 'DT', 'LINT'),
+            ('SUB(DT#2026-01-01-00:00:00,Source,Dest);', 'TIME32', 'DT'),
+            ('ADD(Source,LT#0ns,Dest);', 'LTIME', 'LTIME'),
+        ):
+            with self.subTest(text=text, source_type=source_type, dest_type=dest_type):
+                e = fixtures.BitTransferTests.engine(
+                    self, [text], types=(source_type, 'DINT', dest_type), values=(0, 0, 99))
+                self.assertEqual(e.blockers, [])
+                e.memory.values['source'] = None
+                e.step()
+                self.assertIsNone(e.memory.values['dest'])
+
+    def test_temporal_arithmetic_cannot_discard_range_precision_or_invalid_lint(self):
+        for text, source_type, other_type, other, dest_type, message in (
+            ('ADD(Source,LT#1ns,Dest);', 'TIME32', 'DINT', 0, 'TIME', 'Unknown'),
+            ('ADD(Source,LT#0ns,Dest);', 'LTIME', 'DINT', 0, 'TIME', 'Unknown'),
+            ('ADD(Source,LT#1000ns,Dest);', 'DT', 'DINT', 0, 'LDT', 'Unknown'),
+            ('SUB(DT#1970-01-01-00:00:00,Source,Dest);', 'TIME32', 'DINT', 0, 'LDT', 'Unknown'),
+            ('ADD(Source,Mask,Dest);', 'TIME32', 'LINT', -1, 'LDT', 'LDT requires exact ticks'),
+        ):
+            with self.subTest(text=text, source_type=source_type, dest_type=dest_type):
+                e = fixtures.BitTransferTests.engine(
+                    self, [text], types=(source_type, other_type, dest_type), values=(0, other, 99))
+                self.assertEqual(e.blockers, [])
+                e.memory.values['source'] = None
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(e.memory.read('Dest', allow_time=True), 99)
+
+    def test_temporal_arithmetic_omission_validates_live_index_and_rolls_back_later_fault(self):
+        def input_array(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Delays', DataType='TIME32', TagType='Base', Dimensions='2')
+            data = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                'Array', DataType='TIME32', Dimensions='2')
+            E.SubElement(data, 'Element', Index='[1]', Value='4')
+            E.SubElement(tags, 'Tag', Name='SelectedDelay', TagType='Alias',
+                         AliasFor='Delays[SpeedSetpoint]')
+
+        e = self.checked([
+            'XIC(StartPB)SUB(LT#1ns,SelectedDelay,Dest)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/DisplayedPartCount);',
+        ], values=(0, 0, 99), mutate=input_array)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 99)
+        memory.write('DisplayedPartCount', 1)
+        e.step()
+        memory.write('StartPB', True)
+        for index, divisor, reason in ((99, 1, 'outside bounds'), (0, 0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('SpeedSetpoint', index)
+                memory.write('DisplayedPartCount', divisor)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, reason):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+        memory.write('DisplayedPartCount', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertIsNone(memory.values['dest'])
+        memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(memory.read('Dest', allow_time=True), -3999)
 
     def test_time_arithmetic_blocks_bad_families_and_non_temporal_operands(self):
         for text, dest, diagnostic in (
