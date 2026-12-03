@@ -85,8 +85,10 @@ cycle the rung false and true to retry.
 A handler can
 [clear a reached array fault](controller-handlers.md#recover-bit-diagnostic-and-data-transition-array-faults)
 after the emulator restores both CONTROL records and any result or reference
-writes made in the faulting call. An input overrun also sets compare ER for
-the handler. A fresh valid comparison clears ER and can retry after repair.
+writes made in the faulting call. Input overruns and result slots beyond the
+selected array member set compare ER for the handler. A fresh valid comparison
+clears ER and can retry after repair. The member rule follows Rockwell's
+[5580 replacement guide](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf#page=177).
 Resource limits use scan rollback. Native partial-write behavior remains
 unqualified.
 

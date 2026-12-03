@@ -11,8 +11,8 @@ INSTRUCTIONS = frozenset(('FBC', 'DDT'))
 MAX_BITS = 4096
 
 
-class InputExtentError(ArrayBoundsError):
-    """A comparison reached a bit beyond the selected source or reference."""
+class CompareExtentError(ArrayBoundsError):
+    """An array extent fault that sets the compare CONTROL.ER."""
 
 
 def region(memory, ref, count, scope, *, writable=False, structural=False):
@@ -125,7 +125,7 @@ def execute(engine, op, power, scope):
             memory.store(key, path, value)
         for update, previous in saved_controls:
             update(previous)
-        if isinstance(error, InputExtentError):
+        if isinstance(error, CompareExtentError):
             update_compare({'ER': True})
         raise
 
@@ -162,7 +162,7 @@ def _compare_bits(engine, op, scope, compare, update_compare, saved_controls, st
         if word != current_word:
             if word >= available_words:
                 operand = 'source' if word >= len(sources) else 'reference'
-                raise InputExtentError(f'{op.name} {operand} bit exceeds the selected array boundary (Type 4 Code 20)')
+                raise CompareExtentError(f'{op.name} {operand} bit exceeds the selected array boundary (Type 4 Code 20)')
             if sk == rk and sources[word] == references[word]:
                 # FBC can share a read-only word. DDT checks disjoint roles first.
                 differences = 0
@@ -192,7 +192,9 @@ def _compare_bits(engine, op, scope, compare, update_compare, saved_controls, st
                 dk, destinations, result_path = region(memory, a[2], max(capacity, offset + 1), scope, writable=True)
                 check_roles(op, dict(arrays, result=result_path), control_paths)
             if offset >= len(destinations):
-                raise ArrayBoundsError(f'{op.name} result position exceeds the selected array boundary (Type 4 Code 20)')
+                member = any(isinstance(part, str) for part in result_path[1])
+                fault = CompareExtentError if member else ArrayBoundsError
+                raise fault(f'{op.name} result position exceeds the selected array boundary (Type 4 Code 20)')
             if op.name == 'DDT':
                 reference ^= bit_mask
                 store(rk, references[word], bit_value(reference, 'DINT'))
@@ -220,7 +222,7 @@ def description():
                 result='Write at a physically valid POS even at or past LEN; increment POS, set DN at capacity, and wrap on the next mismatch',
                 false_prescan='Clear compare EN/FD; when compare DN was set, reset both positions and done bits',
                 max_bits=MAX_BITS, max_result_entries=controls.MAX_ELEMENTS,
-                array_recovery='Type 4 Code 20 restores both CONTROL records and data writes before the handler; input extent faults then set compare ER',
+                array_recovery='Type 4 Code 20 restores both CONTROL records and data writes. Input extent and result member extent faults set compare ER before the handler.',
                 invalid_state='Compare or reached result LEN<=0 or POS<0 sets compare ER and preserves data/cursors; unknowns and resource limits roll back the advance',
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/held/done/invalid compare calls skip live indices; no CONTROL.POS-dependent starts',
                 sampling='Read each reached DINT word once per comparison call. FBC matches identical word addresses without reading values. Charge each compared bit and sample the result start on the first mismatch before writes.',

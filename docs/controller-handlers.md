@@ -622,8 +622,8 @@ falls outside the selected array or member. They resolve the result array
 on the first mismatch, before writing offsets or changing reference bits.
 Before the handler runs, the emulator restores both CONTROL records and
 any result offsets or DDT reference bits written in that call. It sets
-compare ER for an input overrun. Writes from earlier enable edges remain
-available.
+compare ER for an input overrun or a result slot beyond the selected array
+member. Writes from earlier enable edges remain available.
 
 DTR skips its reference write if an indexed source, mask or reference
 faults. Recovery applies when a true scan compares the reference and when

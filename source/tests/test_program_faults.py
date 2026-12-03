@@ -316,19 +316,26 @@ def nested_aoi_bit_diagnostic_fault_fixture(root, work):
                            ('RecordData', 'CONTROL', 'LabRecords'))
 
 
-def bit_result_slot_fault_fixture(root, name, *, position=0):
+def bit_result_slot_fault_fixture(root, name, *, position=0, member=False):
     start, repaired_start = (1, 0) if position else (2, 1)
     ladder_fault_fixture(root, handler_tail=f'MOV({repaired_start},LabIndex);')
     add_bit_diagnostic_tags(root)
     tags = root.find('./Controller/Tags')
+    result = 'LabResults'
+    if member:
+        wrap_fault_array_member(root, result, 'ResultPacket')
+        result += '.Slots'
     tags.find('Tag[@Name="LabIndex"]/Data/DataValue').set('Value', str(start))
     tags.find('Tag[@Name="FaultWitness"]/Data/DataValue').set('Value', '0')
     record = tags.find('Tag[@Name="LabRecords"]/Data/Array/Element[@Index="[1]"]/Structure')
     record.find('DataValueMember[@Name="LEN"]').set('Value', '2')
     record.find('DataValueMember[@Name="POS"]').set('Value', str(position))
+    for er in tags.findall('Tag[@Name="LabRecords"]/Data/Array/Element/Structure/DataValueMember[@Name="ER"]'):
+        er.set('Value', '0')
+    error_check = 'XIC(LabRecords[0].ER)EQU(LabResults.Guard,777)' if member else ''
     root.find('.//Routine[@Name="RecoverMove"]/RLLContent/Rung/Text').text = (
-        'EQU(LabResults[2],88)EQU(LabQueue[0],0)OTE(FaultWitness);')
-    set_fault_instruction(root, f'{name}(LabValues[0],LabQueue[0],LabResults[LabIndex],'
+        f'{error_check}EQU({result}[2],88)EQU(LabQueue[0],0)OTE(FaultWitness);')
+    set_fault_instruction(root, f'{name}(LabValues[0],LabQueue[0],{result}[LabIndex],'
                                'LabRecords[0],?,?,LabRecords[1],?,?)')
 
 
@@ -492,28 +499,33 @@ def configure_for_recovery(root, *lines):
         ET.SubElement(rung,'Text').text = line
 
 
-def add_fault_queue_start(root, *, member):
+def wrap_fault_array_member(root, name, schema):
     controller = root.find('Controller')
     tags = controller.find('Tags')
+    tag = tags.find(f'Tag[@Name="{name}"]')
+    dimension = tag.attrib.pop('Dimensions')
+    datatype = ET.SubElement(controller.find('DataTypes'), 'DataType', Name=schema,
+                             Family='NoFamily', Class='User')
+    members = ET.SubElement(datatype, 'Members')
+    ET.SubElement(members, 'Member', Name='Slots', DataType='DINT', Dimension=dimension)
+    ET.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
+    tag.set('DataType', schema)
+    data = tag.find('Data')
+    array = data.find('Array')
+    data.remove(array)
+    record = ET.SubElement(data, 'Structure', DataType=schema)
+    array.tag = 'ArrayMember'
+    array.set('Name', 'Slots')
+    record.append(array)
+    ET.SubElement(record, 'DataValueMember', Name='Guard', DataType='DINT', Value='777')
+
+
+def add_fault_queue_start(root, *, member):
+    tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags, 'LabQueue', [31, 47, 99])
     target = 'LabQueue'
     if member:
-        datatype = ET.SubElement(controller.find('DataTypes'), 'DataType', Name='QueuePacket',
-                                 Family='NoFamily', Class='User')
-        members = ET.SubElement(datatype, 'Members')
-        ET.SubElement(members, 'Member', Name='Slots', DataType='DINT', Dimension='3')
-        ET.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
-        tag = tags.find('Tag[@Name="LabQueue"]')
-        tag.set('DataType', 'QueuePacket')
-        del tag.attrib['Dimensions']
-        data = tag.find('Data')
-        array = data.find('Array')
-        data.remove(array)
-        record = ET.SubElement(data, 'Structure', DataType='QueuePacket')
-        array.tag = 'ArrayMember'
-        array.set('Name', 'Slots')
-        record.append(array)
-        ET.SubElement(record, 'DataValueMember', Name='Guard', DataType='DINT', Value='777')
+        wrap_fault_array_member(root, 'LabQueue', 'QueuePacket')
         target += '.Slots'
     tags.find('Tag[@Name="LabIndex"]/Data/DataValue').set('Value', '1')
     ET.SubElement(tags, 'Tag', Name='QueueStart', DataType='DINT', TagType='Alias',
@@ -4170,31 +4182,35 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('LabQueue'),[12 if name=='DDT' else 0,0,99])
 
     def test_bit_diagnostic_result_slot_fault_restores_earlier_writes_before_handler(self):
-        for name in ('FBC', 'DDT'):
-            with self.subTest(name=name):
+        for name, member in (('FBC', False), ('DDT', False), ('FBC', True), ('DDT', True)):
+            with self.subTest(name=name, member=member):
                 self.setUp()
-                engine = self.engine(mutate=lambda root: bit_result_slot_fault_fixture(root, name))
+                engine = self.engine(mutate=lambda root: bit_result_slot_fault_fixture(root, name, member=member))
                 self.assertEqual(engine.blockers, [])
                 memory = engine.memory
                 engine.step()
-                saved = memory.read('LabRecords')
+                saved = copy.deepcopy(memory.read('LabRecords'))
+                slots = 'LabResults.Slots' if member else 'LabResults'
                 memory.write('StartPB', True)
 
                 engine.step()
                 fault = engine.last_cleared_program_fault
                 self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, name))
                 self.assertIn('result position exceeds the selected array boundary', fault['detail'])
-                self.assertEqual(memory.read('LabRecords'), saved)
-                self.assertEqual(memory.read('LabResults'), [-1, -1, 88])
+                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(ER=member), saved[1]])
+                self.assertEqual(memory.read(slots), [-1, -1, 88])
                 self.assertEqual(memory.read('LabQueue'), [0, 0, 99])
                 self.assertTrue(memory.read('FaultWitness'))
                 self.assertEqual(memory.read('LabIndex'), 1)
 
                 engine.step()
-                self.assertEqual(memory.read('LabResults'), [-1, 2, 3])
+                self.assertEqual(memory.read(slots), [-1, 2, 3])
                 self.assertEqual(memory.read('LabQueue'), [12 if name == 'DDT' else 0, 0, 99])
                 self.assertTrue(memory.read('LabRecords[0].DN'))
                 self.assertTrue(memory.read('LabRecords[1].DN'))
+                self.assertFalse(memory.read('LabRecords[0].ER'))
+                if member:
+                    self.assertEqual(memory.read('LabResults.Guard'), 777)
 
     def test_bit_diagnostic_retries_a_position_at_capacity_after_array_fault(self):
         for name in ('FBC', 'DDT'):

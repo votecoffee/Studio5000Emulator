@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder FBC and DDT result-member overruns](file-bit-compare.md#supported-storage-and-failure-policy)
+set compare ER for Type 4 Code 20 recovery after both CONTROL records and any
+partial result or reference writes are restored.
+
 [Ladder FFL and LFL member slot overruns](controller-handlers.md#recover-shift-and-queue-array-faults)
 set CONTROL.ER before Type 4 Code 20 recovery in the v35 5580 profile.
 The handler can repair the slot before the load retries.

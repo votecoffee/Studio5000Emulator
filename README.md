@@ -989,6 +989,7 @@ wrapping in all or one-mismatch mode, and DDT can learn reference bits.
 Both instructions sample each reached DINT word once per call. FBC can match
 two references to the same word when its saved value is omitted. Both
 journal CONTROL field changes at mismatches and completion.
+An input or result-member overrun exposes compare ER to the fault handler.
 
 [Continuous/periodic scheduling](docs/task-scheduling.md) now runs mixed
 Standard tasks at deterministic simulated release times. Choose **Task lab**
