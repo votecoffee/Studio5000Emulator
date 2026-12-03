@@ -156,6 +156,8 @@ now work directly in CMP/FSC, including UTC offsets and constant-only conditions
 Try TimeLiteralEnabled with TimeLiteralIndex=1.
 [Temporal arithmetic](docs/time-date-conditions.md#temporal-arithmetic-and-results)
 adds elapsed-time and future-timestamp expressions across CPT/CMP/FAL/FSC.
+Direct time/date copies in CPT, FAL and ST can carry omitted values through
+exact same-type and widening conversions.
 Try TemporalMathEnabled with TemporalMathIndex=1, including exact result conversions.
 [Checked integer math](docs/scalar-math.md#checked-integer-input-conversions) now
 accepts narrower or mixed-signedness results when inputs and results fit exactly.

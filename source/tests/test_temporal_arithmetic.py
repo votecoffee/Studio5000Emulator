@@ -36,6 +36,93 @@ class TemporalArithmeticTests(unittest.TestCase):
                 e=self.make(['CPT(Dest,Source);'],source=source,other=source,dest=dest,values=(base//time_values.ns_per_tick(source),0,0))
                 e.memory.values['dest']=None;e.step();self.assertEqual(self.read(e,'Dest'),base//time_values.ns_per_tick(dest),(source,dest))
 
+    def test_cpt_direct_temporal_copy_keeps_omission_with_address_and_rollback_checks(self):
+        from test_time_values import TimeValueTests
+
+        e = self.make([
+            'XIC(StartPB)CPT(Dest,Packet.Ticks[SpeedSetpoint])OTE(RunLatch);',
+            'CPT(DisplayedPartCount,100/SpeedCommand);',
+        ], values=(0, 0, 99), change=TimeValueTests.array_tags)
+        m = e.memory
+        m.write('SpeedCommand', 1)
+        m.write('SpeedSetpoint', 99)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 99)
+        m.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        m.values['speedsetpoint'] = None
+        self.fault(e, 'Unknown.*SpeedSetpoint')
+        m.write('SpeedSetpoint', 0)
+        m.write('SpeedCommand', 0)
+        self.fault(e, 'zero')
+        m.write('SpeedCommand', 1)
+        e.step()
+        self.assertIsNone(m.values['dest'])
+        self.assertTrue(m.read('RunLatch'))
+        m.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 9)
+        self.assertEqual(m.read('Packet')['Ticks'], [None, None, 9])
+
+    def test_fal_omitted_direct_copy_obeys_destination_precision_and_rollback(self):
+        def fields(root):
+            self.target(root, 'LTIME' if widening else 'TIME')
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            target = tags.find('Tag[@Name="Target"]/Data/Array')
+            for index in range(4):
+                E.SubElement(target, 'Element', Index=f'[{index}]', Value=str(91 + index))
+
+        for widening in (True, False):
+            with self.subTest(widening=widening):
+                e = self.make(['FAL(Ctl,?,?,ALL,Target[Ctl.POS],Queue[Ctl.POS]);',
+                               'CPT(SpeedCommand,100/SpeedSetpoint);'],
+                              source='TIME' if widening else 'LTIME', file=True,
+                              queue=(2000, 4000, 6000, 8000, 99), change=fields)
+                m = e.memory
+                m.write('SpeedSetpoint', 1)
+                if widening:
+                    m.write('SpeedSetpoint', 0)
+                    self.fault(e, 'zero')
+                    m.write('SpeedSetpoint', 1)
+                    e.step()
+                    self.assertEqual(self.read(e, 'Target'), [2000000, None, 6000000, 8000000, 99])
+                else:
+                    self.fault(e, 'Unknown.*Queue')
+                    m.write('Queue[1]', 4001)
+                    self.fault(e, 'discard')
+                    m.write('Queue[1]', 4000)
+                    e.step()
+                    self.assertEqual(self.read(e, 'Target'), [2, 4, 6, 8, 99])
+                self.assertTrue(m.read('Ctl.DN'))
+
+    def test_st_direct_temporal_assignment_carries_omitted_dates_when_exact(self):
+        def st(root):
+            routine = root.find('./Controller/Programs/Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = (
+                'IF StartPB THEN Dest:=Source; END_IF;'
+            )
+
+        for source, dest, saved, output in (('DT', 'LDT', 42, 42000), ('LDT', 'DT', 42000, 42)):
+            with self.subTest(source=source, dest=dest):
+                e = self.make([], source=source, dest=dest, values=(0, 0, 99), change=st)
+                m = e.memory
+                m.values['source'] = None
+                e.step()
+                self.assertEqual(self.read(e, 'Dest'), 99)
+                m.write('StartPB', True)
+                if source == 'DT':
+                    e.step()
+                    self.assertIsNone(m.values['dest'])
+                else:
+                    self.fault(e, 'Unknown.*Source')
+                m.write('Source', saved)
+                e.step()
+                self.assertEqual(self.read(e, 'Dest'), output)
+
     def test_mixed_duration_addition_and_date_arithmetic_results(self):
         for source,other,dest in itertools.product(DURATIONS,repeat=3):
             e=self.make(['CPT(Dest,Source+Mask);'],source=source,other=other,dest=dest,values=(1000//time_values.ns_per_tick(source),2000//time_values.ns_per_tick(other),0))

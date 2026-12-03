@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Direct temporal copies in CPT, FAL and ST](time-date-conditions.md#temporal-arithmetic-and-results)
+carry omitted tags through conversions whose entire source range fits exactly.
+
 [Ladder temporal MOV](time-date-storage.md#ladder-mov-with-an-omitted-source)
 propagates omitted sources through exact same-type and widening moves,
 including raw date-to-LINT copies.

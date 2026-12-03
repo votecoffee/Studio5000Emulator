@@ -43,8 +43,9 @@ microsecond to 1000 nanoseconds when PreciseStart is LDT. Narrowing requires
 whole destination ticks and a result within the declared range.
 
 Aliases, members and indexed elements use the normal reference rules.
-A reached assignment can establish an unknown destination. Preflight checks
-the declared types and scalar shape, and a skipped branch leaves live indices
+A reached assignment can establish an unknown destination. A direct tag copy
+can also carry an omitted value through when every source tick fits the
+destination exactly. Preflight checks the declared types and scalar shape, and a skipped branch leaves live indices
 and source values unevaluated. Fractional or out-of-range results fault on
 execution and roll back the advance.
 

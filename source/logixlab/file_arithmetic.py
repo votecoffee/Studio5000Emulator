@@ -82,7 +82,8 @@ def execute(engine, op, power, scope):
         key, parts, dtype, old_value = destination(memory, op, scope)
         try:
             value = calculate(engine, expression, scope, dtype, execute=True)
-            value = coerce(value, dtype)
+            if dtype not in time_values.TYPES:
+                value = coerce(value, dtype)
         except OverflowError as error:
             # A REAL calculation or narrowing overflow leaves this cell intact.
             if dtype != 'REAL':raise

@@ -428,12 +428,15 @@ class Structured:
                                 if st!=dtype:raise ModelError('ST string tag assignment currently requires matching declared types')
                                 self.memory.store(key,parts,copy.deepcopy(self.memory.read(tree[1],scope)))
                             else:self.memory.write_string(n.target,value,scope)
+                        elif value is None and dtype in time_values.TYPES:
+                            self.memory.store(key, parts, None)
                         else:
                             try:
                                 self.memory.write(n.target, value, scope)
                             except OverflowError as error:
                                 raise ModelError(f'ST assignment result exceeds finite {dtype} range') from error
-                        self.trace(routine,n,context,detail=n.target+' = '+str(value))
+                        self.trace(routine, n, context, detail=n.target + ' = ' +
+                                   ('unknown' if value is None else str(value)))
                     elif n.kind=='call':
                         try:
                             if n.op.name=='SRT':array_sort.execute_st(self.memory,n.op,scope)

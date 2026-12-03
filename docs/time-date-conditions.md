@@ -132,9 +132,11 @@ FAL(Calc,?,?,ALL,Next[Calc.POS],Stamps[Calc.POS]+LT#1ns);
 CPT/FAL destinations must be scalar TIME32/TIME/LTIME for durations or DT/LDT
 for dates. The result must fit its declared range and exact stored tick precision;
 fractional ticks are rejected rather than rounded. Complete writes establish
-unknown destination cells. A subtraction of two direct references to the
-same omitted duration or date gives zero, including in Structured Text and
-through aliases or valid live indices. False/prescan and existing file modes
+unknown destination cells. An omitted source can be copied through a direct
+tag reference if every source tick fits the destination exactly. For example,
+CPT and FAL can copy an omitted DT into an LDT destination. A subtraction of
+two direct references to the same omitted duration or date gives zero,
+including in Structured Text and through aliases or valid live indices. False/prescan and existing file modes
 retain lazy reads. Required unknowns, precision/range errors and later faults
 roll back the advance,
 including earlier FAL cells and CONTROL progress. Earlier successful numeric/INC

@@ -322,6 +322,11 @@ class Extensions:
             result, narrow_real = self.compute(a, scope, execute=True)
             if narrow_real:
                 numeric_storage.write_real_math_result(self.memory, a[0], result, scope)
+            elif result is None:
+                key, parts, dtype = self.memory.check_writable(a[0], scope)
+                if dtype not in time_values.TYPES:
+                    raise ModelError('CPT requires a known numeric result')
+                self.memory.store(key, parts, None)
             else:
                 self.memory.write(a[0], result, scope)
         elif n=='TRN':self.memory.write(a[1],__import__('math').trunc(coerce(self.memory.read(a[0],scope),'REAL')),scope)

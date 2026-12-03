@@ -324,9 +324,17 @@ def evaluate_expression(expression, memory, scope, profile):
         if value in ('||','OR'):return left or right
         if value in ('^^','XOR'):return left!=right
         return bounded(left+right if value=='+' else left-right,category)
-    result=visit(tree)
+    dtype = profile['destination_type']
+    try:
+        result = visit(tree)
+    except UnknownValueError:
+        if (profile['condition'] or tree[0] != 'ref'
+                or not move_preserves_omission(profile['declared'][tree[1]], dtype)):
+            raise
+        # A direct copy can carry an omitted value, but it still needs an address.
+        memory.resolve(tree[1], scope)
+        return None
     if profile['condition']:return result
-    dtype=profile['destination_type']
     try:ticks=exact_ticks(result,dtype,profile['consumer']+' temporal result')
     except ValueError as error:raise ModelError(str(error)) from error
     return coerce(ticks,dtype)
@@ -337,6 +345,7 @@ def expression_description(project):
                 operators=['+','-'],unary='Duration + and -; condition BOOL negation',
                 arithmetic='Exact nanoseconds; each duration/date node fits canonical LTIME/LDT bounds',
                 omitted_subtraction='Two direct references to the same omitted duration or date yield a zero duration.',
+                omitted_copy='A direct temporal tag copy in CPT, FAL or ST can preserve an omission when every source tick converts exactly and fits the destination.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',

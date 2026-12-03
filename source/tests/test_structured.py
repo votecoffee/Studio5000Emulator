@@ -234,7 +234,7 @@ class StructuredTests(unittest.TestCase):
     def test_temporal_assignment_resolves_indirect_alias_only_in_reached_branch(self):
         ticks = 1603623920123456789
         self.time_tag('SavedTimes', 'LDT', elements=(None, ticks))
-        self.time_tag('ResultTimes', 'LDT', elements=(None, None))
+        self.time_tag('ResultTimes', 'LDT', elements=(None, 777))
         tags = self.root.find('./Controller/Tags')
         E.SubElement(tags, 'Tag', Name='TimeView', TagType='Alias', AliasFor='SavedTimes')
         e = self.engine('IF Enable THEN ResultTimes[BitIndex]:=TimeView[Selector]; END_IF;')
@@ -243,14 +243,16 @@ class StructuredTests(unittest.TestCase):
         e.memory.write('Selector', 99)
         e.memory.write('BitIndex', 99)
         e.step()
-        self.assertEqual(e.memory.read('ResultTimes', allow_time=True), [None, None])
+        self.assertEqual(e.memory.read('ResultTimes', allow_time=True), [None, 777])
         e.memory.write('Enable', True)
-        e.memory.write('Selector', 0)
-        e.memory.write('BitIndex', 1)
         before = copy.deepcopy(e.memory.values)
-        with self.assertRaisesRegex(ModelError, 'Unknown initial byte/value'):
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
             e.step()
         self.assertEqual(e.memory.values, before)
+        e.memory.write('Selector', 0)
+        e.memory.write('BitIndex', 1)
+        e.step()
+        self.assertEqual(e.memory.read('ResultTimes', allow_time=True), [None, None])
         e.memory.write('Selector', 1)
         e.step()
         self.assertEqual(e.memory.read('ResultTimes', allow_time=True), [None, ticks])
