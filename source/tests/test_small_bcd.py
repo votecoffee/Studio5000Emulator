@@ -72,13 +72,20 @@ class SmallBCDTests(unittest.TestCase):
             e=self.checked(['TOD(Source,Results[1]);','FRD(Results[1],Decoded[1]);'],source='DINT',dest=dest,value=decimal,mutate=decoded_type)
             e.step();self.assertEqual(e.memory.read('Results[1]'),fixtures.encoded(decimal,dest));self.assertEqual(e.memory.read('Decoded'),[None,decimal,None])
 
-    def test_small_tod_capacity_and_negative_sources_roll_back_then_recover(self):
+    def test_small_tod_intermediate_overflow_rolls_back_then_recovers(self):
         for dest in SMALL:
-            cap=10**(TYPES[dest][0]*2)-1
-            for value in (-1,cap+1):
-                e=self.checked(['MOV(55,SpeedCommand);','TOD(Source,Results[1]);'],source='DINT',dest=dest,value=value);before=self.snapshot(e)
-                with self.assertRaisesRegex(ModelError,'qualified'):e.step()
-                self.assertEqual(self.snapshot(e),before);e.memory.write('Source',cap);e.step();self.assertEqual(e.memory.read('Results[1]'),fixtures.encoded(cap,dest))
+            cap = 10 ** (TYPES[dest][0] * 2) - 1
+            for value in (cap + 1, 99_999_999):
+                with self.subTest(dest=dest, value=value):
+                    e = self.checked(['MOV(55,SpeedCommand);', 'TOD(Source,Results[1]);'],
+                                     source='DINT', dest=dest, value=value)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, 'qualified'):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                    e.memory.write('Source', cap)
+                    e.step()
+                    self.assertEqual(e.memory.read('Results[1]'), fixtures.encoded(cap, dest))
 
     def test_false_prescan_and_skipped_indices_do_not_consume_unknown_inputs(self):
         for text,source,dest in [('TOD(Inputs[Index],Results[Index]);','DINT','SINT'),('FRD(Inputs[Index],Results[Index]);','SINT','DINT')]:

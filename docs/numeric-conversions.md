@@ -49,9 +49,10 @@ their separate DINT-only BCD contract; no new FBD forms are added here.
 
 ### Ladder saturation and status
 
-For DINT/UDINT and LINT/ULINT destinations, a negative TOD input stores zero.
-An input above the destination's digit capacity stores all nines in the packed
-format. Both cases set `S:V` and continue the rung. When the project enables
+For all integer destinations, a negative TOD input stores zero. A positive
+input above 99,999,999 stores packed nines in byte, word and 32-bit
+destinations. For LINT and ULINT, the threshold is 9,999,999,999,999,999.
+These clamps set `S:V` and continue the rung. When the project enables
 `ReportMinorOverflow`, the task also sees `S:MINOR`. `S:N` and `S:Z` describe
 the stored value. A signed packed result can therefore set `S:N` even when the
 source is positive. FRD also updates `S:N` and `S:Z` from its stored value.
@@ -63,10 +64,12 @@ fit DINT. A value that fits its destination clears `S:V`. See the
 [replacement guide](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf#page=168)
 and [DINT narrowing rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/37-00/contents-ditamap/data-conversions.html).
 
-Byte/word TOD range errors and FRD range errors beyond the modeled
-SINT/INT conversions roll back the advance. A later error also rolls back a
-completed saturated write. Native fault records and controller parity remain
-unverified.
+The installed v35 TOD table specifies the byte and word clamp above the
+32-bit threshold. Intermediate narrow input ranges, from 100 through
+99,999,999 for byte destinations and 10,000 through 99,999,999 for word
+destinations, use scan rollback. FRD range errors beyond the modeled SINT/INT
+conversions also roll back. A later error rolls back a completed saturated
+write. Native fault records and controller parity remain unverified.
 
 ## Exact 64-bit BCD
 
@@ -120,10 +123,11 @@ integer arithmetic, without float32 intermediates.
 This extends the existing width-based software model. Installed v35 help 14674
 and 14675 list the operand types; their native saturation/overflow behavior and
 the FRD description's 32-bit formula do not establish narrow calculation parity.
-Byte and word TOD range errors and FRD range errors outside the signed
-narrowing rule roll back the advance. Native result bits, minor-fault records
-and partial effects remain unverified. FBD keeps the shared helpers' DINT defaults,
-and ST FRD/TOD remain unavailable.
+The documented byte and word clamps follow the
+[ladder saturation rules](#ladder-saturation-and-status). FRD range errors
+outside the signed narrowing rule roll back the advance. Native result bits,
+minor-fault records and partial effects remain unverified. FBD keeps the shared
+helpers' DINT defaults, and ST FRD/TOD remain unavailable.
 
 In **Conversion lab**, step with SmallBCD false; SmallBCDIndex=99 remains dormant.
 Set SmallBCDIndex=1, enable SmallBCD and step. SmallBytePacked[1] becomes -103,

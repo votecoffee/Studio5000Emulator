@@ -84,8 +84,14 @@ def execute(memory, op, power, scope):
         if type(value) is not int:
             raise ModelError('TOD source requires an integer value')
         dtype = scalar(memory, dest, scope)
-        # The documented clamp thresholds are unambiguous for 32- and 64-bit destinations.
-        bounded = min(max(value, 0), BCD_MAXIMUM[dtype]) if INT_BITS[dtype] >= 32 else value
+        maximum = BCD_MAXIMUM[dtype]
+        # The v35 table lists 99,999,999 as the upper clamp threshold for
+        # byte, word and DINT destinations. Smaller excesses use the checked packer.
+        bounded = value
+        if value < 0:
+            bounded = 0
+        elif value > max(maximum, BCD_MAXIMUM['DINT']):
+            bounded = maximum
         result = to_bcd(bounded, dtype)
         overflow = bounded != value
     else:
@@ -116,7 +122,7 @@ def description():
                 array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips the conversion write',
                 frd_range='Two/four/eight/sixteen weighted nibbles including A-F; SINT and INT keep low bits of DINT-range results. Remaining range errors roll back the advance',
                 tod_range='Nonnegative integer input: 0..99 (8-bit), 0..9999 (16-bit), 0..99999999 (32-bit), 0..9999999999999999 (64-bit); exact packed destination bits',
-                tod_overflow='Ladder DINT/UDINT and LINT/ULINT clamp negative input to zero and excess input to the packed maximum. 8- and 16-bit destinations retain checked conversion.',
+                tod_overflow='Ladder TOD clamps negative input to zero. Input above 99,999,999 clamps byte, word and DINT-width destinations to packed nines. LINT/ULINT clamp above 9,999,999,999,999,999.',
                 bcd_status='Ladder TOD and FRD set S:N and S:Z from the stored result. TOD clamping and FRD signed narrowing set S:V and can set the task S:MINOR with ReportMinorOverflow.',
                 immediates='FRD/TOD accept decimal and typed radix L/U/UL sources alongside bounded DINT and unsuffixed 32-bit patterns',
                 typed_immediates='FRD decodes the declared 32/64-bit pattern; TOD packs the exact numeric value within destination capacity',
@@ -128,4 +134,4 @@ def description():
                 swpb='RLL/ST INT to INT/DINT (sign extension) or DINT to DINT tags',
                 orders=sorted(ORDERS), native_math_status=False, native_fault_classification=False,
                 remaining=['BCD ST expressions and remaining FBD forms',
-                           'Byte and word TOD overflow, remaining FRD destination conversions and native status/fault parity'])
+                           'Intermediate byte and word TOD overflow, remaining FRD destination conversions and native status/fault parity'])

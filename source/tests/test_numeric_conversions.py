@@ -55,6 +55,10 @@ class NumericConversionTests(unittest.TestCase):
             root.find('Controller').set('ReportMinorOverflow', 'true')
 
         for dtype, maximum, packed in (
+            ('SINT', 99, -103),
+            ('USINT', 99, 0x99),
+            ('INT', 9999, -26215),
+            ('UINT', 9999, 0x9999),
             ('DINT', 99999999, -1717986919),
             ('UDINT', 99999999, 0x99999999),
             ('LINT', 9999999999999999, -7378697629483820647),
@@ -67,9 +71,10 @@ class NumericConversionTests(unittest.TestCase):
                     'XIC(S:MINOR)OTE(StartPB);',
                 ], types=('LINT', 'DINT', dtype), mutate=configure)
                 e.memory.values['dest'] = None
+                first_saturating_value = max(maximum, 99_999_999) + 1
                 for source, expected, overflow in (
                     (-1, 0, True), (maximum, packed, False),
-                    (maximum + 1, packed, True), (0, 0, False),
+                    (first_saturating_value, packed, True), (0, 0, False),
                 ):
                     e.memory.write('Source', source)
                     e.step()

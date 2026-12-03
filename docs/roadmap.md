@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder TOD](numeric-conversions.md#ladder-saturation-and-status) stores zero
+for negative inputs and packed nines above 99,999,999 for byte and word
+destinations. Both cases set the overflow flag.
+
 [Ladder FAL and FSC](file-incremental.md#mode-comparison) accept grouped
 binary, octal and hexadecimal DINT immediates as numeric batch counts.
 

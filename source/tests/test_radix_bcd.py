@@ -59,16 +59,20 @@ class RadixBCDTests(unittest.TestCase):
             self.assertEqual(e.memory.read('Decoded[1]'),value)
 
     def test_narrow_tod_and_frd_overflows_remain_transactional(self):
-        for call,dest,pattern in [('TOD(16#FFFFFFFFFFFFFFFFL,Results[1]);','INT','qualified'),
+        for call,dest,pattern in [('TOD(16#2710L,Results[1]);','INT','qualified'),
                                   ('TOD(16#64U,Results[1]);','USINT','qualified'),
                                   ('FRD(16#2147483648L,Results[1]);','SINT','overflow'),
                                   ('FRD(16#FFFFFFFFFFFFFFFFUL,Results[1]);','UDINT','overflow')]:
             e=self.checked(['MOV(77,SpeedCommand);',call],dest=dest);self.fault(e,pattern)
 
     def test_tod_radix_literals_clamp_by_numeric_value(self):
-        for literal, expected in (('16#FFFFFFFFFFFFFFFFL', 0),
-                                  ('16#FFFFFFFFFFFFFFFFUL', 0x9999999999999999)):
-            e = self.checked([f'TOD({literal},Results[1])XIC(S:V)OTE(RunLatch);'], dest='ULINT')
+        for literal, dest, expected in (
+            ('16#FFFFFFFFFFFFFFFFL', 'INT', 0),
+            ('16#05F5 E100U', 'USINT', 0x99),
+            ('16#FFFFFFFFFFFFFFFFL', 'ULINT', 0),
+            ('16#FFFFFFFFFFFFFFFFUL', 'ULINT', 0x9999999999999999),
+        ):
+            e = self.checked([f'TOD({literal},Results[1])XIC(S:V)OTE(RunLatch);'], dest=dest)
             e.step()
             self.assertEqual(e.memory.read('Results'), [None, expected, None])
             self.assertTrue(e.memory.read('RunLatch'))

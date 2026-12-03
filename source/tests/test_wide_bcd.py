@@ -107,6 +107,8 @@ class WideBCDTests(unittest.TestCase):
             ('9007199254740993l', 9007199254740993, 'LINT'),
             ('9999999999999999Ul', 9999999999999999, 'ULINT'),
             ('99U', 99, 'SINT'),
+            ('-1L', 0, 'INT'),
+            ('10000000000000000UL', 9999, 'UINT'),
         )
         for operand, value, dtype in cases:
             with self.subTest(operand=operand, dtype=dtype):
@@ -116,8 +118,8 @@ class WideBCDTests(unittest.TestCase):
 
     def test_typed_bcd_range_faults_and_literal_guards(self):
         for instruction, dest, error in (
-            ('TOD(-1L,Results[1]);', 'INT', 'qualified'),
-            ('TOD(10000000000000000UL,Results[1]);', 'UINT', 'qualified'),
+            ('TOD(10000L,Results[1]);', 'INT', 'qualified'),
+            ('TOD(99999999UL,Results[1]);', 'UINT', 'qualified'),
             ('FRD(-1L,Results[1]);', 'DINT', 'overflow'),
         ):
             with self.subTest(instruction=instruction):
