@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer LIM with omitted limits](numeric-comparisons.md#lim-with-omitted-limits)
+resolves normal and reversed comparisons when every permitted operand value gives the same result.
+
 [Structured Text CASE with an omitted integer selector](st-case-selection.md#omitted-integer-selectors)
 can decide the branch from the declared selector range while respecting first-match order.
 

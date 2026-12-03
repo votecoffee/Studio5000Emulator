@@ -326,6 +326,69 @@ class NumericComparisonTests(unittest.TestCase):
         self.assertTrue(e.memory.read('RunLatch'))
         self.assertEqual(e.memory.read('Values'), [None, 127, None])
 
+    def test_lim_can_resolve_an_omitted_integer_limit(self):
+        for operands, expected in (
+            ('Values[0],200,300', True),
+            ('Values[0],200,150', False),
+            ('Values[0],128,-129', True),
+            ('Values[0],128,128', True),
+            ('150,200,Values[0]', True),
+            ('150,140,Values[0]', False),
+            ('-150,-140,Values[0]', True),
+            ('-150,-151,Values[0]', False),
+        ):
+            with self.subTest(operands=operands):
+                e = self.checked([f'LIM({operands})OTE(RunLatch);'], types=('SINT', 'DINT', 'DINT'))
+                e.memory.write('RunLatch', not expected)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), expected)
+                self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_lim_two_aliases_of_an_omitted_limit_can_rule_out_equality(self):
+        def add_alias(root):
+            E.SubElement(root.find('Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        e = self.checked(['LIM(Values[0],Dest,FirstValue)OTE(RunLatch);'],
+                         types=('SINT', 'DINT', 'DINT'), values=(0, 0, 128), mutate=add_alias)
+        e.memory.write('RunLatch', True)
+        e.step()
+        self.assertFalse(e.memory.read('RunLatch'))
+        e.memory.write('Dest', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Values[0]', 0)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+
+    def test_lim_omitted_limit_validates_its_live_index_and_later_fault_rollback(self):
+        e = self.checked([
+            'XIC(StartPB)LIM(Values[Index],128,128)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/Mask);',
+        ], types=('SINT', 'DINT', 'DINT'), values=(0, 4, 0))
+        memory = e.memory
+        memory.write('Index', 99)
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        for index, divisor, error in ((99, 4, 'outside bounds'), (0, 0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('Index', index)
+                memory.write('Mask', divisor)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Mask', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertIsNone(memory.read('Values')[0])
+        memory.write('Values[0]', 127)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+
     def test_wide_relations_and_limits_preserve_adjacent_64_bit_values(self):
         for dtype in ('LINT', 'ULINT'):
             e = self.checked(['GRT(Source,Dest)OTE(RunLatch);', 'LIM(Dest,Source,Mask)OTE(BatchComplete);'],

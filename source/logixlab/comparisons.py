@@ -252,6 +252,27 @@ def within_limits(low, value, high):
     return low <= value <= high if low <= high else value >= low or value <= high
 
 
+def ranges_can_be_ordered(first, middle, last, first_gap, second_gap):
+    """Check an ordering by choosing the smallest value allowed at each position."""
+    middle_minimum = max(middle[0], first[0] + first_gap)
+    return middle_minimum <= middle[1] and max(last[0], middle_minimum + second_gap) <= last[1]
+
+
+def integer_limit_from_ranges(low, test, high):
+    """Resolve LIM over independent integer ranges, or return None if both outcomes can occur."""
+    # Check low <= test <= high, test <= high < low, and high < low <= test.
+    can_match = (ranges_can_be_ordered(low, test, high, 0, 0)
+                 or ranges_can_be_ordered(test, high, low, 0, 1)
+                 or ranges_can_be_ordered(high, low, test, 1, 0))
+    if not can_match:
+        return False
+    # A miss requires test < low <= high, low <= high < test, or high < test < low.
+    can_miss = (ranges_can_be_ordered(test, low, high, 1, 0)
+                or ranges_can_be_ordered(low, high, test, 0, 1)
+                or ranges_can_be_ordered(high, test, low, 1, 1))
+    return None if can_miss else True
+
+
 def integer_limit(memory, args, scope, *, radix):
     values = []
     omitted = {}
@@ -270,24 +291,24 @@ def integer_limit(memory, args, scope, *, radix):
     if not omitted:
         return within_limits(low, value, high)
 
+    ranges = [(item, item) if index not in omitted else integer_bounds(omitted[index][1])
+              for index, item in enumerate(values)]
+    error = next(iter(omitted.values()))[2]
     if 1 in omitted:
-        address, dtype, _ = omitted[1]
+        address = omitted[1][0]
         if any(limit[0] == address for index, limit in omitted.items() if index != 1):
             # Either endpoint satisfies both the normal and the reversed limit test.
             return True
-        if type(low) is int and type(high) is int:
-            minimum, maximum = integer_bounds(dtype)
-
-            # Reversed limits match outside the open gap between them. Over
-            # integers the gap is the closed interval [high + 1, low - 1].
-            reversed_limits = low > high
-            if reversed_limits:
-                low, high = high + 1, low - 1
-            if low > high or maximum < low or minimum > high:
-                return reversed_limits
-            if low <= minimum and maximum <= high:
-                return not reversed_limits
-    raise next(iter(omitted.values()))[2]
+    if 0 in omitted and 2 in omitted and omitted[0][0] == omitted[2][0]:
+        # Equal endpoints only match equality. Their shared omitted cell can vary.
+        low_range, test_range, _ = ranges
+        if low_range[1] < test_range[0] or test_range[1] < low_range[0]:
+            return False
+        raise error
+    result = integer_limit_from_ranges(*ranges)
+    if result is None:
+        raise error
+    return result
 
 
 def execute(engine, op, power, scope):
@@ -342,7 +363,7 @@ def description(project):
                 mixed_integer_ordering=dict(instructions=sorted((*RELATIONS,'LIM')), types=list(INTEGER_RANK),
                     operands='Tags with optional bounded constants; highest-ranked tag type must cover every complete declared tag range',
                     promotion='Preserve numeric values and signs; no floating-point conversion and no invented wider common type',
-                    selection='Read-only inputs. Direct relations and LIM with known limits can decide a result when every value in the declared range of the omitted tag agrees.',
+                    selection='Read-only inputs. Direct relations and LIM can decide a result when every possible value of their omitted integer operands agrees.',
                     same_cell='Direct integer relations can compare the same omitted cell through aliases or live indices. Integer LIM accepts an omitted Test that resolves to the same cell as either limit.',
                     constants='Mixed LIM accepts signed-DINT integer literals in any operand position, representable in the highest-ranked tag type; constants do not justify tag-range conversion',
                     immediates='Homogeneous and narrow immediate rules remain separate; larger/typed/REAL mixed constants are excluded',

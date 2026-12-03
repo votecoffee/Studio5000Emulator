@@ -252,10 +252,18 @@ For example, `LIM(-128,Count,127)` is true for an omitted SINT, and
 every integer, while `LIM(1,Count,-1)` requires the actual Test value because
 zero is inside the gap.
 
-When Test resolves to the same omitted integer cell as either limit, the
-result is true at that endpoint for both normal and reversed limits. This
-also works through aliases and live indices. The other endpoint may have no
-saved value. All reached operand addresses still have to resolve, and equal
-limits alone do not determine the result for a different Test cell.
+### LIM with omitted limits
+
+Integer LIM can use the declared ranges of omitted lower or upper limits as
+well. For an omitted SINT Limit, `LIM(Limit,200,300)` is true and
+`LIM(Limit,200,150)` is false. Every possible limit is at most 127.
+`LIM(Limit,128,-129)` is true across all possible reversed limits.
+
+When Test and either limit resolve to the same omitted cell, the test is
+true. If both limits resolve to the same omitted cell, a Test outside that
+cell's range always returns false. Aliases and live indices follow the same
+rules. Unresolved addresses and comparisons that could change with the
+omitted values roll back the advance.
+
 Floating-point LIM still requires the operand values, since any one may be
 NaN. The omitted-value behavior is part of the emulator's software model.

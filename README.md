@@ -922,9 +922,9 @@ without consuming them on false rungs, including MEQ and LIM dynamic indices.
 [Direct integer comparisons](docs/numeric-comparisons.md#direct-comparisons-with-omitted-integer-values)
 can resolve operands that select the same omitted integer cell, or use an omitted
 tag’s declared range when it determines the outcome.
-[Integer LIM](docs/numeric-comparisons.md#lim-with-an-omitted-integer-test)
-can use the Test tag’s range with known limits. It also matches when Test and
-either limit select the same omitted integer cell.
+[Integer LIM](docs/numeric-comparisons.md#lim-with-omitted-limits)
+uses declared ranges for omitted Test and limit operands when all possible
+values give the same result.
 Direct ladder comparisons and `CMP` relations handle NaN and infinity stored
 in REAL or LREAL tags. `ISNAN` and `ISINF` test a single floating tag.
 Enable `CompareEnable` in **Data lab** to try mask, range and equality tests.
