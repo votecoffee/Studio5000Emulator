@@ -3,7 +3,7 @@ from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_copy import (
     FOUR_BYTE_FIELDS, base_record_fields, block_literal, decode, encode, location, numeric_window, prefix,
-    static_reference,
+    record_fields, static_reference,
 )
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
@@ -52,8 +52,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         return False
     memory = engine.memory
-    routine = engine._executing_routine
-    ladder = (routine.kind if execute and routine is not None else kind) == 'RLL'
+    ladder = kind == 'RLL'
     base_tag = ladder and scope not in memory.frames
     previous = memory.structural
     memory.structural = True
@@ -166,32 +165,52 @@ def all_ones_value(project, dtype, template):
     return {name:all_ones_value(project,types[name],value) for name,value in template.items()}
 
 
+def fill_record_pattern(template, layout, values):
+    if isinstance(template, list):
+        return [fill_record_pattern(item, layout, values) for item in template]
+    if isinstance(layout, str):
+        return values[layout]
+    return {name: fill_record_pattern(template[name], fields, values)
+            for name, fields in layout.items()}
+
+
 def scalar_count(value):
     if isinstance(value,dict):return sum(map(scalar_count,value.values()))
     if isinstance(value,list):return sum(map(scalar_count,value))
     return 1
 
 
-def aggregate_handle(engine,op,scope,*,execute=False):
+def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     project=engine.project
     if project.version!='35' or project.processor.upper() not in CONTROLLERS:return False
     memory=engine.memory;previous=memory.structural;memory.structural=True
     try:
-        _,_,dtype=memory.check_writable(op.args[1],scope)
+        dest_key, _, dtype = memory.check_writable(op.args[1], scope)
         if dtype not in ('TIMER','COUNTER','CONTROL','STRING','PID') and dtype.lower() not in project.udts:return False
-        template=aggregate_template(project,dtype)
-        pattern=template if dtype=='CONTROL' else zero_value(template)
-        ones_pattern=None
-        memory.region(op.args[1],0,scope)
-        try:source=block_literal(op.args[0])
-        except ValueError:
-            source=None
-            key,parts,source_type=memory.resolve(op.args[0],scope)
-            if source_type not in INTEGERS or isinstance(memory.at(key,parts),(dict,list)):
-                raise ModelError('Aggregate FLL source requires scalar SINT, INT or DINT')
+        template = aggregate_template(project, dtype)
+        memory.region(op.args[1], 0, scope)
+        layout = None
+        if kind == 'RLL' and scope not in memory.frames and project.tags[dest_key].tag_class == 'Standard':
+            layout = record_fields(project, dtype, {}, 8)
+        if layout:
+            source_type, source = operand_spec(memory, op.args[0], scope)
+            if source_type not in ('DINT', 'REAL'):
+                layout = None
         else:
-            if type(source) is not int or source not in (0,-1):raise ModelError('Aggregate FLL supports integer zero or -1 only')
-            if source==-1:ones_pattern=all_ones_value(project,dtype,template)
+            try:
+                source = block_literal(op.args[0])
+            except ValueError:
+                source = None
+                key, parts, source_type = memory.resolve(op.args[0], scope)
+                if source_type not in INTEGERS or isinstance(memory.at(key, parts), (dict, list)):
+                    raise ModelError('Aggregate FLL source requires scalar SINT, INT or DINT')
+
+        ones_pattern = None
+        if not layout and source is not None:
+            if type(source) is not int or source not in (0, -1):
+                raise ModelError('Aggregate FLL supports integer zero or -1 only')
+            if source == -1:
+                ones_pattern = all_ones_value(project, dtype, template)
         _, count = operand_spec(memory,op.args[2],scope,length=True)
         if count is not None:
             if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Aggregate FLL length must be an integer in 0..100000')
@@ -203,8 +222,17 @@ def aggregate_handle(engine,op,scope,*,execute=False):
     key,paths,_=prefix(memory,op.args[1],scope,count,writable=True)
     if count:
         if source is None:source=memory.read(op.args[0],scope)
-        if type(source) is not int or source not in (0,-1):raise ModelError('Aggregate FLL supports integer zero or -1 only')
-        if source==-1:pattern=ones_pattern if ones_pattern is not None else all_ones_value(project,dtype,template)
+        if layout:
+            image = encode(source, source_type)
+            values = {field_type: decode(image, field_type, allow_nonfinite=True) for field_type in FOUR_BYTE_FIELDS}
+            pattern = fill_record_pattern(template, layout, values)
+        else:
+            if type(source) is not int or source not in (0, -1):
+                raise ModelError('Aggregate FLL supports integer zero or -1 only')
+            if source == -1:
+                pattern = ones_pattern if ones_pattern is not None else all_ones_value(project, dtype, template)
+            else:
+                pattern = template if dtype == 'CONTROL' else zero_value(template)
         engine.budget-=len(paths)*scalar_count(pattern)
         if engine.budget<0:raise ModelError('Aggregate FLL scalar-member budget exceeded')
         for path in paths:memory.store(key,path,pattern)
@@ -213,7 +241,8 @@ def aggregate_handle(engine,op,scope,*,execute=False):
 
 def aggregate_description(project):
     return dict(available=project.version=='35' and project.processor.upper() in CONTROLLERS,language='RLL',instructions=['FLL'],
-                source='Scalar SINT/INT/DINT zero or -1, or matching decimal or grouped DINT radix immediate; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
+                source='Scalar SINT/INT/DINT zero or -1; DINT and finite REAL patterns in qualified ladder records; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
+                word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',
@@ -228,7 +257,7 @@ def aggregate_description(project):
                 clipping=True,clipping_boundary='Selected logical array/member or scalar; no crossing sibling members',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 work='One instruction-budget unit per actual scalar member filled; logical clipping, no native byte clipping',
-                remaining=['Other nonzero/REAL/wider source patterns, all-ones PID/floating/time/date/string fields, other operational/AOI aggregate records, packed ABI and native faults/partial effects',
+                remaining=['Other record layouts and wider source patterns, all-ones PID/time/date/string fields, other operational/AOI aggregate records, packed ABI and native faults/partial effects',
                            'Native scan/lifecycle/clock/internal-history reset parity and other profiles/languages'],native_runtime_parity=False)
 
 
@@ -250,4 +279,4 @@ def description(project):
                 native_runtime_parity=False, native_math_status=False,
                 remaining=['Other record layouts and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
-                           'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])
+                           'Whole-record fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])

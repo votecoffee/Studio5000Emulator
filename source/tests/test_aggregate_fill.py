@@ -1,8 +1,11 @@
 """Declared-schema zero FLL, unknown records, scoped windows and rollback."""
 import copy
+from itertools import product
+import math
 import unittest
 from xml.etree import ElementTree as E
 
+import test_clipped_fills as clipped
 import test_runtime as fixtures
 from logixlab.model import ModelError
 
@@ -24,6 +27,26 @@ class AggregateFillTests(unittest.TestCase):
             if name=='Records':
                 obj=E.SubElement(E.SubElement(array,'Element',Index='[2]'),'Structure',DataType=dtype)
                 for field,kind,value in [('Enabled','BOOL',1),('Count','DINT',777),('Measure','REAL',1.25)]:E.SubElement(obj,'DataValueMember',Name=field,DataType=kind,Value=str(value))
+
+    @staticmethod
+    def mixed_record_array(root, shape=(2, 2)):
+        clipped.ClippedFillTests.mixed_word_record(root)
+        tags = root.find('Controller/Tags')
+        tag = tags.find("Tag[@Name='Packet1']")
+        dims = ','.join(map(str, shape))
+        tag.set('Dimensions', dims)
+        data = tag.find('Data')
+        record = data.find('Structure')
+        data.remove(record)
+        array = E.SubElement(data, 'Array', DataType='Envelope', Dimensions=dims)
+        indices = product(*(range(n) for n in shape))
+        for i, coordinate in enumerate(indices):
+            index = '[' + ','.join(map(str, coordinate)) + ']'
+            element = E.SubElement(array, 'Element', Index=index)
+            element.append(clipped.deepcopy_members(record, i * 1000))
+        first = '[' + ','.join('0' for _ in shape) + ']'
+        tags.find("Tag[@Name='View']").set('AliasFor', f'Packet1{first}.Child.Next[1]')
+        E.SubElement(tags, 'Tag', Name='RecordAlias', TagType='Alias', AliasFor='Packet1')
 
     def engine(self,rungs,mutate=None):
         self.root=E.parse(fixtures.SAMPLE).getroot()
@@ -260,6 +283,64 @@ class AggregateFillTests(unittest.TestCase):
         self.assert_mask_ones(e.memory.read('First.LocalCells')[0])
         self.assert_mask_ones(e.memory.read('Second.LocalCells')[1])
         self.assertIsNone(e.memory.read('First.LocalCells')[1]['Count'])
+
+    def test_whole_word_record_fills_dint_image_without_numeric_conversion(self):
+        e = self.checked(['FLL(16#3F80_0000,Packet1,1);'],
+                         clipped.ClippedFillTests.mixed_word_record)
+        e.step()
+        row = {'Head': 0x3f800000, 'Values': [0x3f800000] * 3,
+               'Next': [1.0, 1.0], 'Tail': 0x3f800000}
+        self.assertEqual(e.memory.read('Packet1'),
+                         {'Lead': 0x3f800000, 'Child': row, 'Rows': [row, row], 'Tail': 0x3f800000})
+        e.memory.write('Packet1.Rows[0].Values[0]', 1)
+        self.assertEqual(e.memory.read('Packet1.Rows[1].Values[0]'), 0x3f800000)
+
+    def test_whole_record_alias_captures_real_source_and_length_then_retries(self):
+        e = self.checked([
+            'FLL(Packet1[0,1].Child.Next[1],RecordAlias[0,Index],Packet1[0,1].Lead);',
+            'CPT(SpeedCommand,1/SpeedSetpoint);',
+        ], self.mixed_record_array)
+        memory = e.memory
+        memory.write('Index', 1)
+        memory.write('Packet1[0,1].Child.Next[1]', -0.0)
+        memory.write('Packet1[0,1].Lead', 2)
+        memory.write('SpeedSetpoint', 0)
+        memory.read('Packet1[0,1]')
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('SpeedSetpoint', 1)
+        e.step()
+        for address in ('Packet1[0,1]', 'Packet1[1,0]'):
+            self.assertEqual(memory.read(f'{address}.Lead'), -2147483648)
+            self.assertEqual(memory.read(f'{address}.Rows[1].Values'), [0x80000000] * 3)
+            self.assertEqual(math.copysign(1, memory.read(f'{address}.Rows[1].Next[0]')), -1)
+        self.assertEqual(memory.read('Packet1[0,0].Tail'), 999)
+        self.assertEqual(memory.read('Packet1[1,1].Lead'), 3001)
+
+    def test_whole_record_word_pattern_clips_to_selected_member_array(self):
+        e = self.checked(['FLL(-1,Packet1.Rows[1],100000);'],
+                         clipped.ClippedFillTests.mixed_word_record)
+        e.instruction_limit = 12
+        e.step()
+        self.assertEqual(e.memory.read('Packet1.Rows[1].Values'), [0xffffffff] * 3)
+        self.assertTrue(math.isnan(e.memory.read('Packet1.Rows[1].Next[0]')))
+        self.assertEqual(e.memory.read('Packet1.Rows[1].Tail'), -1)
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), 207)
+        self.assertEqual(e.memory.read('Packet1.Tail'), 999)
+
+    def test_whole_word_record_pattern_remains_ladder_only(self):
+        def fixture(root):
+            clipped.ClippedFillTests.mixed_word_record(root)
+            routine = root.find('./Controller/Programs/Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = 'FLL(1,Packet1,1);'
+
+        e = self.engine(['NOP();'], fixture)
+        self.assertTrue(any('integer zero or -1 only' in entry for entry in e.blockers), e.blockers)
 
     def test_unsupported_patterns_types_and_operational_members_stay_blocked(self):
         for source in ('1','0.0','TRUE','Records','Records[0].Wide'):

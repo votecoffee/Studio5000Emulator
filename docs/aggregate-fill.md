@@ -1,4 +1,4 @@
-# Aggregate zero fills
+# Aggregate FLL record fills
 
 The v35 ControlLogix 5580 L81E–L85E ladder profile supports bounded FLL zero
 fills of TIMER, COUNTER, CONTROL, STRING, PID and explicit nested qualified UDT records.
@@ -14,9 +14,9 @@ FLL(0,Records[Start],Length);
 Source can also be a scalar SINT/INT/DINT tag whose executed value is zero.
 Length immediates accept decimal and grouped binary, octal and hexadecimal
 DINT forms. Constant sources are allowed. The [all-ones form](#all-ones-record-fills) has a
-narrower record profile. Other nonzero patterns, REAL/wider source types and
-whole-array sources remain outside this profile. Length is scalar SINT/INT/DINT
-or an integer immediate in 0..100000.
+narrower record profile. The [32-bit form](#32-bit-record-patterns) accepts DINT
+and finite REAL patterns for certain UDTs. Length is scalar SINT/INT/DINT or an
+integer immediate in 0..100000.
 
 ## All-ones record fills
 
@@ -28,8 +28,9 @@ tag holding -1. An unsuffixed DINT word such as `16#FFFF_FFFF` is equivalent
 to the decimal -1. Existing zero fills also accept grouped zero words and retain
 their broader record/string profile.
 
-All-ones fills exclude floating-point, time/date and string members. Unsupported literal
-patterns are rejected structurally; a dynamic source is checked when consumed.
+The integral record profile excludes floating-point, time/date and string
+members. Unsupported literal patterns are rejected structurally. A dynamic
+source is checked when consumed.
 False calls and zero lengths retain their existing lazy source rules. A source
 or length stored inside the destination is captured before writes. Clipping,
 independent record storage, AOI bindings, scalar-work limits and rollback apply.
@@ -38,6 +39,23 @@ histories or qualify packed native layouts. Native partial effects remain open.
 
 The source basis is installed v35 FLL help 14512, which describes unconverted
 structure patterns, and the [Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
+
+## 32-bit record patterns
+
+Ladder FLL can repeat the bytes of a scalar DINT or finite REAL across whole
+explicit UDT records whose visible fields are all DINT, UDINT or REAL. The
+[32-bit layout](clipped-fills.md#32-bit-udt-base-tags) includes nested records
+and one-dimensional member arrays. The record operator counts whole selected
+elements and clips at the selected record array or member boundary. Aliases
+can address that storage. Scalar UDT destinations receive one record.
+
+`FLL(16#3F80_0000,Records[1],2)` writes pattern `0x3F800000` to each field in the
+two reached records. Their REAL fields read as 1.0. Their DINT and UDINT fields
+read as 1065353216. A REAL `-0.0` source writes the sign bit into every field's
+image. Dynamic lengths and sources are captured before the first store. The
+existing scalar-member budget and scan rollback apply. This pattern form is
+scoped to ladder routines outside AOIs. Native controller execution remains
+unverified.
 
 ## Precise UDT zero fills
 
@@ -52,9 +70,8 @@ CopiedPart, including Position and Timestamp, becomes typed zero. Disable the
 clear gate before resuming either copy. The existing ST call extension uses the
 same schema and FOR-write protection; native FLL ST availability is unchanged.
 
-All-ones fills still exclude LREAL, other floating fields, time/date and strings.
-No other nonzero pattern, scalar wide/time fill, packed ABI or native lifecycle
-behavior is added. The [matching COP/CPS profile](aggregate-copies.md#precise-udt-fields)
+Zero remains the qualified pattern for UDTs containing LREAL or time/date fields.
+The [matching COP/CPS profile](aggregate-copies.md#precise-udt-fields)
 preserves these fields without conversion.
 
 ## PID zero fills

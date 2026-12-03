@@ -1853,6 +1853,9 @@ remain open.
 member starts in qualified records. It repeats the converted byte pattern
 through later DINT, UDINT and REAL members until the base-tag boundary,
 including nested records and record arrays.
+[Whole-record ladder FLL](aggregate-fill.md#32-bit-record-patterns) repeats an
+unconverted DINT or REAL pattern over selected 32-bit UDT records and clips to
+the selected record array or member boundary.
 [Ladder COP/CPS](numeric-copies.md#ladder-32-bit-udt-members) can span explicit
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.
