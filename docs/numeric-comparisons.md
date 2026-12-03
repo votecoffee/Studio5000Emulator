@@ -250,5 +250,12 @@ open gap between them. Adjacent reversed integer limits leave no gap.
 For example, `LIM(-128,Count,127)` is true for an omitted SINT, and
 `LIM(128,Count,-129)` is false. `LIM(1,Count,0)` is true for
 every integer, while `LIM(1,Count,-1)` requires the actual Test value because
-zero is inside the gap. Actual addresses and both limits remain required.
-Floating-point LIM still requires the Test value.
+zero is inside the gap.
+
+When Test resolves to the same omitted integer cell as either limit, the
+result is true at that endpoint for both normal and reversed limits. This
+also works through aliases and live indices. The other endpoint may have no
+saved value. All reached operand addresses still have to resolve, and equal
+limits alone do not determine the result for a different Test cell.
+Floating-point LIM still requires the operand values, since any one may be
+NaN. The omitted-value behavior is part of the emulator's software model.

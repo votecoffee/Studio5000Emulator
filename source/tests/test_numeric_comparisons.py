@@ -258,6 +258,54 @@ class NumericComparisonTests(unittest.TestCase):
                 e.step()
                 self.assertEqual(e.memory.read('RunLatch'), expected)
 
+    def test_lim_matches_an_omitted_test_at_either_live_endpoint(self):
+        def add_alias(root):
+            E.SubElement(root.find('Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        for args in ('FirstValue,Values[Index],Values[Dest]',
+                     'Values[Dest],Values[Index],FirstValue'):
+            with self.subTest(args=args):
+                e = self.checked(['MOV(77,SpeedCommand);',
+                                  f'XIC(StartPB)LIM({args})OTE(RunLatch);'],
+                                 types=('ULINT', 'DINT', 'DINT'), values=(0, 0, 2),
+                                 mutate=add_alias)
+                e.memory.write('Dest', 3)
+                e.step()
+                self.assertFalse(e.memory.read('RunLatch'))
+
+                e.memory.write('StartPB', True)
+                for index, dest, fault in ((0, 3, 'outside bounds'), (1, 2, 'Unknown')):
+                    with self.subTest(index=index, dest=dest):
+                        e.memory.write('Index', index)
+                        e.memory.write('Dest', dest)
+                        e.memory.write('SpeedCommand', 123)
+                        before = self.snapshot(e)
+                        with self.assertRaisesRegex(ModelError, fault):
+                            e.step()
+                        self.assertEqual(self.snapshot(e), before)
+
+                e.memory.write('Index', 0)
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+                e.memory.write('Index', 1)
+                for index, value in enumerate(((1 << 64) - 3, (1 << 64) - 2, (1 << 64) - 1)):
+                    e.memory.write(f'Values[{index}]', value)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), args.startswith('FirstValue'))
+
+    def test_lim_equal_omitted_limits_alone_do_not_determine_a_result(self):
+        for dtype in ('DINT', 'REAL'):
+            with self.subTest(dtype=dtype):
+                args = 'Values[0],Source,Values[0]' if dtype == 'DINT' else 'Values[0],Values[0],Source'
+                e = self.checked([f'LIM({args})OTE(RunLatch);'], types=(dtype,) * 3)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
     def test_lim_omitted_test_still_requires_live_addresses_and_known_limits(self):
         e = self.checked(['XIC(StartPB)LIM(-128,Values[0],Values[Index])OTE(RunLatch);'],
                          types=('SINT', 'DINT', 'DINT'))

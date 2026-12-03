@@ -232,34 +232,41 @@ def within_limits(low, value, high):
 
 
 def integer_limit(memory, args, scope, *, radix):
-    def read(ref):
-        return integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
-
-    low_ref, test_ref, high_ref = args
-    low = read(low_ref)
-    try:
-        value = read(test_ref)
-    except UnknownValueError as error:
+    values = []
+    omitted = {}
+    for index, ref in enumerate(args):
         try:
-            high = read(high_ref)
-        except UnknownValueError:
-            raise error from None
-        _, _, dtype = memory.resolve(test_ref, scope)
-        if dtype not in INT_BITS or type(low) is not int or type(high) is not int:
-            raise
-        minimum, maximum = integer_bounds(dtype)
+            value = integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
+        except UnknownValueError as error:
+            key, parts, dtype = memory.resolve(ref, scope)
+            if dtype not in INT_BITS:
+                raise
+            omitted[index] = ((key, parts), dtype, error)
+            value = None
+        values.append(value)
 
-        # Reversed limits match outside the open gap between them. Over
-        # integers the gap is the closed interval [high + 1, low - 1].
-        reversed_limits = low > high
-        if reversed_limits:
-            low, high = high + 1, low - 1
-        if low > high or maximum < low or minimum > high:
-            return reversed_limits
-        if low <= minimum and maximum <= high:
-            return not reversed_limits
-        raise
-    return within_limits(low, value, read(high_ref))
+    low, value, high = values
+    if not omitted:
+        return within_limits(low, value, high)
+
+    if 1 in omitted:
+        address, dtype, _ = omitted[1]
+        if any(limit[0] == address for index, limit in omitted.items() if index != 1):
+            # Either endpoint satisfies both the normal and the reversed limit test.
+            return True
+        if type(low) is int and type(high) is int:
+            minimum, maximum = integer_bounds(dtype)
+
+            # Reversed limits match outside the open gap between them. Over
+            # integers the gap is the closed interval [high + 1, low - 1].
+            reversed_limits = low > high
+            if reversed_limits:
+                low, high = high + 1, low - 1
+            if low > high or maximum < low or minimum > high:
+                return reversed_limits
+            if low <= minimum and maximum <= high:
+                return not reversed_limits
+    raise next(iter(omitted.values()))[2]
 
 
 def execute(engine, op, power, scope):
@@ -315,7 +322,7 @@ def description(project):
                     operands='Tags with optional bounded constants; highest-ranked tag type must cover every complete declared tag range',
                     promotion='Preserve numeric values and signs; no floating-point conversion and no invented wider common type',
                     selection='Read-only inputs. Direct relations and LIM with known limits can decide a result when every value in the declared range of the omitted tag agrees.',
-                    same_cell='Direct integer relations can compare the same omitted cell through aliases or live indices.',
+                    same_cell='Direct integer relations can compare the same omitted cell through aliases or live indices. Integer LIM accepts an omitted Test that resolves to the same cell as either limit.',
                     constants='Mixed LIM accepts signed-DINT integer literals in any operand position, representable in the highest-ranked tag type; constants do not justify tag-range conversion',
                     immediates='Homogeneous and narrow immediate rules remain separate; larger/typed/REAL mixed constants are excluded',
                     native_runtime_parity=False),

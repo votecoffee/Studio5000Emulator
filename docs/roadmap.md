@@ -56,7 +56,8 @@ recovery remain.
 
 [Integer ladder LIM](numeric-comparisons.md#lim-with-an-omitted-integer-test)
 can decide an omitted Test value from its declared range and known inclusive
-or reversed limits in `26.1124.093935`.
+or reversed limits. A Test that shares an omitted integer cell with either
+endpoint also matches.
 
 [Direct ladder integer comparisons](numeric-comparisons.md#direct-comparisons-with-omitted-integer-values)
 can compare the same omitted cell through an alias or live array index. They

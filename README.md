@@ -881,7 +881,8 @@ without consuming them on false rungs, including MEQ and LIM dynamic indices.
 can resolve operands that select the same omitted integer cell, or use an omitted
 tag’s declared range when it determines the outcome.
 [Integer LIM](docs/numeric-comparisons.md#lim-with-an-omitted-integer-test)
-applies the same rule to its Test operand with known normal or reversed limits.
+can use the Test tag’s range with known limits. It also matches when Test and
+either limit select the same omitted integer cell.
 Direct ladder comparisons and `CMP` relations handle NaN and infinity stored
 in REAL or LREAL tags. `ISNAN` and `ISINF` test a single floating tag.
 Enable `CompareEnable` in **Data lab** to try mask, range and equality tests.
