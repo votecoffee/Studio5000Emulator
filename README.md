@@ -160,6 +160,9 @@ Direct time/date copies in CPT, FAL and ST can carry omitted values through
 exact same-type and widening conversions.
 A [single temporal addition or subtraction](docs/time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)
 can also carry one or both omitted operands when every possible result fits exactly.
+[Nested CPT and FAL calculations](docs/time-date-conditions.md#nested-arithmetic-with-omitted-operands)
+can carry omissions when every intermediate fits its range and the final
+result fits the destination's precision.
 Try TemporalMathEnabled with TemporalMathIndex=1, including exact result conversions.
 The six direct ladder relations also compare [legacy LINT timestamps](docs/time-date-storage.md#comparing-legacy-lint-timestamps)
 with DT or LDT using exact nanoseconds.

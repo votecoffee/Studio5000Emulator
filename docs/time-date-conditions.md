@@ -152,6 +152,21 @@ both TIME32 tags. An indexed source must still resolve. FAL processes the
 unknown result as a completed cell, and a later fault rolls back the
 destination writes and CONTROL progress for the advance.
 
+### Nested arithmetic with omitted operands
+
+CPT and FAL can carry an unknown result through nested addition, subtraction,
+and unary duration signs. Every possible intermediate must stay in its
+canonical LTIME or LDT range. Only the final result must align with the
+destination's tick precision. For example, `(Delay+LT#1ns)+LT#999ns` can
+write an unknown TIME when Delay is an omitted TIME32. The final offset is
+one whole microsecond even though the first addition uses nanosecond precision.
+
+Bounds account for the full declared range of each omitted input. Repeated
+inputs can widen the estimated range, so an expression may require values
+even when further simplification would prove it safe. Direct subtraction
+of one cell from itself still gives zero. Live array indices must resolve
+before their cells can be treated as omitted.
+
 In **Wide expression lab**, set TemporalMathIndex=1 and TemporalMathEnabled=true.
 Elapsed=1ns, Next=1767225600000001001ns, Total=2001ns, Negative=-1ns,
 Selected[1]=2001ns and Match=true (all have TemporalMath prefix). The routine uses

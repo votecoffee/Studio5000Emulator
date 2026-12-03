@@ -2,6 +2,7 @@
 import re
 from datetime import datetime
 from functools import lru_cache
+from math import gcd
 
 PREFIXES = {'T32': 'TIME32', 'T': 'TIME', 'LT': 'LTIME', 'DT': 'DT', 'LDT': 'LDT'}
 TYPES = frozenset(PREFIXES.values())
@@ -353,6 +354,58 @@ def evaluate_condition(expression, memory, scope, profile):
     return evaluate_expression(expression,memory,scope,profile)
 
 
+def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
+    """Bound every intermediate result and keep the alignment of possible ticks."""
+    from .model import UnknownValueError, coerce
+
+    def visit_range(node):
+        kind, value = node[:2]
+        if kind in ('ref', 'time_literal'):
+            try:
+                known = read_leaf(node)
+            except UnknownValueError:
+                memory.resolve(value, scope)
+                dtype = profile['declared'][value]
+                return *nanosecond_bounds(dtype), ns_per_tick(dtype)
+            return known, known, 0
+
+        if kind == 'unary':
+            low, high, step = visit_range(node[2])
+            if value == '-':
+                low, high = -high, -low
+        else:
+            left, right = node[2:]
+            low, high, step = visit_range(left)
+            right_low, right_high, right_step = visit_range(right)
+            if value == '-':
+                if (step and right_step and left[0] == right[0] == 'ref'
+                        and memory.resolve(left[1], scope) == memory.resolve(right[1], scope)):
+                    return 0, 0, 0
+                right_low, right_high = -right_high, -right_low
+            low += right_low
+            high += right_high
+            step = gcd(step, right_step)
+
+        dtype = 'LDT' if profile['nodes'][id(node)] == 'date' else 'LTIME'
+        if not step:
+            known = coerce(low, dtype)
+            return known, known, 0
+        minimum, maximum = nanosecond_bounds(dtype)
+        if low < minimum or high > maximum:
+            raise error
+        return low, high, step
+
+    low, high, step = visit_range(tree)
+    if not step:
+        return low
+    dtype = profile['destination_type']
+    minimum, maximum = nanosecond_bounds(dtype)
+    dest_step = ns_per_tick(dtype)
+    if minimum <= low and high <= maximum and low % dest_step == step % dest_step == 0:
+        return None
+    raise error
+
+
 def evaluate_expression(expression, memory, scope, profile):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .comparisons import exact_relation
@@ -381,7 +434,7 @@ def evaluate_expression(expression, memory, scope, profile):
             refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
             return exact_relation(memory, refs, scope, RELATIONS[value],
                                   lambda index: visit(operands[index]), temporal=True)
-        if (node is tree and not profile['condition'] and value in ('+', '-')
+        if (node is tree and profile['consumer'] == 'ST' and not profile['condition'] and value in ('+', '-')
                 and left_node[0] in ('ref', 'time_literal') and right_node[0] in ('ref', 'time_literal')):
             operands = (left_node, right_node)
             refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
@@ -403,13 +456,17 @@ def evaluate_expression(expression, memory, scope, profile):
         return bounded(left+right if value=='+' else left-right,category)
     try:
         result = visit(tree)
-    except UnknownValueError:
-        if (profile['condition'] or tree[0] != 'ref'
-                or not move_preserves_omission(profile['declared'][tree[1]], dtype)):
+    except UnknownValueError as error:
+        if profile['condition']:
             raise
-        # A direct copy can carry an omitted value, but it still needs an address.
-        memory.resolve(tree[1], scope)
-        return None
+        if tree[0] == 'ref':
+            if not move_preserves_omission(profile['declared'][tree[1]], dtype):
+                raise
+            memory.resolve(tree[1], scope)
+            return None
+        if profile['consumer'] not in ('CPT', 'FAL'):
+            raise
+        result = evaluate_omitted_expression(tree, memory, scope, profile, visit, error)
     if profile['condition'] or result is None:return result
     try:ticks=exact_ticks(result,dtype,profile['consumer']+' temporal result')
     except ValueError as error:raise ModelError(str(error)) from error
@@ -423,6 +480,7 @@ def expression_description(project):
                 omitted_subtraction='Two direct references to the same omitted duration or date yield a zero duration.',
                 omitted_copy='A direct temporal tag copy in CPT, FAL or ST can preserve an omission when every source tick converts exactly and fits the destination.',
                 omitted_arithmetic='A single addition or subtraction in CPT, FAL or ST can preserve one or both omitted direct operands when every possible result fits the destination exactly.',
+                omitted_nested_arithmetic='CPT and FAL can preserve omitted operands through nested duration or date arithmetic when every intermediate is in range and every final tick fits exactly.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',

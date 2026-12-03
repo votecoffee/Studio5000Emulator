@@ -235,6 +235,72 @@ class TemporalArithmeticTests(unittest.TestCase):
         self.assertEqual(self.read(e, 'Preview'), -1000)
         self.assertEqual(self.read(e, 'Target'), [4, 9, 12, 16, 99])
 
+    def test_nested_cpt_carries_omissions_through_checked_intermediate_ranges(self):
+        for expression, source, dest, safe in (
+            ('(Source+LT#1ns)+LT#999ns', 'TIME32', 'TIME', True),
+            ('-(Source+LT#1ns)-LT#999ns', 'TIME32', 'TIME', True),
+            ('-Source', 'LTIME', 'LTIME', True),
+            ('(Source+LT#1ns)+LT#998ns', 'DT', 'LDT', True),
+            ('(Source+LT#1ns)+LT#998ns', 'TIME32', 'TIME', False),
+            ('(Source+LT#1ns)-LT#1ns', 'LTIME', 'LTIME', False),
+            ('(Source-LT#1ns)+LT#1ns', 'DT', 'LDT', False),
+        ):
+            with self.subTest(expression=expression, source=source, dest=dest):
+                e = self.make([f'CPT(Dest,{expression});'], source=source, dest=dest, values=(0, 0, 99))
+                e.memory.values['source'] = None
+                if safe:
+                    e.step()
+                    self.assertIsNone(e.memory.values['dest'])
+                else:
+                    self.fault(e, 'Unknown.*Source')
+
+        e = self.make(['CPT(Dest,(Mask+LT#1ns)+(Source-Source));'],
+                      source='DT', other='TIME32', values=(0, 0, 99))
+        e.memory.values['source'] = None
+        e.memory.values['mask'] = None
+        e.step()
+        self.assertIsNone(e.memory.values['dest'])
+
+        e = self.make(['CPT(Dest,Source+(LT#31d_12h_59m_59s_999ms_999us_999ns+LT#1ns));'],
+                      source='TIME32', values=(0, 0, 99))
+        e.memory.values['source'] = None
+        self.fault(e, 'LTIME requires exact ticks')
+
+    def test_nested_temporal_omissions_validate_the_other_live_operand(self):
+        from test_time_values import TimeValueTests
+
+        e = self.make(['CPT(Dest,(Source+LT#0ns)+Packet.Ticks[SpeedSetpoint]);'],
+                      source='TIME32', values=(0, 0, 99), change=TimeValueTests.array_tags)
+        memory = e.memory
+        memory.values['source'] = None
+        memory.write('SpeedSetpoint', 99)
+        self.fault(e, 'outside bounds')
+        memory.values['speedsetpoint'] = None
+        self.fault(e, 'Unknown.*SpeedSetpoint')
+        memory.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertIsNone(memory.values['dest'])
+        memory.write('Source', 3)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 3009)
+
+    def test_nested_fal_writes_exact_results_around_an_omitted_element(self):
+        def fields(root):
+            self.target(root, 'TIME')
+            queue = root.find('./Controller/Tags/Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+
+        e = self.make([
+            'FAL(Ctl,?,?,ALL,Target[Ctl.POS],-(Queue[Ctl.POS]+LT#1ns)-LT#999ns);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='TIME32', file=True, change=fields)
+        e.memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(self.read(e, 'Target'), [-3, None, -7, -9, 99])
+        self.assertTrue(e.memory.read('Ctl.DN'))
+
     def test_mixed_duration_addition_and_date_arithmetic_results(self):
         for source,other,dest in itertools.product(DURATIONS,repeat=3):
             e=self.make(['CPT(Dest,Source+Mask);'],source=source,other=other,dest=dest,values=(1000//time_values.ns_per_tick(source),2000//time_values.ns_per_tick(other),0))
