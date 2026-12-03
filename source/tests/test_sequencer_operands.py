@@ -92,6 +92,58 @@ class SequencerOperandTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e), before); e.memory.write('Samples[0]', 10); e.step(); self.assertTrue(e.memory.read('RunLatch'))
         e.memory.write('Samples[0]', 11); e.step(); self.assertFalse(e.memory.read('RunLatch')); self.assertEqual(e.memory.read('Ctl.POS'), 0)
 
+    def test_sqi_same_omitted_row_matches_through_alias_and_live_index(self):
+        def fields(root):
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='FeedbackView', TagType='Alias', AliasFor='Queue')
+
+        e = self.checked([
+            'XIC(StartPB)SQI(Queue[0],Masks[0],FeedbackView[PayloadIndex],Ctl,?,?)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], length=2, position=1, queue=(10, 20, 30, 999), mutate=fields)
+        m = e.memory
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+
+        m.write('StartPB', True)
+        m.write('Masks[0]', 0)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        m.write('RunLatch', False)
+        m.write('Ctl.ER', True)
+        for expected, repairs in (
+            ('outside bounds', [('Masks[0]', -1)]),
+            (r'Unknown.*[Qq]ueue\[1\]', [('PayloadIndex', 0)]),
+            ('zero', [('PayloadIndex', 1), ('SpeedSetpoint', 0)]),
+        ):
+            with self.subTest(fault=expected):
+                for tag, value in repairs:
+                    m.write(tag, value)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, expected):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+        m.write('SpeedSetpoint', 1)
+        for mask in (-1, 255):
+            m.write('Masks[0]', mask)
+            e.step()
+            self.assertTrue(m.read('RunLatch'))
+            self.assertEqual(m.read('Queue'), [10, None, 30, 999])
+            self.assertEqual(m.read('Ctl.POS'), 1)
+            self.assertFalse(m.read('Ctl.ER'))
+
+        m.write('Queue[1]', 10)
+        m.write('PayloadIndex', 0)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        m.write('PayloadIndex', 2)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+
     def test_sql_false_skips_source_and_held_true_reloads_selected_live_value(self):
         e = self.checked(['XIC(StartPB)SQL(Queue[0],Samples[PayloadIndex],Ctl,?,?);'], length=2, queue=(10, 0, 0, 999))
         e.step(); e.memory.write('StartPB', True); before = self.snapshot(e)

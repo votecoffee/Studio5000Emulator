@@ -53,9 +53,11 @@ every true call when their row is valid.
 
 SQL loads an omitted source as an unknown DINT row. SQO can propagate an
 omitted row to the selected output with a full 32-bit mask. A partial mask
-needs the row and the previous destination value. SQI needs known compared
-values for a nonzero mask. Live indices must resolve wherever the instruction
-selects an operand. The same rollback rules apply to writes of unknown values.
+needs the row and the previous destination value. SQI can compare the same
+omitted row through aliases, or rule out a match when the known row conflicts
+with the [signed source's possible values](sequencer-sources.md#partially-exported-sqi-inputs).
+Live indices must resolve wherever the instruction selects an operand.
+The same rollback rules apply to writes of unknown values.
 
 ## Errors and limits
 

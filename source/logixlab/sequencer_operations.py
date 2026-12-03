@@ -82,6 +82,32 @@ def source_value(memory,ref,scope):
     return bit_value(bit_transfer.unsigned(memory, ref, scope, 32, radix=True), 'DINT')
 
 
+def sqi_matches(memory, key, path, ref, scope, mask):
+    try:
+        row = memory.read(memory.address(key, path))
+    except UnknownValueError:
+        try:
+            source_value(memory, ref, scope)
+        except UnknownValueError:
+            # Both operands may address the same omitted DINT.
+            if memory.resolve(ref, scope) == (key, path, 'DINT'):
+                return True
+        raise
+    if type(row) is not int:
+        raise ModelError('Sequencer table row is unknown or not DINT')
+
+    try:
+        value = source_value(memory, ref, scope)
+    except UnknownValueError:
+        _, _, dtype = memory.resolve(ref, scope)
+        # The sign bit and all of its extension bits must agree.
+        sign_mask = mask & ~((1 << (bit_transfer.WIDTHS[dtype] - 1)) - 1)
+        if (row & sign_mask) not in (0, sign_mask):
+            return False
+        raise
+    return (row & mask) == (value & mask)
+
+
 def execute(memory, op, power, scope):
     validate(memory, op, scope)
     key, parts, obj = _selected_control(memory, op, scope)
@@ -156,19 +182,18 @@ def _execute_powered(memory, op, scope, obj, set_control):
     width = bit_transfer.operand(memory, a[1], scope, radix=True)
     mask = bit_transfer.unsigned(memory, a[1], scope, width, radix=True)
     if not mask:return True
+    if n == 'SQI':
+        return sqi_matches(memory, key, paths[0], a[2], scope, mask)
     full_mask = mask == 0xffffffff
     try:
         source = memory.read(memory.address(key, paths[0]))
     except UnknownValueError:
-        if n != 'SQO' or not full_mask:
+        if not full_mask:
             raise
         output_key, output_parts, _ = memory.check_writable(a[2], scope)
         memory.store(output_key, output_parts, None)
         return True
     if type(source) is not int:raise ModelError('Sequencer table row is unknown or not DINT')
-    if n == 'SQI':
-        value = source_value(memory,a[2],scope)
-        return (source & mask) == (value & mask)
     old = 0 if full_mask else memory.read(a[2], scope)
     memory.write(a[2], bit_value((old & ~mask) | (source & mask), 'DINT'), scope)
     return True
@@ -188,6 +213,7 @@ def description():
                 selection='Structural preflight for table, mask and payload references; false/invalid-state paths skip live mask/source/destination indices',
                 zero_mask='Row address checked first; zero mask skips row values and live compared-source/output references',
                 omitted_values='SQL can load an omitted source; SQO can propagate an omitted row with a full DINT mask.',
+                sqi_omitted_comparison='Matching address yields equality. A known row with conflicting selected sign bits cannot match an omitted signed narrow source.',
                 control_selection='Actual CONTROL address still required at runtime; SQO/SQL prescan sets actual EN; held true calls consume live data without advancing again',
                 aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',
                 array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20. Original CONTROL fields are restored, with ER set for SQL member row overruns.',

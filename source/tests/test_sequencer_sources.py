@@ -45,6 +45,34 @@ class SequencerSourceTests(unittest.TestCase):
             before=e.memory.read('Incoming');e.step();self.assertIs(e.memory.read('RunLatch'),(row&mask)==((-1)&mask))
             self.assertEqual(e.memory.read('Incoming'),before);self.assertEqual(e.memory.read('Ctl.POS'),0)
 
+    def test_sqi_omitted_narrow_input_rejects_conflicting_selected_sign_bits(self):
+        for dtype, sign in (('SINT', 1 << 7), ('INT', 1 << 15)):
+            with self.subTest(source_type=dtype):
+                e = self.checked([
+                    'SQI(Queue[0],SelectMask,Samples[PayloadIndex],Ctl,?,?)OTE(RunLatch);',
+                ], source_type=dtype, mask_value=sign - (1 << 31), index=1,
+                    queue=(sign, 0, 0, 999))
+                m = e.memory
+                m.write('RunLatch', True)
+                e.step()
+                self.assertFalse(m.read('RunLatch'))
+                self.assertEqual(m.read('Samples'), [None, None, None])
+
+                m.write('Queue[0]', -(1 << 31))
+                e.step()
+                self.assertFalse(m.read('RunLatch'))
+
+                m.write('Queue[0]', 0)
+                self.fault(e, 'Unknown.*Samples')
+                m.write('SelectMask', -(1 << 31))
+                self.fault(e, 'Unknown.*Samples')
+                m.write('Samples[1]', -1)
+                e.step()
+                self.assertFalse(m.read('RunLatch'))
+                m.write('Samples[1]', 0)
+                e.step()
+                self.assertTrue(m.read('RunLatch'))
+
     def test_complete_radix_patterns_and_signed_literals_in_source_positions(self):
         for token,want in [('16#FFFF_FFFF',-1),('8#37777777777',-1),('2#'+'1'*32,-1),('16#8000_0000',-2147483648),('16#0000_FFFF',65535),('-2147483648',-2147483648)]:
             e=self.checked([f'SQL(Queue[0],{token},Ctl,?,?);']);e.step();self.assertEqual(e.memory.read('Queue[0]'),want)

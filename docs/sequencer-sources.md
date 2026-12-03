@@ -45,6 +45,19 @@ and local tables follow the same selection rules. Required unknowns,
 bad indices and later failures restore data, flags, task progress/timing and
 warm AOI state/bindings. Sources and neighboring guards remain unchanged.
 
+## Partially exported SQI inputs
+
+For a nonzero mask, SQI reports a match if both compared operands select the
+same DINT cell, even if the export omitted its value. With a known table row
+and an omitted SINT or INT input, SQI can report a mismatch when the mask
+selects disagreeing bits among the input's sign bit and its extension bits.
+The emulator's signed conversion gives all those bits the same value. For
+example, with a SINT input and mask `16#80000080`, a row of `16#00000080` can
+never match. A row of zero could match a nonnegative input and still needs
+the actual input value. Indeterminate comparisons fault and roll back.
+
+## Sequence lab
+
 Open **Sequence lab** and Step once while NarrowEnabled is false. Set
 NarrowIndex=1, enable NarrowEnabled and Step again. Both control positions
 become 1. The byte and word tables load -1 and -32768, their match coils are

@@ -25,7 +25,10 @@ paths also skip them while applying their established ER/data-retention policy.
 
 Reached SQI and SQO paths check the selected row address before reading
 the actual mask. A zero mask skips table-row values and live compared-source
-or SQO-output references. A nonzero SQI mask requires both compared values.
+or SQO-output references. With a nonzero mask, SQI can match an omitted DINT
+row when the source resolves to the same cell. Sign-extension constraints can
+also [rule out a match](sequencer-sources.md#partially-exported-sqi-inputs)
+with an omitted SINT or INT. Other comparisons require known values.
 For SQO, a full 32-bit mask replaces the destination with the selected row,
 including an omitted row. Partial masks require the row and the previous
 output value.

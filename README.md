@@ -965,6 +965,7 @@ Choose **Control lab** to inspect shifts and queues. **Sequence lab** demonstrat
 a stack plus [DINT SQO/SQI/SQL](docs/sequencer-operations.md) for masked pattern
 outputs, feedback comparison and teaching a table. SQL carries omitted source
 values into the table. Full-mask SQO carries omitted rows to the output.
+[SQI can resolve some comparisons with omitted values](docs/sequencer-sources.md#partially-exported-sqi-inputs).
 [Sequencer references and AOIs](docs/sequencer-references.md)
 add alias/indirect starts, caller-scope indices and independent InOut/local tables.
 One-dimensional tables resolve the current row directly, including at large
