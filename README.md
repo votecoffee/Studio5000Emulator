@@ -576,6 +576,7 @@ SQO and SQL check the reached row within the selected array or member.
 Sequencers journal CONTROL field changes without copying the containing tag.
 A row overrun sets ER for SQI/SQO or raises a
 [recoverable Type 4 Code 20 fault](docs/controller-handlers.md#recover-sequencer-array-faults) for SQL.
+SQL sets ER for the fault handler when the row overruns an array member.
 
 [CONTROL prescan recovery](docs/controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
 skips out-of-bounds selections in shifts, queues, sequencers, statistics, and

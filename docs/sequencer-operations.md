@@ -59,7 +59,9 @@ also returns false. A row past the end of the table sets ER without data
 movement for SQO/SQI. On a held true rung, SQO can resume writing after
 the row is repaired and keeps ER set until a new enable edge.
 [SQL row overruns](controller-handlers.md#recover-sequencer-array-faults)
-raise Type 4 Code 20 with the prior CONTROL state restored. Uncleared
+raise Type 4 Code 20 with the prior CONTROL state restored. A member row
+overrun also sets ER for the handler. A successful held-true retry can write
+the repaired row and retain ER until a new enable edge. Uncleared
 faults, resource limits, unknown required values and later execution
 errors roll back data, flags, time and scheduling.
 

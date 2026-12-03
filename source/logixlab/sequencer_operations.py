@@ -6,6 +6,10 @@ from .model import ArrayBoundsError, BlockExtentError, ModelError
 INSTRUCTIONS = frozenset(('SQI', 'SQO', 'SQL'))
 
 
+class MemberRowExtentError(ArrayBoundsError):
+    """SQL attempted to write past the selected array member."""
+
+
 def starting_array(memory, ref, scope, *, writable=False, structural=False):
     previous=memory.structural
     try:
@@ -98,9 +102,11 @@ def execute(memory, op, power, scope):
 
     try:
         return _execute_powered(memory, op, scope, obj, set_control)
-    except ArrayBoundsError:
+    except ArrayBoundsError as error:
         for field, value in previous.items():
             memory.store(key, parts + [field], value)
+        if isinstance(error, MemberRowExtentError):
+            set_control(ER=True)
         raise
 
 
@@ -128,12 +134,14 @@ def _execute_powered(memory, op, scope, obj, set_control):
     # LEN counts cyclic rows 1..LEN; row zero is retained for startup.
     if length + 1 > controls.MAX_ELEMENTS:
         raise ModelError('Sequencer table exceeds the 4096-element software limit')
-    starting_array(memory, a[0], scope, writable=n == 'SQL')
+    _, table_parts, _ = starting_array(memory, a[0], scope, writable=n == 'SQL')
     try:
         key, paths, _ = memory.region(a[0], 1, scope, offset=position)
     except BlockExtentError as error:
         if n == 'SQL':
-            raise ArrayBoundsError('SQL position exceeds the selected table boundary (Type 4 Code 20)') from error
+            member = any(isinstance(part, str) for part in table_parts)
+            fault = MemberRowExtentError if member else ArrayBoundsError
+            raise fault('SQL position exceeds the selected table boundary (Type 4 Code 20)') from error
         set_control(ER=True)
         return n == 'SQO'
     if n == 'SQL':
@@ -167,7 +175,7 @@ def description():
                 zero_mask='Row address checked first; zero mask skips row values and live compared-source/output references',
                 control_selection='Actual CONTROL address still required at runtime; SQO/SQL prescan sets actual EN; held true calls consume live data without advancing again',
                 aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',
-                array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20; original CONTROL fields restored before the handler',
+                array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20. Original CONTROL fields are restored, with ER set for SQL member row overruns.',
                 invalid_state='ER with data retained for modeled invalid CONTROL states and SQI/SQO row overruns',
                 native_scan_parity=False, native_control_layout=False,
                 remaining=['Wide/unsigned/floating payloads and broader table/result types', 'Broader AOI shapes/lifecycle and additional languages',

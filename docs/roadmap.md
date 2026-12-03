@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder SQL member row overruns](controller-handlers.md#recover-sequencer-array-faults)
+set CONTROL.ER for Type 4 Code 20 recovery. The handler can repair the table
+start and retry without advancing the cursor again.
+
 [Ladder FBC and DDT result-member overruns](file-bit-compare.md#supported-storage-and-failure-policy)
 set compare ER for Type 4 Code 20 recovery after both CONTROL records and any
 partial result or reference writes are restored.
@@ -1854,10 +1858,10 @@ Use the [complete remaining-work checklist](emulation-coverage.md) and
 Add supported forms with focused tests, keep unknown/unsupported data explicit
 and run broader integration checks at milestone gates.
 
-The app `26.1203.080450` regression checkpoint passed 7,310 Python cases on
+The app `26.1203.112930` regression checkpoint passed 7,361 Python cases on
 Windows and all 109 web tests. Two Linux-only listener cases were skipped.
-A separate 1,296-case software check covered v35 MVM and BTD operand
-widths and bit boundaries.
+A separate 80-case SQL check covered member and standalone tables,
+initial and held enables, and table-start, row and source faults.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 

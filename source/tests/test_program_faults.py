@@ -559,6 +559,9 @@ def sql_row_fault_fixture(root, *, member):
     ladder_fault_fixture(root, handler_tail='CLR(LabIndex)MOV(66,LabValues[1]);')
     add_fault_record_array(root, 'CONTROL', LEN=4, POS=1, ER=False)
     add_fault_queue_start(root, member=member)
+    root.find('.//Tag[@Name="FaultWitness"]/Data/DataValue').set('Value', '0')
+    root.find('.//Routine[@Name="RecoverMove"]/RLLContent/Rung/Text').text = (
+        'XIC(LabRecords[0].ER)OTE(FaultWitness);')
     set_fault_instruction(root, 'SQL(QueueStart,LabValues[LabIndex+1],LabRecords[0],?,?)')
 
 
@@ -3770,14 +3773,15 @@ class ProgramFaultTests(unittest.TestCase):
                 memory = engine.memory
                 table = 'LabQueue.Slots' if member else 'LabQueue'
                 engine.step()
-                saved = memory.read('LabRecords')
+                saved = copy.deepcopy(memory.read('LabRecords'))
                 memory.write('StartPB', True)
 
                 engine.step()
                 fault = engine.last_cleared_program_fault
                 self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, 'SQL'))
                 self.assertIn('SQL position exceeds the selected table boundary', fault['detail'])
-                self.assertEqual(memory.read('LabRecords'), saved)
+                self.assertEqual(memory.read('LabRecords'), [saved[0] | dict(ER=member), saved[1]])
+                self.assertIs(memory.read('FaultWitness'), member)
                 self.assertEqual(memory.read(table), [31, 47, 99])
                 self.assertEqual(memory.read('LabIndex'), 0)
 
@@ -3788,7 +3792,10 @@ class ProgramFaultTests(unittest.TestCase):
 
                 memory.write('LabIndex', 1)
                 engine.step()
-                self.assertIsNot(engine.last_cleared_program_fault, fault)
+                held_fault = engine.last_cleared_program_fault
+                self.assertIsNot(held_fault, fault)
+                self.assertEqual((held_fault['type'], held_fault['code'], held_fault['instruction']), (4, 20, 'SQL'))
+                updated[0]['ER'] = member
                 self.assertEqual(memory.read('LabRecords'), updated)
                 self.assertEqual(memory.read(table), [31, 47, 66])
 
