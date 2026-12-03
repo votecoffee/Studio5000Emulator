@@ -8,6 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
 from logixlab.runtime import Engine
+import test_clipped_fills as clipped
 from test_st_timers import logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
@@ -232,6 +233,71 @@ class NumericCopyTests(unittest.TestCase):
         e=self.checked(['COP(Cells[1].Bytes[0],Cells[1].Words[0],100);'],mutate=nested);e.step()
         self.assertEqual(e.memory.read('Cells[1].Words'),[0x04030201,0x11223305,99]);self.assertEqual(e.memory.read('Cells[1].Sentinel'),77)
         self.assertEqual(e.memory.read('Cells[0].Words'),[0,0x11223344,99])
+
+    def test_ladder_source_window_clips_at_the_nested_dint_base_tag(self):
+        def fixture(root):
+            clipped.ClippedFillTests.nested_dint_record(root)
+            view = root.find("./Controller/Tags/Tag[@Name='View']")
+            view.set('AliasFor', 'Packet1.Rows[1].Next[1]')
+
+        e = self.checked(['COP(View,Dst[0],100000);'], dest_type='INT',
+                         dest=[-1] * 7, dest_dims=(7,), mutate=fixture)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [355, 0, 366, 0, 999, 0, -1])
+
+    def test_ladder_copy_patches_partial_nested_member_and_clips_at_destination(self):
+        e = self.checked(['CPS(Src[0],View,100000);'], source_type='SINT',
+                         source=[1, 2, 3, 4, 5], source_dims=(5,),
+                         mutate=clipped.ClippedFillTests.nested_dint_record)
+        e.memory.write('Packet1.Child.Tail', 0x11223344)
+        e.step()
+        self.assertEqual(e.memory.read('Packet1.Child.Next'), [144, 0x04030201])
+        self.assertEqual(e.memory.read('Packet1.Child.Tail'), 0x11223305)
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), 207)
+
+        e = self.checked(['COP(Src[0],Packet1.Rows[1].Tail,100000);'],
+                         source=[1, 2, 3], mutate=clipped.ClippedFillTests.nested_dint_record)
+        e.step()
+        self.assertEqual(e.memory.read('Packet1.Rows[1].Next[1]'), 355)
+        self.assertEqual(e.memory.read('Packet1.Rows[1].Tail'), 1)
+        self.assertEqual(e.memory.read('Packet1.Tail'), 2)
+        self.assertEqual(e.memory.read('Dst'), [0, 0, 0])
+
+    def test_dint_overlap_crosses_nested_members_in_ladder(self):
+        for instruction, st in itertools.product(('COP', 'CPS'), (False, True)):
+            with self.subTest(instruction=instruction, structured_text=st):
+                e = self.checked([f'{instruction}(View,Packet1.Child.Tail,4);'],
+                                 mutate=clipped.ClippedFillTests.nested_dint_record, st=st)
+                e.step()
+                self.assertEqual(e.memory.read('Packet1.Child.Tail'), 155)
+                self.assertEqual(e.memory.read('Packet1.Rows[0].Values'),
+                                 [211, 222, 233] if st else [155, 155, 233])
+                self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), 207 if st else 155)
+
+    def test_ladder_dint_copy_live_index_crosses_rows_and_rolls_back(self):
+        def fixture(root):
+            clipped.ClippedFillTests.flat_dint_array(root, shape=(2, 2))
+            tag(root.find('./Controller/Tags'), 'CopyIndex', 'DINT', 99)
+
+        e = self.checked(['XIC(StartPB)CPS(Src[0],Packet1[0,CopyIndex].Tail,Length);',
+                          'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                         source=[41, 42, 43], mutate=fixture)
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        e.memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        e.memory.write('CopyIndex', 1)
+        e.memory.write('SpeedSetpoint', 0)
+        before = clipped.ClippedFillTests.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(clipped.ClippedFillTests.snapshot(e), before)
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Packet1[0,1].Tail'), 41)
+        self.assertEqual(e.memory.read('Packet1[1,0].Head'), 42)
+        self.assertEqual(e.memory.read('Packet1[1,0].Values'), [43, 222, 233])
 
     def test_grouped_radix_lengths_count_destination_elements_and_clip(self):
         for instruction, length in (('COP', '16#0000 0002'), ('CPS', '2#0000 0010')):

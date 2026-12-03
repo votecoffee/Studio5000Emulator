@@ -1,9 +1,7 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
-from itertools import islice
-
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
-from .model import INT_BITS, ModelError, coerce, dimensions
-from .numeric_copy import block_literal, static_reference, location, prefix
+from .model import INT_BITS, ModelError, coerce
+from .numeric_copy import block_literal, dint_base_fields, location, prefix, static_reference
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 from . import time_values
@@ -45,78 +43,6 @@ def converted(value, source_type, destination_type, *, ladder=False):
     return coerce(value, destination_type)
 
 
-def dint_record_fields(project, dtype, layouts, depth):
-    if dtype == 'DINT':
-        return {}
-    if not depth or dtype.upper() in project.aois:
-        return
-    name = dtype.lower()
-    cache_key = name, depth
-    if cache_key in layouts:
-        return layouts[cache_key]
-    schema = project.udts.get(name)
-    if (schema is None or schema.get('Class', 'User') != 'User'
-            or schema.get('Family', 'NoFamily') != 'NoFamily'):
-        return
-
-    # DINT leaves occupy complete four-byte slots. Arrays and nested
-    # records built only from those slots introduce no alignment gaps.
-    fields = {}
-    for member in schema.findall('./Members/Member'):
-        field = member.get('Name', '')
-        if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
-                or member.get('AOILocal', 'false').lower() != 'false'
-                or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
-                or len(dimensions(member.get('Dimension', '0'))) > 1):
-            return
-        children = dint_record_fields(project, member.get('DataType', ''), layouts, depth - 1)
-        if children is None:
-            return
-        fields[field] = children
-    if fields and len({field.casefold() for field in fields}) == len(fields):
-        layouts[cache_key] = fields
-        return fields
-
-
-def dint_base_fields(memory, key):
-    tag = memory.project.tags[key]
-    if tag.tag_class == 'Standard':
-        return dint_record_fields(memory.project, tag.dtype, {}, 8)
-
-
-def dint_slot_paths(value, fields, start, path=()):
-    if isinstance(value, list):
-        first = start[0] if start else 0
-        for index in range(first, len(value)):
-            child_start = start[1:] if index == first else ()
-            yield from dint_slot_paths(value[index], fields, child_start, path + (index,))
-        return
-    if not fields:
-        yield list(path)
-        return
-    if not isinstance(value, dict) or value.keys() != fields.keys():
-        raise ModelError('FLL record storage differs from its declared DINT fields')
-
-    names = list(fields)
-    first = names.index(start[0]) if start else 0
-    for index in range(first, len(names)):
-        name = names[index]
-        child_start = start[1:] if index == first else ()
-        yield from dint_slot_paths(value[name], fields[name], child_start, path + (name,))
-
-
-def extend_dint_record_window(memory, key, paths, count):
-    if not any(isinstance(part, str) for part in paths[-1]):
-        return
-    fields = dint_base_fields(memory, key)
-    if not fields:
-        return
-    slots = dint_slot_paths(memory.values[key], fields, paths[-1])
-    if next(slots, None) != paths[-1]:
-        raise ModelError('FLL start does not match a declared DINT slot')
-    paths.extend(islice(slots, count - len(paths)))
-
-
 def handle(engine, op, scope, *, execute=False, kind=None):
     """Handle qualified numeric destinations; leave legacy aggregate fills alone."""
     project = engine.project
@@ -147,11 +73,9 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     if type(count) is not int or not 0 <= count <= MAX_ELEMENTS:
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
-    key, paths, dtype = prefix(memory,op.args[1],scope,count,writable=True)
-    memory.check_writable(op.args[1], scope)
+    key, paths, dtype = prefix(memory, op.args[1], scope, count, writable=True,
+                               dint_base=ladder and scope not in memory.frames)
     if count:
-        if ladder and scope not in memory.frames and dtype == 'DINT' and 0 < len(paths) < count:
-            extend_dint_record_window(memory, key, paths, count)
         source = immediate if immediate is not None else memory.read(op.args[0], scope)
         value = converted(source, source_type, dtype, ladder=ladder)
         for path in paths:memory.store(key, path, value)

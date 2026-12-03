@@ -7,8 +7,7 @@ a five-byte packet copied into a DINT array.
 
 Transfer sizing was checked against installed Studio v35 COP/CPS help and
 Rockwell's [copy reference](https://www.rockwellautomation.com/en-ca/docs/factorytalk-design-studio/current/contents-ditamap/instructions/instruction-set/array--file--misc-instructions/copy-cop-synch-copy-cps.html).
-This is a bounded numeric-region model. Native aggregate layouts, cross-member
-copying, interruption behavior and fault/partial-effect parity remain unfinished.
+This is a bounded numeric-region model. Native packed aggregate layouts, interruption behavior and fault/partial-effect parity remain open.
 
 ## Types and transfer length
 
@@ -47,10 +46,9 @@ UDT arrays use their resolved storage identities. One-dimensional copies resolve
 the clipped window directly at the selected index. Multidimensional copies
 traverse in row-major order within the existing limit.
 
-Regions stop at the selected scalar/member/array boundary. Native Logix can
-continue across member boundaries up to a base tag's end; this model does not
-infer that aggregate ABI. BOOL bits/packed arrays, full strings, aggregate
-reinterpretation remain unsupported. Finite LREAL scalar/array byte images have
+Regions ordinarily stop at the selected scalar, member or array boundary.
+BOOL bits, packed arrays, full strings and aggregate reinterpretation remain
+unsupported. Finite LREAL scalar/array byte images have
 a [separate set of focused cases](lreal-copy.md). Existing matching
 aggregate copies retain their logical-copy behavior and strict region bounds.
 [Basic record/string/UDT copies](aggregate-copies.md) now have separate structural
@@ -68,6 +66,22 @@ validate their destination images before committing writes.
 COP and CPS execute inside one model instruction. This does not establish
 native task/I/O interruption behavior, remote-client synchronization or a
 complete CPS concurrency model.
+
+## Ladder DINT-only UDTs
+
+A DINT operand selected inside a [qualified DINT-only UDT](clipped-fills.md#flat-dint-base-tags)
+can span later members, nested records and records in an array. Declaration
+order determines member order. Row-major order determines array order. An alias
+uses the backing tag. This applies independently to the source and destination.
+The transfer stops at the smaller remaining span and still counts Length in
+destination elements. The other operand can use any of the supported numeric
+element types. Existing partial writes and sequential same-type overlap apply.
+
+For example, with `Packet.Values` containing three DINTs followed by a DINT
+`Tail`, `CPS(Packet.Values[2],Buffer[0],2)` can copy `Values[2]` and `Tail`
+into a DINT buffer. A copy ending halfway through a destination element
+preserves its remaining bytes. ST and ladder AOIs use the logical selection
+rules above. Native execution of these modeled windows remains unverified.
 
 ## Operand selection
 

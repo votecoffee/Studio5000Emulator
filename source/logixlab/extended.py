@@ -126,8 +126,11 @@ class Extensions:
         if n=='FLL' and numeric_fill.handle(self.engine,op,scope,execute=execute,kind=kind):return
         if n=='FLL' and numeric_fill.aggregate_handle(self.engine,op,scope,execute=execute):return
         if n in ('COP','CPS') and aggregate_copy.handle(self.engine,op,scope,execute=execute):return
-        if n in ('COP','CPS') and not execute and numeric_copy.preflight(self.engine,op,scope):return
         if n in ('COP','CPS'):
+            routine = self.engine._executing_routine
+            ladder = (routine.kind if execute and routine is not None else kind) == 'RLL'
+            if not execute and numeric_copy.preflight(self.engine, op, scope, ladder=ladder):
+                return
             previous=self.memory.structural;self.memory.structural=True
             try:
                 types = {self.memory.resolve(ref, scope)[2] for ref in a[:2]}
@@ -142,7 +145,7 @@ class Extensions:
                  else self.integer(a[2], scope))
         self.memory.check_writable(a[1],scope)
         if n in ('COP','CPS'):
-            specification=numeric_copy.plan(self.engine,op,scope,count)
+            specification=numeric_copy.plan(self.engine,op,scope,count,ladder=ladder)
             if specification is not None:
                 if execute:numeric_copy.execute(self.engine,specification)
                 return

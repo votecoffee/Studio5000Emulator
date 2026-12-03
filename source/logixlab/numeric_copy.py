@@ -1,9 +1,10 @@
 """Bounded little-endian numeric COP/CPS regions, without aggregate ABI guesses."""
+from itertools import islice
 import math
 import re
 import struct
 from .integer_math import CONTROLLERS, dint_radix
-from .model import ModelError,coerce,literal
+from .model import ModelError,coerce,dimensions,literal
 from .real_math import real
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
@@ -49,7 +50,7 @@ def static_reference(memory, ref, scope, *, follow_aliases=False):
         ref, scope = tag.alias.strip(), tag.scope
 
 
-def preflight(engine,op,scope):
+def preflight(engine,op,scope,*,ladder=False):
     """Check numeric copy structure without live lengths, values or indices."""
     memory=engine.memory;project=memory.project
     if not available(project):return False
@@ -68,7 +69,8 @@ def preflight(engine,op,scope):
                 raise ModelError('Block length must be an integer in 0..100000')
             # Retain static transfer-cap diagnostics only for fully known regions.
             # Aliases/AOI bindings can contain indirect starts outside the text.
-            if all(static_reference(memory,ref,scope) for ref in op.args[:2]):plan(engine,op,scope,count)
+            if all(static_reference(memory,ref,scope) for ref in op.args[:2]):
+                plan(engine,op,scope,count,ladder=ladder)
     finally:memory.structural=previous
     return True
 
@@ -85,9 +87,76 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def prefix(memory,ref,scope,count,*,writable=False):
+def dint_record_fields(project, dtype, layouts, depth):
+    if dtype == 'DINT':
+        return {}
+    if not depth or dtype.upper() in project.aois:
+        return
+    name = dtype.lower()
+    cache_key = name, depth
+    if cache_key in layouts:
+        return layouts[cache_key]
+    schema = project.udts.get(name)
+    if (schema is None or schema.get('Class', 'User') != 'User'
+            or schema.get('Family', 'NoFamily') != 'NoFamily'):
+        return
+
+    # DINT leaves occupy complete four-byte slots. Arrays and nested
+    # records built only from those slots introduce no alignment gaps.
+    fields = {}
+    for member in schema.findall('./Members/Member'):
+        field = member.get('Name', '')
+        if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
+                or member.get('AOILocal', 'false').lower() != 'false'
+                or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
+                or len(dimensions(member.get('Dimension', '0'))) > 1):
+            return
+        children = dint_record_fields(project, member.get('DataType', ''), layouts, depth - 1)
+        if children is None:
+            return
+        fields[field] = children
+    if fields and len({field.casefold() for field in fields}) == len(fields):
+        layouts[cache_key] = fields
+        return fields
+
+
+def dint_base_fields(memory, key):
+    tag = memory.project.tags[key]
+    if tag.tag_class == 'Standard':
+        return dint_record_fields(memory.project, tag.dtype, {}, 8)
+
+
+def dint_slot_paths(value, fields, start, path=()):
+    if isinstance(value, list):
+        first = start[0] if start else 0
+        for index in range(first, len(value)):
+            child_start = start[1:] if index == first else ()
+            yield from dint_slot_paths(value[index], fields, child_start, path + (index,))
+        return
+    if not fields:
+        yield list(path)
+        return
+    if not isinstance(value, dict) or value.keys() != fields.keys():
+        raise ModelError('Numeric record storage differs from its declared DINT fields')
+
+    names = list(fields)
+    first = names.index(start[0]) if start else 0
+    for index in range(first, len(names)):
+        name = names[index]
+        child_start = start[1:] if index == first else ()
+        yield from dint_slot_paths(value[name], fields[name], child_start, path + (name,))
+
+
+def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
     key,parts,dtype,candidate=location(memory,ref,scope,writable=writable)
     if not count:return key,[],dtype
+    if dint_base and dtype == 'DINT' and any(isinstance(part, str) for part in parts):
+        fields = dint_base_fields(memory, key)
+        if fields:
+            paths = list(islice(dint_slot_paths(memory.values[key], fields, parts), count))
+            if not paths or paths[0][:len(parts)] != parts:
+                raise ModelError('Numeric window start does not match a declared DINT slot')
+            return key, paths, dtype
     if candidate is None:return key,[parts],dtype
     base, array = candidate
     selection = parts[len(base):]
@@ -113,7 +182,7 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key,result,dtype
 
 
-def plan(engine,op,scope,count):
+def plan(engine,op,scope,count,*,ladder=False):
     memory=engine.memory;st=memory.resolve(op.args[0],scope)[2];dt=memory.check_writable(op.args[1],scope)[2]
     if st not in FORMATS or dt not in FORMATS:return None
     if not available(memory.project):
@@ -121,8 +190,11 @@ def plan(engine,op,scope,count):
         raise ModelError('Mixed numeric copies require the v35 ControlLogix 5580 software profile')
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
     requested=count*SIZES[dt]
-    source=prefix(memory,op.args[0],scope,min((requested+SIZES[st]-1)//SIZES[st],MAX_BYTES//SIZES[st]+1))
-    dest=prefix(memory,op.args[1],scope,min(count,MAX_BYTES//SIZES[dt]+1),writable=True)
+    dint_base = ladder and scope not in memory.frames
+    source_count = min((requested + SIZES[st] - 1) // SIZES[st], MAX_BYTES // SIZES[st] + 1)
+    dest_count = min(count, MAX_BYTES // SIZES[dt] + 1)
+    source = prefix(memory, op.args[0], scope, source_count, dint_base=dint_base)
+    dest = prefix(memory, op.args[1], scope, dest_count, writable=True, dint_base=dint_base)
     size=min(requested,len(source[1])*SIZES[st],len(dest[1])*SIZES[dt])
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -207,7 +279,8 @@ def description(project):
                 length='Destination element count, 0..100000; scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate',
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
-                boundaries='Scalar, member or array region; row-major multidimensional arrays and resolved member arrays; no crossing structure members',
+                boundaries='Scalar, member or array region; ladder DINT operands in qualified UDTs use the base-tag boundary',
+                dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
                 overlap='Same-type copies propagate forward sequentially for COP and CPS, preserving established model behavior',
                 unknowns='Same-type copies retain logical unknowns; mixed-type reads require known numeric source values',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
@@ -217,5 +290,5 @@ def description(project):
                 atomicity='Both execute inside one model instruction; no native task/I/O/remote-client synchronization claim',
                 budget='One budget unit per actual transferred byte; whole-advance rollback on failure',
                 native_runtime_parity=False,
-                remaining=['Native aggregate/BOOL/string layouts and cross-member/base-tag copying',
+                remaining=['Native aggregate/BOOL/string layouts and other cross-member/base-tag copying',
                            'Native faults/partial effects, scheduling/interruption and other controller profiles'])

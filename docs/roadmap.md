@@ -1853,6 +1853,8 @@ remain open.
 FLL across consecutive members of DINT UDTs, including nested members and
 record arrays. The model follows declaration and row-major order, clips
 at the base-tag boundary and rolls back on a later scan fault.
+[Ladder COP/CPS](numeric-copies.md#ladder-dint-only-udts) use the same DINT layout
+for either operand and clip to the shorter remaining source or destination span.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
