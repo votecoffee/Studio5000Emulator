@@ -93,6 +93,21 @@ into a DINT buffer. A copy ending halfway through a destination element
 preserves its remaining bytes. ST and ladder AOIs use the logical selection
 rules above. Native execution of these modeled windows remains unverified.
 
+## Ladder 64-bit UDT members
+
+A ladder COP or CPS operand can span LINT, ULINT and LREAL fields in an
+explicit Standard UDT made entirely of those types. Each field occupies one
+eight-byte slot. The same declaration order, array order, aliases and
+base-tag clipping apply as for the 32-bit UDTs. This model uses Rockwell's
+[64-bit structure alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=61)
+and the operand widths listed in installed v35 help topic 14516.
+
+The other operand can use a supported numeric type of a different width.
+A partial write to an LREAL field preserves the bytes outside the copied
+portion, and mixed copies preserve the exact binary64 payload. Records
+that combine different member widths use their logical selection boundaries.
+Native controller execution remains unverified.
+
 ## Operand selection
 
 Numeric COP/CPS preflight validates declared types, reference shapes, destination

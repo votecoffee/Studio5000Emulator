@@ -14,6 +14,7 @@ MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
 FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
+RECORD_FIELDS_BY_SIZE = {4: FOUR_BYTE_FIELDS, 8: frozenset(('LINT', 'ULINT', 'LREAL'))}
 
 
 class NumericWindow(NamedTuple):
@@ -96,8 +97,8 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth):
-    if dtype in FOUR_BYTE_FIELDS:
+def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELDS):
+    if dtype in field_types:
         return dtype
     if not depth or dtype.upper() in project.aois:
         return
@@ -110,8 +111,8 @@ def record_fields(project, dtype, layouts, depth):
             or schema.get('Family', 'NoFamily') != 'NoFamily'):
         return
 
-    # These member types occupy complete four-byte slots. Arrays and
-    # nested records built only from them need no alignment gaps.
+    # Each layout uses a single field width. Arrays and nested records
+    # built only from those fields need no alignment gaps.
     fields = {}
     for member in schema.findall('./Members/Member'):
         field = member.get('Name', '')
@@ -120,7 +121,8 @@ def record_fields(project, dtype, layouts, depth):
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
                 or len(dimensions(member.get('Dimension', '0'))) > 1):
             return
-        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1)
+        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1,
+                                 field_types=field_types)
         if children is None:
             return
         fields[field] = children
@@ -129,10 +131,10 @@ def record_fields(project, dtype, layouts, depth):
         return fields
 
 
-def base_record_fields(memory, key):
+def base_record_fields(memory, key, *, field_types=FOUR_BYTE_FIELDS):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
-        fields = record_fields(memory.project, tag.dtype, {}, 8)
+        fields = record_fields(memory.project, tag.dtype, {}, 8, field_types=field_types)
         if isinstance(fields, dict):
             return fields
 
@@ -159,9 +161,10 @@ def record_slots(value, schema, start, path=()):
 
 
 def record_window(memory, key, parts, dtype, count):
-    if not count or dtype not in FOUR_BYTE_FIELDS or not any(isinstance(part, str) for part in parts):
+    field_types = RECORD_FIELDS_BY_SIZE.get(SIZES.get(dtype))
+    if not count or field_types is None or not any(isinstance(part, str) for part in parts):
         return
-    fields = base_record_fields(memory, key)
+    fields = base_record_fields(memory, key, field_types=field_types)
     if fields is not None:
         slots = list(islice(record_slots(memory.values[key], fields, parts), count))
         if not slots or slots[0][0][:len(parts)] != parts or slots[0][1] != dtype:
@@ -330,7 +333,8 @@ def description(project):
                 length='Destination element count, 0..100000; scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate',
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
-                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit UDTs use the base-tag boundary',
+                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit or 64-bit UDTs use the base-tag boundary',
+                wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
                 overlap='Uniform same-type copies propagate forward for COP and CPS; mixed-type windows capture source bytes before writing',

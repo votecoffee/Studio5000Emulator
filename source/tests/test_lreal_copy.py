@@ -4,6 +4,8 @@ import struct
 import unittest
 from xml.etree import ElementTree as E
 
+import test_aggregate_fill as aggregate
+import test_clipped_fills as clipped
 import test_numeric_copy as copies
 import test_lreal_math as basic
 import test_lreal_advanced as advanced
@@ -11,6 +13,19 @@ from logixlab.model import Project
 from logixlab.runtime import Engine
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
+
+
+def wide_record(root, *, shape=()):
+    if shape:
+        aggregate.AggregateFillTests.mixed_record_array(root, shape)
+    else:
+        clipped.ClippedFillTests.mixed_word_record(root)
+    controller = root.find('Controller')
+    wide_types = {'DINT': 'LINT', 'UDINT': 'ULINT', 'REAL': 'LREAL'}
+    for tree in (controller.find('DataTypes'), controller.find("Tags/Tag[@Name='Packet1']")):
+        for node in tree.iter():
+            if node.get('DataType') in wide_types:
+                node.set('DataType', wide_types[node.get('DataType')])
 
 
 class LrealCopyTests(unittest.TestCase):
@@ -118,6 +133,65 @@ class LrealCopyTests(unittest.TestCase):
         before=self.snapshot(e)
         with self.assertRaisesRegex(basic.ModelError,'budget'):numeric_copy.execute(e,spec)
         self.assertEqual(self.snapshot(e),before)
+
+    def test_ladder_wide_record_roundtrips_binary64_and_integer_images(self):
+        images = [0x7ff0000000000001, 0x8000000000000000, 0xffffffffffffffff,
+                  0x3ff0000000000001, 0x0020000000000001, 0]
+        e = self.checked(['CPS(Src[0],View,6);', 'COP(View,Dst[0],6);'],
+                         source_type='ULINT', source=images, source_dims=(6,),
+                         dest_type='ULINT', dest=[9] * 7, dest_dims=(7,), mutate=wide_record)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), images + [9])
+        self.assertTrue(math.isnan(e.memory.read('Packet1.Child.Next[1]')))
+        self.assertEqual(e.memory.read('Packet1.Child.Tail'), -(1 << 63))
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), -1)
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Values'), images[3:])
+        self.assertEqual(e.memory.read('Packet1.Rows[0].Next'), [244.0, 255.0])
+
+    def test_wide_record_clips_and_preserves_partial_lreal_bytes(self):
+        e = self.checked(['COP(Src[0],Packet1.Child.Values[2],2);',
+                          'CPS(Packet1.Child.Values[2],Dst[0],2);'],
+                         source_type='UDINT', source=[0x11223344, 0x55667788, 1],
+                         dest_type='ULINT', dest=[0, 0, 99], mutate=wide_record)
+        e.memory.write('Packet1.Child.Next[0]', 1.0)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [0x5566778811223344, 0x3ff0000000000001, 99])
+        self.assertEqual(e.memory.read('Packet1.Child.Next[1]'), 155.0)
+
+    def test_wide_record_live_source_crosses_rows_and_clips_after_rollback(self):
+        def fixture(root):
+            wide_record(root, shape=(2, 2))
+            copies.tag(root.find('Controller/Tags'), 'CopyIndex', 'DINT', 1)
+
+        e = self.checked(['CPS(Packet1[CopyIndex,0].Rows[1].Tail,Dst[0],Length);',
+                          'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                         dest_type='ULINT', dest=[0xffffffffffffffff] * 5, dest_dims=(5,),
+                         mutate=fixture)
+        e.memory.write('Length', 4)
+        e.memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [2366, 2999, 3001, 3107, 0xffffffffffffffff])
+
+        closer = self.checked(['CPS(Packet1[1,1].Rows[1].Tail,Dst[0],100000);'],
+                              dest_type='ULINT', dest=[9] * 3, mutate=fixture)
+        closer.step()
+        self.assertEqual(closer.memory.read('Dst'), [3366, 3999, 9])
+
+    def test_wide_windows_require_ladder_and_a_uniform_field_width(self):
+        def mixed(root):
+            wide_record(root)
+            controller = root.find('Controller')
+            controller.find("DataTypes/DataType[@Name='Envelope']/Members/Member[@Name='Tail']").set('DataType', 'DINT')
+            controller.find("Tags/Tag[@Name='Packet1']/Data/Structure/DataValueMember[@Name='Tail']").set('DataType', 'DINT')
+
+        for st, fixture in ((True, wide_record), (False, mixed)):
+            with self.subTest(structured_text=st):
+                e = self.checked(['COP(View,Dst[0],3);'], dest_type='ULINT', dest=[0, 0, 9],
+                                 mutate=fixture, st=st)
+                e.step()
+                self.assertEqual(e.memory.read('Dst'), [struct.unpack('<Q', struct.pack('<d', 155.0))[0], 0, 9])
 
     def test_report_lists_ten_formats_and_keeps_native_limits(self):
         d=self.scalar().report()['numeric_copy'];self.assertEqual(len(d['types']),10);self.assertIn('LREAL',d['types']);self.assertEqual(d['endianness'],'little');self.assertFalse(d['native_runtime_parity'])

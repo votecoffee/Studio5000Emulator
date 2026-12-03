@@ -1859,6 +1859,8 @@ the selected record array or member boundary.
 [Ladder COP/CPS](numeric-copies.md#ladder-32-bit-udt-members) can span explicit
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.
+[A separate 64-bit layout](numeric-copies.md#ladder-64-bit-udt-members) covers
+LINT, ULINT and LREAL members and preserves the existing partial-byte rules.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise

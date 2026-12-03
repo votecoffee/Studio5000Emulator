@@ -69,7 +69,8 @@ REAL packet and indexed examples remain independently available.
 The source basis is installed Studio v35 help14516, including the ladder/ST
 operand table listing LREAL on 5580 controllers, and the published
 [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
-The numeric byte model is narrower than native packed base-tag traversal.
+[Ladder 64-bit UDT windows](numeric-copies.md#ladder-64-bit-udt-members) also
+span LINT, ULINT and LREAL members and stop at the base-tag boundary.
 FLL retains its separate narrow operand profile; this change does not infer
 LREAL FLL support from COP/CPS support.
 
