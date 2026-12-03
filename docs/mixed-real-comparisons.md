@@ -21,7 +21,9 @@ EQU(RealInput,1.1)OTE(LiteralEqual);
 ```
 
 All required sources convert to float32 before comparison. Signed and unsigned
-integers convert numerically; stored inputs remain unchanged. There is no
+integers convert numerically. LINT and ULINT tags and typed constants round
+directly to binary32, with halfway values rounding to even, before the six
+relations or LIM use them. Stored inputs retain their original values. There is no
 equality tolerance. This corrects earlier narrow REAL/integer comparisons that
 used the stored integer directly, and adds the previously blocked wide/REAL
 tag mixtures.
@@ -35,9 +37,9 @@ An actual REAL tag is required to select this profile. Signed DINT-range integer
 constants and finite REAL-convertible floating literals are accepted in either
 relation position or any limit position. Constants also round to float32:
 EQU(REAL 1.1,1.1) compares the same stored float32 values. Tiny literals can
-underflow to zero. Boolean/typed/larger integer constants and floating constants
-outside finite REAL range remain excluded. Existing immediate-only or no-REAL-tag
-forms keep their separate rules.
+underflow to zero. Typed constants follow their declared ranges. Boolean
+constants and floating constants outside finite REAL range are excluded.
+Immediate-only or no-REAL-tag forms use separate rules.
 
 LIM applies inclusive endpoints after conversion. Reversed bounds accept values
 at or outside either endpoint. If rounding collapses the low and high bounds,

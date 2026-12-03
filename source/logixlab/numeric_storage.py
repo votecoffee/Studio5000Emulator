@@ -113,6 +113,8 @@ def real_math_source(memory, ref, scope, *, execute=False, radix=False, allow_no
     value = typed[1] if typed is not None else memory.read(ref, scope)
     if typed is None and allow_nonfinite_tag and dtype == 'REAL' and isinstance(value, float) and not math.isfinite(value):
         return value
+    if dtype in ('LINT', 'ULINT'):
+        return convert(value, dtype, 'REAL')
     return real(value)
 
 
@@ -285,7 +287,7 @@ def description(project):
                     native_runtime_parity=False),
                 integers='Preserve low destination bits; sign-extend signed sources and zero-extend unsigned sources when widening',
                 real='Finite REAL binary32 and LREAL binary64 retain source precision before nearest-even integer rounding',
-                wide_integer_to_real='LINT and ULINT MOV round directly to binary32 with ties to even, including typed constants.',
+                wide_integer_to_real='LINT and ULINT tags and typed constants round directly to binary32 with ties to even for ladder MOV and REAL-profile arithmetic and comparisons.',
                 real_to_narrow_signed=dict(source='REAL', destinations=sorted(NARROW_RESULT_TYPES),
                     result='If the rounded value fits DINT, store the low bits and set S:V on narrowing',
                     native_runtime_parity=False),

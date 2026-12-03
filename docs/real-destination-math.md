@@ -20,8 +20,10 @@ XPY(IntegerBase,2.0,RealResult);
 SQR(UlintInput,RealResult);
 ```
 
-Every required source converts to finite float32 before the operation. The
-existing host arithmetic, remainder, power and unary solvers then run, and the
+Every required source converts to finite float32 before the operation. LINT
+and ULINT tags and typed constants round directly to binary32, with halfway
+values rounding to even. The existing host arithmetic, remainder, power and
+unary solvers then run, and the
 result rounds to float32. Inputs retain their stored values. Integer division
 into REAL produces a fractional result; it does not use an integer quotient.
 MOD uses the dividend's sign. SQR uses the absolute value of its input.

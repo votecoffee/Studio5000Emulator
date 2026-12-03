@@ -4,8 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
-[Ladder MOV](numeric-storage.md) rounds LINT and ULINT tags and typed
-immediates directly to REAL, including near binary32 midpoints.
+[Ladder MOV](numeric-storage.md), [REAL-profile arithmetic](real-destination-math.md)
+and [REAL-profile comparisons](mixed-real-comparisons.md) round LINT and ULINT
+tags and typed immediates directly to REAL, including near binary32 midpoints.
 
 [STOR](string-conversions.md#decimal-and-real-policy) rounds decimal text
 directly to REAL, including values near midpoints and the finite limit.

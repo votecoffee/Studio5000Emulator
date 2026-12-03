@@ -76,6 +76,27 @@ class RealDestinationMathTests(unittest.TestCase):
         e=self.checked(['SQR(Source,Results[1]);'],source='ULINT',value=2**64-1);e.step();self.assertEqual(e.memory.read('Results[1]'),float(2**32))
         e=self.checked(['SQR(Source,Results[1]);'],source='LINT',value=-16);e.step();self.assertEqual(e.memory.read('Results[1]'),4)
 
+    def test_real_calculation_rounds_wide_sources_before_the_operation(self):
+        for dtype, sign, power, suffix in (('LINT', -1, 62, 'L'), ('ULINT', 1, 63, 'UL')):
+            base = 1 << power
+            ulp = 1 << (power - 23)
+            midpoint = base + ulp // 2
+            word = (sign * (midpoint + 1)) & ((1 << 64) - 1)
+            engine = self.checked([
+                'SUB(Source,Mask,Results[1]);',
+                'NEG(Source,Results[2]);',
+                f'SUB(16#{word:016X}{suffix},Mask,Results[0]);',
+            ], source=dtype, other='REAL')
+            engine.memory.write('Mask', sign * base)
+            for offset, residual in ((-1, 0), (0, 0), (1, sign * ulp)):
+                source = sign * (midpoint + offset)
+                with self.subTest(dtype=dtype, source=source):
+                    engine.memory.write('Source', source)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('Results'),
+                                     [float(sign * ulp), float(residual), float(-sign * base - residual)])
+                    self.assertEqual(engine.memory.read('Source'), source)
+
     def test_signed_zero_subnormal_and_literal_underflow(self):
         for call in ('NEG(0,Results[1]);','SIN(Source,Results[1]);','TAN(Source,Results[1]);'):
             e=self.checked([call],source='REAL',value=-0.0);e.step()

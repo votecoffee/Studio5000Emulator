@@ -48,6 +48,24 @@ class MixedRealComparisonTests(unittest.TestCase):
         for source,value,other,want in [('ULINT',2**64-1,float(2**64),True),('LINT',9007199254740993,9007199254740992.0,True),('LINT',-1,0.0,False)]:
             e=self.checked(['EQU(Source,Mask)OTE(RunLatch);'],source=source,other='REAL',values=(value,other,0));e.step();self.assertIs(e.memory.read('RunLatch'),want)
 
+    def test_real_relations_and_limits_round_wide_inputs_before_comparison(self):
+        for dtype, sign, power, suffix in (('LINT', -1, 62, 'L'), ('ULINT', 1, 63, 'UL')):
+            base = 1 << power
+            midpoint = base + (1 << (power - 24))
+            typed = f'{sign * (midpoint + 1)}{suffix}'
+            engine = self.checked([
+                'EQU(Source,Mask)OTE(RunLatch);',
+                'LIM(Mask,Source,Mask)OTE(BatchComplete);',
+                f'NEQ({typed},Mask)OTE(MotorRunning);',
+            ], source=dtype, other='REAL', values=(0, sign * base, 0))
+            for offset, equal in ((-1, True), (0, True), (1, False)):
+                with self.subTest(dtype=dtype, offset=offset):
+                    engine.memory.write('Source', sign * (midpoint + offset))
+                    engine.step()
+                    self.assertIs(engine.memory.read('RunLatch'), equal)
+                    self.assertIs(engine.memory.read('BatchComplete'), equal)
+                    self.assertTrue(engine.memory.read('MotorRunning'))
+
     def test_integer_and_floating_constants_convert_to_real_with_a_real_tag(self):
         for call,value in [('EQU(Source,16777217)',16777216),('EQU(16777217,Source)',16777216),
                            ('EQU(Source,1.1)',1.1),('EQU(1.1,Source)',1.1),
