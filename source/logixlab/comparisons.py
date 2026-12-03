@@ -56,11 +56,17 @@ def time_specification(memory, op, scope):
     if op.name not in RELATIONS:
         return None
     left, right = (time_values.operand_type(memory, ref, scope) for ref in op.args)
-    if left is not None or right is not None:
-        if not time_values.same_family(left, right):
-            raise ModelError('Time/date comparisons require operands from one time family')
+    if left is None and right is None:
+        return None
+    if time_values.same_family(left, right):
         return left, right
-    return None
+    if left in time_values.DATE_TYPES and right is None:
+        if time_values.operand_type(memory, op.args[1], scope, include_lint=True) == 'LINT':
+            return left, 'LINT'
+    if right in time_values.DATE_TYPES and left is None:
+        if time_values.operand_type(memory, op.args[0], scope, include_lint=True) == 'LINT':
+            return 'LINT', right
+    raise ModelError('Time/date comparisons require one time family or a timestamp with a scalar LINT tag')
 
 
 def lreal_specification(memory, args, scope):
@@ -187,8 +193,12 @@ def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
     def read(index):
         ref = op.args[index]
         if temporal:
+            dtype = temporal[index]
             ticks = time_values.read_operand(memory, ref, scope)
-            return ticks * time_values.ns_per_tick(temporal[index])
+            if dtype == 'LINT':
+                # Legacy timestamp operands use LDT nanoseconds and calendar bounds.
+                return coerce(ticks, 'LDT')
+            return ticks * time_values.ns_per_tick(dtype)
         return integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
 
     return exact_relation(memory, op.args, scope, RELATIONS[op.name], read, temporal=bool(temporal))

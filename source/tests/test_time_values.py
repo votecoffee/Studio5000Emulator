@@ -51,6 +51,85 @@ class TimeValueTests(unittest.TestCase):
                 e.step()
                 self.assertEqual(e.memory.read('RunLatch'), expected)
 
+    def test_ladder_relations_compare_legacy_lint_ticks_as_ldt(self):
+        microseconds = 1767225600000001
+        nanoseconds = microseconds * 1000
+        for op, equal, greater in (('EQU', True, False), ('NEQ', False, True),
+                                   ('LES', False, False), ('LEQ', True, False),
+                                   ('GRT', False, True), ('GEQ', True, True)):
+            with self.subTest(op=op):
+                e = fixtures.BitTransferTests.engine(
+                    self, [f'{op}(Mask,Source)OTE(RunLatch);'],
+                    types=('DT', 'LINT', 'DINT'), values=(microseconds, nanoseconds, 0))
+                self.assertEqual(e.blockers, [])
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), equal)
+                e.memory.write('Mask', nanoseconds + 1)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), greater)
+
+        e = fixtures.BitTransferTests.engine(
+            self, ['LES(LDT#2026-01-01-00:00:00.000_001_000,Mask)OTE(RunLatch);'],
+            types=('DINT', 'LINT', 'DINT'), values=(0, nanoseconds + 1, 0))
+        self.assertEqual(e.blockers, [])
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+
+    def test_legacy_lint_comparison_defers_index_range_and_omission_checks(self):
+        def legacy_array(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Legacy', DataType='LINT', TagType='Base', Dimensions='4')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='LINT', Dimensions='4')
+            E.SubElement(array, 'Element', Index='[0]', Value='-1')
+            E.SubElement(array, 'Element', Index='[1]', Value=str(time_values.BOUNDS['LDT'][1] + 1))
+            E.SubElement(array, 'Element', Index='[3]', Value='1001')
+            E.SubElement(tags, 'Tag', Name='SelectedLegacy', TagType='Alias',
+                         AliasFor='Legacy[SpeedSetpoint]')
+            tag = E.SubElement(tags, 'Tag', Name='Stamps', DataType='DT', TagType='Base', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='DT', Dimensions='2')
+            E.SubElement(array, 'Element', Index='[1]', Value='1')
+
+        e = self.checked([
+            'CPT(SpeedCommand,100/DisplayedPartCount);',
+            'XIC(StartPB)NEQ(Stamps[0],SelectedLegacy)OTE(RunLatch);',
+        ], dtype='DT', values=(0, 0, 0), mutate=legacy_array)
+        memory = e.memory
+        memory.write('DisplayedPartCount', 2)
+        memory.write('SpeedSetpoint', 99)
+        e.step()
+        memory.write('StartPB', True)
+        memory.write('DisplayedPartCount', 4)
+        for index, reason in ((99, 'outside bounds'), (0, 'LDT requires exact ticks'),
+                              (1, 'LDT requires exact ticks'), (2, 'Unknown')):
+            with self.subTest(index=index):
+                memory.write('SpeedSetpoint', index)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, reason):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+        memory.write('SpeedSetpoint', 3)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertEqual(memory.read('SpeedCommand'), 25)
+
+    def test_legacy_timestamp_profile_requires_a_date_and_a_scalar_lint_tag(self):
+        for expression, types in (
+            ('EQU(Source,Mask)', ('TIME', 'LINT', 'DINT')),
+            ('EQU(Source,Mask)', ('DT', 'DINT', 'DINT')),
+            ('EQU(Source,Mask)', ('DT', 'ULINT', 'DINT')),
+            ('EQU(Source,1L)', ('DT', 'LINT', 'DINT')),
+        ):
+            with self.subTest(expression=expression, types=types):
+                e = fixtures.BitTransferTests.engine(
+                    self, [f'AFI(){expression}OTE(RunLatch);'], types=types, values=(0, 0, 0))
+                self.assertTrue(e.blockers)
+
+        e = self.checked(['LES(Source,Mask)OTE(RunLatch);'], dtype='LINT', values=(-2, -1, 0))
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+
     def test_bounds_precision_calendar_and_literal_formats(self):
         for text, value in (
             ('T32#-35m_47s_483ms_647us', -2147483647),

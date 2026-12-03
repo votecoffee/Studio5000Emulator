@@ -82,13 +82,29 @@ See [Rockwell's LINT and time guidance](https://www.rockwellautomation.com/en-za
 
 Comparisons within one family use exact nanoseconds, so a one-nanosecond
 difference is visible even when the other operand is in microseconds.
-Mixed timestamp/duration operands and LINT comparisons with time tags remain
-outside this profile.
 
 Preflight checks types, scalar shape, permissions, literal bounds and index
 grammar. False rungs and prescan skip live values and indices. A complete MOV
 or CLR can establish an unknown selected element. Bad indices, required
 unknown values and later faults roll back the advance.
+
+### Comparing legacy LINT timestamps
+
+EQU, NEQ, LES, LEQ, GRT and GEQ accept a scalar LINT tag on either side of
+a DT or LDT tag or typed literal. The LINT stores nanoseconds since the UTC
+epoch and must fit the LDT calendar range. For example,
+`GEQ(LegacyNanoseconds,StartDate)` compares the raw LINT ticks with the DT
+value scaled from microseconds to nanoseconds. Projects that store legacy
+microseconds in a LINT can first use the raw MOV bridge to a DT tag.
+
+Aliases and indexed elements follow ordinary ladder reference rules.
+Omitted or out-of-calendar-range LINT data faults when the comparison is
+reached. An omitted DT can still yield a determinate result against a known
+valid LINT when their tick precision rules out equality. The mixed profile
+requires a timestamp and a declared LINT tag. Pure LINT comparisons
+keep their signed integer semantics. Native comparison parity remains
+unverified. See installed v35 help 414477 and
+[Rockwell's time and date type reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/time-and-date-data-types.html).
 
 ### Direct comparisons with omitted values
 
