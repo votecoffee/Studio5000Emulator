@@ -495,7 +495,7 @@ class TemporalArithmeticTests(unittest.TestCase):
         e.step()
         self.assertFalse(m.read('RunLatch'))
 
-        e = self.make(['CMP((Source+LT#1ns)<LT#1h)OTE(RunLatch);'],
+        e = self.make(['CMP((Source+LT#1ns)<T#0us)OTE(RunLatch);'],
                       source='TIME32', values=(0, 0, 0))
         e.memory.values['source'] = None
         self.fault(e, 'Unknown.*Source')
@@ -648,6 +648,68 @@ class TemporalArithmeticTests(unittest.TestCase):
         e.memory.write('TemporalHighDuration',1000);e.step();self.assertEqual(self.read(e,'TemporalMathCoarse'),2);self.assertFalse(e.memory.read('TemporalMathMatch'))
         e.memory.write('TemporalMathLateDivisor',0);self.fault(e,'zero');e.memory.write('TemporalMathLateDivisor',1);e.step()
         report=e.report()['temporal_expressions'];self.assertEqual(report['consumers'],['CPT','CMP','FAL','FSC']);self.assertFalse(report['native_runtime_parity'])
+
+
+    def test_cmp_resolves_arithmetic_ranges_precision_and_shared_omitted_cells(self):
+        for expression, source, expected in (
+            ('(Source+LT#1ns)>Source', 'TIME32', True),
+            ('(Source+LT#1ns)>Source', 'DT', True),
+            ('(Source+LT#1ns)<Source', 'TIME32', False),
+            ('(Source+LT#1ns)>LT#-1h', 'TIME32', True),
+            ('(Source+LT#1ns)=T#0us', 'TIME32', False),
+            ('(Source+LT#1ns)<>T#0us', 'TIME32', True),
+            ('(Source+Mask+LT#2h)>T#0us', 'TIME32', True),
+            ('(Source+LT#1ns)=LT#1ns', 'TIME32', None),
+            ('(Source+LT#1ns)>Source', 'LTIME', None),
+            ('(Source+Mask)>T#0us', 'TIME32', None),
+        ):
+            with self.subTest(expression=expression, source=source):
+                e = self.make([f'CMP({expression})OTE(RunLatch);'], source=source, other='TIME32',
+                              values=(0, 0, 0))
+                e.memory.values['source'] = None
+                e.memory.values['mask'] = None
+                if expected is None:
+                    self.fault(e, 'Unknown.*Source')
+                else:
+                    e.step()
+                    self.assertEqual(e.memory.read('RunLatch'), expected)
+
+    def test_cmp_with_omitted_arithmetic_validates_both_live_operands(self):
+        from test_time_values import TimeValueTests
+
+        e = self.make(['XIC(StartPB)CMP((Source+LT#1ns)<>Packet.Ticks[SpeedSetpoint])OTE(RunLatch);'],
+                      source='TIME32', values=(0, 0, 0), change=TimeValueTests.array_tags)
+        memory = e.memory
+        memory.values['source'] = None
+        memory.write('SpeedSetpoint', 99)
+        e.step()
+        memory.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        memory.values['speedsetpoint'] = None
+        self.fault(e, 'Unknown.*SpeedSetpoint')
+        memory.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+
+    def test_fsc_finds_first_match_using_arithmetic_on_an_omitted_cell(self):
+        def fields(root):
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='QueueView', TagType='Alias', AliasFor='Queue')
+
+        e = self.make([
+            'FSC(Ctl,?,?,ALL,((Queue[Ctl.POS]+LT#1ns)>QueueView[Ctl.POS])&&(Codes[Ctl.POS]=Word));',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='TIME32', file=True, change=fields)
+        e.memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertFalse(e.memory.read('Ctl.FD'))
+        e.memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        self.assertEqual(self.read(e, 'Queue'), [2, None, 6, 8, 99])
 
 
 if __name__=='__main__':unittest.main()

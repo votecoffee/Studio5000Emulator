@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[CMP and FSC comparisons of omitted time expressions](time-date-conditions.md#comparing-arithmetic-expressions-with-omitted-operands)
+use intermediate ranges, tick alignment and shared source cells to resolve determinate conditions.
+
 [Nested temporal arithmetic with omissions](time-date-conditions.md#nested-arithmetic-with-omitted-operands)
 recognizes repeated references to the same cell and checks every intermediate
 range and final tick alignment in CPT and FAL.

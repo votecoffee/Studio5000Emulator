@@ -36,8 +36,17 @@ Direct temporal operands in a comparison follow the
 [omitted-value rules](time-date-storage.md#direct-comparisons-with-omitted-values).
 For example, two aliases of the same omitted date compare equal. An omitted
 TIME32 still compares less than LT#1h, and it cannot equal LT#1ns because it
-stores whole microseconds. Unresolved comparisons still fault. Arithmetic
-inside a comparison retains its existing operand and range checks.
+stores whole microseconds. Unresolved comparisons still fault.
+
+### Comparing arithmetic expressions with omitted operands
+
+CMP and FSC can resolve a comparison of time or date expressions when every
+possible value gives the same answer. For example, `(Delay+LT#1ns)>Delay` is
+true for an omitted TIME32 Delay. Comparing `Delay+LT#1ns` with `T#0us` for
+equality is false because the result always falls between microsecond ticks.
+Each intermediate must fit its time or date range, and both operands must resolve
+all live indices. FSC can use a resolved result to stop at the first matching
+element, even when that element's time value was omitted.
 
 The temporal expression profile requires at least one temporal tag or typed
 temporal literal. Constant-only conditions are supported. Bare numeric constants

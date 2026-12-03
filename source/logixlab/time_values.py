@@ -2,6 +2,7 @@
 import re
 from datetime import datetime
 from functools import lru_cache
+from math import gcd
 
 PREFIXES = {'T32': 'TIME32', 'T': 'TIME', 'LT': 'LTIME', 'DT': 'DT', 'LDT': 'LDT'}
 TYPES = frozenset(PREFIXES.values())
@@ -353,13 +354,37 @@ def evaluate_condition(expression, memory, scope, profile):
     return evaluate_expression(expression,memory,scope,profile)
 
 
-def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
+def negate_range(result):
+    low, high, terms = result
+    return -high, -low, {address: -coefficient for address, coefficient in terms.items()}
+
+
+def add_ranges(left, right):
+    low, high, terms = left
+    right_low, right_high, right_terms = right
+    low += right_low
+    high += right_high
+    if len(terms) < len(right_terms):
+        terms, right_terms = right_terms, terms
+    for address, coefficient in right_terms.items():
+        previous = terms.get(address, 0)
+        if previous * coefficient < 0:
+            # The bounds assumed independent values. Remove the range of the canceled terms.
+            minimum, maximum = nanosecond_bounds(address[2])
+            correction = min(abs(previous), abs(coefficient)) * (maximum - minimum)
+            low += correction
+            high -= correction
+        combined = previous + coefficient
+        if combined:
+            terms[address] = combined
+        else:
+            del terms[address]
+    return low, high, terms
+
+
+def omitted_expression_range(tree, memory, scope, profile, read_leaf, error):
     """Bound each intermediate, tracking omitted references by their resolved cells."""
     from .model import UnknownValueError, coerce
-
-    def negate(result):
-        low, high, terms = result
-        return -high, -low, {address: -coefficient for address, coefficient in terms.items()}
 
     def visit_range(node):
         kind, value = node[:2]
@@ -373,29 +398,12 @@ def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
 
         if kind == 'unary':
             operand = visit_range(node[2])
-            low, high, terms = negate(operand) if value == '-' else operand
+            low, high, terms = negate_range(operand) if value == '-' else operand
         else:
             left, right = node[2:]
-            low, high, terms = visit_range(left)
+            left_range = visit_range(left)
             operand = visit_range(right)
-            right_low, right_high, right_terms = negate(operand) if value == '-' else operand
-            low += right_low
-            high += right_high
-            if len(terms) < len(right_terms):
-                terms, right_terms = right_terms, terms
-            for address, coefficient in right_terms.items():
-                previous = terms.get(address, 0)
-                if previous * coefficient < 0:
-                    # The bounds assumed independent values. Remove the range of the canceled terms.
-                    minimum, maximum = nanosecond_bounds(address[2])
-                    correction = min(abs(previous), abs(coefficient)) * (maximum - minimum)
-                    low += correction
-                    high -= correction
-                combined = previous + coefficient
-                if combined:
-                    terms[address] = combined
-                else:
-                    del terms[address]
+            low, high, terms = add_ranges(left_range, negate_range(operand) if value == '-' else operand)
 
         dtype = 'LDT' if profile['nodes'][id(node)] == 'date' else 'LTIME'
         if not terms:
@@ -406,7 +414,11 @@ def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
             raise error
         return low, high, terms
 
-    low, high, terms = visit_range(tree)
+    return visit_range(tree)
+
+
+def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
+    low, high, terms = omitted_expression_range(tree, memory, scope, profile, read_leaf, error)
     if not terms:
         return low
     dtype = profile['destination_type']
@@ -416,6 +428,23 @@ def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
             and all(coefficient * ns_per_tick(source_type) % dest_step == 0
                     for (_, _, source_type), coefficient in terms.items())):
         return None
+    raise error
+
+
+def compare_omitted_ranges(left, right, relation, compare, error):
+    # The difference represents the comparison only. It is not a PLC duration.
+    low, high, terms = add_ranges(left, negate_range(right))
+    if not terms:
+        return compare(low, 0)
+    if relation in ('=', '<>'):
+        step = gcd(*(coefficient * ns_per_tick(dtype)
+                     for (_, _, dtype), coefficient in terms.items()))
+        if not low <= 0 <= high or low % step:
+            return relation == '<>'
+    else:
+        result = compare(low, 0)
+        if result == compare(high, 0):
+            return result
     raise error
 
 
@@ -441,8 +470,9 @@ def evaluate_expression(expression, memory, scope, profile):
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
         left_node, right_node = node[2:]
-        if (value in RELATIONS and profile['nodes'][id(left_node)] in ('date', 'duration')
-                and left_node[0] in ('ref', 'time_literal') and right_node[0] in ('ref', 'time_literal')):
+        temporal_relation = value in RELATIONS and profile['nodes'][id(left_node)] in ('date', 'duration')
+        if (temporal_relation and left_node[0] in ('ref', 'time_literal')
+                and right_node[0] in ('ref', 'time_literal')):
             operands = (left_node, right_node)
             refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
             return exact_relation(memory, refs, scope, RELATIONS[value],
@@ -457,7 +487,11 @@ def evaluate_expression(expression, memory, scope, profile):
             return None if result is None else bounded(result, category)
         try:
             left, right = visit(left_node), visit(right_node)
-        except UnknownValueError:
+        except UnknownValueError as error:
+            if temporal_relation:
+                left = omitted_expression_range(left_node, memory, scope, profile, visit, error)
+                right = omitted_expression_range(right_node, memory, scope, profile, visit, error)
+                return compare_omitted_ranges(left, right, value, RELATIONS[value], error)
             if (value == '-' and category == 'duration' and left_node[0] == right_node[0] == 'ref'
                     and memory.resolve(left_node[1], scope) == memory.resolve(right_node[1], scope)):
                 return 0
@@ -499,6 +533,7 @@ def expression_description(project):
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
                 omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
+                omitted_expression_relations='CMP and FSC can resolve comparisons of time expressions when every intermediate stays in range and the possible values agree on the result.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',
