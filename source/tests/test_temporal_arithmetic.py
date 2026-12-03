@@ -440,6 +440,67 @@ class TemporalArithmeticTests(unittest.TestCase):
         self.assertEqual(self.read(e, 'Target'), [STAMP // 1000 + index for index in range(1, 5)] + [99])
         self.assertTrue(memory.read('Ctl.DN'))
 
+    def test_cpt_writes_exact_legacy_timestamp_results_and_checks_the_calendar(self):
+        for expression, source, value, expected in (
+            ('Source', 'DT', STAMP // 1000, STAMP),
+            ('Source+LT#1ns', 'DT', STAMP // 1000, STAMP + 1),
+            ('(Source-T#1us)+LT#1ns', 'LINT', STAMP, STAMP - 999),
+            ('LDT#1970-01-01-00:00:00.000_000_001+LT#1ns', 'DINT', 0, 2),
+            ('Source-1L', 'LINT', -5, -6),
+        ):
+            with self.subTest(expression=expression):
+                e = self.make([f'CPT(Dest,{expression});'], source=source, dest='LINT', values=(value, 0, 99))
+                e.step()
+                self.assertEqual(self.read(e, 'Dest'), expected)
+
+        for expression, value in (('Source+LT#1ns', time_values.BOUNDS['LDT'][1]), ('Source-LT#1ns', 0)):
+            with self.subTest(expression=expression, value=value):
+                e = self.make([f'CPT(Dest,{expression});'], source='LDT', dest='LINT', values=(value, 0, 99))
+                self.fault(e, 'LDT requires exact ticks')
+
+        for expression in ('LT#1ns+T#1us', 'Source-DT#1970-01-01-00:00:00'):
+            with self.subTest(expression=expression):
+                e = self.make([f'AFI()CPT(Dest,{expression});'], source='DT', dest='LINT', checked=False,
+                              values=(0, 0, 99))
+                self.assertTrue(e.blockers)
+
+    def test_cpt_carries_omitted_timestamp_to_lint_only_when_the_calendar_is_guaranteed(self):
+        for offset, safe in ((999, True), (1000, False)):
+            with self.subTest(offset=offset):
+                e = self.make([f'CPT(Dest,Source+LT#{offset}ns);'], source='DT', dest='LINT',
+                              values=(0, 0, 99))
+                e.memory.values['source'] = None
+                if safe:
+                    e.step()
+                    self.assertIsNone(e.memory.values['dest'])
+                else:
+                    self.fault(e, 'Unknown.*Source')
+                e.memory.write('Source', STAMP // 1000)
+                e.step()
+                self.assertEqual(self.read(e, 'Dest'), STAMP + offset)
+
+    def test_fal_writes_lint_timestamps_including_omissions_and_keeps_guard_cells(self):
+        def fields(root):
+            self.target(root, 'LINT')
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='LegacyTarget', TagType='Alias', AliasFor='Target')
+
+        e = self.make([
+            'FAL(Ctl,?,?,ALL,LegacyTarget[Ctl.POS],Queue[Ctl.POS]+LT#1ns);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='DT', file=True, queue=(STAMP // 1000, STAMP // 1000 + 1, STAMP // 1000 + 2,
+                                        STAMP // 1000 + 3, 99), change=fields)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertFalse(memory.read('Ctl.DN'))
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(self.read(e, 'Target'), [STAMP + 1, None, STAMP + 2001, STAMP + 3001, 99])
+        self.assertTrue(memory.read('Ctl.DN'))
+
     def test_constants_unary_signs_exact_intermediates_and_nanosecond_dates(self):
         for dest,expression,want in [('LDT','DT#2026-01-01-00:00:00.000_001+LT#1ns',STAMP+1),
                 ('LDT','LT#1ns+DT#2026-01-01-00:00:00.000_001',STAMP+1),

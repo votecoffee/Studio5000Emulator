@@ -290,6 +290,10 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     if destination_type not in TYPES and not TYPES.intersection(declared.values()) and not expression.temporal_types:return None
     if consumer not in ('CPT','CMP','FAL','ST'):raise ModelError('Unsupported temporal expression consumer')
     if not available(memory.project):raise ModelError('Temporal expressions require the v35 ControlLogix 5580 profile')
+    legacy_timestamps = consumer in ('CPT', 'FAL')
+    if legacy_timestamps and destination_type == 'LINT':
+        # The temporal operand has already selected the profile. Write LDT ticks into LINT.
+        destination_type = 'LDT'
     condition = consumer == 'CMP' or (consumer == 'ST' and destination_type not in TYPES)
     if consumer == 'ST':
         tree = expression.tree
@@ -305,7 +309,6 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
                     raise ModelError('ST time/date expressions require one comparison of scalar tags or typed literals')
                 raise ModelError('ST time/date assignment requires a temporal tag or typed literal, or one + or - operation')
     if not condition and destination_type not in TYPES:raise ModelError('Temporal CPT/FAL requires a temporal scalar destination')
-    legacy_timestamps = consumer in ('CPT', 'FAL')
     types={};previous=memory.structural
     try:
         memory.structural=True
@@ -535,11 +538,12 @@ def expression_description(project):
                 omitted_nested_arithmetic='CPT and FAL can preserve omitted operands through nested duration or date arithmetic when every intermediate is in range and every final tick fits exactly.',
                 omitted_same_cell_arithmetic='CPT and FAL combine repeated references by their resolved tag cell. A result is known when the omitted inputs cancel and each intermediate is safe.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
-                destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
+                destination='CPT/FAL temporal scalar of the result family, or scalar LINT for timestamp results; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
                 omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
                 omitted_expression_relations='CMP and FSC can resolve comparisons of time expressions when every intermediate stays in range and the possible values agree on the result.',
-                legacy_timestamp_sources='CPT and FAL with a temporal destination accept scalar LINT source tags as LDT nanoseconds. A reached raw timestamp must be known and in calendar range.',
+                legacy_timestamp_sources='Temporal CPT and FAL accept scalar LINT source tags as LDT nanoseconds. A reached raw timestamp must be known and in calendar range.',
+                legacy_timestamp_destination='A temporal tag or typed literal selects a scalar LINT destination for timestamp results stored as UTC nanoseconds in LDT range.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',

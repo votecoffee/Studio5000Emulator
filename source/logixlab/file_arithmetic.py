@@ -36,16 +36,15 @@ def calculate(engine,expression,scope,dtype,*,execute=False):
     floating = (lreal_expressions.analyze(expression,memory,scope,dtype,consumer='FAL') or
                 lreal_expressions.analyze(expression,memory,scope,dtype,consumer='FAL',precision='REAL'))
     if floating is not None:
-        return lreal_expressions.evaluate(expression, memory, scope, floating) if execute else None
+        return coerce(lreal_expressions.evaluate(expression, memory, scope, floating), dtype) if execute else None
     profile = wide_st.analyze(expression, memory, scope, dtype, consumer='FAL')
-    if profile is not None:
-        if profile[1] != 'number':
-            raise ModelError('FAL requires a numeric expression result')
-        if execute:
-            return wide_st.evaluate(expression, memory, scope, profile)
-    elif execute:
-        return expression.evaluate(memory, scope, dtype)
-    else:
+    if profile is not None and profile[1] != 'number':
+        raise ModelError('FAL requires a numeric expression result')
+    if execute:
+        value = (wide_st.evaluate(expression, memory, scope, profile) if profile is not None
+                 else expression.evaluate(memory, scope, dtype))
+        return coerce(value, dtype)
+    if profile is None:
         expression.validate(memory, scope, dtype)
 
 
@@ -82,8 +81,6 @@ def execute(engine, op, power, scope):
         key, parts, dtype, old_value = destination(memory, op, scope)
         try:
             value = calculate(engine, expression, scope, dtype, execute=True)
-            if dtype not in time_values.TYPES:
-                value = coerce(value, dtype)
         except OverflowError as error:
             # A REAL calculation or narrowing overflow leaves this cell intact.
             if dtype != 'REAL':raise

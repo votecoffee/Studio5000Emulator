@@ -138,9 +138,9 @@ CMP((StopStamp-StartStamp)>T#1s)OTE(Expired);
 FAL(Calc,?,?,ALL,Next[Calc.POS],Stamps[Calc.POS]+LT#1ns);
 ```
 
-CPT/FAL destinations must be scalar TIME32/TIME/LTIME for durations or DT/LDT
-for dates. The result must fit its declared range and exact stored tick precision;
-fractional ticks are rejected rather than rounded. Complete writes establish
+CPT/FAL destinations must be scalar TIME32/TIME/LTIME for durations, or DT,
+LDT, or a qualified legacy LINT for dates. The result must fit its declared
+range and land on whole destination ticks. Complete writes establish
 unknown destination cells. An omitted source can be copied through a direct
 tag reference if every source tick fits the destination exactly. For example,
 CPT and FAL can copy an omitted DT into an LDT destination. A subtraction of
@@ -154,7 +154,7 @@ advances stay committed. Temporal failures do not use FAL's REAL ER/prefix retry
 ### Legacy LINT timestamp sources
 
 CPT and FAL accept a scalar LINT source tag as a UTC timestamp in nanoseconds
-when the destination is a time or date tag. For example,
+in a temporal expression. For example,
 `CPT(NextStamp,LegacyStamp+LT#1ns)` can write LDT and
 `CPT(Elapsed,NewStamp-LegacyStamp)` can write LTIME. Exact assignment to DT
 requires whole microseconds. Legacy LINT tags that store microseconds can use
@@ -164,6 +164,15 @@ participating in a temporal expression.
 Every reached LINT timestamp needs a known value in the LDT calendar range,
 including when two references point to the same cell. In an ordinary numeric
 CPT or FAL, LINT tags retain their integer semantics.
+
+### Legacy LINT timestamp destinations
+
+A time/date tag or typed literal can select a temporal CPT or FAL expression
+with a scalar LINT destination. The expression must produce a timestamp, and
+the destination stores UTC nanoseconds in the LDT calendar range. For example,
+`CPT(LegacyStamp,StartDate+LT#1ns)` scales a DT StartDate to nanoseconds
+before applying the offset. An omitted timestamp can propagate when all
+possible results fit the calendar range, including in selected FAL cells.
 
 ### One addition or subtraction with an omitted operand
 

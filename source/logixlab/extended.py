@@ -324,7 +324,7 @@ class Extensions:
                 numeric_storage.write_real_math_result(self.memory, a[0], result, scope)
             elif result is None:
                 key, parts, dtype = self.memory.check_writable(a[0], scope)
-                if dtype not in time_values.TYPES:
+                if dtype not in time_values.TYPES and dtype != 'LINT':
                     raise ModelError('CPT requires a known numeric result')
                 self.memory.store(key, parts, None)
             else:
