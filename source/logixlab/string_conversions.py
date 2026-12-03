@@ -77,6 +77,32 @@ def write_integer(engine, source, ref, scope):
     memory.record_math_result(value)
 
 
+def _round_decimal_to_real(value):
+    """Round an exact decimal to binary32, using round-to-nearest-even."""
+    negative = value.is_signed()
+    decimal_exponent = value.adjusted()
+    if decimal_exponent > 38:
+        raise OverflowError('Decimal magnitude exceeds the finite REAL range')
+    if value.is_zero() or decimal_exponent < -46:
+        return -0.0 if negative else 0.0
+
+    numerator, denominator = value.copy_abs().as_integer_ratio()
+    exponent = numerator.bit_length() - denominator.bit_length()
+    if numerator << max(-exponent, 0) < denominator << max(exponent, 0):
+        exponent -= 1
+
+    # Normal REALs use 24 significant bits. Subnormals use the fixed 2^-149 unit.
+    unit_exponent = max(exponent - 23, -149)
+    numerator <<= max(-unit_exponent, 0)
+    denominator <<= max(unit_exponent, 0)
+    units, remainder = divmod(numerator, denominator)
+    twice_remainder = 2 * remainder
+    if twice_remainder > denominator or (twice_remainder == denominator and units % 2):
+        units += 1
+    result = math.ldexp(units, unit_exponent)
+    return -result if negative else result
+
+
 def parse_real(text, *, complete=True):
     match = DECIMAL.search(text)
     if match is None:
@@ -91,7 +117,7 @@ def parse_real(text, *, complete=True):
     if tail.startswith('.') or match.start() and text[match.start()-1] in '-.':
         raise ModelError('STOR malformed decimal/sign sequence is outside the modeled profile')
     try:
-        return coerce(float(match[0]), 'REAL')
+        return coerce(_round_decimal_to_real(Decimal(match[0])), 'REAL')
     except (ModelError, OverflowError) as error:
         raise StringNumericRangeError('STOR result exceeds the finite REAL range') from error
 
@@ -130,7 +156,7 @@ def description():
                 strings='STRING and explicit DINT LEN / SINT DATA user strings; unused destination bytes preserved',
                 case='ASCII A-Z/a-z only; other single-byte characters and embedded NUL preserved',
                 stod='Whole-number part of the first signed decimal run; a leading decimal point gives zero',
-                stor='First signed decimal run; prefix/delimiters skipped, float32 result; no-digit/malformed/exponent input blocked',
+                stor='First signed decimal run rounded directly to binary32, ties to even. Prefix/delimiters skipped; no-digit/malformed/exponent input blocked.',
                 numeric_selection='Scheduled ladder STOD and STOR use the known source prefix when it determines the first number and its conversion. Unknown bytes that can affect the result still roll back the advance.',
                 rtos='Software fixed notation, nine significant digits, finite binary32 round-trip including signed zero',
                 dtos_real='Scalar REAL tag rounds to signed DINT (ties to even) before decimal text formatting',

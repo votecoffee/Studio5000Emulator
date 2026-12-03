@@ -712,6 +712,7 @@ ALMA journal individual alarm fields for scan rollback.
 
 [String conversions](docs/string-conversions.md) add LOWER/UPPER and STOR/RTOS
 in ladder and Structured Text, including user strings and existing AOI bindings.
+[STOR rounds decimal text directly to REAL](docs/string-conversions.md#decimal-and-real-policy).
 **String lab** demonstrates case conversion, decimal/REAL exchange,
 [DTOS with REAL tags](docs/string-conversions.md#dtos-with-real-input),
 [STOD decimal parsing](docs/string-conversions.md#stod-decimal-input),

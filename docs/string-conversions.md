@@ -47,7 +47,11 @@ STOR finds the first contiguous decimal run, with an optional adjacent minus
 sign and decimal point. Leading text/control bytes are skipped; later groups
 separated by delimiters are ignored. For example, W=-12.5 kg / 99 produces
 -12.5. A comma is a delimiter, not a locale decimal/thousands separator.
-The result rounds to float32. Very small values can round to signed zero.
+The emulator rounds the exact decimal directly to binary32, with halfway
+values rounding to the even significand. This preserves the correct result
+for decimals just above or below a midpoint and near the largest finite REAL.
+Very small values can round to signed zero. Native STOR rounding at these
+boundaries remains unverified.
 
 Empty/no-digit input, malformed decimal/sign runs and exponent notation are
 explicitly unqualified and fail. Their native edge behavior is not guessed.

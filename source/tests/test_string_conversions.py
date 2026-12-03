@@ -8,6 +8,7 @@ from xml.etree import ElementTree as E
 
 import test_string_operations as fixtures
 from logixlab.model import ModelError, coerce
+from logixlab.string_conversions import parse_real
 
 
 def conversion_status_fixture(root):
@@ -79,6 +80,57 @@ class StringConversionTests(unittest.TestCase):
     def test_stor_float32_rounding_matches_the_saved_binary_value(self):
         e=self.checked(['STOR(SourceA,RealDest);']);e.memory.write('SourceA','15.3001');e.step()
         self.assertEqual(e.memory.read('RealDest'),15.300100326538086)
+
+    def test_stor_rounds_decimal_midpoints_directly_to_binary32(self):
+        cases = (
+            ('1.0000000596046447753906249', 0x3F800000),
+            ('1.000000059604644775390625', 0x3F800000),
+            ('1.0000000596046447753906251', 0x3F800001),
+            ('1.0000001788139343261718749', 0x3F800001),
+            ('1.000000178813934326171875', 0x3F800002),
+            ('-1.0000000596046447753906251', 0xBF800001),
+        )
+        for st in (False, True):
+            engine = self.checked(['STOR(SourceA,RealDest);'], st=st)
+            for source, bits in cases:
+                with self.subTest(source=source, structured_text=st):
+                    engine.memory.write('SourceA', f'WT={source}/99')
+                    engine.step()
+                    self.assertEqual(struct.pack('>f', engine.memory.read('RealDest')),
+                                     struct.pack('>I', bits))
+
+    def test_stor_preserves_signed_zero_and_rounds_at_subnormal_boundaries(self):
+        # 2^-150 is the midpoint between zero and the smallest subnormal.
+        half_subnormal = 5**150
+        half_to_normal = (2**24 - 1) * half_subnormal
+        cases = (
+            (f'0.{half_subnormal - 1:0150d}', 0),
+            (f'0.{half_subnormal:0150d}', 0),
+            (f'-0.{half_subnormal:0150d}', 0x80000000),
+            (f'0.{half_subnormal + 1:0150d}', 1),
+            (f'0.{half_to_normal - 1:0150d}', 0x007FFFFF),
+            (f'0.{half_to_normal:0150d}', 0x00800000),
+        )
+        for source, bits in cases:
+            with self.subTest(bits=bits):
+                self.assertEqual(struct.pack('>f', parse_real(source)), struct.pack('>I', bits))
+
+    def test_stor_rounds_to_maximum_finite_real_before_overflow_boundary(self):
+        boundary = 2**128 - 2**103
+        engine = self.checked(['MOV(77,SpeedCommand);', 'STOR(SourceA,RealDest);'])
+        for sign, bits in ((1, 0x7F7FFFFF), (-1, 0xFF7FFFFF)):
+            with self.subTest(sign=sign):
+                engine.memory.write('SourceA', str(sign * (boundary - 1)))
+                engine.step()
+                self.assertEqual(struct.pack('>f', engine.memory.read('RealDest')),
+                                 struct.pack('>I', bits))
+
+                engine.memory.write('SourceA', str(sign * boundary))
+                engine.memory.write('SpeedCommand', 123)
+                before = copy.deepcopy((engine.memory.values, engine.time_ms, engine.scan_count))
+                with self.assertRaisesRegex(ModelError, 'STOR: Type 4 Code 53:.*finite REAL'):
+                    engine.step()
+                self.assertEqual((engine.memory.values, engine.time_ms, engine.scan_count), before)
 
     def test_successful_string_number_conversions_publish_same_rung_status(self):
         for instruction, dest, values in (

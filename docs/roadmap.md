@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[STOR](string-conversions.md#decimal-and-real-policy) rounds decimal text
+directly to REAL, including values near midpoints and the finite limit.
+
 [Ladder TOD](numeric-conversions.md#ladder-saturation-and-status) stores zero
 for negative inputs and packed nines above 99,999,999 for byte and word
 destinations. Both cases set the overflow flag.
