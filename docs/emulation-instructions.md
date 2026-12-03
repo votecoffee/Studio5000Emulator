@@ -1,10 +1,11 @@
 # Instruction execution inventory
 
-Inventory as of app `26.1119.172950`. Language priority is ladder, then ST,
-then FBD, then SFC. New FBD/SFC features wait for ladder/ST coverage and
-qualification. The engine has **108 built-in RLL dispatch entries**. Every entry has operand/type/scan limitations; none is a
-claim of complete native controller equivalence. Project-defined AOIs are
-separate. See the [full capability and remaining-work checklist](emulation-coverage.md).
+The runtime in app `26.1203.080450` registers **110 built-in ladder entries**,
+**55 Structured Text instruction calls** and **63 FBD blocks**. Language priority
+is ladder, then Structured Text, then FBD, then SFC. New FBD and SFC features
+wait for ladder and Structured Text qualification. Execution depends on operand
+types, scan conditions and the controller profile. Project-defined AOIs are
+tracked in the [capability checklist](emulation-coverage.md).
 
 [ST CASE](st-case-selection.md) supports narrow integer and REAL expression
 profiles with immediate values, lists and ranges; wide forms remain unqualified.
@@ -67,7 +68,7 @@ with its existing integer, REAL and LREAL destination types.
 | ASCII Serial Port Instructions | — | — | `ABL`, `ACB`, `ACL`, `AHL`, `ARD`, `ARL`, `AWA`, `AWT` |
 | ASCII String | `CONCAT`, `DELETE`, `FIND`, `INSERT`, `MID` | — | — |
 | Bit Instructions | `ONS`, `OSF`, `OSR`, `OTE`, `OTL`, `OTU`, `XIC`, `XIO` | — | — (ST/FBD OSRI/OSFI listed above) |
-| Compare Instructions | `CMP`, `EQU`, `GEQ`, `GRT`, `LEQ`, `LES`, `LIM`, `MEQ`, `NEQ` | — | — |
+| Compare Instructions | `CMP`, `EQU`, `GEQ`, `GRT`, [`ISINF` and `ISNAN`](numeric-comparisons.md#nan-and-infinity), `LEQ`, `LES`, `LIM`, `MEQ`, `NEQ` | — | — |
 | Compute/Math Instructions | `ABS`, `ADD`, `CPT`, `DIV`, `MOD`, `MUL`, `NEG`, `SQR`, `SUB` | `SQRT` | — |
 | Drives Instructions | — | — | `HMIBC`, `PMUL`, `SCRV`, `SOC` (ST-only PI and ST/FBD INTG/UPDN listed above) |
 | Drive Safety Instructions | — | — | `SBC`, `SDI`, `SFX`, `SLP`, `SLS`, `SOS`, `SS1`, `SS2` |
@@ -150,7 +151,7 @@ still require writable tags. **AOI constants lab** demonstrates all four types.
 | Bit logic, comparisons, MOV/CLR and math | [Signed full DINT radix words](typed-integer-operands.md#unsuffixed-dint-radix-words) execute in scalar arithmetic and direct comparisons/LIM.  Homogeneous LINT/unsigned operations have bounded [RLL](integer-execution.md) and [ST](wide-st.md) profiles, including [decimal ST L/U/UL literals](st-integer-literals.md). Mixed types, remaining conversions, status/fault behavior and native scan parity remain unfinished. |
 | SQR/XPY/LN/LOG/DEG/RAD/ACS/ASN/ATN/COS/SIN/TAN | [Finite ladder forms](math-operations.md) for v35 5580, with SINT/INT/DINT/REAL sources and results, nearest-even integer conversion and range rollback. Structural preflight skips saved dynamic indices; false/prescan skip operands, true math checks reached indices/values, and full writes establish unknown results. Matching-tag [LREAL forms](lreal-advanced.md) additionally execute. Other wide/unsigned results and operand forms, plus native precision/status/nonfinite/overflow behavior, remain unfinished; FBD uses separate REAL-record forms. |
 | FRD/TOD/SWPB | [8/16/32/64-bit signed/unsigned BCD with all-eight-integer FRD/TOD pairs](numeric-conversions.md), plus INT/DINT byte-order forms, for v35 5580. FRD/TOD accept decimal and [typed radix L/U/UL sources](numeric-conversions.md#typed-radix-bcd-sources). SWPB also supports ST calls and INT-to-DINT sign extension. Structural preflight skips saved dynamic indices; false/prescan skip live operands, true calls check actual indices/values, and full writes establish unknown results. TOD uses 2/4/8/16 decimal digits by destination width; FRD weights the declared nibbles including A-F. Standalone BCD expressions, broader FBD forms and native saturation/overflow/status behavior remain unfinished. |
-| MVM/BTD | [SINT/INT/DINT ladder bit transfers](bit-transfer.md) support grouped DINT radix operands, zero-fill, masks, overlap and bounded fields. v35 5580 structural preflight skips saved dynamic indices while false/prescan; enabled calls retain address, mask and preserved-bit requirements. Full writes establish unknown results. Wide/unsigned operands and native math/fault status remain unfinished; ST/FBD target moves have separate support above. |
+| MVM/BTD | [SINT/INT/DINT ladder bit transfers](bit-transfer.md) support grouped DINT radix operands, zero-fill, masks, overlap and bounded fields. v35 5580 structural preflight skips saved dynamic indices while false/prescan; enabled calls retain address, mask and preserved-bit requirements. Full writes establish unknown results. The installed v35 MVM and BTD operand tables list SINT, INT and DINT. Native scan and operand-fault behavior still needs qualification. ST and FBD target moves have separate instruction profiles. |
 | BSL/BSR/FFL/FFU/LFL/LFU and CONTROL RES | [Bounded ladder shifts and FIFO/LIFO](control-operations.md), logical CONTROL state, [literal LEN/POS initialization for sixteen ladder forms](control-operations.md#literal-len-and-pos-on-import) and [matching strings/explicit UDTs with LREAL and time/date fields](record-queues.md) and [TIMER/COUNTER/CONTROL payloads](basic-record-queues.md) and [PID snapshots, including nested UDTs](record-queues.md#pid-payloads). [Aliases and bounded indirect starts](queue-references.md) are supported for these shift/queue forms. [One-dimensional AOI InOut/local arrays](aoi-queues.md) now work in RLL. [Numeric FIFO/LIFO conversions](queue-conversions.md) support narrow numeric payloads of different types in the v35 5580 profile, including independently typed AOI operands. Native layout/status/overflow parity, wide types, other operational/AOI records and broader AOI shapes/lifecycle remain unfinished. |
 | SQO/SQI/SQL | [DINT ladder sequencers](sequencer-operations.md) for v35 5580, with startup row zero and cyclic rows 1..LEN. [Alias/indirect starts and RLL AOI tables](sequencer-references.md) now execute. [Narrow source types and complete source patterns](sequencer-sources.md) now execute. Wider types, broader AOI shapes and native scan/fault parity remain unfinished. |
 | Wide FAL/FSC | [Integer file operations](integer-files.md) add exact matching LINT/unsigned FAL transforms and shared wide/mixed CMP searches, preserving ALL/numeric/INC from idle or completed sources and existing AOI bindings. [Binary64 FAL](file-arithmetic.md#binary64-expressions) supports LREAL and mixed numeric operands. [Binary64 FSC](file-search.md#binary64-searches) supports LREAL comparisons. Other promotion/function forms and native status/cursor/fault/lifecycle/layout parity remain separate. |

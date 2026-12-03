@@ -1672,8 +1672,9 @@ including exact integer ordering and ST write effects. Native internal POS,
 partial states/faults, remaining file consumers and broader references stay open.
 
 Available statistics increment: [dimension-wise AVE/sample STD](array-statistics.md)
-with REAL results and logical CONTROL transitions. Partial resume, integer AVE
-results, remaining file consumers and native precision/fault/status stay open.
+with logical CONTROL transitions. AVE accepts SINT, INT, DINT and REAL
+destinations. STD uses REAL destinations. Partial resume, remaining file
+consumers and native precision, fault and status behavior stay open.
 
 Available common math increment: [finite REAL-result ladder math](math-operations.md),
 including roots, power, logs, angle conversions and trigonometry. Integer
@@ -1840,6 +1841,13 @@ Use the [complete remaining-work checklist](emulation-coverage.md) and
 [instruction inventory](emulation-instructions.md) as the maintained baseline.
 Add supported forms with focused tests, keep unknown/unsupported data explicit
 and run broader integration checks at milestone gates.
+
+The app `26.1203.080450` regression checkpoint passed 7,310 Python cases on
+Windows and all 109 web tests. Two Linux-only listener cases were skipped.
+A separate 1,296-case software check covered v35 MVM and BTD operand
+widths and bit boundaries.
+The [ladder and Structured Text qualification gates](#2-languages-and-aois)
+remain open.
 
 Direct ladder CPT/CMP now accept matching decimal L/U/UL constants through the
 full LINT/UDINT/ULINT ranges, including exact arithmetic, comparisons and bitwise
