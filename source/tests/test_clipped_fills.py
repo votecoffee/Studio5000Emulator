@@ -9,6 +9,14 @@ from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 
 
+def deepcopy_members(source, offset):
+    record = copy.deepcopy(source)
+    for number in record.iter():
+        if number.get('Value') is not None:
+            number.set('Value', str(int(number.get('Value')) + offset))
+    return record
+
+
 class ClippedFillTests(unittest.TestCase):
     setUp = fixtures.NumericFillTests.setUp
     engine = fixtures.NumericFillTests.engine
@@ -126,14 +134,91 @@ class ClippedFillTests(unittest.TestCase):
         array = E.SubElement(data, 'Array', DataType='FlatDints', Dimensions=dimension_text)
         for index, coordinate in enumerate(product(*(range(extent) for extent in shape))):
             position = '[' + ','.join(map(str, coordinate)) + ']'
-            record = copy.deepcopy(saved)
-            for number in record.iter():
-                if number.get('Value') is not None:
-                    number.set('Value', str(int(number.get('Value')) + 100 * index))
-            E.SubElement(array, 'Element', Index=position).append(record)
+            E.SubElement(array, 'Element', Index=position).append(deepcopy_members(saved, 100 * index))
         selected = (1,) if len(shape) == 1 else (0, *(extent - 1 for extent in shape[1:]))
         address = ','.join(map(str, selected))
         tags.find("Tag[@Name='View']").set('AliasFor', f'Packet1[{address}].Next[1]')
+
+    @classmethod
+    def nested_dint_record(cls, root):
+        cls.flat_dint_record(root)
+        controller = root.find('Controller')
+        types = controller.find('DataTypes')
+        schema = E.SubElement(types, 'DataType', Name='Envelope', Family='NoFamily', Class='User')
+        members = E.SubElement(schema, 'Members')
+        for name, dtype, extent in (('Lead', 'DINT', '0'), ('Child', 'FlatDints', '0'),
+                                    ('Rows', 'FlatDints', '2'), ('Tail', 'DINT', '0')):
+            E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=extent)
+        tags = controller.find('Tags')
+        tag = tags.find("Tag[@Name='Packet1']")
+        tag.set('DataType', 'Envelope')
+        data = tag.find('Data')
+        source = data.find('Structure')
+        data.remove(source)
+        record = E.SubElement(data, 'Structure', DataType='Envelope')
+        E.SubElement(record, 'DataValueMember', Name='Lead', DataType='DINT', Value='1')
+        child = deepcopy_members(source, 100)
+        child.tag = 'StructureMember'
+        child.set('Name', 'Child')
+        record.append(child)
+        rows = E.SubElement(record, 'ArrayMember', Name='Rows', DataType='FlatDints', Dimensions='2')
+        for i, offset in enumerate((200, 300)):
+            E.SubElement(rows, 'Element', Index=f'[{i}]').append(deepcopy_members(source, offset))
+        E.SubElement(record, 'DataValueMember', Name='Tail', DataType='DINT', Value='999')
+        tags.find("Tag[@Name='View']").set('AliasFor', 'Packet1.Child.Next[1]')
+
+    def test_dint_fill_crosses_nested_members_and_stops_at_the_base_tag(self):
+        engine = self.checked(['FLL(Source,View,Mask);'], value=-17, count=4,
+                              mutate=self.nested_dint_record)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('Fills'))
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Child.Next'), [144, -17])
+        self.assertEqual(memory.read('Packet1.Child.Tail'), -17)
+        self.assertEqual(memory.read('Packet1.Rows[0]'),
+                         {'Head': -17, 'Values': [-17, 222, 233], 'Next': [244, 255], 'Tail': 266})
+        self.assertEqual(memory.read('Packet1.Rows[1].Head'), 307)
+
+        memory.write('Mask', 100000)
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Rows[1]'),
+                         {'Head': -17, 'Values': [-17] * 3, 'Next': [-17] * 2, 'Tail': -17})
+        self.assertEqual(memory.read('Packet1.Tail'), -17)
+        self.assertEqual(memory.read('Packet1.Lead'), 1)
+        self.assertEqual(memory.read('Fills'), guard)
+
+    def test_dint_fill_from_a_nested_scalar_rolls_back_and_retries(self):
+        engine = self.checked(['FLL(Source,Packet1.Rows[Dest].Tail,3);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=143, mutate=self.nested_dint_record)
+        memory = engine.memory
+        memory.write('Dest', 0)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Rows[0].Tail'), 143)
+        self.assertEqual(memory.read('Packet1.Rows[1]'),
+                         {'Head': 143, 'Values': [143, 322, 333], 'Next': [344, 355], 'Tail': 366})
+
+    def test_nested_udt_with_a_real_member_keeps_logical_clipping(self):
+        def mixed(root):
+            self.nested_dint_record(root)
+            schema = root.find(".//DataType[@Name='Envelope']/Members/Member[@Name='Tail']")
+            schema.set('DataType', 'REAL')
+            saved = root.find(".//Tag[@Name='Packet1']/Data/Structure/DataValueMember[@Name='Tail']")
+            saved.set('DataType', 'REAL')
+
+        engine = self.checked(['FLL(Source,View,100000);'], value=143, mutate=mixed)
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Child.Next'), [144, 143])
+        self.assertEqual(memory.read('Packet1.Child.Tail'), 166)
+        self.assertEqual(memory.read('Packet1.Rows[0].Head'), 207)
 
     def test_flat_dint_array_fill_crosses_elements_and_clips_at_the_base_tag(self):
         engine = self.checked(['FLL(Source,View,Mask);'], value=1024, count=4,

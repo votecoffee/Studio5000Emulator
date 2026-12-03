@@ -1,4 +1,6 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
+from itertools import islice
+
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, coerce, dimensions
 from .numeric_copy import block_literal, static_reference, location, prefix
@@ -43,64 +45,76 @@ def converted(value, source_type, destination_type, *, ladder=False):
     return coerce(value, destination_type)
 
 
-def flat_dint_fields(memory, key):
-    # Every represented slot has the same size and alignment. The declaration,
-    # rather than saved data order, gives the placement of consecutive members.
+def dint_record_fields(project, dtype, layouts, depth):
+    if dtype == 'DINT':
+        return {}
+    if not depth or dtype.upper() in project.aois:
+        return
+    name = dtype.lower()
+    cache_key = name, depth
+    if cache_key in layouts:
+        return layouts[cache_key]
+    schema = project.udts.get(name)
+    if (schema is None or schema.get('Class', 'User') != 'User'
+            or schema.get('Family', 'NoFamily') != 'NoFamily'):
+        return
+
+    # DINT leaves occupy complete four-byte slots. Arrays and nested
+    # records built only from those slots introduce no alignment gaps.
+    fields = {}
+    for member in schema.findall('./Members/Member'):
+        field = member.get('Name', '')
+        if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
+                or member.get('AOILocal', 'false').lower() != 'false'
+                or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
+                or len(dimensions(member.get('Dimension', '0'))) > 1):
+            return
+        children = dint_record_fields(project, member.get('DataType', ''), layouts, depth - 1)
+        if children is None:
+            return
+        fields[field] = children
+    if fields and len({field.casefold() for field in fields}) == len(fields):
+        layouts[cache_key] = fields
+        return fields
+
+
+def dint_base_fields(memory, key):
     tag = memory.project.tags[key]
-    schema = memory.project.udts.get(tag.dtype.lower())
-    if (schema is None or tag.tag_class != 'Standard'
-            or schema.get('Class', 'User') != 'User' or schema.get('Family', 'NoFamily') != 'NoFamily'):
-        return
-    members = schema.findall('./Members/Member')
-    if any(member.get('DataType') != 'DINT'
-           or member.get('Hidden', 'false').lower() != 'false'
-           or member.get('AOILocal', 'false').lower() != 'false'
-           or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
-           for member in members):
-        return
-    fields = [(member.get('Name'), dimensions(member.get('Dimension', '0'))) for member in members]
-    if any(len(extent) > 1 for _, extent in fields):
-        return
-    return fields
+    if tag.tag_class == 'Standard':
+        return dint_record_fields(memory.project, tag.dtype, {}, 8)
 
 
-def record_paths(value, start, path=()):
-    if not isinstance(value, list):
+def dint_slot_paths(value, fields, start, path=()):
+    if isinstance(value, list):
+        first = start[0] if start else 0
+        for index in range(first, len(value)):
+            child_start = start[1:] if index == first else ()
+            yield from dint_slot_paths(value[index], fields, child_start, path + (index,))
+        return
+    if not fields:
         yield list(path)
         return
-    first = start[0] if start else 0
-    for index in range(first, len(value)):
-        # The first branch keeps the remaining start coordinates. Later
-        # branches begin at their first record.
+    if not isinstance(value, dict) or value.keys() != fields.keys():
+        raise ModelError('FLL record storage differs from its declared DINT fields')
+
+    names = list(fields)
+    first = names.index(start[0]) if start else 0
+    for index in range(first, len(names)):
+        name = names[index]
         child_start = start[1:] if index == first else ()
-        yield from record_paths(value[index], child_start, path + (index,))
+        yield from dint_slot_paths(value[name], fields[name], child_start, path + (name,))
 
 
 def extend_dint_record_window(memory, key, paths, count):
-    last_path = paths[-1]
-    first_member = next((index for index, part in enumerate(last_path) if isinstance(part, str)), None)
-    if first_member is None:
+    if not any(isinstance(part, str) for part in paths[-1]):
         return
-    fields = flat_dint_fields(memory, key)
+    fields = dint_base_fields(memory, key)
     if not fields:
         return
-    start = last_path[:first_member]
-    record = memory.at(key, start, mutable=False)
-    names = [name for name, _ in fields]
-    if not isinstance(record, dict) or len(names) != len(record) or set(names) != record.keys():
-        return
-
-    first_field = names.index(last_path[first_member]) + 1
-    for base in record_paths(memory.values[key], start):
-        for name, extent in fields[first_field:]:
-            member_path = base + [name]
-            if extent:
-                paths.extend(member_path + [i] for i in range(min(count - len(paths), extent[0])))
-            else:
-                paths.append(member_path)
-            if len(paths) == count:
-                return
-        first_field = 0
+    slots = dint_slot_paths(memory.values[key], fields, paths[-1])
+    if next(slots, None) != paths[-1]:
+        raise ModelError('FLL start does not match a declared DINT slot')
+    paths.extend(islice(slots, count - len(paths)))
 
 
 def handle(engine, op, scope, *, execute=False, kind=None):
@@ -118,9 +132,9 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         if dtype not in NUMERIC:return False
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (ladder and scope not in memory.frames and dtype == 'DINT'
-                                and 2 <= len(parts) <= 4 and isinstance(parts[-1], str)
-                                and all(isinstance(index, int) for index in parts[:-1])
-                                and flat_dint_fields(memory, key))
+                                and parts and isinstance(parts[-1], str)
+                                and any(isinstance(part, int) for part in parts[:-1])
+                                and dint_base_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -289,11 +303,11 @@ def description(project):
                 zero_length='Validate the live destination reference without reading the source value',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
-                clipping_boundary='Selected logical numeric array/member or scalar, with a flat DINT base-record profile in ladder',
-                dint_base_record='An explicit DINT-only UDT or an array of such records follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
+                clipping_boundary='Selected logical numeric array/member or scalar, with a DINT-only base-record profile in ladder',
+                dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
                 failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
-                remaining=['Nested or mixed records and native packed-layout qualification',
+                remaining=['Mixed records and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
                            'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])

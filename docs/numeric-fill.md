@@ -55,8 +55,8 @@ of an FLL instruction's lazy reads.
 
 The window traverses adjacent rows in row-major order. [Oversized requests
 clip](clipped-fills.md) at the selected array or member boundary. Ladder fills in
-a [flat DINT-only UDT or an array of those UDTs](clipped-fills.md#flat-dint-base-tags)
-can reach later members and records through the end of the base tag. Invalid
+a [DINT-only UDT or an array of those UDTs](clipped-fills.md#flat-dint-base-tags)
+can reach later members and nested records through the end of the base tag. Invalid
 starting indices still fault.
 Native packed layouts, timing, partial effects and math status remain open.
 

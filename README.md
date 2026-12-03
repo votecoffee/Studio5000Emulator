@@ -517,10 +517,10 @@ can round and narrow to SINT or INT while retaining math flags, edge behavior,
 and rollback. **Control lab** includes an example for both queues and stacks.
 
 [Clipped numeric fills](docs/clipped-fills.md) let FLL stop oversized requests
-at the selected array boundary. In ladder, [flat DINT-only UDTs and arrays
-of those records](docs/clipped-fills.md#flat-dint-base-tags) fill successive members
-and records through the end of the base tag in row-major order. Both forms capture the
-source once and roll back on a failed advance.
+at the selected array boundary. In ladder, [DINT-only UDTs and arrays
+of those records](docs/clipped-fills.md#flat-dint-base-tags) fill successive members,
+including nested records, through the end of the base tag. FLL captures the
+source once and rolls back on a failed advance.
 
 [Wide integer file operations](docs/integer-files.md) add exact LINT and
 unsigned FAL transforms and wide FSC comparisons, including values beyond

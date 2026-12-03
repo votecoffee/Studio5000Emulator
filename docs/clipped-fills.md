@@ -11,14 +11,18 @@ For a five-element Values array, this fills elements 3 and 4. Earlier elements
 stay unchanged. A scalar destination receives one value even if the requested
 length is larger. Whole-array starts and fully selected one/two/three-dimensional
 starts use row-major order. Member arrays use their own boundary outside the
-flat DINT ladder profile below.
+DINT-only ladder profile below.
 
-## Flat DINT base tags
+<a id="flat-dint-base-tags"></a>
+
+## DINT-only base tags
 
 In v35 ControlLogix 5580 ladder, a fill can continue through a scalar
 DINT-only UDT or a one-, two-, or three-dimensional array of those records.
-The UDT requires visible DINT scalars or one-dimensional DINT array members.
-FLL follows member declaration order within each record and row-major order
+The type can have visible DINT scalars, one-dimensional DINT arrays, nested
+DINT-only records and one-dimensional arrays of such nested records. The
+model supports up to eight record levels. FLL follows member declaration
+order within each record and row-major order
 across records. The rightmost array index advances first. The fill clips at
 the end of the base tag. An alias uses its backing tag.
 
@@ -27,13 +31,14 @@ writes `Values[1]`, `Values[2]` and `Tail`. For a record array,
 `FLL(7,Packets[1].Tail,3)` reaches `Packets[2].Head` and
 `Packets[2].Values[0]` when element 2 exists. In a two-by-three array,
 `FLL(7,Packets[0,2].Tail,3)` similarly reaches `Packets[1,0].Head` and that
-record's first value. The start may use live indices.
+record's first value. An instruction starting at `Packet.Rows[i].Tail`
+can continue into the next nested row or the following enclosing member. The
+start may use a live index.
 
 This profile follows the base-tag limit and array memory order in installed
-v35 help topics 14512 and 14461 for uniform DINT slots. Mixed, nested and
-packed records, AOIs and the emulator's ST extension use the selected logical
-member boundary. Native controller execution and partial effects remain
-unverified.
+v35 help topics 14512 and 14461 for uniform DINT slots. Mixed and packed
+records, AOIs and the emulator's ST extension use the selected logical member
+boundary. Native controller execution and partial effects remain unverified.
 
 ## Operands and capture
 
