@@ -147,6 +147,22 @@ def ns_per_tick(dtype):
     return 1 if dtype in ('LTIME', 'LDT', 'LINT') else 1000
 
 
+def move_preserves_omission(source, dest):
+    """Check if every declared source tick converts exactly and fits the destination."""
+    if dest == 'LINT':
+        # A date bridge copies nonnegative raw ticks rather than scaled nanoseconds.
+        return source in DATE_TYPES and BOUNDS[source][1] <= (1 << 63) - 1
+    if not same_family(source, dest):
+        return False
+    source_step, dest_step = ns_per_tick(source), ns_per_tick(dest)
+    if source_step % dest_step:
+        return False
+    factor = source_step // dest_step
+    source_min, source_max = BOUNDS[source]
+    dest_min, dest_max = BOUNDS[dest]
+    return dest_min <= source_min * factor and source_max * factor <= dest_max
+
+
 def exact_ticks(nanoseconds, dest, operation):
     ticks, remainder = divmod(nanoseconds, ns_per_tick(dest))
     if remainder:

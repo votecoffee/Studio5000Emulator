@@ -5,7 +5,7 @@ from . import string_operations, time_values
 from .st_literals import scan as typed_integer
 from .integer_math import (CONTROLLERS, NARROW_RESULT_TYPES, WIDE_TYPES, bit_value,
                            can_narrow_dint_result, signed_floating_exception)
-from .model import INT_BITS, UNSIGNED_BITS, ModelError, coerce, literal
+from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real, round_ratio_to_real
 
 INSTRUCTIONS = frozenset(('MOV', 'CLR'))
@@ -243,9 +243,17 @@ def execute(engine, op, power, scope):
         memory.record_overflow(truncated)
         return True
     if dtype in time_values.TYPES or source in time_values.TYPES:
-        ticks = time_values.read_operand(memory, ref, scope)
-        value = time_values.convert_move(ticks, source, dtype)
-        memory.store(key, parts, coerce(value, dtype))
+        try:
+            ticks = time_values.read_operand(memory, ref, scope)
+        except UnknownValueError:
+            if not time_values.move_preserves_omission(source, dtype):
+                raise
+            # An omitted value can move, but an omitted subscript cannot.
+            memory.resolve(ref, scope)
+            value = None
+        else:
+            value = coerce(time_values.convert_move(ticks, source, dtype), dtype)
+        memory.store(key, parts, value)
         return True
     typed = typed_literal(ref)
     value = typed[1] if typed is not None else memory.read(ref, scope)
@@ -270,6 +278,7 @@ def description(project):
                 time_date=dict(types=sorted(time_values.TYPES), instructions=['MOV', 'CLR'],
                     operands='Same-family scalar tags or typed literals, plus raw LINT/DT and LINT/LDT timestamp bridges; CLR writes zero ticks',
                     conversion='Exact same-family tick scaling; reject fractional destination ticks or out-of-range results; LINT/DT copies raw microseconds and LINT/LDT copies raw nanoseconds',
+                    omitted_source='Propagate omitted values when every declared source tick fits the destination exactly, including raw date-to-LINT moves.',
                     representation='Exact decimal ticks in the declared microsecond or nanosecond unit',
                     native_runtime_parity=False),
                 typed_mov_literals=dict(integer_types=['LINT','UDINT','ULINT'],floating_type='LREAL',

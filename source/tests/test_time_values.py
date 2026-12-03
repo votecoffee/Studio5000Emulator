@@ -234,6 +234,82 @@ class TimeValueTests(unittest.TestCase):
                 e.step()
                 self.assertIs(m.read('RunLatch'), expected)
 
+    def test_omitted_temporal_moves_propagate_through_total_conversions(self):
+        pairs = [(dtype, dtype) for dtype in ('TIME32', 'TIME', 'LTIME', 'DT', 'LDT')]
+        pairs += [('TIME32', 'TIME'), ('TIME32', 'LTIME'), ('TIME', 'LTIME'), ('DT', 'LDT'),
+                  ('DT', 'LINT'), ('LDT', 'LINT')]
+        for source, dest in pairs:
+            with self.subTest(source=source, dest=dest):
+                e = fixtures.BitTransferTests.engine(
+                    self, ['MOV(Source,Dest)OTE(RunLatch);'],
+                    types=(source, 'DINT', dest), values=(0, 0, 99))
+                self.assertEqual(e.blockers, [])
+                m = e.memory
+                m.values['source'] = None
+                e.step()
+                self.assertIsNone(m.values['dest'])
+                self.assertTrue(m.read('RunLatch'))
+
+    def test_omitted_temporal_moves_retain_fractional_and_range_checks(self):
+        for source, dest, value, expected in (
+            ('TIME', 'TIME32', 1000, 1000),
+            ('LTIME', 'TIME32', 1000, 1),
+            ('LTIME', 'TIME', 1000, 1),
+            ('LDT', 'DT', 1000, 1),
+            ('LINT', 'DT', 1000, 1000),
+            ('LINT', 'LDT', 1000, 1000),
+        ):
+            with self.subTest(source=source, dest=dest):
+                e = fixtures.BitTransferTests.engine(
+                    self, ['MOV(Source,Dest);'], types=(source, 'DINT', dest), values=(0, 0, 99))
+                self.assertEqual(e.blockers, [])
+                m = e.memory
+                m.values['source'] = None
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+                m.write('Source', value)
+                e.step()
+                self.assertEqual(m.read('Dest', allow_time=True), expected)
+
+    def test_omitted_temporal_move_checks_selected_index_and_late_rollback(self):
+        e = self.checked([
+            'XIC(StartPB)MOV(Packet.Ticks[SpeedSetpoint],Dest)OTE(RunLatch);',
+            'CPT(DisplayedPartCount,100/SpeedCommand);',
+        ], values=(0, 0, 99), mutate=self.array_tags)
+        m = e.memory
+        m.write('SpeedCommand', 1)
+        m.write('SpeedSetpoint', 99)
+        e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 99)
+        self.assertFalse(m.read('RunLatch'))
+        m.write('StartPB', True)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+        m.values['speedsetpoint'] = None
+        with self.assertRaisesRegex(ModelError, 'Unknown.*SpeedSetpoint'):
+            e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 99)
+
+        m.write('SpeedSetpoint', 0)
+        m.write('SpeedCommand', 0)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+        m.write('SpeedCommand', 1)
+        e.step()
+        self.assertIsNone(m.values['dest'])
+        self.assertTrue(m.read('RunLatch'))
+        m.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 9)
+        self.assertEqual(m.read('Packet')['Ticks'], [None, None, 9])
+
     def test_lossy_moves_and_out_of_range_bridges_roll_back_only_when_reached(self):
         for source, dest, raw, reason in (
             ('LTIME', 'TIME', 'LT#-1ns', 'fractional ticks'),

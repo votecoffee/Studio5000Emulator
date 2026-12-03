@@ -99,6 +99,16 @@ for equality. An omitted DT cannot equal an LDT whose nanoseconds fall
 between microsecond ticks. A result that could change with the missing
 value still faults.
 
+### Ladder MOV with an omitted source
+
+A reached MOV can write an unknown destination when the export omitted the
+selected source and every possible source tick would fit the destination
+exactly. This includes same-type moves, TIME32 to TIME or LTIME, TIME to
+LTIME, DT to LDT, and DT or LDT to raw LINT. A move from LINT into a date
+still requires a value for the calendar range check. Precision- or
+range-reducing moves also require the source value. Indices must resolve,
+and a later fault rolls back the destination write.
+
 ## Exact time arithmetic
 
 ADD and SUB consume time tags or typed literals in the v35 5580 ladder profile.
