@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Legacy LINT results in ladder ADD and SUB](time-date-storage.md#legacy-lint-timestamp-destinations)
+store checked UTC nanoseconds directly when combining a timestamp and a duration.
+
 [Legacy LINT sources in ladder ADD and SUB](time-date-storage.md#legacy-lint-source-tags)
 carry UTC nanoseconds into checked date and duration results.
 

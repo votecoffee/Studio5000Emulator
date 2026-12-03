@@ -140,15 +140,23 @@ declared destination precision and check its range.
 
 ### Legacy LINT source tags
 
-With a temporal destination, either source can be a scalar LINT tag holding
+In temporal ADD and SUB, either source can be a scalar LINT tag holding
 UTC nanoseconds. It is treated as a timestamp and checked against the LDT
 calendar range before calculating the result. For example,
 `ADD(LegacyStamp,LT#1ns,NextStamp)` advances a legacy timestamp by one
 nanosecond when NextStamp is LDT. `SUB(NewStamp,LegacyStamp,Elapsed)` can
-write a signed LTIME duration. The destination must be a temporal tag to
-select this profile. All-LINT arithmetic retains its signed integer semantics.
+write a signed LTIME duration.
 An omitted LINT must be supplied even if both sources refer to the same tag,
 because the operation still has to check the calendar range.
+
+### Legacy LINT timestamp destinations
+
+ADD and SUB can write raw UTC nanoseconds to a scalar LINT destination when
+one source is a timestamp and the other is a duration. At least one source
+uses a declared time/date tag or typed literal. For example,
+`ADD(LegacyStamp,LT#1ns,LegacyStamp)` advances the timestamp in place.
+The result must fit the LDT calendar range. A calculated duration requires a
+duration destination. All-LINT arithmetic retains its signed integer semantics.
 
 ### Precision and lifecycle
 

@@ -524,6 +524,89 @@ class TimeValueTests(unittest.TestCase):
             self, ['AFI()ADD(Source,Mask,Dest);'], types=('LINT', 'LINT', 'DT'), values=(0, 0, 0))
         self.assertTrue(any('two timestamps' in problem for problem in e.blockers))
 
+    def test_ladder_add_sub_write_raw_nanoseconds_to_lint(self):
+        stamp = 1767225600000001000
+        for text, source_type, ticks, dest, expected in (
+            ('ADD(Source,LT#1ns,Dest);', 'DT', stamp // 1000, 'Dest', stamp + 1),
+            ('ADD(T32#1us,Source,Dest);', 'LINT', stamp, 'Dest', stamp + 1000),
+            ('SUB(Source,T#1us,Dest);', 'LDT', stamp, 'Dest', stamp - 1000),
+            ('SUB(Source,LT#1ns,Source);', 'LINT', stamp, 'Source', stamp - 1),
+            ('ADD(LDT#1970-01-01-00:00:00.000_000_001,LT#1ns,Dest);', 'LINT', 0, 'Dest', 2),
+        ):
+            with self.subTest(text=text, source_type=source_type):
+                e = fixtures.BitTransferTests.engine(
+                    self, [text], types=(source_type, 'DINT', 'LINT'), values=(ticks, 0, 0))
+                self.assertEqual(e.blockers, [])
+                e.step()
+                self.assertEqual(e.memory.read(dest), expected)
+
+    def test_ladder_lint_timestamp_destination_requires_a_timestamp_result(self):
+        for text, source_type, diagnostic in (
+            ('ADD(T#1us,LT#1ns,Dest);', 'DINT', 'duration destination'),
+            ('SUB(Source,DT#1970-01-01-00:00:00,Dest);', 'LDT', 'duration destination'),
+            ('ADD(Source,DT#1970-01-01-00:00:00,Dest);', 'LINT', 'two timestamps'),
+            ('ADD(Source,T#1us,Dest);', 'DINT', 'time/date source operands'),
+        ):
+            with self.subTest(text=text):
+                e = fixtures.BitTransferTests.engine(
+                    self, ['AFI()'+text], types=(source_type, 'DINT', 'LINT'), values=(0, 0, 0))
+                self.assertTrue(any(diagnostic in problem for problem in e.blockers), e.blockers)
+
+        for text, source_type, raw, expected in (
+            ('SUB(Source,1L,Dest);', 'LINT', -5, -6),
+            ('ADD(Source,16#0000_0000_0000_0001L,Dest);', 'LINT', -5, -4),
+            ('ADD(Source,1.0,Dest);', 'REAL', 2.25, 3),
+        ):
+            with self.subTest(text=text):
+                e = fixtures.BitTransferTests.engine(
+                    self, [text], types=(source_type, 'DINT', 'LINT'), values=(raw, 0, 0))
+                self.assertEqual(e.blockers, [])
+                e.step()
+                self.assertEqual(e.memory.read('Dest'), expected)
+
+    def test_ladder_lint_timestamp_write_validates_result_bounds_and_rolls_back(self):
+        def selected_destination(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='RawStamps', DataType='LINT', TagType='Base', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='LINT', Dimensions='2')
+            E.SubElement(array, 'Element', Index='[0]', Value='99')
+            E.SubElement(tags, 'Tag', Name='SelectedStamp', TagType='Alias',
+                         AliasFor='RawStamps[SpeedSetpoint]')
+
+        max_stamp = time_values.BOUNDS['LDT'][1]
+        e = fixtures.BitTransferTests.engine(
+            self, ['XIC(StartPB)ADD(Source,Mask,SelectedStamp)OTE(RunLatch);',
+                   'CPT(SpeedCommand,100/DisplayedPartCount);'],
+            types=('LDT', 'LTIME', 'LINT'), values=(max_stamp, 1, 0), mutate=selected_destination)
+        self.assertEqual(e.blockers, [])
+        memory = e.memory
+        memory.write('SpeedSetpoint', 99)
+        memory.write('DisplayedPartCount', 1)
+        e.step()
+        self.assertEqual(memory.read('RawStamps'), [99, None])
+
+        memory.write('StartPB', True)
+        for index, stamp, delta, divisor, error in (
+            (99, max_stamp, 1, 1, 'outside bounds'),
+            (1, max_stamp, 1, 1, 'LDT requires exact ticks'),
+            (1, 0, -1, 1, 'LDT requires exact ticks'),
+            (1, max_stamp - 1, 1, 0, 'zero'),
+        ):
+            with self.subTest(index=index, stamp=stamp, divisor=divisor):
+                for tag, value in (('SpeedSetpoint', index), ('Source', stamp), ('Mask', delta),
+                                   ('DisplayedPartCount', divisor)):
+                    memory.write(tag, value)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+
+        memory.write('DisplayedPartCount', 4)
+        e.step()
+        self.assertEqual(memory.read('RawStamps'), [99, max_stamp])
+        self.assertTrue(memory.read('RunLatch'))
+
     def test_ladder_temporal_subtracts_same_omitted_cell_after_live_index_checks(self):
         e = self.checked([
             'XIC(StartPB)SUB(FirstTick,Packet.Ticks[SpeedSetpoint],Dest)OTE(RunLatch);',

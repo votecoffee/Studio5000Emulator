@@ -8,7 +8,7 @@ from .integer_math import CONTROLLERS, WIDE_TYPES, bit_value, bitwise_immediate_
 from .integer_math import (CARRY_INSTRUCTIONS, NARROW_RESULT_TYPES, SIGNED_UNARY_INSTRUCTIONS,
                            SIGNED_WRAP_TYPES, record_carry, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
-from .numeric_storage import (floating_math_profile, lreal_math_source, real_math_source,
+from .numeric_storage import (floating_math_profile, lreal_math_source, math_source_type, real_math_source,
                               typed_literal, write_exceptional_result, write_lreal_math_result,
                               write_real_math_result)
 from .real_math import real
@@ -32,11 +32,11 @@ def validate(engine, op, scope):
     memory.structural = True
     try:
         if op.name in ARITHMETIC:
+            if time_arithmetic(engine, op, scope):
+                return True
             if floating_math_profile(memory,op,scope,radix=True):return True
             if narrowing_profile(engine,op,scope) is not None:return True
             if radix_profile(engine,op,scope,arithmetic=True):return True
-            if time_arithmetic(engine, op, scope):
-                return True
             if floating_math_profile(memory, op, scope) or typed_profile(engine, op, scope, arithmetic=True):
                 return True
         if op.name in BITWISE:
@@ -59,19 +59,27 @@ def time_arithmetic(engine, op, scope, *, execute=False):
         return False
     memory = engine.memory
     key, parts, dtype = memory.check_writable(op.args[2], scope)
-    if dtype not in time_values.TYPES:
+    if dtype not in time_values.TYPES and dtype != 'LINT':
         return False
+    sources = op.args[:2]
+    result_type = dtype
+    if dtype == 'LINT':
+        # Only a declared time/date operand selects timestamp arithmetic for a LINT result.
+        if not any(time_values.literal(ref) is not None
+                   or math_source_type(memory, ref, scope, radix=True) in time_values.TYPES
+                   for ref in sources):
+            return False
+        result_type = 'LDT'
     if isinstance(memory.at(key, parts), (list, dict)):
         raise ModelError('Time/date arithmetic requires one scalar destination')
 
-    sources = op.args[:2]
     types = [time_values.operand_type(memory, ref, scope, include_lint=True) for ref in sources]
     if None in types:
         raise ModelError('Time/date arithmetic requires time/date source operands or scalar LINT timestamp tags')
     timestamps = sum(source in time_values.DATE_TYPES or source == 'LINT' for source in types)
     if op.name == 'ADD' and timestamps == 2:
         raise ModelError('Time/date ADD cannot sum two timestamps')
-    if (dtype in time_values.DATE_TYPES) != (timestamps == 1):
+    if (result_type in time_values.DATE_TYPES) != (timestamps == 1):
         expected = 'timestamp' if timestamps == 1 else 'duration'
         raise ModelError(f'Time/date {op.name} requires a {expected} destination')
 
@@ -88,8 +96,8 @@ def time_arithmetic(engine, op, scope, *, execute=False):
             result = 0
         else:
             result = left + right if op.name == 'ADD' else left - right
-        ticks = time_values.exact_ticks(result, dtype, f'{op.name} to {dtype}')
-        memory.store(key, parts, coerce(ticks, dtype))
+        ticks = time_values.exact_ticks(result, result_type, f'{op.name} to {dtype}')
+        memory.store(key, parts, coerce(ticks, result_type))
     return True
 
 
