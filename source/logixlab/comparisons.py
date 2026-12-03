@@ -184,17 +184,24 @@ def masked_equal(memory, args, scope):
 
 
 def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
-    """Compare integers or exact temporal ticks, using a value's domain when omitted."""
-    compare = RELATIONS[op.name]
+    def read(index):
+        ref = op.args[index]
+        if temporal:
+            ticks = time_values.read_operand(memory, ref, scope)
+            return ticks * time_values.ns_per_tick(temporal[index])
+        return integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
+
+    return exact_relation(memory, op.args, scope, RELATIONS[op.name], read, temporal=bool(temporal))
+
+
+def exact_relation(memory, references, scope, compare, read, *, temporal):
+    """Compare exact ordinals, consulting the declared domain for an omitted tag."""
     types = time_values.TYPES if temporal else INT_BITS
     values = []
     missing = None
-    for index, ref in enumerate(op.args):
+    for index, ref in enumerate(references):
         try:
-            if temporal:
-                value = time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(temporal[index])
-            else:
-                value = integer_math.read_source(memory, ref, scope, radix=radix, signed_dint=radix)
+            value = read(index)
         except UnknownValueError as error:
             key, parts, dtype = memory.resolve(ref, scope)
             address = (key, parts)
@@ -221,10 +228,10 @@ def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
     known = values[1 - index]
     if type(known) is not int:
         raise error
-    if op.name in ('EQU', 'NEQ'):
+    if compare in (operator.eq, operator.ne):
         if low <= known <= high and known % step == 0:
             raise error
-        return op.name == 'NEQ'
+        return compare is operator.ne
 
     # An ordering relation is monotone in either operand. If it agrees at
     # both ends of the missing tag's range, every interior value agrees.
@@ -322,6 +329,7 @@ def description(project):
                         literal_types=sorted(time_values.TYPES),literal_prefixes=sorted(time_values.PREFIXES),literal_only=True,
                         families='TIME32/TIME/LTIME durations; DT/LDT dates; compare within a family using exact nanoseconds',
                         composition='Six temporal/string relations, BOOL equality, eager Boolean composition, selected aliases/members and existing file progress',
+                        omitted_relations='Direct temporal leaves can resolve from a shared address, declared range, or tick precision.',
                         arithmetic='Bounded exact duration/date addition and subtraction; duration unary signs',
                         excluded='Bare numeric constants, numeric mixtures, unsupported temporal operators, ST and native numerical/status/fault/layout parity',
                         native_runtime_parity=False),

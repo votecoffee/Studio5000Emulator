@@ -132,6 +132,80 @@ class TemporalArithmeticTests(unittest.TestCase):
         e.step();self.assertTrue(e.memory.read('RunLatch'));e.memory.write('Source',STAMP+2000);e.step();self.assertFalse(e.memory.read('RunLatch'))
         e.memory.values['word']['DATA'][0]=None;self.fault(e,'unknown active')
 
+    def test_cmp_same_omitted_time_cell_and_tick_constraints_are_determinate(self):
+        from test_time_values import TimeValueTests
+
+        e = self.make([
+            'XIC(StartPB)CMP((FirstTick=Packet.Ticks[SpeedSetpoint])&&(Source<>LT#1ns))OTE(RunLatch);',
+            'CPT(DisplayedPartCount,100/SpeedCommand);',
+        ], source='TIME32', values=(0, 0, 0), change=TimeValueTests.array_tags)
+        m = e.memory
+        m.values['source'] = None
+        m.write('SpeedCommand', 1)
+        m.write('SpeedSetpoint', 99)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        m.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        m.write('SpeedSetpoint', 1)
+        self.fault(e, 'Unknown')
+        m.write('SpeedSetpoint', 0)
+        m.write('SpeedCommand', 0)
+        self.fault(e, 'zero')
+        m.write('SpeedCommand', 1)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertEqual(m.read('Packet')['Ticks'], [None, None, 9])
+
+    def test_cmp_reads_both_boolean_branches_and_rejects_indeterminate_time_relations(self):
+        e = self.make(['CMP((Source=LT#1ns)&&PartSensor)OTE(RunLatch);'],
+                      source='TIME32', values=(0, 0, 0))
+        m = e.memory
+        m.values['source'] = None
+        m.values['partsensor'] = None
+        self.fault(e, 'Unknown.*PartSensor')
+        m.write('PartSensor', True)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+
+        e = self.make(['CMP((Source+LT#1ns)<LT#1h)OTE(RunLatch);'],
+                      source='TIME32', values=(0, 0, 0))
+        e.memory.values['source'] = None
+        self.fault(e, 'Unknown.*Source')
+
+    def test_fsc_resolves_alias_identity_on_an_omitted_timestamp(self):
+        def fields(root):
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue[0])
+            E.SubElement(tags, 'Tag', Name='StampView', TagType='Alias', AliasFor='Queue')
+
+        e = self.make(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]=StampView[Ctl.POS]);'],
+                      source='LDT', file=True, change=fields)
+        e.step()
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 0)
+        self.assertEqual(self.read(e, 'Queue'), [None, 4, 6, 8, 99])
+
+    def test_st_single_time_relation_uses_omitted_range_then_exact_known_ticks(self):
+        def st(root):
+            routine = root.find('./Controller/Programs/Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = (
+                'RunLatch:=Source<LT#1h; MotorRunning:=Source<>LT#1ns;'
+            )
+
+        e = self.make([], source='TIME32', values=(0, 0, 0), change=st)
+        e.memory.values['source'] = None
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertTrue(e.memory.read('MotorRunning'))
+        e.memory.write('Source', 2147483647)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertTrue(e.memory.read('MotorRunning'))
+
     def test_selected_alias_outputs_preserve_unknown_siblings_and_live_indices(self):
         def arrays(root):
             tags=root.find('./Controller/Tags')

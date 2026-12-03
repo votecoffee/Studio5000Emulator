@@ -26,11 +26,18 @@ FSC(Find,?,?,ALL,(Times[Find.POS]>Threshold)&&(Codes[Find.POS]=ExpectedCode));
 STRING and declared DINT LEN/SINT DATA strings retain case-sensitive lexical
 relations over active bytes. LEN and active bytes must be known and valid;
 unused bytes are not consumed. Both Boolean sides remain required even when one
-already determines the result. Reached unknowns, bounds, invalid strings and
-later faults roll back the modeled advance. False/prescan paths skip saved data
+already determines the result. Required unknown values, bounds, invalid strings
+and later faults roll back the modeled advance. False/prescan paths skip saved data
 and live indices. Aliases, selected array elements, UDT members and qualified
 AOI bindings keep their existing address rules. FSC retains ALL/numeric/INC,
 first-match inhibit/resume, held/done skips and numeric false continuation.
+
+Direct temporal operands in a comparison follow the
+[omitted-value rules](time-date-storage.md#direct-comparisons-with-omitted-values).
+For example, two aliases of the same omitted date compare equal. An omitted
+TIME32 still compares less than LT#1h, and it cannot equal LT#1ns because it
+stores whole microseconds. Unresolved comparisons still fault. Arithmetic
+inside a comparison retains its existing operand and range checks.
 
 The temporal expression profile requires at least one temporal tag or typed
 temporal literal. Constant-only conditions are supported. Bare numeric constants
@@ -64,9 +71,9 @@ types with other timestamps. Both operands use exact integer nanoseconds
 during the comparison, so one-nanosecond differences survive.
 
 Preflight checks the operands even in a skipped branch. A skipped condition
-leaves live indices and values unevaluated. Unknown reached operands and
-invalid selections roll back the advance. This comparison profile accepts
-one relation with two direct operands.
+leaves live indices and values unevaluated. The same omitted-value rules apply
+to its one relation between direct operands. Invalid selections and missing
+values that can affect the result roll back the advance.
 Rockwell documents [single-operator ST time/date expressions](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/time-and-date-data-types.html).
 Native v35 comparison behavior remains unverified.
 

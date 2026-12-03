@@ -271,6 +271,7 @@ def evaluate_condition(expression, memory, scope, profile):
 
 def evaluate_expression(expression, memory, scope, profile):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
+    from .comparisons import exact_relation
     from .conditions import RELATIONS
     from .model import ModelError, UnknownValueError, coerce
     tree = expression.tree
@@ -288,11 +289,18 @@ def evaluate_expression(expression, memory, scope, profile):
             item=visit(node[2])
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
+        left_node, right_node = node[2:]
+        if (value in RELATIONS and profile['nodes'][id(left_node)] in ('date', 'duration')
+                and left_node[0] in ('ref', 'time_literal') and right_node[0] in ('ref', 'time_literal')):
+            operands = (left_node, right_node)
+            refs = tuple(item[1] if item[0] == 'ref' else None for item in operands)
+            return exact_relation(memory, refs, scope, RELATIONS[value],
+                                  lambda index: visit(operands[index]), temporal=True)
         try:
-            left, right = visit(node[2]), visit(node[3])
+            left, right = visit(left_node), visit(right_node)
         except UnknownValueError:
-            if (value == '-' and category == 'duration' and node[2][0] == node[3][0] == 'ref'
-                    and memory.resolve(node[2][1], scope) == memory.resolve(node[3][1], scope)):
+            if (value == '-' and category == 'duration' and left_node[0] == right_node[0] == 'ref'
+                    and memory.resolve(left_node[1], scope) == memory.resolve(right_node[1], scope)):
                 return 0
             raise
         if value in RELATIONS:return RELATIONS[value](left,right)
@@ -316,6 +324,7 @@ def expression_description(project):
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
+                omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',

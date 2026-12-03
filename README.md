@@ -145,7 +145,9 @@ relations. Try StringNumericEnabled with StringNumericIndex=1; see
 add the same composition to integer CMP/FSC while preserving values above 2^53.
 Try IntegerStringEnabled with IntegerStringIndex=1 in **Wide expression lab**.
 [Time/date conditions](docs/time-date-conditions.md) also add exact temporal tag
-relations to CMP/FSC, including BOOL and string checks. Try TemporalEnabled
+relations to CMP/FSC, including BOOL and string checks. Direct temporal
+operands use the declared range and tick precision when a value is omitted.
+Try TemporalEnabled
 with TemporalIndex=1 in the same sample.
 [Typed time/date thresholds](docs/time-date-conditions.md#typed-thresholds-and-dates)
 now work directly in CMP/FSC, including UTC offsets and constant-only conditions.

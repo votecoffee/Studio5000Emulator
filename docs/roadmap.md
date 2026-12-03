@@ -4,6 +4,10 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Direct time/date operands in CMP, FSC and ST](time-date-conditions.md)
+use address, range and precision to resolve determinate relations with omitted
+values.
+
 [Temporal subtraction](time-date-storage.md#exact-time-arithmetic) yields zero
 from two references to the same omitted duration or timestamp in ladder SUB
 and supported temporal expressions.
