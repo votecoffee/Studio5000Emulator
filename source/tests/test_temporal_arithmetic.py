@@ -56,6 +56,48 @@ class TemporalArithmeticTests(unittest.TestCase):
                 ('TIME','LT#1ns+LT#999ns',1),('LTIME','T#0s-T#1us',-1000)]:
             e=self.make([f'CPT(Dest,{expression});'],dest=dest);e.step();self.assertEqual(self.read(e,'Dest'),want,expression)
 
+    def test_same_omitted_timestamp_has_zero_elapsed_time_in_cpt_cmp_and_st(self):
+        e = self.make(['CPT(Dest,Source-Source);', 'CMP((Source-Source)=T32#0us)OTE(RunLatch);'],
+                      source='LDT', dest='TIME32', values=(STAMP, 1, 99))
+        e.memory.values['source'] = None
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 0)
+        self.assertTrue(e.memory.read('RunLatch'))
+
+        def st(root):
+            routine = root.find('./Controller/Programs/Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = 'Dest:=Source-Source;'
+
+        e = self.make([], source='DT', dest='TIME', values=(STAMP // 1000, 1, 99), change=st)
+        e.memory.values['source'] = None
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 0)
+        self.assertIsNone(e.memory.values['source'])
+
+    def test_fal_and_fsc_use_current_cell_identity_with_omitted_dates(self):
+        def fields(root):
+            self.target(root, 'TIME32')
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue[0])
+            E.SubElement(tags, 'Tag', Name='StampView', TagType='Alias', AliasFor='Queue')
+
+        for logic, result in (
+            ('FAL(Ctl,?,?,ALL,Target[Ctl.POS],Queue[Ctl.POS]-StampView[Ctl.POS]);', 'DN'),
+            ('FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]-StampView[Ctl.POS])=T32#0us);', 'FD'),
+        ):
+            with self.subTest(result=result):
+                e = self.make([logic], source='LDT', file=True, change=fields)
+                e.step()
+                self.assertTrue(e.memory.read('Ctl.' + result))
+                self.assertEqual(self.read(e, 'Queue'), [None, 4, 6, 8, 99])
+                if result == 'DN':
+                    self.assertEqual(self.read(e, 'Target'), [0, 0, 0, 0, 99])
+                else:
+                    self.assertEqual(e.memory.read('Ctl.POS'), 0)
+
     def test_invalid_families_operators_numeric_strings_shapes_permissions_and_profiles(self):
         for expression in ('DT#1970-01-01-00:00:00+DT#1970-01-01-00:00:00','T#1us-DT#1970-01-01-00:00:00',
                 '-DT#1970-01-01-00:00:00','Source*Mask','Source/Mask','Source MOD Mask','Source**Mask',

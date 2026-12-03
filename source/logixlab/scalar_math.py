@@ -76,9 +76,16 @@ def time_arithmetic(engine, op, scope, *, execute=False):
         raise ModelError(f'Time/date {op.name} requires a {expected} destination')
 
     if execute:
-        left, right = (time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(source)
-                       for ref, source in zip(sources, types))
-        result = left + right if op.name == 'ADD' else left - right
+        try:
+            left, right = (time_values.read_operand(memory, ref, scope) * time_values.ns_per_tick(source)
+                           for ref, source in zip(sources, types))
+        except UnknownValueError:
+            if (op.name != 'SUB' or any(time_values.literal(ref) is not None for ref in sources)
+                    or memory.resolve(sources[0], scope) != memory.resolve(sources[1], scope)):
+                raise
+            result = 0
+        else:
+            result = left + right if op.name == 'ADD' else left - right
         ticks = time_values.exact_ticks(result, dtype, f'{op.name} to {dtype}')
         memory.store(key, parts, coerce(ticks, dtype))
     return True
@@ -317,6 +324,7 @@ def description(project):
                     operands='Scalar time/date tags or typed literals, with a duration or timestamp result',
                     result='Two durations yield a duration. Mixed operands yield a timestamp. Timestamp subtraction yields a signed duration.',
                     precision='Calculate exact integer nanoseconds before checking destination precision and range',
+                    omitted_subtraction='Subtracting two references to the same omitted time/date tag gives zero.',
                     native_runtime_parity=False),
                 checked_integer_conversion=dict(instructions=sorted(ARITHMETIC),types=list(INT_BITS),
                     selection='Declared non-covering source/result ranges involving a wide integer tag or typed integer constant; legacy narrow/covering profiles remain separate',

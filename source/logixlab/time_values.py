@@ -272,7 +272,7 @@ def evaluate_condition(expression, memory, scope, profile):
 def evaluate_expression(expression, memory, scope, profile):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .conditions import RELATIONS
-    from .model import ModelError,coerce
+    from .model import ModelError, UnknownValueError, coerce
     tree = expression.tree
 
     def bounded(value,category):return coerce(value,'LDT' if category=='date' else 'LTIME')
@@ -288,7 +288,13 @@ def evaluate_expression(expression, memory, scope, profile):
             item=visit(node[2])
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
-        left,right=visit(node[2]),visit(node[3])
+        try:
+            left, right = visit(node[2]), visit(node[3])
+        except UnknownValueError:
+            if (value == '-' and category == 'duration' and node[2][0] == node[3][0] == 'ref'
+                    and memory.resolve(node[2][1], scope) == memory.resolve(node[3][1], scope)):
+                return 0
+            raise
         if value in RELATIONS:return RELATIONS[value](left,right)
         if value in ('&&','AND'):return left and right
         if value in ('||','OR'):return left or right
@@ -306,10 +312,11 @@ def expression_description(project):
     return dict(available=available(project),consumers=['CPT','CMP','FAL','FSC'],types=sorted(TYPES),
                 operators=['+','-'],unary='Duration + and -; condition BOOL negation',
                 arithmetic='Exact nanoseconds; each duration/date node fits canonical LTIME/LDT bounds',
+                omitted_subtraction='Two direct references to the same omitted duration or date yield a zero duration.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
-                failures='Unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
+                failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',
                 st_arithmetic='One + or - between temporal scalar tags or typed literals; exact destination ticks and declared range required',

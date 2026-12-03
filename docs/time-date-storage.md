@@ -116,7 +116,9 @@ signed-duration result for two timestamps is the emulator's interpretation
 of timestamp subtraction. An exact result can combine sub-microsecond sources
 into a whole-microsecond value. Fractional destination ticks, a timestamp
 outside the supported calendar range or a duration beyond its type range
-fault and roll back the advance.
+fault and roll back the advance. SUB can write zero when its two source
+references select the same omitted duration or date. The destination and
+both source addresses still have to resolve.
 
 Structural validation checks both source types, scalar shape, destination
 permissions and literal bounds. False rungs and prescan skip saved source

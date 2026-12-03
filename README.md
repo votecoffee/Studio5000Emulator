@@ -57,6 +57,8 @@ enable `TimeDateDemo` for duration arithmetic, or set `MicrosecondIndex=1` and
 enable `MicrosecondBridge` for an exact legacy timestamp round trip.
 [Direct ladder comparisons](docs/time-date-storage.md#direct-comparisons-with-omitted-values)
 can resolve some omitted operands through their address, range or tick precision.
+[Temporal subtraction](docs/time-date-storage.md#exact-time-arithmetic) yields
+zero when both operands select the same omitted duration or timestamp.
 
 [Structured Text time and date assignments](docs/time-date-storage.md#structured-text-time-and-date-assignments)
 copy scalar tags or typed literals within the duration or timestamp family at exact destination precision.

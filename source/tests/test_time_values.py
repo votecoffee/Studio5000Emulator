@@ -292,6 +292,54 @@ class TimeValueTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('Source', allow_time=True), 0)
 
+    def test_ladder_temporal_subtracts_same_omitted_cell_after_live_index_checks(self):
+        e = self.checked([
+            'XIC(StartPB)SUB(FirstTick,Packet.Ticks[SpeedSetpoint],Dest)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/DisplayedPartCount);',
+        ], dtype='TIME32', values=(0, 0, 99), mutate=self.array_tags)
+        m = e.memory
+        m.write('DisplayedPartCount', 1)
+        m.write('SpeedSetpoint', 99)
+        e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 99)
+        m.write('StartPB', True)
+        for index, divisor, diagnostic in ((99, 1, 'outside bounds'), (1, 1, 'Unknown'),
+                                            (0, 0, 'zero')):
+            with self.subTest(index=index, divisor=divisor):
+                m.write('SpeedSetpoint', index)
+                m.write('DisplayedPartCount', divisor)
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, diagnostic):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+        m.write('DisplayedPartCount', 1)
+        e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 0)
+        self.assertTrue(m.read('RunLatch'))
+        self.assertEqual(m.read('Packet')['Ticks'], [None, None, 9])
+        m.write('Packet.Ticks[0]', 2009)
+        m.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertEqual(m.read('Dest', allow_time=True), 2)
+
+    def test_same_omitted_timestamp_subtracts_to_zero_but_literal_difference_faults(self):
+        for dtype in ('DT', 'LDT'):
+            with self.subTest(dtype=dtype):
+                e = fixtures.BitTransferTests.engine(
+                    self, ['SUB(Source,Source,Dest);'], types=(dtype, 'DINT', 'LTIME'),
+                    values=(0, 0, 99))
+                self.assertEqual(e.blockers, [])
+                e.memory.values['source'] = None
+                e.step()
+                self.assertEqual(e.memory.read('Dest', allow_time=True), 0)
+                self.assertIsNone(e.memory.values['source'])
+
+        e = self.checked(['SUB(Source,T#0us,Dest);'])
+        e.memory.values['source'] = None
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+            e.step()
+
     def test_time_arithmetic_blocks_bad_families_and_non_temporal_operands(self):
         for text, dest, diagnostic in (
             ('ADD(DT#1970-01-01-00:00:00,LDT#1970-01-01-00:00:00,Dest);', 'LTIME', 'two timestamps'),
