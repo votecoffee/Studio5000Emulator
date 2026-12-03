@@ -375,6 +375,71 @@ class TemporalArithmeticTests(unittest.TestCase):
             e=self.make(['CPT(Dest,Source-Mask);'],source=source,other=other,dest=dest,values=((STAMP+2000)//time_values.ns_per_tick(source),STAMP//time_values.ns_per_tick(other),0))
             e.step();self.assertEqual(self.read(e,'Dest'),2000//time_values.ns_per_tick(dest))
 
+    def test_cpt_interprets_legacy_lint_sources_as_nanosecond_timestamps(self):
+        for expression, source, other, dest, values, expected in (
+            ('(Source+LT#1ns)+LT#999ns', 'LINT', 'DINT', 'DT', (STAMP, 0, 99), STAMP // 1000 + 1),
+            ('T#1us+Source', 'LINT', 'DINT', 'LDT', (STAMP, 0, 99), STAMP + 1000),
+            ('Source-Mask', 'DT', 'LINT', 'LTIME', (STAMP // 1000, STAMP + 1, 99), -1),
+            ('Source-Mask', 'LINT', 'LINT', 'LTIME', (STAMP, STAMP - 1, 99), 1),
+            ('Source', 'LINT', 'DINT', 'LDT', (STAMP, 0, 99), STAMP),
+            ('Source-Mask', 'LINT', 'LINT', 'LINT', (-5, 1, 99), -6),
+        ):
+            with self.subTest(expression=expression, source=source, dest=dest):
+                e = self.make([f'CPT(Dest,{expression});'], source=source, other=other,
+                              dest=dest, values=values)
+                e.step()
+                self.assertEqual(self.read(e, 'Dest'), expected)
+
+    def test_cpt_needs_a_valid_legacy_timestamp_even_for_same_cell_subtraction(self):
+        e = self.make(['XIC(StartPB)CPT(Dest,Source-Source);'],
+                      source='LINT', dest='LTIME', values=(0, 0, 99))
+        memory = e.memory
+        memory.values['source'] = None
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 99)
+        memory.write('StartPB', True)
+        self.fault(e, 'Unknown.*Source')
+        memory.write('Source', time_values.BOUNDS['LDT'][1] + 1)
+        self.fault(e, 'LDT requires exact ticks')
+        memory.write('Source', STAMP)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 0)
+
+        for expression, other in (('Source+Mask', 'LINT'), ('Source+Mask', 'DINT'), ('Source+1L', 'LINT')):
+            with self.subTest(expression=expression, other=other):
+                e = self.make([f'AFI()CPT(Dest,{expression});'], source='LINT', other=other, dest='LDT',
+                              values=(STAMP, 0, 0), checked=False)
+                self.assertTrue(e.blockers)
+
+    def test_fal_legacy_timestamp_faults_restore_earlier_writes_and_control(self):
+        def fields(root):
+            self.target(root, 'DT')
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='LegacyStamps', TagType='Alias', AliasFor='Queue')
+
+        e = self.make([
+            'FAL(Ctl,?,?,ALL,Target[Ctl.POS],LegacyStamps[Ctl.POS]+T#1us);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='LINT', file=True, queue=(STAMP, STAMP + 1000, STAMP + 2000, STAMP + 3000, 99),
+            change=fields)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 4)
+        self.fault(e, 'Unknown.*LegacyStamps')
+        for bad, reason in ((-1, 'LDT requires exact ticks'), (STAMP + 1, 'fractional ticks')):
+            memory.write('Queue[1]', bad)
+            self.fault(e, reason)
+        memory.write('Queue[1]', STAMP + 1000)
+        memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertEqual(self.read(e, 'Target'), [None, None, None, None, 99])
+        self.assertFalse(memory.read('Ctl.DN'))
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(self.read(e, 'Target'), [STAMP // 1000 + index for index in range(1, 5)] + [99])
+        self.assertTrue(memory.read('Ctl.DN'))
+
     def test_constants_unary_signs_exact_intermediates_and_nanosecond_dates(self):
         for dest,expression,want in [('LDT','DT#2026-01-01-00:00:00.000_001+LT#1ns',STAMP+1),
                 ('LDT','LT#1ns+DT#2026-01-01-00:00:00.000_001',STAMP+1),

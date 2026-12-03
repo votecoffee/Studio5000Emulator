@@ -158,6 +158,8 @@ now work directly in CMP/FSC, including UTC offsets and constant-only conditions
 Try TimeLiteralEnabled with TimeLiteralIndex=1.
 [Temporal arithmetic](docs/time-date-conditions.md#temporal-arithmetic-and-results)
 adds elapsed-time and future-timestamp expressions across CPT/CMP/FAL/FSC.
+[CPT and FAL](docs/time-date-conditions.md#legacy-lint-timestamp-sources) accept
+legacy LINT timestamps when writing time or date tags.
 Direct time/date copies in CPT, FAL and ST can carry omitted values through
 exact same-type and widening conversions.
 A [single temporal addition or subtraction](docs/time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Legacy LINT timestamp sources in CPT and FAL](time-date-conditions.md#legacy-lint-timestamp-sources)
+write exact date and duration results from validated UTC nanoseconds.
+
 [CMP and FSC comparisons of omitted time expressions](time-date-conditions.md#comparing-arithmetic-expressions-with-omitted-operands)
 use intermediate ranges, tick alignment and shared source cells to resolve determinate conditions.
 

@@ -151,6 +151,20 @@ roll back the advance,
 including earlier FAL cells and CONTROL progress. Earlier successful numeric/INC
 advances stay committed. Temporal failures do not use FAL's REAL ER/prefix retry.
 
+### Legacy LINT timestamp sources
+
+CPT and FAL accept a scalar LINT source tag as a UTC timestamp in nanoseconds
+when the destination is a time or date tag. For example,
+`CPT(NextStamp,LegacyStamp+LT#1ns)` can write LDT and
+`CPT(Elapsed,NewStamp-LegacyStamp)` can write LTIME. Exact assignment to DT
+requires whole microseconds. Legacy LINT tags that store microseconds can use
+the [raw MOV bridge](time-date-storage.md#exact-mixed-operands) to DT before
+participating in a temporal expression.
+
+Every reached LINT timestamp needs a known value in the LDT calendar range,
+including when two references point to the same cell. In an ordinary numeric
+CPT or FAL, LINT tags retain their integer semantics.
+
 ### One addition or subtraction with an omitted operand
 
 CPT, FAL and Structured Text assignments can carry omitted direct time

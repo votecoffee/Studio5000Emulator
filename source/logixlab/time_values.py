@@ -305,13 +305,15 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
                     raise ModelError('ST time/date expressions require one comparison of scalar tags or typed literals')
                 raise ModelError('ST time/date assignment requires a temporal tag or typed literal, or one + or - operation')
     if not condition and destination_type not in TYPES:raise ModelError('Temporal CPT/FAL requires a temporal scalar destination')
+    legacy_timestamps = consumer in ('CPT', 'FAL')
     types={};previous=memory.structural
     try:
         memory.structural=True
         for ref,dtype in declared.items():
-            if dtype in TYPES:
-                operand_type(memory,ref,scope);memory.read(ref,scope,allow_time=True)
-                types[ref]='date' if dtype in DATE_TYPES else 'duration'
+            if dtype in TYPES or (legacy_timestamps and dtype == 'LINT'):
+                operand_type(memory, ref, scope, include_lint=legacy_timestamps)
+                memory.read(ref, scope, allow_time=True)
+                types[ref] = 'date' if dtype in DATE_TYPES or dtype == 'LINT' else 'duration'
             elif condition and dtype=='BOOL':
                 if isinstance(memory.read(ref,scope),(dict,list)):raise ModelError('Temporal conditions require scalar BOOL operands')
                 types[ref]='bool'
@@ -393,6 +395,8 @@ def omitted_expression_range(tree, memory, scope, profile, read_leaf, error):
                 known = read_leaf(node)
             except UnknownValueError:
                 key, parts, dtype = memory.resolve(value, scope)
+                if dtype == 'LINT':
+                    raise  # An omitted raw timestamp cannot be checked against the calendar.
                 return *nanosecond_bounds(dtype), {(key, tuple(parts), dtype): 1}
             return known, known, {}
 
@@ -493,6 +497,7 @@ def evaluate_expression(expression, memory, scope, profile):
                 right = omitted_expression_range(right_node, memory, scope, profile, visit, error)
                 return compare_omitted_ranges(left, right, value, RELATIONS[value], error)
             if (value == '-' and category == 'duration' and left_node[0] == right_node[0] == 'ref'
+                    and profile['declared'][left_node[1]] in TYPES
                     and memory.resolve(left_node[1], scope) == memory.resolve(right_node[1], scope)):
                 return 0
             raise
@@ -534,6 +539,7 @@ def expression_description(project):
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
                 omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
                 omitted_expression_relations='CMP and FSC can resolve comparisons of time expressions when every intermediate stays in range and the possible values agree on the result.',
+                legacy_timestamp_sources='CPT and FAL with a temporal destination accept scalar LINT source tags as LDT nanoseconds. A reached raw timestamp must be known and in calendar range.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
                 st_comparisons='One relation between same-family temporal scalar tags or typed literals',
