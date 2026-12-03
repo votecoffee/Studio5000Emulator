@@ -108,9 +108,10 @@ class LrealCopyTests(unittest.TestCase):
         def controls(root):copies.tag(root.find('./Controller/Tags'),'Index','DINT',99)
         e=self.checked(['XIC(StartPB)COP(Src[Index],Dst[Index],Length);'],source_type='LREAL',source=[1,2,3],mutate=controls)
         e.memory.values['length']=None;e.enter_run();e.step();e.memory.write('StartPB',True);self.fault(e,'Unknown')
-        e.memory.write('Length',1);self.fault(e,'outside bounds');e.memory.write('Index',1);e.memory.values['src'][1]=None;self.fault(e,'known numeric')
+        e.memory.write('Length',1);self.fault(e,'outside bounds');e.memory.write('Index',1);e.memory.values['src'][1]=None
         e.memory.write('Length',0);e.step();self.assertEqual(e.memory.read('Dst'),[0.0]*3)
-        e.memory.write('Index',99);self.fault(e,'outside bounds')
+        e.memory.write('Length',1);e.step();self.assertEqual(e.memory.read('Dst'),[0.0,None,0.0])
+        e.memory.write('Length',0);e.memory.write('Index',99);self.fault(e,'outside bounds')
 
     def test_late_fault_recovers_and_preserves_exact_images(self):
         e=self.scalar(extra=['CPT(SpeedCommand,1/SpeedSetpoint);']);e.memory.write('SpeedSetpoint',0);self.fault(e,'zero')

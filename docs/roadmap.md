@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Mixed-width COP/CPS](numeric-copies.md#operand-selection) propagate omitted bytes
+when they fill an entire destination element. Partial unknown writes roll back.
+
 [Numeric FFU](control-operations.md#fifo-pair) shifts omitted inactive slots
 as unknown while unloading known queued values.
 

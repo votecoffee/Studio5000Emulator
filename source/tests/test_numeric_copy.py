@@ -103,11 +103,50 @@ class NumericCopyTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Partial numeric-copy destination'):e.step()
         self.assertEqual((e.memory.values['dst'],e.time_ms),(None,0))
 
-    def test_unknown_mixed_source_faults_but_same_type_unknowns_propagate(self):
-        e=self.checked();e.memory.values['src'][1]=None;before=copy.deepcopy(e.memory.values)
-        with self.assertRaisesRegex(ModelError,'known integer'):e.step()
-        self.assertEqual(e.memory.values,before)
-        e=self.checked(dest_type='DINT');e.memory.values['src'][1]=None;e.step();self.assertIsNone(e.memory.read('Dst')[1])
+    def test_wholly_omitted_elements_propagate_in_same_and_mixed_type_copies(self):
+        for dest_type, expected in (('REAL', [1.0, None, -2.5]),
+                                    ('DINT', [1065353216, None, -1071644672])):
+            with self.subTest(dest_type=dest_type):
+                engine = self.checked(dest_type=dest_type)
+                engine.memory.values['src'][1] = None
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'), expected)
+
+    def test_mixed_width_copy_keeps_omitted_words_when_splitting_and_recombining(self):
+        def prepare(root):
+            tags = root.find('Controller/Tags')
+            source = tags.find('Tag[@Name="Src"]/Data/Array')
+            source.remove(source.find('Element[@Index="[1]"]'))
+            tag(tags, 'Roundtrip', 'DINT', [99, 99, 99], dims=(3,))
+
+        for st in (False, True):
+            with self.subTest(structured_text=st):
+                engine = self.checked(['COP(Src[0],Dst[1],6);', 'CPS(Dst[1],Roundtrip[0],3);'],
+                                      source=[0x04030201, 0, 0x0C0B0A09], dest_type='INT',
+                                      dest=[99] * 8, dest_dims=(8,), mutate=prepare, st=st)
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'),
+                                 [99, 0x0201, 0x0403, None, None, 0x0A09, 0x0C0B, 99])
+                self.assertEqual(engine.memory.read('Roundtrip'), [0x04030201, None, 0x0C0B0A09])
+
+    def test_mixed_and_partial_omitted_destination_elements_fault_before_any_write(self):
+        for count, omitted, expected in (
+            (8, 5, 0x08070605),
+            (5, 4, 0x55667705),
+        ):
+            with self.subTest(source_length=count, omitted_index=omitted):
+                engine = self.checked(['MOV(77,SpeedCommand);', 'CPS(Src[0],Dst[0],2);'],
+                                      source_type='SINT', source=list(range(1, count + 1)),
+                                      source_dims=(count,), dest_type='DINT',
+                                      dest=[0x11223344, 0x55667788, 99])
+                engine.memory.values['src'][omitted] = None
+                before = copy.deepcopy((engine.memory.values, engine.scan_count, engine.time_ms))
+                with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+                    engine.step()
+                self.assertEqual((engine.memory.values, engine.scan_count, engine.time_ms), before)
+                engine.memory.write(f'Src[{omitted}]', omitted + 1)
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'), [0x04030201, expected, 99])
 
     def test_nonfinite_real_images_round_trip_without_quieting_signaling_nan(self):
         images = [0x7f800000, 0xff800000, 0xffc12345, 0x7f800001]
@@ -346,10 +385,9 @@ class NumericCopyTests(unittest.TestCase):
                           'CPS(Packet1.Child.Values[2],Dst[0],2);'],
                          dest_type='UDINT', dest=[5, 6, 7], mutate=mixed_word_record)
         e.memory.values['packet1']['Child']['Next'][0] = None
-        before = clipped.ClippedFillTests.snapshot(e)
-        with self.assertRaisesRegex(ModelError, 'known'):
-            e.step()
-        self.assertEqual(clipped.ClippedFillTests.snapshot(e), before)
+        e.step()
+        self.assertEqual(e.memory.read('Dst'), [133, None, 7])
+        self.assertEqual(e.memory.read('SpeedCommand'), 41)
 
     def test_ladder_narrow_source_alias_crosses_arrays_and_lreal_fields(self):
         e = self.checked(['COP(ByteView,Dst[0],4);'], dest_type='UDINT',

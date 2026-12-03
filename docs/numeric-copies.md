@@ -141,8 +141,12 @@ only determine actual transfer size at execution, including the 32768-byte cap.
 Zero length validates both live addresses but reads no numeric values.
 
 Full destination elements can be established from unknown values; partial
-elements still need known bytes to preserve. Mixed-type copies require known
-source values, while same-type copies retain their logical unknown propagation.
+elements still need known bytes to preserve. Same-type copies propagate
+logical unknowns. Mixed-type copies likewise mark a fully overwritten
+destination element unknown when every incoming byte comes from an omitted
+source value. If a destination element would combine known and unknown bytes,
+or an omitted source would only partly overwrite it, the copy faults before
+committing any writes.
 Aliased and AOI InOut/local regions use the same rules. Copy faults and later
 instruction faults restore earlier writes and AOI bindings within the advance;
 completed prescan remains a separate lifecycle boundary. AOI argument binding
@@ -155,8 +159,7 @@ aggregate layouts, synchronization or native fault/status/lifecycle claims.
 
 ## Floating-point bit patterns and rollback
 
-Uniform same-type copies retain logical unknown values. Mixed-type reads require known
-numeric source values. REAL and LREAL byte copies preserve signed zeros,
+Known REAL and LREAL byte copies preserve signed zeros,
 infinities, and the sign and payload of quiet or signaling NaNs. This includes
 partial destination writes, which use the existing bytes of the floating-point
 destination. For example, copying UDINT `16#7F80_0001` into a REAL and back

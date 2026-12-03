@@ -5168,7 +5168,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
             for key in ('tags','routines','scan','ms','task_schedule','routine_edits','trace'):self.assertEqual(after[key],before[key])
         fault('Unknown');self.post('write',{'tag':'SelectedLength[0]','value':4});fault('outside bounds')
         for tag,value in [('CopyIndex',0),('OutputIndex',0)]:self.post('write',{'tag':tag,'value':value})
-        fault('known integer');self.post('write',{'tag':'SelectedSource[0]','value':16909060});row=values(self.post('step',{'dt':10}))
+        fault('Unknown initial byte/value');self.post('write',{'tag':'SelectedSource[0]','value':16909060});row=values(self.post('step',{'dt':10}))
         self.assertEqual([row[f'SelectedBytes[{i}]'] for i in range(4)],[4,3,2,1]);self.assertEqual(row['SelectedRoundtrip[0]'],16909060);self.assertTrue(row['CopyMatches']);self.assertIsNone(row['SelectedBytes[4]']);self.assertIsNone(row['SelectedRoundtrip[1]'])
         self.post('write',{'tag':'IndexedCopy','value':False});self.post('write',{'tag':'CopyIndex','value':99});row=values(self.post('step',{'dt':10}));self.assertEqual(row['SelectedRoundtrip[0]'],16909060);self.assertFalse(row['CopyMatches'])
         self.assertIn('Structural',self.post('report',{})['numeric_copy']['selection'])

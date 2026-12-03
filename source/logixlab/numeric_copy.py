@@ -331,20 +331,39 @@ def execute(engine, specification):
             memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
-    raw = b''.join(encode(memory.at(source.key, path), kind, allow_nonfinite=True)
-                   for path, kind in zip(source_paths, source_types or repeat(source.dtype)))[:size]
-    store_numeric_bytes(memory, dest, raw, operation='numeric-copy')
+    raw = bytearray()
+    omitted = None
+    for path, kind in zip(source_paths, source_types or repeat(source.dtype)):
+        start = len(raw)
+        width = min(SIZES[kind], size - start)
+        value = memory.at(source.key, path, mutable=False)
+        if value is None:
+            if omitted is None:
+                omitted = bytearray(size)
+            omitted[start:start + width] = b'\x01' * width
+            raw.extend(bytes(width))
+        else:
+            raw.extend(encode(value, kind, allow_nonfinite=True)[:width])
+    store_numeric_bytes(memory, dest, raw, operation='numeric-copy', omitted=omitted)
 
 
-def store_numeric_bytes(memory, dest, raw, *, operation):
+def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
     writes = []
     offset = 0
     for path, kind in zip(dest.paths, dest.member_types or repeat(dest.dtype)):
         if offset == len(raw):
             break
         width = SIZES[kind]
-        chunk = raw[offset:offset + width]
+        start = offset
+        chunk = raw[start:start + width]
         offset += len(chunk)
+        if omitted is not None:
+            unknown_bytes = omitted.count(1, start, offset)
+            if unknown_bytes:
+                if unknown_bytes != width:
+                    raise ModelError('Numeric-copy cannot store omitted bytes in only part of a destination element')
+                writes.append((path, None))
+                continue
         if len(chunk) < width:
             try:
                 chunk += encode(memory.at(dest.key, path), kind, allow_nonfinite=True)[len(chunk):]
@@ -387,7 +406,7 @@ def description(project):
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
                 overlap='Uniform same-type copies propagate forward for COP and CPS; mixed-type windows capture source bytes before writing',
-                unknowns='Uniform same-type copies retain logical unknowns; mixed-type reads require known numeric source values',
+                unknowns='Uniform same-type copies retain logical unknowns. Mixed-type copies preserve a whole destination element as unknown when all its bytes are copied from omitted source values.',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
                 lreal='Eight-byte little-endian binary64 images; mixed numeric regions, partial bytes and logical same-type copies; no aggregate ABI or native synchronization claim',
                 selection='Structural numeric preflight; false/prescan skip live lengths, indices and values; true retains actual region and byte checks',

@@ -35,16 +35,17 @@ class CopySelectionTests(unittest.TestCase):
     @staticmethod
     def snapshot(e):return copy.deepcopy((e.memory.values,e.memory.frames,e.memory._resolved,e.addons.instances,e.scan_count,e.time_ms,e.scheduler_description(),e.trace))
 
-    def test_both_calls_skip_false_unknown_lengths_and_indices_then_require_actual_values(self):
+    def test_both_calls_skip_false_unknown_lengths_and_indices_then_copy_whole_cells(self):
         for op in ('COP','CPS'):
             e=self.checked([f'XIC(StartPB){op}(Src[Index],Dst[OutputIndex],Lengths[0]);']);e.step();self.assertEqual(e.memory.read('Dst'),[None]*3)
             e.memory.write('StartPB',True);before=self.snapshot(e)
             with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
             self.assertEqual(self.snapshot(e),before);e.memory.write('Lengths[0]',1);before=self.snapshot(e)
             with self.assertRaisesRegex(ModelError,'outside bounds'):e.step()
-            self.assertEqual(self.snapshot(e),before);e.memory.write('Index',0);e.memory.write('OutputIndex',0);before=self.snapshot(e)
-            with self.assertRaisesRegex(ModelError,'known integer'):e.step()
-            self.assertEqual(self.snapshot(e),before);e.memory.write('Src[0]',1065353216);e.step();self.assertEqual(e.memory.read('Dst'),[1.0,None,None])
+            self.assertEqual(self.snapshot(e),before)
+            e.memory.write('Index',0);e.memory.write('OutputIndex',0);e.step()
+            self.assertEqual(e.memory.read('Dst'),[None]*3)
+            e.memory.write('Src[0]',1065353216);e.step();self.assertEqual(e.memory.read('Dst'),[1.0,None,None])
 
     def test_all_nine_numeric_types_copy_exact_bytes_and_full_unknown_roundtrip(self):
         values={'SINT':-2,'INT':-1234,'DINT':-123456,'LINT':-9007199254740993,'USINT':254,'UINT':65000,'UDINT':4000000000,'ULINT':18446744073709551613,'REAL':1.25}
