@@ -244,3 +244,23 @@ same advance. Unreached branches leave live indices and values unevaluated.
 
 Chained operations and mixed arithmetic with ordinary numbers are outside
 this profile. Native Studio 5000 v35 behavior remains unverified.
+
+### Legacy LINT timestamps in Structured Text
+
+An explicit time/date tag or literal can select temporal arithmetic or a
+comparison. A typed time/date destination can also select a temporal
+assignment. In this profile, scalar LINT tags hold UTC nanoseconds and must
+fit the LDT calendar range. For example:
+
+```text
+LegacyNext := StartDate + LT#1ns;
+Elapsed := EndDate - LegacyStart;
+Done := LegacyNext > StartDate;
+```
+
+Assignments can copy a timestamp between LINT and DT/LDT or calculate a
+timestamp or duration with one addition or subtraction. A DT destination
+requires exact microseconds. A raw LINT source must have a known,
+calendar-valid value. A typed timestamp omitted from an export can carry
+through to a LINT destination when every possible result fits. Ordinary LINT
+arithmetic retains its signed integer semantics.

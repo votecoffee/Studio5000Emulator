@@ -290,8 +290,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     if destination_type not in TYPES and not TYPES.intersection(declared.values()) and not expression.temporal_types:return None
     if consumer not in ('CPT','CMP','FAL','ST'):raise ModelError('Unsupported temporal expression consumer')
     if not available(memory.project):raise ModelError('Temporal expressions require the v35 ControlLogix 5580 profile')
-    legacy_timestamps = consumer in ('CPT', 'CMP', 'FAL')
-    if consumer in ('CPT', 'FAL') and destination_type == 'LINT':
+    if destination_type == 'LINT':
         # The temporal operand has already selected the profile. Write LDT ticks into LINT.
         destination_type = 'LDT'
     condition = consumer == 'CMP' or (consumer == 'ST' and destination_type not in TYPES)
@@ -299,7 +298,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
         tree = expression.tree
         if not condition and tree[0] in ('ref', 'time_literal'):
             source_type = declared[tree[1]] if tree[0] == 'ref' else tree[2]
-            if not same_family(source_type, destination_type):
+            if not same_family('LDT' if source_type == 'LINT' else source_type, destination_type):
                 raise ModelError('ST time/date assignment requires a source from the same time/date family')
         else:
             operators = RELATIONS if condition else ('+', '-')
@@ -313,8 +312,8 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     try:
         memory.structural=True
         for ref,dtype in declared.items():
-            if dtype in TYPES or (legacy_timestamps and dtype == 'LINT'):
-                operand_type(memory, ref, scope, include_lint=legacy_timestamps)
+            if dtype in TYPES or dtype == 'LINT':
+                operand_type(memory, ref, scope, include_lint=True)
                 memory.read(ref, scope, allow_time=True)
                 types[ref] = 'date' if dtype in DATE_TYPES or dtype == 'LINT' else 'duration'
             elif condition and dtype=='BOOL':
@@ -543,6 +542,7 @@ def expression_description(project):
                 omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
                 omitted_expression_relations='CMP and FSC can resolve comparisons of time expressions when every intermediate stays in range and the possible values agree on the result.',
                 legacy_timestamp_relations='A time/date tag or typed literal selects the temporal CMP/FSC profile. Scalar LINT tags in that profile use UTC nanoseconds and require a known value in LDT calendar range.',
+                st_legacy_timestamps='Temporal ST copies, one-operation arithmetic assignments and direct relations support LINT timestamps as UTC nanoseconds in LDT range.',
                 legacy_timestamp_sources='Temporal CPT and FAL accept scalar LINT source tags as LDT nanoseconds. A reached raw timestamp must be known and in calendar range.',
                 legacy_timestamp_destination='A temporal tag or typed literal selects a scalar LINT destination for timestamp results stored as UTC nanoseconds in LDT range.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',

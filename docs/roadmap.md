@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Legacy LINT timestamps in Structured Text](time-date-conditions.md#legacy-lint-timestamps-in-structured-text)
+support exact copies, one-operation assignments and direct temporal comparisons.
+
 [Legacy LINT timestamps in CMP and FSC](time-date-conditions.md#comparing-legacy-lint-timestamps)
 use checked UTC nanoseconds when a time/date operand selects the temporal profile.
 

@@ -257,6 +257,80 @@ class StructuredTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('ResultTimes', allow_time=True), [None, ticks])
 
+    def test_legacy_timestamps_in_st_assignments_and_relations_use_exact_nanoseconds(self):
+        self.time_tag('Coarse', 'DT', 1)
+        self.time_tag('Readback', 'DT', 0)
+        self.time_tag('Fine', 'LDT', 0)
+        self.time_tag('Elapsed', 'LTIME', 0)
+        self.scalar_tags('LINT', Raw=1000, NextRaw=0, CopyRaw=0, SignedCounter=-5)
+        e = self.engine(
+            'Fine:=Raw+LT#1ns; NextRaw:=Coarse+LT#1ns; CopyRaw:=Coarse; '
+            'Readback:=Raw; Elapsed:=Fine-Raw; Done:=Raw<Fine; '
+            'IF Raw=Coarse THEN State:=7; END_IF; SignedCounter:=SignedCounter-1L;')
+        self.assertEqual(e.blockers, [])
+        e.step()
+        for name, expected in (('Fine', 1001), ('NextRaw', 1001), ('CopyRaw', 1000),
+                               ('Readback', 1), ('Elapsed', 1), ('SignedCounter', -6),
+                               ('Done', True), ('State', 7)):
+            self.assertEqual(e.memory.read(name, allow_time=True), expected, name)
+
+    def test_st_legacy_timestamp_faults_restore_indexed_writes_and_allow_retry(self):
+        self.time_tag('SavedTimes', 'DT', elements=(None, 3))
+        self.time_tag('RawInputs', 'LINT', elements=(None, 3000))
+        self.time_tag('RawOutputs', 'LINT', elements=(91, 99))
+        self.time_tag('Fine', 'LDT', 77)
+        tags = self.root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='RawView', TagType='Alias', AliasFor='RawInputs')
+        e = self.engine('IF Enable THEN RawOutputs[BitIndex]:=SavedTimes[Selector]+LT#1ns; '
+                        'Fine:=RawView[Selector]+LT#1ns; END_IF;')
+        self.assertEqual(e.blockers, [])
+        memory = e.memory
+        memory.write('Enable', False)
+        memory.write('Selector', 99)
+        memory.write('BitIndex', 1)
+        e.step()
+        self.assertEqual(memory.read('RawOutputs'), [91, 99])
+        memory.write('Enable', True)
+        for index, ticks, reason in ((99, None, 'outside bounds'), (0, None, 'Unknown.*RawView'),
+                                     (0, -1, 'LDT requires exact ticks')):
+            with self.subTest(index=index, ticks=ticks):
+                memory.write('Selector', index)
+                if ticks is not None:
+                    memory.write('RawInputs[0]', ticks)
+                before = copy.deepcopy((memory.values, e.scan_count, e.time_ms))
+                with self.assertRaisesRegex(ModelError, reason):
+                    e.step()
+                self.assertEqual((memory.values, e.scan_count, e.time_ms), before)
+
+        memory.write('RawInputs[0]', 1000)
+        e.step()
+        self.assertEqual(memory.read('RawOutputs'), [91, None])
+        self.assertEqual(memory.read('Fine', allow_time=True), 1001)
+        memory.write('Selector', 1)
+        e.step()
+        self.assertEqual(memory.read('RawOutputs'), [91, 3001])
+
+    def test_st_legacy_timestamp_assignment_enforces_result_family_and_precision(self):
+        self.time_tag('Coarse', 'DT', 1)
+        self.time_tag('Delay', 'LTIME', 10)
+        self.scalar_tags('LINT', Raw=1001)
+        for statement in ('Delay:=Raw;', 'Raw:=Coarse-Coarse;', 'Raw:=Delay;'):
+            with self.subTest(statement=statement):
+                e = self.engine(f'IF FALSE THEN {statement} END_IF;')
+                self.assertTrue(e.blockers)
+
+        for statement, diagnostic in (
+            ('Coarse:=Raw;', 'fractional ticks'),
+            ('Raw:=DT#1970-01-01-00:00:00-LT#1ns;', 'LDT requires exact ticks'),
+        ):
+            with self.subTest(statement=statement):
+                e = self.engine(f'State:=7; {statement}')
+                self.assertEqual(e.blockers, [])
+                before = copy.deepcopy(e.memory.values)
+                with self.assertRaisesRegex(ModelError, diagnostic):
+                    e.step()
+                self.assertEqual(e.memory.values, before)
+
     def test_temporal_nonretentive_assignment_and_late_fault_rollback(self):
         self.time_tag('Stamp', 'LDT', 777)
         e = self.engine(

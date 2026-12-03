@@ -316,7 +316,8 @@ class Structured:
                             tree=self.expression(n.expr).tree
                             if result!='bool' and not(tree[0]=='literal' and type(tree[1]) is int and tree[1] in (0,1)):raise ModelError('BOOL assignment requires BOOL or literal 0/1')
                         elif dtype in ('SINT','INT','DINT','REAL','LREAL',*WIDE_TYPES):
-                            if result!='number':raise ModelError('Numeric assignment requires a numeric expression')
+                            if result != 'number' and not (dtype == 'LINT' and result == 'temporal'):
+                                raise ModelError('Numeric assignment requires a numeric expression')
                         elif self.engine.project.string_capacity(dtype) is not None:
                             if result!='string':raise ModelError('String assignment requires a string expression')
                             tree=self.expression(n.expr).tree
@@ -428,7 +429,7 @@ class Structured:
                                 if st!=dtype:raise ModelError('ST string tag assignment currently requires matching declared types')
                                 self.memory.store(key,parts,copy.deepcopy(self.memory.read(tree[1],scope)))
                             else:self.memory.write_string(n.target,value,scope)
-                        elif value is None and dtype in time_values.TYPES:
+                        elif value is None and (dtype in time_values.TYPES or dtype == 'LINT'):
                             self.memory.store(key, parts, None)
                         else:
                             try:
