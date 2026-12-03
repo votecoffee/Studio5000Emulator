@@ -49,6 +49,41 @@ class BitTransferOperandTests(unittest.TestCase):
                     expected=int.from_bytes(expected.to_bytes(4,'little')[:bits//8],'little',signed=True)
                     self.assertEqual(e.memory.read('Results'),[None,expected,None],(source,dest,text))
 
+    def test_full_width_moves_propagate_omitted_source_bits_with_selected_indices(self):
+        for call, expected in (('MVM(Inputs[Index],-1,Results[Index])', 0x2345),
+                               ('BTD(Inputs[Index],8,Results[Index],0,16)', 0x0123)):
+            with self.subTest(call=call):
+                engine = self.checked([f'XIC(StartPB){call}OTE(RunLatch);'],
+                                      source='DINT', dest='INT', index=1)
+                memory = engine.memory
+                for index, value in enumerate((77, 91, 99)):
+                    memory.write(f'Results[{index}]', value)
+                engine.step()
+                self.assertEqual(memory.read('Results'), [77, 91, 99])
+                self.assertFalse(memory.read('RunLatch'))
+
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertEqual(memory.read('Results'), [77, None, 99])
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertEqual(memory.read('Inputs'), [None] * 3)
+
+                memory.write('Inputs[1]', 0x00012345)
+                engine.step()
+                self.assertEqual(memory.read('Results'), [77, expected, 99])
+
+    def test_full_writes_with_zero_fill_still_require_omitted_source_bits(self):
+        for call, source in (('MVM(Inputs[Index],-1,Results[Index])', 'SINT'),
+                             ('BTD(Inputs[Index],4,Results[Index],0,16)', 'INT')):
+            with self.subTest(call=call):
+                engine = self.checked(['MOV(77,SpeedCommand);', call + ';'],
+                                      source=source, dest='INT', value=0, index=1)
+                engine.memory.write('Results[1]', 91)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Inputs'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
     def test_partial_writes_require_old_destination_then_preserve_unselected_bits(self):
         for text in ('MVM(Inputs[Index],255,Results[Index]);','BTD(Inputs[Index],0,Results[Index],0,8);'):
             e=self.checked(['XIC(StartPB)'+text],index=1);e.step();e.memory.write('Inputs[1]',0x78);e.memory.write('StartPB',True)
@@ -62,9 +97,9 @@ class BitTransferOperandTests(unittest.TestCase):
         e.memory.write('StartPB',True);before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before)
-        e.memory.write('Masks[1]',-1);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e),before)
+        e.memory.write('Masks[1]',-1)
+        e.memory.write('Results[1]', 91)
+        e.step();self.assertEqual(e.memory.read('Results'),[None]*3)
         e.memory.write('Inputs[1]',0x12345678);e.step();self.assertEqual(e.memory.read('Results'),[None,0x12345678,None])
 
     def test_zero_mask_skips_values_but_enabled_calls_still_check_addresses(self):

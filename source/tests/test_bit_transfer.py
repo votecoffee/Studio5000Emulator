@@ -176,7 +176,7 @@ class BitTransferTests(unittest.TestCase):
             self.assertTrue(self.engine([rung],mutate=aggregate).blockers)
 
     def test_late_unknown_read_rolls_back_earlier_moves_and_scheduler(self):
-        e=self.checked(['MVM(12,-1,Dest);','BTD(Source,0,SpeedCommand,0,32);'])
+        e=self.checked(['MVM(12,-1,Dest);','BTD(Source,0,SpeedCommand,0,31);'])
         e.memory.values['source']=None;before=copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(e.memory.values,before);self.assertEqual(e.scheduler_description()['tasks'][0]['executions'],0)

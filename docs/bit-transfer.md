@@ -63,12 +63,15 @@ controller profiles retain their prior validation path.
 
 A partial write requires the preserved destination bits to be known. A full
 replacement can establish an unknown destination, and a zero MVM mask is a
-no-op. Other reached unknown source/mask reads and invalid indirect references
-stop and roll back the whole simulation advance, including earlier changes and
-task scheduling state and existing AOI bindings. Calculations, zero extension,
-mask/field selection, overlap capture and clipping are unchanged. This is the
-existing emulator fault policy, separate
-from native controller major/minor faults and math flags.
+no-op.
+
+In the v35 5580 model, an omitted source makes the entire destination unknown
+when every destination bit is copied from that source. For example,
+`BTD(Input,8,Result,0,16)` can copy an omitted DINT field to an INT result.
+An omitted source combined with preserved or zero-filled bits still causes a
+scan rollback. The same applies to required unknown masks and invalid indirect
+references. The rollback restores earlier changes, task scheduling and AOI
+bindings. These omitted-value rules describe emulator behavior.
 
 ## Bit Lab
 

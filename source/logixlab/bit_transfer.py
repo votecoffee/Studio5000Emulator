@@ -2,7 +2,7 @@
 import re
 
 from .integer_math import CONTROLLERS, dint_radix
-from .model import ModelError, literal
+from .model import ModelError, UnknownValueError, literal
 
 INSTRUCTIONS = frozenset(('MVM', 'BTD'))
 WIDTHS = {'SINT': 8, 'INT': 16, 'DINT': 32}
@@ -98,9 +98,17 @@ def execute(memory, op, power, scope):
     source_mask = mask
     if radix and op.name == 'MVM':
         source_mask &= (1 << source_width) - 1
-    source = unsigned(memory, op.args[0], scope, source_width, radix=radix) if source_mask else 0
-    bits = (source >> source_bit) << dest_bit
     full = (1 << dest_width) - 1
+    try:
+        source = unsigned(memory, op.args[0], scope, source_width, radix=radix) if source_mask else 0
+    except UnknownValueError:
+        if not radix or mask != full or source_bit + dest_width > source_width:
+            raise
+        # Every destination bit comes from omitted source data.
+        key, parts, _ = memory.check_writable(op.args[2], scope)
+        memory.store(key, parts, None)
+        return True
+    bits = (source >> source_bit) << dest_bit
     dest = 0 if mask == full else unsigned(memory, op.args[2], scope, dest_width)
     result = ((dest & ~mask) | (bits & mask)) & full
     if result >= 1 << (dest_width - 1):
@@ -115,6 +123,7 @@ def description():
                 mixed_widths='Zero-fill; preserve destination bits outside the selected mask/field',
                 preflight='v35 ControlLogix 5580 checks declared scalar types/shapes, index grammar, permissions and immediate bounds without saved dynamic indices',
                 selection='False/prescan skip values/indices; enabled calls check addresses first. A zero MVM mask skips values, and v35 5580 MVM can write zero-filled bits without reading the narrower source. Full writes establish unknowns; partial writes require old bits.',
+                omitted_sources='v35 5580 full-width writes propagate an omitted source when every destination bit comes from it.',
                 btd_fields='Immediate source/destination bit within declared width; length 1..32',
                 btd_excess='Source high bits zero-filled; destination excess discarded without array wrap',
                 native_math_status=False, native_fault_classification=False)

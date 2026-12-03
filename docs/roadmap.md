@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder MVM and BTD](bit-transfer.md#unknown-values-and-faults) can propagate an
+omitted source when it supplies every destination bit.
+
 [Mixed-width COP/CPS](numeric-copies.md#operand-selection) propagate omitted bytes
 when they fill an entire destination element. Partial unknown writes roll back.
 
