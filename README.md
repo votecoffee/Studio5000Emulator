@@ -149,6 +149,8 @@ Try IntegerStringEnabled with IntegerStringIndex=1 in **Wide expression lab**.
 [Time/date conditions](docs/time-date-conditions.md) also add exact temporal tag
 relations to CMP/FSC, including BOOL and string checks. Direct temporal
 operands use the declared range and tick precision when a value is omitted.
+[Legacy LINT timestamps](docs/time-date-conditions.md#comparing-legacy-lint-timestamps)
+are accepted when a time/date operand selects a temporal CMP or FSC condition.
 [Arithmetic comparisons](docs/time-date-conditions.md#comparing-arithmetic-expressions-with-omitted-operands)
 can also resolve when every possible time value gives the same answer.
 Try TemporalEnabled

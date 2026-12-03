@@ -38,6 +38,19 @@ For example, two aliases of the same omitted date compare equal. An omitted
 TIME32 still compares less than LT#1h, and it cannot equal LT#1ns because it
 stores whole microseconds. Unresolved comparisons still fault.
 
+### Comparing legacy LINT timestamps
+
+A time/date tag or typed literal selects the temporal CMP or FSC profile.
+In that profile, scalar LINT tags represent UTC nanoseconds and must contain a
+known value in the LDT calendar range. For example,
+`CMP(LegacyStamp>StartDate)` compares a legacy LINT with a DT at nanosecond
+precision. `CMP((LegacyStamp-PreviousStamp)>T#10ms)` compares the elapsed time
+between two legacy timestamps with a typed duration.
+
+An omitted DT can still compare unequal to a known legacy timestamp that falls
+between microsecond ticks. Pure numeric LINT conditions keep their signed
+integer semantics.
+
 ### Comparing arithmetic expressions with omitted operands
 
 CMP and FSC can resolve a comparison of time or date expressions when every

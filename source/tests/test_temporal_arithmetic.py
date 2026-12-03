@@ -800,6 +800,73 @@ class TemporalArithmeticTests(unittest.TestCase):
                     e.step()
                     self.assertEqual(e.memory.read('RunLatch'), expected)
 
+    def test_cmp_uses_legacy_lint_timestamps_when_a_time_operand_selects_the_profile(self):
+        for expression, other, values, expected in (
+            ('Source>Mask', 'DT', (STAMP + 1, STAMP // 1000, 0), True),
+            ('Mask<Source', 'DT', (STAMP + 1, STAMP // 1000, 0), True),
+            ('Source=Mask', 'DT', (STAMP + 1, STAMP // 1000, 0), False),
+            ('(Source-Mask)=LT#1ns', 'LINT', (STAMP + 1, STAMP, 0), True),
+            ('(Source+LT#1ns)>LDT#2026-01-01-00:00:00.000_001_000',
+             'DINT', (STAMP, 0, 0), True),
+            ('Source<Mask', 'LINT', (-5, -1, 0), True),
+        ):
+            with self.subTest(expression=expression, other=other):
+                e = self.make([f'CMP({expression})OTE(RunLatch);'], source='LINT', other=other,
+                              values=values)
+                e.step()
+                self.assertEqual(e.memory.read('RunLatch'), expected)
+
+    def test_cmp_omission_inference_requires_known_calendar_valid_raw_lint(self):
+        for expression, can_infer in (('Source<>Mask', True), ('(Source-Mask)<>T#0us', False)):
+            with self.subTest(expression=expression):
+                e = self.make([f'CMP({expression})OTE(RunLatch);'],
+                              source='LINT', other='DT', values=(STAMP + 1, 0, 0))
+                memory = e.memory
+                memory.values['mask'] = None
+                if can_infer:
+                    e.step()
+                    self.assertTrue(memory.read('RunLatch'))
+                else:
+                    # DT could be far enough from the known LINT to overflow a duration.
+                    self.fault(e, 'Unknown.*Mask')
+                memory.write('Mask', STAMP // 1000)
+                memory.values['source'] = None
+                self.fault(e, 'Unknown.*Source')
+                memory.write('Source', -1)
+                self.fault(e, 'LDT requires exact ticks')
+                memory.write('Source', STAMP + 1)
+                e.step()
+                self.assertTrue(memory.read('RunLatch'))
+
+    def test_fsc_legacy_timestamps_find_first_match_after_retry(self):
+        def fields(root):
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='LegacyQueue', TagType='Alias', AliasFor='Queue')
+
+        e = self.make([
+            'XIC(StartPB)FSC(Ctl,?,?,ALL,LegacyQueue[Ctl.POS]>DT#2026-01-01-00:00:00.000_001);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='LINT', file=True, queue=(STAMP, STAMP + 1, STAMP + 2, STAMP + 3, 99),
+            change=fields)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertFalse(memory.read('Ctl.FD'))
+        memory.write('StartPB', True)
+        self.fault(e, 'Unknown.*LegacyQueue')
+        memory.write('Queue[1]', -1)
+        self.fault(e, 'LDT requires exact ticks')
+        memory.write('Queue[1]', STAMP + 1)
+        memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertFalse(memory.read('Ctl.FD'))
+        memory.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 1)
+        self.assertTrue(memory.read('Ctl.FD'))
+
     def test_cmp_with_omitted_arithmetic_validates_both_live_operands(self):
         from test_time_values import TimeValueTests
 
