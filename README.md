@@ -516,7 +516,9 @@ detached snapshots and typed clearing in FIFO/LIFO storage.
 [Numeric queue conversions](docs/queue-conversions.md) let ladder FIFO/LIFO
 load and unload different SINT/INT/DINT/REAL types. DINT-range REAL results
 can round and narrow to SINT or INT while retaining math flags, edge behavior,
-and rollback. **Control lab** includes an example for both queues and stacks.
+and rollback. [Numeric FFU](docs/control-operations.md#fifo-pair) can shift
+omitted inactive slots while unloading known data. **Control lab** includes
+an example for both queues and stacks.
 
 [Clipped numeric fills](docs/clipped-fills.md) let FLL stop oversized requests
 at the selected array boundary. Ladder [FLL starting at a numeric UDT member](docs/clipped-fills.md#unpadded-numeric-udt-base-tags)

@@ -400,10 +400,10 @@ def _shift_words(memory, op, scope, length):
     return unloaded
 
 
-def _unload(memory, dest, scope, key, paths, dtype):
+def _unload(memory, dest, scope, key, paths, dtype, position):
     # The destination index can read the queue after it moves. Retain the
     # original elements during validation so a bounds error can restore them.
-    previous, values = fifo_values.capture_slots(memory, key, paths, dtype)
+    previous, values = fifo_values.capture_slots(memory, key, paths, dtype, position)
     for path,value in zip(paths,values[1:]+[fifo_values.zero(memory,dtype)]):
         memory.store(key,path,value)
     try:
@@ -460,7 +460,7 @@ def _fifo_transfer(memory, op, scope, obj, length, position, loading):
     elif position == 0:
         fifo_values.write(memory,a[1],scope,dtype,fifo_values.zero(memory,dtype))
     else:
-        _unload(memory,a[1],scope,key,paths,dtype)
+        _unload(memory,a[1],scope,key,paths,dtype,position)
         obj['POS'] -= 1
     obj.update(_fifo_status(*_fifo_cursor(obj)))
 
@@ -480,6 +480,7 @@ def description():
                 fifo='SINT/INT/DINT/REAL plus qualified v35 5580 mixed numeric payloads and matching TIMER/COUNTER/CONTROL/PID, strings and explicit UDTs; rising EN/EU, saved LEN/POS, selected-member bounds',
                 numeric_conversions='v35 5580 RLL FFL/FFU/LFL/LFU: signed integer extension, low-bit narrowing, float32 REAL and nearest-even rounding. SINT/INT keep the low bits of a rounded DINT-range REAL payload.',
                 numeric_selection='Bounded DINT/finite REAL load immediates; structural payload preflight, lazy edge reads, complete unknown writes and whole-advance rollback',
+                fifo_shift='v35 5580 numeric FFU requires known occupied slots and shifts omitted inactive slots as unknown through the configured window.',
                 fifo_empty='Empty unload checks the configured LEN without building slot paths and writes a typed zero element once per qualified rising edge',
                 load_position='v35 5580 FFL/LFL check start + POS on the load edge. A reached missing slot raises Type 4 Code 20 and sets ER if it exceeds a member boundary.',
                 aggregate_values='Whole logical basic records/strings/UDTs including backing bytes; unknown represented fields remain unknown; no private instruction histories or native byte-layout claim',

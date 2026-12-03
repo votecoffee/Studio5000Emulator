@@ -3,7 +3,7 @@
 The v35 ControlLogix 5580 software profile supports different numeric payload
 and array types in ladder `FFL`, `FFU`, `LFL` and `LFU`. Each operand may be a
 scalar SINT, INT, DINT or REAL element. Existing array/CONTROL bounds, edge
-latches, saved LEN/POS, unknown-value requirements and rollback still apply.
+latches, saved LEN/POS and rollback still apply.
 Other controller/firmware profiles retain their matching-type numeric rules.
 
 ## Conversion rules
@@ -43,8 +43,10 @@ permissions without reading saved payload values or dynamic indices. False,
 held and full-load paths skip unused payloads. A data-moving edge checks the
 actual selected source/destination; complete writes can establish unknown
 array elements or scalar destinations. Empty unload still requires a valid
-destination address and array region. Existing FIFO whole-region reads and
-LIFO selected-slot reads retain their separate requirements.
+destination address and array region. A nonempty FFU shifts the full LEN
+window. Omitted values in inactive slots at or beyond POS remain unknown as
+they shift. The occupied slots still require saved values or runtime writes.
+LFU reads the selected top slot.
 
 Required unknowns, invalid selected indices, excluded REAL results and later
 instruction failures roll back values, CONTROL state, AOI bindings, trace,

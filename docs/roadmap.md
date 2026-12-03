@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Numeric FFU](control-operations.md#fifo-pair) shifts omitted inactive slots
+as unknown while unloading known queued values.
+
 [Controller change-detection GSV](controller-gsv.md#destinations-and-execution)
 can populate omitted LINT and DINT destinations, and checks live indices only
 when the call executes.

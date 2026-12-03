@@ -56,6 +56,36 @@ class NumericQueueTests(unittest.TestCase):
                         e.step();e.memory.values['outgoing']=None;e.memory.write('StartPB',True);e.step()
                         self.assertEqual(e.memory.read('Outgoing'),result);self.assertEqual(e.memory.read('Queue'),[0,0,0,99]);self.assertEqual(e.memory.read('Ctl.POS'),0)
 
+    def test_fifo_unload_shifts_omitted_inactive_slots_and_converts_only_the_head(self):
+        def omit_inactive(root):
+            array = root.find('Controller/Tags/Tag[@Name="Queue"]/Data/Array')
+            array.remove(array.find('Element[@Index="[3]"]'))
+
+        for dtype, dest_type, values, expected in (
+            ('DINT', 'REAL', (77, 11, 22, 55, 99), (11.0, 22.0, 0.0)),
+            ('REAL', 'INT', (77, 3.5, -2.5, 55, 99), (4, -2, 0)),
+        ):
+            with self.subTest(dtype=dtype, dest_type=dest_type):
+                engine = self.checked(['XIC(PartSensor)FFU(Queue[1],Outgoing,Ctl,?,?);'],
+                                      dtype=dtype, dest_type=dest_type, length=3, position=2,
+                                      queue=values, mutate=omit_inactive)
+                memory = engine.memory
+                engine.step()
+                self.assertEqual(memory.read('Queue'), [*values[:3], None, values[4]])
+
+                for remaining, output, queue in (
+                    (1, expected[0], [77, values[2], None, 0, 99]),
+                    (0, expected[1], [77, None, 0, 0, 99]),
+                    (0, expected[2], [77, None, 0, 0, 99]),
+                ):
+                    fixtures.ControlOperationTests.pulse(engine, 'PartSensor')
+                    self.assertEqual(memory.read('Outgoing'), output)
+                    self.assertEqual(memory.read('Ctl.POS'), remaining)
+                    self.assertEqual(memory.read('Queue'), queue)
+                    engine.step()
+                    self.assertEqual(memory.read('Ctl.POS'), remaining)
+                    self.assertEqual(memory.read('Queue'), queue)
+
     def test_float32_integer_precision_and_nearest_even_rounding(self):
         for value,expected in ((16777217,16777216.0),(-16777217,-16777216.0)):
             e=self.checked(['XIC(StartPB)FFL(Incoming,Queue[0],Ctl,?,?);'],dtype='REAL',source=value,length=2)

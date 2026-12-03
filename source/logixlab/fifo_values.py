@@ -1,4 +1,6 @@
 """Logical basic-record/STRING/UDT queue copies and qualified narrow numeric conversions."""
+from itertools import chain
+
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix
 from .model import ModelError,coerce,INT_BITS
 from . import numeric_storage, time_values
@@ -62,18 +64,28 @@ def read(memory,ref,scope,dtype):
     return require_record(memory.read(ref,scope,mutable=False))
 
 
-def capture_slots(memory, key, paths, dtype):
+def capture_slots(memory, key, paths, dtype, occupied):
     """Return original slot values for undo and checked payloads for the move."""
-    cells = memory.read_cells(key, paths)
     if aggregate(dtype):
-        records = [require_record(value) for value in cells]
+        records = [require_record(value) for value in memory.read_cells(key, paths)]
         return records, records
 
     previous, payloads = [], []
     qualified = numeric_storage.available(memory.project)
+    if qualified:
+        # Only occupied slots are queued payloads. Carry omissions in the rest
+        # of the configured window through the same-type shift as stored.
+        active = memory.read_cells(key, paths[:occupied])
+        inactive = (memory.at(key, path, mutable=False) for path in paths[occupied:])
+        cells = chain(active, inactive)
+    else:
+        cells = memory.read_cells(key, paths)
     for value in cells:
         previous.append(value)
-        payloads.append(convert_numeric(value, dtype, dtype) if qualified else coerce(value, dtype))
+        if value is None:
+            payloads.append(None)
+        else:
+            payloads.append(convert_numeric(value, dtype, dtype) if qualified else coerce(value, dtype))
     return previous, payloads
 
 

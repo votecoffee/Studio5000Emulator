@@ -229,8 +229,8 @@ class ControlOperationTests(unittest.TestCase):
                 self.assertIs(type(fault.exception.__cause__), ModelError)
                 self.assertEqual(e.memory.values, before)
 
-    def test_fifo_unload_unknown_data_rolls_back_prior_rungs_and_control(self):
-        e=self.checked(['MOV(7,SpeedCommand);','XIC(PartSensor)FFU(Queue[0],Outgoing,Ctl,?,?);'],length=3,position=1)
+    def test_fifo_unload_unknown_occupied_slot_rolls_back_prior_rungs_and_control(self):
+        e=self.checked(['MOV(7,SpeedCommand);','XIC(PartSensor)FFU(Queue[0],Outgoing,Ctl,?,?);'],length=3,position=2)
         e.step();e.memory.values['queue'][1]=None;e.memory.write('PartSensor',True);before=copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(e.memory.values,before)
