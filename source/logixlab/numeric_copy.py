@@ -1,5 +1,5 @@
 """Bounded little-endian numeric COP/CPS regions, without aggregate ABI guesses."""
-from itertools import islice, repeat
+from itertools import repeat
 import math
 import re
 import struct
@@ -197,24 +197,19 @@ def record_slots(value, schema, start, path=()):
         yield from record_slots(value[name], fields[name], child_start, path + (name,))
 
 
-def record_window(memory, key, parts, dtype, length, *, by_bytes):
-    field_types = COPY_RECORD_FIELDS if by_bytes else FOUR_BYTE_FIELDS
-    if not length or dtype not in field_types or not any(isinstance(part, str) for part in parts):
+def record_window(memory, key, parts, dtype, length):
+    if not length or dtype not in COPY_RECORD_FIELDS or not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key, field_types=field_types)
+    layout = base_record_fields(memory, key, field_types=COPY_RECORD_FIELDS)
     if layout is None:
         return
 
-    slots = record_slots(memory.values[key], layout, parts)
-    if by_bytes:
-        selected = []
-        for path, kind in slots:
-            selected.append((path, kind))
-            length -= SIZES[kind]
-            if length <= 0:
-                break
-    else:
-        selected = list(islice(slots, length))
+    selected = []
+    for path, kind in record_slots(memory.values[key], layout, parts):
+        selected.append((path, kind))
+        length -= SIZES[kind]
+        if length <= 0:
+            break
     if not selected or selected[0][0][:len(parts)] != parts or selected[0][1] != dtype:
         raise ModelError('Numeric window start does not match a declared record slot')
     return selected
@@ -252,17 +247,15 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, length, *, writable=False, base_tag=False, by_bytes=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
-        slots = record_window(memory, key, parts, dtype, length, by_bytes=by_bytes)
+        slots = record_window(memory, key, parts, dtype, byte_length)
         if slots is not None:
             paths, members = zip(*slots)
             return NumericWindow(key, list(paths), dtype, members)
-    count = length
-    if by_bytes:
-        width = SIZES[dtype]
-        count = (length + width - 1) // width
+    width = SIZES[dtype]
+    count = (byte_length + width - 1) // width
     return NumericWindow(key, logical_paths(parts, candidate, count), dtype)
 
 
@@ -276,8 +269,8 @@ def plan(engine,op,scope,count,*,ladder=False):
     requested=count*SIZES[dt]
     base_tag = ladder and scope not in memory.frames
     limit = min(requested, MAX_BYTES + 1)
-    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag, by_bytes=True)
-    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag, by_bytes=True)
+    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag)
+    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -342,17 +335,23 @@ def execute(engine, specification):
 
     raw = b''.join(encode(memory.at(source.key, path), kind, allow_nonfinite=True)
                    for path, kind in zip(source_paths, source_types or repeat(source.dtype)))[:size]
+    store_numeric_bytes(memory, dest, raw, operation='numeric-copy')
+
+
+def store_numeric_bytes(memory, dest, raw, *, operation):
     writes = []
     offset = 0
-    for path, kind in zip(dest_paths, dest_types or repeat(dest.dtype)):
+    for path, kind in zip(dest.paths, dest.member_types or repeat(dest.dtype)):
+        if offset == len(raw):
+            break
         width = SIZES[kind]
         chunk = raw[offset:offset + width]
-        offset += width
+        offset += len(chunk)
         if len(chunk) < width:
             try:
                 chunk += encode(memory.at(dest.key, path), kind, allow_nonfinite=True)[len(chunk):]
             except ModelError as error:
-                raise ModelError('Partial numeric-copy destination must be known') from error
+                raise ModelError(f'Partial {operation} destination must be known') from error
         writes.append((path, decode(chunk, kind, allow_nonfinite=True)))
     for path, value in writes:
         memory.store(dest.key, path, value)

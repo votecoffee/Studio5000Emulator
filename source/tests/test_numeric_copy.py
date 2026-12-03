@@ -13,6 +13,7 @@ import test_clipped_fills as clipped
 from test_st_timers import logic
 
 mixed_word_record = clipped.ClippedFillTests.mixed_word_record
+narrow_record = clipped.narrow_record
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -26,49 +27,6 @@ def tag(parent,name,dtype,value,*,dims=None):
         for indices,item in zip(itertools.product(*(range(d) for d in dims)),value,strict=True):
             E.SubElement(E.SubElement(a,'Element',Index='['+','.join(map(str,indices))+']'),'DataValue',DataType=dtype,Value=str(item))
     return t
-
-
-def narrow_record(root, *, padded=None):
-    controller = root.find('Controller')
-    tags = controller.find('Tags')
-    types = controller.find('DataTypes')
-    fields = [
-        ('Header', 'SINT', -5), ('Code', 'USINT', 240), ('Status', 'INT', -1234),
-        ('Flags', 'UINT', 0x1234), ('Limit', 'INT', 0x5678), ('Bytes', 'SINT', [-1, 2, 3, 4]),
-        ('Words', 'INT', [0x1122, -32767]), ('Double', 'LREAL', 1.0),
-        ('Marker', 'DINT', 777), ('Spare', 'UDINT', 0x11223344),
-    ]
-    if padded == 'array start':
-        fields.insert(2, fields.pop(5))
-    if padded == 'array end':
-        fields[5:6] = [('Bytes', 'SINT', [-1, 2, 3]), ('ByteGuard', 'SINT', 4)]
-
-    members = E.SubElement(E.SubElement(types, 'DataType', Name='NumericCell', Class='User'), 'Members')
-    for name, dtype, value in fields:
-        dimension = len(value) if isinstance(value, list) else 0
-        E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=str(dimension))
-    envelope = E.SubElement(E.SubElement(types, 'DataType', Name='NumericEnvelope', Class='User'), 'Members')
-    for name, dtype, dimension in (('Lead', 'LINT', '0'), ('Cells', 'NumericCell', '2'), ('Tail', 'LINT', '0')):
-        E.SubElement(envelope, 'Member', Name=name, DataType=dtype, Dimension=dimension)
-
-    packet = E.SubElement(tags, 'Tag', Name='Packet', DataType='NumericEnvelope', TagType='Base')
-    data = E.SubElement(packet, 'Data', Format='Decorated')
-    record = E.SubElement(data, 'Structure', DataType='NumericEnvelope')
-    E.SubElement(record, 'DataValueMember', Name='Lead', DataType='LINT', Value='123')
-    cells = E.SubElement(record, 'ArrayMember', Name='Cells', DataType='NumericCell', Dimensions='2')
-    for i in range(2):
-        cell = E.SubElement(E.SubElement(cells, 'Element', Index=f'[{i}]'), 'Structure', DataType='NumericCell')
-        for name, dtype, value in fields:
-            if isinstance(value, list):
-                array = E.SubElement(cell, 'ArrayMember', Name=name, DataType=dtype, Dimensions=str(len(value)))
-                for j, scalar in enumerate(value):
-                    E.SubElement(array, 'Element', Index=f'[{j}]', Value=str(scalar))
-            else:
-                saved = value + i * 1000 if name == 'Marker' else value
-                E.SubElement(cell, 'DataValueMember', Name=name, DataType=dtype, Value=str(saved))
-    E.SubElement(record, 'DataValueMember', Name='Tail', DataType='LINT', Value='999')
-    byte_index = 2 if padded == 'array end' else 3
-    E.SubElement(tags, 'Tag', Name='ByteView', TagType='Alias', AliasFor=f'Packet.Cells[0].Bytes[{byte_index}]')
 
 
 class NumericCopyTests(unittest.TestCase):

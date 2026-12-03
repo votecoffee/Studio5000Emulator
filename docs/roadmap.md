@@ -1849,10 +1849,10 @@ widths and bit boundaries.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 
-[Ladder FLL](clipped-fills.md#32-bit-udt-base-tags) accepts DINT and REAL
-member starts in qualified records. It repeats the converted byte pattern
-through later DINT, UDINT and REAL members until the base-tag boundary,
-including nested records and record arrays.
+[Ladder FLL](clipped-fills.md#unpadded-numeric-udt-base-tags) accepts SINT,
+INT, DINT and REAL member starts in unpadded numeric records. It repeats the
+converted byte pattern across mixed-width fields and preserves unwritten bytes
+when the fill ends inside a field.
 [Whole-record ladder FLL](aggregate-fill.md#32-bit-record-patterns) repeats an
 unconverted DINT or REAL pattern over selected 32-bit UDT records and clips to
 the selected record array or member boundary.

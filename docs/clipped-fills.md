@@ -11,25 +11,27 @@ For a five-element Values array, this fills elements 3 and 4. Earlier elements
 stay unchanged. A scalar destination receives one value even if the requested
 length is larger. Whole-array starts and fully selected one/two/three-dimensional
 starts use row-major order. Member arrays use their own boundary outside the
-32-bit ladder profile below.
+unpadded ladder profile below.
 
 <a id="flat-dint-base-tags"></a>
+<a id="32-bit-udt-base-tags"></a>
 
-## 32-bit UDT base tags
+## Unpadded numeric UDT base tags
 
-In v35 ControlLogix 5580 ladder, a fill can start at a DINT or REAL member of
-an explicit UDT whose fields are all DINT, UDINT or REAL. The model supports
+In v35 ControlLogix 5580 ladder, a fill can start at a SINT, INT, DINT or REAL
+member of an [unpadded numeric UDT](numeric-copies.md#ladder-mixed-width-udt-members).
+It can reach later fields of any supported numeric width. The model supports
 eight levels of nested records, one-dimensional member arrays and up to three
 dimensions on the base-tag array. FLL follows declaration order for members
 and row-major order for arrays. It stops at the end of the resolved base tag.
 An alias uses its backing tag.
 
-The model converts the source to the selected member's type once. It repeats
-that four-byte pattern through the fill window and decodes each slot using its
-declared type. For example, starting at a REAL member with source 1 writes
-1.0 there and writes the value 1065353216 to a following DINT member reached
-by the fill. A later UDINT member can receive the same pattern. UDINT remains
-outside the documented direct FLL operand types.
+The model converts the source to the selected member's type once and repeats
+that byte pattern. Length times the starting member's width determines the
+requested byte count. For example, starting at a REAL member with source 1
+writes 1.0 there and writes 1065353216 to a following DINT reached by the
+fill. A fill starting at a SINT can end partway into a following INT, which
+keeps its high byte. Partially filled fields need known prior bytes.
 
 In a record with `Head`, `Values[3]` and `Tail`, `FLL(7,Packet.Values[1],3)`
 writes `Values[1]`, `Values[2]` and `Tail`. For a record array,
@@ -41,8 +43,8 @@ can continue into the next nested row or the following enclosing member. The
 start may use a live index.
 
 The model combines the base-tag limit and array memory order from installed v35
-help topics 14512 and 14461 with the [32-bit field layout used by COP/CPS](numeric-copies.md#ladder-32-bit-udt-members).
-Records with other field types, AOIs and the emulator's ST extension use the
+help topics 14512 and 14461 with the [numeric layout used by COP/CPS](numeric-copies.md#ladder-mixed-width-udt-members).
+Padded or unsupported layouts, AOIs and the emulator's ST extension use the
 logical member boundary. Native controller execution and partial effects remain
 unverified.
 

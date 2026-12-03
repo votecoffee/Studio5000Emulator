@@ -2,6 +2,7 @@
 import copy
 from itertools import product
 import math
+import struct
 import unittest
 from xml.etree import ElementTree as E
 
@@ -16,6 +17,49 @@ def deepcopy_members(source, offset):
         if number.get('Value') is not None:
             number.set('Value', str(int(number.get('Value')) + offset))
     return record
+
+
+def narrow_record(root, *, padded=None):
+    controller = root.find('Controller')
+    tags = controller.find('Tags')
+    types = controller.find('DataTypes')
+    fields = [
+        ('Header', 'SINT', -5), ('Code', 'USINT', 240), ('Status', 'INT', -1234),
+        ('Flags', 'UINT', 0x1234), ('Limit', 'INT', 0x5678), ('Bytes', 'SINT', [-1, 2, 3, 4]),
+        ('Words', 'INT', [0x1122, -32767]), ('Double', 'LREAL', 1.0),
+        ('Marker', 'DINT', 777), ('Spare', 'UDINT', 0x11223344),
+    ]
+    if padded == 'array start':
+        fields.insert(2, fields.pop(5))
+    if padded == 'array end':
+        fields[5:6] = [('Bytes', 'SINT', [-1, 2, 3]), ('ByteGuard', 'SINT', 4)]
+
+    members = E.SubElement(E.SubElement(types, 'DataType', Name='NumericCell', Class='User'), 'Members')
+    for name, dtype, value in fields:
+        dimension = len(value) if isinstance(value, list) else 0
+        E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=str(dimension))
+    envelope = E.SubElement(E.SubElement(types, 'DataType', Name='NumericEnvelope', Class='User'), 'Members')
+    for name, dtype, dimension in (('Lead', 'LINT', '0'), ('Cells', 'NumericCell', '2'), ('Tail', 'LINT', '0')):
+        E.SubElement(envelope, 'Member', Name=name, DataType=dtype, Dimension=dimension)
+
+    packet = E.SubElement(tags, 'Tag', Name='Packet', DataType='NumericEnvelope', TagType='Base')
+    data = E.SubElement(packet, 'Data', Format='Decorated')
+    record = E.SubElement(data, 'Structure', DataType='NumericEnvelope')
+    E.SubElement(record, 'DataValueMember', Name='Lead', DataType='LINT', Value='123')
+    cells = E.SubElement(record, 'ArrayMember', Name='Cells', DataType='NumericCell', Dimensions='2')
+    for i in range(2):
+        cell = E.SubElement(E.SubElement(cells, 'Element', Index=f'[{i}]'), 'Structure', DataType='NumericCell')
+        for name, dtype, value in fields:
+            if isinstance(value, list):
+                array = E.SubElement(cell, 'ArrayMember', Name=name, DataType=dtype, Dimensions=str(len(value)))
+                for j, scalar in enumerate(value):
+                    E.SubElement(array, 'Element', Index=f'[{j}]', Value=str(scalar))
+            else:
+                saved = value + i * 1000 if name == 'Marker' else value
+                E.SubElement(cell, 'DataValueMember', Name=name, DataType=dtype, Value=str(saved))
+    E.SubElement(record, 'DataValueMember', Name='Tail', DataType='LINT', Value='999')
+    byte_index = 2 if padded == 'array end' else 3
+    E.SubElement(tags, 'Tag', Name='ByteView', TagType='Alias', AliasFor=f'Packet.Cells[0].Bytes[{byte_index}]')
 
 
 class ClippedFillTests(unittest.TestCase):
@@ -256,6 +300,62 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet1.Tail'), -2147483648)
         self.assertEqual(memory.read('Packet1.Rows[1].Next[0]'), 344.0)
         self.assertEqual(memory.read('Fills'), [11, 22, 33, 44, 55])
+
+    def test_narrow_fill_uses_the_starting_width_and_preserves_partial_int_bytes(self):
+        engine = self.checked(['FLL(Source,ByteView,4);'], value=0x12345678, mutate=narrow_record)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet.Cells[0].Bytes'), [-1, 2, 3, 0x78])
+        self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x7878, -32648])
+        self.assertEqual(memory.read('Packet.Cells[0].Double'), 1.0)
+        self.assertEqual(memory.read('Source'), 0x12345678)
+
+    def test_narrow_fill_partial_lreal_needs_known_bytes_and_rolls_back(self):
+        engine = self.checked(['FLL(Source,Packet.Cells[1].Words[1],2);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=4660.0, source_type='REAL', mutate=narrow_record)
+        memory = engine.memory
+        memory.values['packet']['Cells'][1]['Double'] = None
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Partial FLL destination'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('Packet.Cells[1].Double', 1.0)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet.Cells[1].Words'), [0x1122, 0x1234])
+        self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')),
+                         bytes.fromhex('341200000000f03f'))
+        self.assertEqual(memory.read('Packet.Cells[1].Marker'), 1777)
+
+    def test_dint_fill_repeats_across_narrow_fields_and_clips_at_the_base_tag(self):
+        engine = self.checked(['FLL(Source,Packet.Cells[Dest].Marker,Mask);'],
+                              value=0x3ff00000, count=100000, mutate=narrow_record)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x1122, -32767])
+        self.assertEqual(memory.read('Packet.Cells[0].Marker'), 0x3ff00000)
+        self.assertEqual(memory.read('Packet.Cells[1].Bytes'), [0, 0, -16, 63])
+        self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')),
+                         bytes.fromhex('0000f03f0000f03f'))
+        self.assertEqual(memory.read('Packet.Tail'), 0x3ff000003ff00000)
+        self.assertEqual(memory.read('Fills'), [11, 22, 33, 44, 55])
+
+    def test_narrow_fill_keeps_logical_bounds_for_padded_member_arrays(self):
+        engine = self.checked(['FLL(0,ByteView,100000);'],
+                              mutate=lambda root: narrow_record(root, padded='array end'))
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet.Cells[0].Bytes'), [-1, 2, 0])
+        self.assertEqual(memory.read('Packet.Cells[0].ByteGuard'), 4)
+        self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x1122, -32767])
 
     def test_nested_udt_with_a_narrow_member_keeps_logical_clipping(self):
         def mixed(root):
