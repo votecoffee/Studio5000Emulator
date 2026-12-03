@@ -2,6 +2,7 @@
 import copy
 import itertools
 import math
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,49 @@ def tag(parent,name,dtype,value,*,dims=None):
         for indices,item in zip(itertools.product(*(range(d) for d in dims)),value,strict=True):
             E.SubElement(E.SubElement(a,'Element',Index='['+','.join(map(str,indices))+']'),'DataValue',DataType=dtype,Value=str(item))
     return t
+
+
+def narrow_record(root, *, padded=None):
+    controller = root.find('Controller')
+    tags = controller.find('Tags')
+    types = controller.find('DataTypes')
+    fields = [
+        ('Header', 'SINT', -5), ('Code', 'USINT', 240), ('Status', 'INT', -1234),
+        ('Flags', 'UINT', 0x1234), ('Limit', 'INT', 0x5678), ('Bytes', 'SINT', [-1, 2, 3, 4]),
+        ('Words', 'INT', [0x1122, -32767]), ('Double', 'LREAL', 1.0),
+        ('Marker', 'DINT', 777), ('Spare', 'UDINT', 0x11223344),
+    ]
+    if padded == 'array start':
+        fields.insert(2, fields.pop(5))
+    if padded == 'array end':
+        fields[5:6] = [('Bytes', 'SINT', [-1, 2, 3]), ('ByteGuard', 'SINT', 4)]
+
+    members = E.SubElement(E.SubElement(types, 'DataType', Name='NumericCell', Class='User'), 'Members')
+    for name, dtype, value in fields:
+        dimension = len(value) if isinstance(value, list) else 0
+        E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=str(dimension))
+    envelope = E.SubElement(E.SubElement(types, 'DataType', Name='NumericEnvelope', Class='User'), 'Members')
+    for name, dtype, dimension in (('Lead', 'LINT', '0'), ('Cells', 'NumericCell', '2'), ('Tail', 'LINT', '0')):
+        E.SubElement(envelope, 'Member', Name=name, DataType=dtype, Dimension=dimension)
+
+    packet = E.SubElement(tags, 'Tag', Name='Packet', DataType='NumericEnvelope', TagType='Base')
+    data = E.SubElement(packet, 'Data', Format='Decorated')
+    record = E.SubElement(data, 'Structure', DataType='NumericEnvelope')
+    E.SubElement(record, 'DataValueMember', Name='Lead', DataType='LINT', Value='123')
+    cells = E.SubElement(record, 'ArrayMember', Name='Cells', DataType='NumericCell', Dimensions='2')
+    for i in range(2):
+        cell = E.SubElement(E.SubElement(cells, 'Element', Index=f'[{i}]'), 'Structure', DataType='NumericCell')
+        for name, dtype, value in fields:
+            if isinstance(value, list):
+                array = E.SubElement(cell, 'ArrayMember', Name=name, DataType=dtype, Dimensions=str(len(value)))
+                for j, scalar in enumerate(value):
+                    E.SubElement(array, 'Element', Index=f'[{j}]', Value=str(scalar))
+            else:
+                saved = value + i * 1000 if name == 'Marker' else value
+                E.SubElement(cell, 'DataValueMember', Name=name, DataType=dtype, Value=str(saved))
+    E.SubElement(record, 'DataValueMember', Name='Tail', DataType='LINT', Value='999')
+    byte_index = 2 if padded == 'array end' else 3
+    E.SubElement(tags, 'Tag', Name='ByteView', TagType='Alias', AliasFor=f'Packet.Cells[0].Bytes[{byte_index}]')
 
 
 class NumericCopyTests(unittest.TestCase):
@@ -348,6 +392,40 @@ class NumericCopyTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'known'):
             e.step()
         self.assertEqual(clipped.ClippedFillTests.snapshot(e), before)
+
+    def test_ladder_narrow_source_alias_crosses_arrays_and_lreal_fields(self):
+        e = self.checked(['COP(ByteView,Dst[0],4);'], dest_type='UDINT',
+                         dest=[0, 0, 0, 0, 99], dest_dims=(5,), mutate=narrow_record)
+        e.step()
+        raw = struct.pack('<bhhdi', 4, 0x1122, -32767, 1.0, 777)
+        self.assertEqual(e.memory.read('Dst'), list(struct.unpack('<4I', raw[:16])) + [99])
+
+    def test_ladder_narrow_destination_counts_starting_width_and_preserves_high_bytes(self):
+        e = self.checked(['CPS(Src[0],Packet.Cells[1].Words[1],2);'],
+                         source_type='SINT', source=[1, 2, 3, 4], source_dims=(4,),
+                         mutate=narrow_record)
+        e.step()
+        memory = e.memory
+        self.assertEqual(memory.read('Packet.Cells[1].Words'), [0x1122, 0x0201])
+        self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')),
+                         bytes.fromhex('030400000000f03f'))
+        self.assertEqual(memory.read('Packet.Cells[1].Marker'), 1777)
+
+    def test_ladder_narrow_scalar_fields_copy_across_natural_boundaries(self):
+        e = self.checked(['CPS(Packet.Cells[0].Header,Dst[0],2);'],
+                         dest_type='UDINT', dest=[0, 0, 99], mutate=narrow_record)
+        e.step()
+        raw = struct.pack('<bBhHh', -5, 240, -1234, 0x1234, 0x5678)
+        self.assertEqual(e.memory.read('Dst'), list(struct.unpack('<2I', raw)) + [99])
+
+    def test_ladder_narrow_arrays_with_start_or_end_padding_keep_logical_bounds(self):
+        for padding, last_byte in (('array start', 4), ('array end', 3)):
+            with self.subTest(padding=padding):
+                e = self.checked(['COP(ByteView,Dst[0],8);'], dest_type='USINT',
+                                 dest=[99] * 8, dest_dims=(8,),
+                                 mutate=lambda root: narrow_record(root, padded=padding))
+                e.step()
+                self.assertEqual(e.memory.read('Dst'), [last_byte] + [99] * 7)
 
     def test_grouped_radix_lengths_count_destination_elements_and_clip(self):
         for instruction, length in (('COP', '16#0000 0002'), ('CPS', '2#0000 0010')):

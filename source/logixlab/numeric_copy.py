@@ -14,7 +14,7 @@ MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
 FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
-COPY_RECORD_FIELDS = FOUR_BYTE_FIELDS | {'LINT', 'ULINT', 'LREAL'}
+COPY_RECORD_FIELDS = frozenset(FORMATS)
 
 
 class RecordLayout(NamedTuple):
@@ -152,10 +152,13 @@ def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELD
             size = member_alignment = SIZES[children]
         else:
             size, member_alignment = children.size, children.alignment
-        if offset % member_alignment:
+        if extent:
+            member_alignment = max(4, member_alignment)
+            size *= extent[0]
+        if offset % member_alignment or size % member_alignment:
             return
         alignment = max(alignment, member_alignment)
-        offset += size * (extent[0] if extent else 1)
+        offset += size
         fields[field] = children
     # Member alignment and the array stride must both be free of padding.
     if fields and offset % alignment == 0 and len({field.casefold() for field in fields}) == len(fields):
@@ -382,7 +385,7 @@ def description(project):
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualified 32-bit, 64-bit and unpadded mixed-width UDTs use the base-tag boundary',
-                mixed_width_udt='Ladder copies span naturally aligned DINT, UDINT, REAL, LINT, ULINT and LREAL members when no internal or trailing padding is required',
+                mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields when no internal or trailing padding is required; arrays are at least four-byte aligned',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

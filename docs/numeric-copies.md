@@ -108,12 +108,16 @@ portion, and mixed copies preserve the exact binary64 payload.
 
 ## Ladder mixed-width UDT members
 
-A record can mix DINT, UDINT, REAL, LINT, ULINT and LREAL when all its fields
-are naturally aligned and its total size needs no trailing padding. Nested
-records have to meet the same condition. For example, two DINT fields
-followed by an LREAL occupy 16 contiguous bytes. A single DINT followed by
-an LREAL introduces alignment padding and uses the logical member boundary
-in this model. See Rockwell's
+A record can mix SINT, USINT, INT, UINT, DINT, UDINT, REAL, LINT, ULINT and
+LREAL when its fields and nested records need no alignment padding. Scalars
+must start on their natural boundaries. Member arrays must start and end on
+at least a four-byte boundary, or an eight-byte boundary for 64-bit elements.
+The overall record must also end on its required alignment boundary.
+
+For example, SINT[4] followed by INT[2] and LREAL occupies 16 contiguous
+bytes. A SINT[3] member array requires a padding byte even when the following
+scalar would otherwise fit. Padded records retain logical member bounds.
+See Rockwell's
 [UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
 
 Length times the width of the starting destination element determines the

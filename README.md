@@ -523,7 +523,7 @@ through the base-tag boundary. Ladder [COP/CPS](docs/numeric-copies.md#ladder-32
 can span the same field types and clip at both the source and destination base tags.
 Ladder [64-bit COP/CPS](docs/numeric-copies.md#ladder-64-bit-udt-members) span
 LINT, ULINT and LREAL fields. [Naturally aligned mixed-width records](docs/numeric-copies.md#ladder-mixed-width-udt-members)
-can combine these with the 32-bit fields when the layout needs no padding.
+can combine 8-, 16-, 32- and 64-bit fields when the layout needs no padding.
 For [whole 32-bit UDT records](docs/aggregate-fill.md#32-bit-record-patterns),
 ladder FLL repeats the DINT or REAL source's byte pattern through every field.
 
