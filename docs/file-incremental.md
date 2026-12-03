@@ -22,6 +22,11 @@ members and neutral-text `?,?` pseudo-operands.
 
 The table assumes no ER/IN inhibit.
 
+Numeric mode takes a positive DINT immediate. FAL and FSC accept decimal
+counts and grouped binary, octal and hexadecimal counts. For example,
+`2#0000 0010`, `8#000 002` and `16#0000 0002` each select two elements per
+scan. [Rockwell immediate-value formatting](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/immediate-values.html)
+
 INC begins at POS zero. Each later observed enable edge advances to the next
 element. POS retains the last processed index. The last element sets DN; a
 false completed call clears EN/DN/POS and internal progress. A skipped routine

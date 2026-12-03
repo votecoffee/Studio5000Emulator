@@ -6,23 +6,13 @@ from . import file_incremental as incremental
 from .integer_math import CONTROLLERS, WIDE_TYPES
 from .comparisons import INTEGER_RANK
 from . import lreal_expressions, wide_st, time_values
-from .model import ArrayBoundsError, ModelError, coerce, literal
+from .model import ArrayBoundsError, ModelError, coerce
 
 INSTRUCTIONS = frozenset(('FAL',))
 
 
 class RealCalculationOverflow(OverflowError):
     """A reached FAL calculation or completed result cannot fit finite REAL."""
-
-
-def mode(text):
-    if text.upper() == 'ALL':return None
-    if text.upper() == 'INC':return 'INC'
-    try:value = literal(text)
-    except ValueError as error:raise ModelError('FAL supports ALL, INC or a positive immediate numeric mode') from error
-    if type(value) is not int or value <= 0:
-        raise ModelError('FAL numeric mode must be a positive DINT immediate')
-    return coerce(value, 'DINT')
 
 
 def destination(memory, op, scope):
@@ -66,7 +56,7 @@ def validate(engine, op, scope):
     if op.args[1:3] != ['?', '?']:
         raise ModelError('FAL LEN/POS use neutral-text ?,? and saved CONTROL values')
     controls.control(memory, op.args[0], scope, mutable=False)
-    count = mode(op.args[3])
+    count = controls.file_mode(op.args[3], op.name)
     expression = engine.extensions.expression(op.args[5], bcd=True, floating_literals=True, integer_literals=True, radix_literals=True)
     if count=='INC':incremental.validate(engine,op,scope)
     previous = memory.structural
@@ -150,6 +140,7 @@ def _execute(engine, power, obj, count, write_element, control_id, update_contro
 
 def description():
     return dict(profile='v35-5580-FAL-ALL-numeric-INC', language='RLL', modes=['ALL','positive DINT immediate','INC'],
+                numeric_mode='Positive DINT elements per scan, including grouped binary, octal and hexadecimal immediates.',
                 types=sorted(lreal_expressions.NUMERIC), exact_integer_types=sorted(WIDE_TYPES),
                 binary64=dict(selection='LREAL source, destination or floating L/l literal',
                     destination_types=sorted(lreal_expressions.NUMERIC),

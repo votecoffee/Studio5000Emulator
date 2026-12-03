@@ -4,13 +4,14 @@ The explicit v35 ControlLogix 5580 ladder profile supports:
 
 ```text
 FSC(Control,?,?,ALL,Array[Control.POS]>=Limit);
-FSC(Control,?,?,2,Array[Control.POS]>=Limit);
+FSC(Control,?,?,2#0000 0010,Array[Control.POS]>=Limit);
 ```
 
 Scans use live CONTROL.LEN/POS, which can receive
 [literal initializers](control-operations.md#literal-len-and-pos-on-import).
 ALL searches the remaining region in one execution. A positive DINT
-immediate selects comparisons per scan for numeric mode. Each comparison also
+immediate selects comparisons per scan for numeric mode, including grouped
+binary, octal and hexadecimal values. Each comparison also
 consumes the global instruction budget. LEN is bounded to 4096.
 The narrow scalar evaluator used by FSC and CMP reads each numeric or BOOL
 operand once per comparison. Both sides of Boolean expressions are evaluated.

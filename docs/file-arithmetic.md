@@ -4,15 +4,16 @@ The explicit v35 ControlLogix 5580 ladder profile supports:
 
 ```text
 FAL(Control,?,?,ALL,Dest[Control.POS],Source[Control.POS]*Gain+Bias);
-FAL(Control,?,?,2,Dest[Control.POS],Source[Control.POS]);
+FAL(Control,?,?,16#0000 0002,Dest[Control.POS],Source[Control.POS]);
 FAL(Control,?,?,ALL,Sum,Sum+Source[Control.POS]);
 ```
 
 Scans use live CONTROL.LEN/POS, which can receive
 [literal initializers](control-operations.md#literal-len-and-pos-on-import).
 ALL processes the remaining positions in one call. A positive
-DINT immediate selects the number of iterations per scan in numeric mode. LEN
-is bounded to 4096 and each iteration also consumes the global instruction budget.
+DINT immediate selects the number of iterations per scan in numeric mode,
+including grouped binary, octal and hexadecimal values. LEN is bounded to
+4096 and each iteration also consumes the global instruction budget.
 Each iteration resolves its destination once for validation, recovery and the
 write. Indirect addresses are evaluated again at the next position, so later
 iterations can still observe earlier writes.

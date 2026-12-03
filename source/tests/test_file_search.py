@@ -41,13 +41,26 @@ class FileSearchTests(unittest.TestCase):
         self.assertTrue(e.memory.read('Ctl.FD'))
 
     def test_numeric_mode_continues_after_rung_goes_false_and_clears_next_false_scan(self):
-        e=self.checked(['XIC(StartPB)FSC(Ctl,?,?,2,Queue[Ctl.POS]>Incoming);'])
-        e.memory.write('Incoming',100);e.memory.write('StartPB',True);e.step()
-        self.assertEqual(e.memory.read('Ctl.POS'),1);self.assertTrue(e.memory.read('Ctl.EN'));self.assertFalse(e.memory.read('Ctl.DN'))
-        e.memory.write('StartPB',False);e.step()
-        self.assertEqual(e.memory.read('Ctl.POS'),3);self.assertTrue(e.memory.read('Ctl.DN'));self.assertFalse(e.memory.read('Ctl.EN'))
-        e.step();self.assertEqual(e.memory.read('Ctl.POS'),0);self.assertFalse(e.memory.read('Ctl.DN'))
-        e.step();self.assertEqual(e.memory.read('Ctl.POS'),0);self.assertFalse(e.memory.read('Ctl.EN'))
+        for mode in ('2', '2#0000 0010', '8#000 002'):
+            with self.subTest(mode=mode):
+                e = self.checked([f'XIC(StartPB)FSC(Ctl,?,?,{mode},Queue[Ctl.POS]>Incoming);'])
+                e.memory.write('Incoming', 100)
+                e.memory.write('StartPB', True)
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 1)
+                self.assertTrue(e.memory.read('Ctl.EN'))
+                self.assertFalse(e.memory.read('Ctl.DN'))
+                e.memory.write('StartPB', False)
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 3)
+                self.assertTrue(e.memory.read('Ctl.DN'))
+                self.assertFalse(e.memory.read('Ctl.EN'))
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 0)
+                self.assertFalse(e.memory.read('Ctl.DN'))
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 0)
+                self.assertFalse(e.memory.read('Ctl.EN'))
 
     def test_numeric_one_advances_on_each_scan_without_new_edges(self):
         e=self.checked(['FSC(Ctl,?,?,1,Queue[Ctl.POS]>Incoming);']);e.memory.write('Incoming',100)
@@ -166,7 +179,8 @@ class FileSearchTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
 
     def test_unsupported_modes_types_expressions_and_operands_block(self):
-        for mode in ('BAD','0','-1','1.5','Incoming','2147483648','TRUE'):
+        for mode in ('BAD', '0', '-1', '1.5', 'Incoming', '2147483648', 'TRUE',
+                     '2#0000 0000', '2#0000 0012', '16#FFFF FFFF', '8#000 002L'):
             self.assertTrue(self.engine([f'FSC(Ctl,?,?,{mode},Queue[Ctl.POS]>Incoming);']).blockers,mode)
         for text in ('FSC(Ctl,4,2147483648,ALL,Queue[Ctl.POS]>Incoming);','FSC(Ctl,?,?,ALL);',
                      'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]+Incoming);','FSC(Ctl,?,?,ALL,FRD(Incoming)>0.0);'):

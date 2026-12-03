@@ -5,19 +5,9 @@ from . import control_operations as controls
 from . import file_incremental as incremental
 from . import string_operations
 from .integer_math import CONTROLLERS
-from .model import ArrayBoundsError, ModelError, coerce, literal
+from .model import ArrayBoundsError, ModelError
 
 INSTRUCTIONS = frozenset(('FSC',))
-
-
-def mode(text):
-    if text.upper() == 'ALL':return None
-    if text.upper() == 'INC':return 'INC'
-    try:value = literal(text)
-    except ValueError as error:raise ModelError('FSC supports ALL, INC or a positive immediate numeric mode') from error
-    if type(value) is not int or value <= 0:
-        raise ModelError('FSC numeric mode must be a positive DINT immediate')
-    return coerce(value, 'DINT')
 
 
 def validate(engine, op, scope):
@@ -27,7 +17,7 @@ def validate(engine, op, scope):
     if op.args[1:3] != ['?', '?']:
         raise ModelError('FSC LEN/POS use neutral-text ?,? and saved CONTROL values')
     controls.control(memory, op.args[0], scope, mutable=False)
-    count = mode(op.args[3])
+    count = controls.file_mode(op.args[3], op.name)
     expression = engine.extensions.condition(op.args[4], allow_wide=True, bcd=True, lreal=True, integer_literals=True, radix_literals=True)
     if count=='INC':incremental.validate(engine,op,scope)
     # Type-check dynamic subscripts at a structural position, without consuming
@@ -97,6 +87,7 @@ def _execute(engine, power, obj, count, compare, update_control):
 
 def description():
     return dict(profile='v35-5580-FSC-ALL-numeric-INC', language='RLL', modes=['ALL','positive DINT immediate','INC'],
+                numeric_mode='Positive DINT comparisons per scan, including grouped binary, octal and hexadecimal immediates.',
                 expressions='Existing bounded CMP grammar including qualified integer FRD/TOD/SQR/power, exact wide/mixed integers, binary64 comparisons and dynamic CONTROL.POS subscripts',
                 string_selection='Scheduled ladder compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',
                 binary64=dict(selection='LREAL source or floating L/l literal',

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder FAL and FSC](file-incremental.md#mode-comparison) accept grouped
+binary, octal and hexadecimal DINT immediates as numeric batch counts.
+
 [Ladder SRT member overruns](controller-handlers.md#recover-sort-and-statistics-array-faults)
 set CONTROL.ER for Type 4 Code 20 recovery. Sorting can retry after logic
 repairs the range and clears the latch.

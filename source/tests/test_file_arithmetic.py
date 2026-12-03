@@ -266,13 +266,25 @@ class FileArithmeticTests(unittest.TestCase):
         e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Queue'),[4,6,8,10,999])
 
     def test_numeric_continues_on_false_then_cleans_up_one_scan_after_completion(self):
-        e=self.checked(['XIC(StartPB)FAL(Ctl,?,?,2,Queue[Ctl.POS],Queue[Ctl.POS]+10)OTE(RunLatch);'])
-        e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Queue'),[12,14,6,8,999])
-        self.assertEqual(e.memory.read('Ctl.POS'),1);self.assertTrue(e.memory.read('RunLatch'))
-        e.memory.write('StartPB',False);e.step();self.assertEqual(e.memory.read('Queue'),[12,14,16,18,999])
-        self.assertTrue(e.memory.read('Ctl.DN'));self.assertFalse(e.memory.read('Ctl.EN'));self.assertFalse(e.memory.read('RunLatch'))
-        e.step();self.assertFalse(e.memory.read('Ctl.DN'));self.assertEqual(e.memory.read('Ctl.POS'),0)
-        e.step();self.assertEqual(e.memory.read('Queue'),[12,14,16,18,999])
+        for mode in ('2', '16#0000 0002'):
+            with self.subTest(mode=mode):
+                e = self.checked([f'XIC(StartPB)FAL(Ctl,?,?,{mode},Queue[Ctl.POS],Queue[Ctl.POS]+10)OTE(RunLatch);'])
+                e.memory.write('StartPB', True)
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [12, 14, 6, 8, 999])
+                self.assertEqual(e.memory.read('Ctl.POS'), 1)
+                self.assertTrue(e.memory.read('RunLatch'))
+                e.memory.write('StartPB', False)
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [12, 14, 16, 18, 999])
+                self.assertTrue(e.memory.read('Ctl.DN'))
+                self.assertFalse(e.memory.read('Ctl.EN'))
+                self.assertFalse(e.memory.read('RunLatch'))
+                e.step()
+                self.assertFalse(e.memory.read('Ctl.DN'))
+                self.assertEqual(e.memory.read('Ctl.POS'), 0)
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [12, 14, 16, 18, 999])
 
     def test_one_per_scan_continues_without_enable_edges_and_uses_live_source(self):
         e=self.checked(['FAL(Ctl,?,?,1,Queue[Ctl.POS],Incoming);'])
@@ -282,8 +294,12 @@ class FileArithmeticTests(unittest.TestCase):
             self.assertEqual(e.memory.read('Ctl.DN'),i==3)
 
     def test_numeric_mode_clamps_to_remaining_length(self):
-        e=self.checked(['FAL(Ctl,?,?,2147483647,Queue[Ctl.POS],1);']);e.step()
-        self.assertEqual(e.memory.read('Queue'),[1,1,1,1,999]);self.assertTrue(e.memory.read('Ctl.DN'))
+        for mode in ('2147483647', '16#7FFF FFFF'):
+            with self.subTest(mode=mode):
+                e = self.checked([f'FAL(Ctl,?,?,{mode},Queue[Ctl.POS],1);'])
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [1, 1, 1, 1, 999])
+                self.assertTrue(e.memory.read('Ctl.DN'))
 
     def test_scalar_destination_accumulates_in_sequential_order(self):
         e=self.checked(['FAL(Ctl,?,?,ALL,Outgoing,Outgoing+Queue[Ctl.POS]);']);e.memory.write('Outgoing',0);e.step()
@@ -427,7 +443,8 @@ class FileArithmeticTests(unittest.TestCase):
         self.assertEqual(e.memory.values,before)
 
     def test_unqualified_modes_types_destinations_and_expressions_block(self):
-        for mode in ('BAD','0','-1','1.5','Incoming','2147483648','TRUE'):
+        for mode in ('BAD', '0', '-1', '1.5', 'Incoming', '2147483648', 'TRUE',
+                     '16#0000 0000', '16#8000 0000', '16#1 0000 0000', '16#0000 0002U'):
             self.assertTrue(self.engine([f'FAL(Ctl,?,?,{mode},Outgoing,Incoming);']).blockers,mode)
         for text in ('FAL(Ctl,Incoming,0,ALL,Outgoing,Incoming);','FAL(Ctl,?,?,ALL,Queue,Incoming);',
                      'FAL(Ctl,?,?,ALL,Ctl.POS,1);','FAL(Ctl,?,?,ALL,RunLatch,Incoming);',

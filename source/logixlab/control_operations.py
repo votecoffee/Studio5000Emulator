@@ -7,7 +7,7 @@ import re
 from struct import iter_unpack
 
 from .model import ArrayBoundsError, BlockExtentError, ModelError, coerce, literal, split_indices
-from .integer_math import CONTROLLERS
+from .integer_math import CONTROLLERS, dint_radix
 from . import fifo_values
 
 FLAGS = ('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD')
@@ -73,6 +73,24 @@ def file_cursor(obj, instruction):
     if position > length:
         raise ModelError(instruction + ' requires nonnegative LEN/POS with POS no greater than LEN')
     return length, position
+
+
+def file_mode(text, instruction):
+    """Read a FAL/FSC mode or a positive DINT batch size."""
+    keyword = text.upper()
+    if keyword == 'ALL':
+        return None
+    if keyword == 'INC':
+        return 'INC'
+    try:
+        count = literal(text)
+    except ValueError as error:
+        count = dint_radix(text)
+        if count is None:
+            raise ModelError(f'{instruction} supports ALL, INC or a positive immediate numeric mode') from error
+    if type(count) is not int or count <= 0:
+        raise ModelError(f'{instruction} numeric mode must be a positive DINT immediate')
+    return coerce(count, 'DINT')
 
 
 def flag(obj, name):
