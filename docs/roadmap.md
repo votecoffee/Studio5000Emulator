@@ -5,7 +5,8 @@ ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
 [Nested temporal arithmetic with omissions](time-date-conditions.md#nested-arithmetic-with-omitted-operands)
-checks every intermediate range and the final tick alignment in CPT and FAL.
+recognizes repeated references to the same cell and checks every intermediate
+range and final tick alignment in CPT and FAL.
 
 [Temporal expressions with omitted operands](time-date-conditions.md#one-addition-or-subtraction-with-an-omitted-operand)
 carry one or both omissions through a single exact addition or subtraction in CPT, FAL and ST.

@@ -161,11 +161,12 @@ destination's tick precision. For example, `(Delay+LT#1ns)+LT#999ns` can
 write an unknown TIME when Delay is an omitted TIME32. The final offset is
 one whole microsecond even though the first addition uses nanosecond precision.
 
-Bounds account for the full declared range of each omitted input. Repeated
-inputs can widen the estimated range, so an expression may require values
-even when further simplification would prove it safe. Direct subtraction
-of one cell from itself still gives zero. Live array indices must resolve
-before their cells can be treated as omitted.
+Repeated references to an omitted cell share the same value in the calculation,
+including through aliases and live indices. For an omitted TIME32 Delay,
+`(Delay+LT#1ns)-Delay` can write one nanosecond to LTIME. Each intermediate
+must still fit its own range. The same expression with an omitted LTIME Delay
+faults because the initial addition could overflow. Live indices must resolve
+before the emulator can identify their cells.
 
 In **Wide expression lab**, set TemporalMathIndex=1 and TemporalMathEnabled=true.
 Elapsed=1ns, Next=1767225600000001001ns, Total=2001ns, Negative=-1ns,

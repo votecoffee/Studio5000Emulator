@@ -284,6 +284,68 @@ class TemporalArithmeticTests(unittest.TestCase):
         e.step()
         self.assertEqual(self.read(e, 'Dest'), 3009)
 
+    def test_nested_cpt_cancels_repeated_omitted_cells_after_intermediate_checks(self):
+        for expression, source, dest, expected in (
+            ('(Source+LT#1ns)-Source', 'TIME32', 'LTIME', 1),
+            ('-(Source+LT#1ns)+Source', 'TIME32', 'LTIME', -1),
+            ('(Source+LT#1ns)-Source', 'DT', 'LTIME', 1),
+            ('(Source+Source)-Source', 'TIME32', 'TIME', None),
+            ('(Source+T#1us)-(Source+LT#0ns)', 'TIME32', 'TIME', 1),
+        ):
+            with self.subTest(expression=expression, source=source):
+                e = self.make([f'CPT(Dest,{expression});'], source=source, dest=dest, values=(0, 0, 99))
+                e.memory.values['source'] = None
+                e.step()
+                self.assertEqual(e.memory.values['dest'], expected)
+
+        for source, dest, reason in (
+            ('LTIME', 'LTIME', 'Unknown.*Source'),
+            ('TIME32', 'TIME', 'fractional ticks'),
+        ):
+            with self.subTest(source=source, dest=dest):
+                e = self.make(['CPT(Dest,(Source+LT#1ns)-Source);'],
+                              source=source, dest=dest, values=(0, 0, 99))
+                e.memory.values['source'] = None
+                self.fault(e, reason)
+
+    def test_nested_cpt_matches_omitted_cells_by_live_address(self):
+        from test_time_values import TimeValueTests
+
+        e = self.make(['CPT(Dest,(Packet.Ticks[SpeedSetpoint]+LT#0ns)-FirstTick);'],
+                      values=(0, 0, 99), change=TimeValueTests.array_tags)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 99)
+        self.fault(e, 'outside bounds')
+        memory.write('SpeedSetpoint', 1)
+        self.fault(e, 'Unknown.*Packet')
+        memory.write('SpeedSetpoint', 0)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 0)
+        memory.write('Packet.Ticks[0]', 5)
+        memory.write('SpeedSetpoint', 2)
+        e.step()
+        self.assertEqual(self.read(e, 'Dest'), 4)
+
+    def test_nested_fal_cancels_omitted_cells_through_aliases_and_rolls_back(self):
+        def fields(root):
+            self.target(root)
+            tags = root.find('./Controller/Tags')
+            queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+            queue.remove(queue.find('Element[@Index="[1]"]'))
+            E.SubElement(tags, 'Tag', Name='QueueAlias', TagType='Alias', AliasFor='Queue')
+
+        e = self.make([
+            'FAL(Ctl,?,?,ALL,Target[Ctl.POS],(Queue[Ctl.POS]+LT#1ns)-QueueAlias[Ctl.POS]);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], source='TIME32', file=True, change=fields)
+        e.memory.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        e.memory.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(self.read(e, 'Target'), [1, 1, 1, 1, 99])
+        self.assertEqual(self.read(e, 'Queue'), [2, None, 6, 8, 99])
+        self.assertTrue(e.memory.read('Ctl.DN'))
+
     def test_nested_fal_writes_exact_results_around_an_omitted_element(self):
         def fields(root):
             self.target(root, 'TIME')

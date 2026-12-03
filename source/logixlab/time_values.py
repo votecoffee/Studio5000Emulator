@@ -2,7 +2,6 @@
 import re
 from datetime import datetime
 from functools import lru_cache
-from math import gcd
 
 PREFIXES = {'T32': 'TIME32', 'T': 'TIME', 'LT': 'LTIME', 'DT': 'DT', 'LDT': 'LDT'}
 TYPES = frozenset(PREFIXES.values())
@@ -355,8 +354,12 @@ def evaluate_condition(expression, memory, scope, profile):
 
 
 def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
-    """Bound every intermediate result and keep the alignment of possible ticks."""
+    """Bound each intermediate, tracking omitted references by their resolved cells."""
     from .model import UnknownValueError, coerce
+
+    def negate(result):
+        low, high, terms = result
+        return -high, -low, {address: -coefficient for address, coefficient in terms.items()}
 
     def visit_range(node):
         kind, value = node[:2]
@@ -364,44 +367,54 @@ def evaluate_omitted_expression(tree, memory, scope, profile, read_leaf, error):
             try:
                 known = read_leaf(node)
             except UnknownValueError:
-                memory.resolve(value, scope)
-                dtype = profile['declared'][value]
-                return *nanosecond_bounds(dtype), ns_per_tick(dtype)
-            return known, known, 0
+                key, parts, dtype = memory.resolve(value, scope)
+                return *nanosecond_bounds(dtype), {(key, tuple(parts), dtype): 1}
+            return known, known, {}
 
         if kind == 'unary':
-            low, high, step = visit_range(node[2])
-            if value == '-':
-                low, high = -high, -low
+            operand = visit_range(node[2])
+            low, high, terms = negate(operand) if value == '-' else operand
         else:
             left, right = node[2:]
-            low, high, step = visit_range(left)
-            right_low, right_high, right_step = visit_range(right)
-            if value == '-':
-                if (step and right_step and left[0] == right[0] == 'ref'
-                        and memory.resolve(left[1], scope) == memory.resolve(right[1], scope)):
-                    return 0, 0, 0
-                right_low, right_high = -right_high, -right_low
+            low, high, terms = visit_range(left)
+            operand = visit_range(right)
+            right_low, right_high, right_terms = negate(operand) if value == '-' else operand
             low += right_low
             high += right_high
-            step = gcd(step, right_step)
+            if len(terms) < len(right_terms):
+                terms, right_terms = right_terms, terms
+            for address, coefficient in right_terms.items():
+                previous = terms.get(address, 0)
+                if previous * coefficient < 0:
+                    # The bounds assumed independent values. Remove the range of the canceled terms.
+                    minimum, maximum = nanosecond_bounds(address[2])
+                    correction = min(abs(previous), abs(coefficient)) * (maximum - minimum)
+                    low += correction
+                    high -= correction
+                combined = previous + coefficient
+                if combined:
+                    terms[address] = combined
+                else:
+                    del terms[address]
 
         dtype = 'LDT' if profile['nodes'][id(node)] == 'date' else 'LTIME'
-        if not step:
+        if not terms:
             known = coerce(low, dtype)
-            return known, known, 0
+            return known, known, terms
         minimum, maximum = nanosecond_bounds(dtype)
         if low < minimum or high > maximum:
             raise error
-        return low, high, step
+        return low, high, terms
 
-    low, high, step = visit_range(tree)
-    if not step:
+    low, high, terms = visit_range(tree)
+    if not terms:
         return low
     dtype = profile['destination_type']
     minimum, maximum = nanosecond_bounds(dtype)
     dest_step = ns_per_tick(dtype)
-    if minimum <= low and high <= maximum and low % dest_step == step % dest_step == 0:
+    if (minimum <= low and high <= maximum and low % dest_step == 0
+            and all(coefficient * ns_per_tick(source_type) % dest_step == 0
+                    for (_, _, source_type), coefficient in terms.items())):
         return None
     raise error
 
@@ -481,6 +494,7 @@ def expression_description(project):
                 omitted_copy='A direct temporal tag copy in CPT, FAL or ST can preserve an omission when every source tick converts exactly and fits the destination.',
                 omitted_arithmetic='A single addition or subtraction in CPT, FAL or ST can preserve one or both omitted direct operands when every possible result fits the destination exactly.',
                 omitted_nested_arithmetic='CPT and FAL can preserve omitted operands through nested duration or date arithmetic when every intermediate is in range and every final tick fits exactly.',
+                omitted_same_cell_arithmetic='CPT and FAL combine repeated references by their resolved tag cell. A result is known when the omitted inputs cancel and each intermediate is safe.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family; exact tick precision and declared range required',
                 conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
