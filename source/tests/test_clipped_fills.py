@@ -1,6 +1,7 @@
 """Clipped numeric FLL windows, capture, scope and conservative ST effects."""
 import copy
 from itertools import product
+import math
 import unittest
 from xml.etree import ElementTree as E
 
@@ -167,6 +168,16 @@ class ClippedFillTests(unittest.TestCase):
         E.SubElement(record, 'DataValueMember', Name='Tail', DataType='DINT', Value='999')
         tags.find("Tag[@Name='View']").set('AliasFor', 'Packet1.Child.Next[1]')
 
+    @classmethod
+    def mixed_word_record(cls, root):
+        cls.nested_dint_record(root)
+        members = root.find("./Controller/DataTypes/DataType[@Name='FlatDints']/Members")
+        data = root.find("./Controller/Tags/Tag[@Name='Packet1']/Data")
+        for name, dtype in (('Values', 'UDINT'), ('Next', 'REAL')):
+            members.find(f"Member[@Name='{name}']").set('DataType', dtype)
+            for member in data.findall(f".//ArrayMember[@Name='{name}']"):
+                member.set('DataType', dtype)
+
     def test_dint_fill_crosses_nested_members_and_stops_at_the_base_tag(self):
         engine = self.checked(['FLL(Source,View,Mask);'], value=-17, count=4,
                               mutate=self.nested_dint_record)
@@ -205,13 +216,55 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet1.Rows[1]'),
                          {'Head': 143, 'Values': [143, 322, 333], 'Next': [344, 355], 'Tail': 366})
 
-    def test_nested_udt_with_a_real_member_keeps_logical_clipping(self):
+    def test_dint_member_fill_repeats_the_initial_conversion_across_32_bit_fields(self):
+        engine = self.checked(['FLL(Source,Packet1.Child.Tail,7);'],
+                              source_type='REAL', value=1065353216.0, mutate=self.mixed_word_record)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet1.Child.Tail'), 0x3f800000)
+        self.assertEqual(memory.read('Packet1.Rows[0]'),
+                         {'Head': 0x3f800000, 'Values': [0x3f800000] * 3,
+                          'Next': [1.0, 1.0], 'Tail': 266})
+        self.assertEqual(memory.read('Source'), 1065353216.0)
+        self.assertEqual(memory.read('Packet1.Child.Next[1]'), 155.0)
+
+    def test_real_member_fill_reinterprets_the_fp_image_in_following_integers(self):
+        engine = self.checked(['FLL(Source,View,4);'], value=1, mutate=self.mixed_word_record)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet1.Child.Next'), [144.0, 1.0])
+        self.assertEqual(memory.read('Packet1.Child.Tail'), 0x3f800000)
+        self.assertEqual(memory.read('Packet1.Rows[0].Head'), 0x3f800000)
+        self.assertEqual(memory.read('Packet1.Rows[0].Values'), [0x3f800000, 222, 233])
+
+    def test_mixed_fill_preserves_signed_zero_and_retries_after_late_fault(self):
+        engine = self.checked(['FLL(Source,Packet1.Rows[Dest].Next[1],Mask);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              source_type='REAL', value=-0.0, count=100000, mutate=self.mixed_word_record)
+        memory = engine.memory
+        memory.write('Dest', 1)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(math.copysign(1, memory.read('Packet1.Rows[1].Next[1]')), -1)
+        self.assertEqual(memory.read('Packet1.Rows[1].Tail'), -2147483648)
+        self.assertEqual(memory.read('Packet1.Tail'), -2147483648)
+        self.assertEqual(memory.read('Packet1.Rows[1].Next[0]'), 344.0)
+        self.assertEqual(memory.read('Fills'), [11, 22, 33, 44, 55])
+
+    def test_nested_udt_with_a_narrow_member_keeps_logical_clipping(self):
         def mixed(root):
             self.nested_dint_record(root)
             schema = root.find(".//DataType[@Name='Envelope']/Members/Member[@Name='Tail']")
-            schema.set('DataType', 'REAL')
+            schema.set('DataType', 'SINT')
             saved = root.find(".//Tag[@Name='Packet1']/Data/Structure/DataValueMember[@Name='Tail']")
-            saved.set('DataType', 'REAL')
+            saved.set('DataType', 'SINT')
+            saved.set('Value', '99')
 
         engine = self.checked(['FLL(Source,View,100000);'], value=143, mutate=mixed)
         memory = engine.memory

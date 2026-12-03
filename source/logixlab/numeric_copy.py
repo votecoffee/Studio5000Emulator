@@ -13,11 +13,10 @@ SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FORMATS.items()}
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
-DINT_FIELDS = frozenset(('DINT',))
 FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
 
 
-class CopyWindow(NamedTuple):
+class NumericWindow(NamedTuple):
     key: str
     paths: list[list[str | int]]
     dtype: str
@@ -97,8 +96,8 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, allowed_types, layouts, depth):
-    if dtype in allowed_types:
+def record_fields(project, dtype, layouts, depth):
+    if dtype in FOUR_BYTE_FIELDS:
         return dtype
     if not depth or dtype.upper() in project.aois:
         return
@@ -121,7 +120,7 @@ def record_fields(project, dtype, allowed_types, layouts, depth):
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
                 or len(dimensions(member.get('Dimension', '0'))) > 1):
             return
-        children = record_fields(project, member.get('DataType', ''), allowed_types, layouts, depth - 1)
+        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1)
         if children is None:
             return
         fields[field] = children
@@ -130,10 +129,10 @@ def record_fields(project, dtype, allowed_types, layouts, depth):
         return fields
 
 
-def base_record_fields(memory, key, allowed_types):
+def base_record_fields(memory, key):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
-        fields = record_fields(memory.project, tag.dtype, allowed_types, {}, 8)
+        fields = record_fields(memory.project, tag.dtype, {}, 8)
         if isinstance(fields, dict):
             return fields
 
@@ -159,10 +158,10 @@ def record_slots(value, schema, start, path=()):
         yield from record_slots(value[name], schema[name], child_start, path + (name,))
 
 
-def record_window(memory, key, parts, dtype, count, allowed_types):
-    if not count or dtype not in allowed_types or not any(isinstance(part, str) for part in parts):
+def record_window(memory, key, parts, dtype, count):
+    if not count or dtype not in FOUR_BYTE_FIELDS or not any(isinstance(part, str) for part in parts):
         return
-    fields = base_record_fields(memory, key, allowed_types)
+    fields = base_record_fields(memory, key)
     if fields is not None:
         slots = list(islice(record_slots(memory.values[key], fields, parts), count))
         if not slots or slots[0][0][:len(parts)] != parts or slots[0][1] != dtype:
@@ -197,23 +196,19 @@ def logical_paths(parts, candidate, count):
     return result
 
 
-def prefix(memory,ref,scope,count,*,writable=False,dint_base=False):
+def prefix(memory,ref,scope,count,*,writable=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
-    if dint_base:
-        slots = record_window(memory, key, parts, dtype, count, DINT_FIELDS)
-        if slots is not None:
-            return key, [path for path, _ in slots], dtype
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def copy_window(memory, ref, scope, count, *, writable=False, base_tag=False):
+def numeric_window(memory, ref, scope, count, *, writable=False, base_tag=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
-        slots = record_window(memory, key, parts, dtype, count, FOUR_BYTE_FIELDS)
+        slots = record_window(memory, key, parts, dtype, count)
         if slots is not None:
             paths, members = zip(*slots)
-            return CopyWindow(key, list(paths), dtype, members)
-    return CopyWindow(key, logical_paths(parts, candidate, count), dtype)
+            return NumericWindow(key, list(paths), dtype, members)
+    return NumericWindow(key, logical_paths(parts, candidate, count), dtype)
 
 
 def plan(engine,op,scope,count,*,ladder=False):
@@ -227,8 +222,8 @@ def plan(engine,op,scope,count,*,ladder=False):
     base_tag = ladder and scope not in memory.frames
     source_count = min((requested + SIZES[st] - 1) // SIZES[st], MAX_BYTES // SIZES[st] + 1)
     dest_count = min(count, MAX_BYTES // SIZES[dt] + 1)
-    source = copy_window(memory, op.args[0], scope, source_count, base_tag=base_tag)
-    dest = copy_window(memory, op.args[1], scope, dest_count, writable=True, base_tag=base_tag)
+    source = numeric_window(memory, op.args[0], scope, source_count, base_tag=base_tag)
+    dest = numeric_window(memory, op.args[1], scope, dest_count, writable=True, base_tag=base_tag)
     size = min(requested, len(source.paths) * SIZES[st], len(dest.paths) * SIZES[dt])
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size

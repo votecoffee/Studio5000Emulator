@@ -11,20 +11,25 @@ For a five-element Values array, this fills elements 3 and 4. Earlier elements
 stay unchanged. A scalar destination receives one value even if the requested
 length is larger. Whole-array starts and fully selected one/two/three-dimensional
 starts use row-major order. Member arrays use their own boundary outside the
-DINT-only ladder profile below.
+32-bit ladder profile below.
 
 <a id="flat-dint-base-tags"></a>
 
-## DINT-only base tags
+## 32-bit UDT base tags
 
-In v35 ControlLogix 5580 ladder, a fill can continue through a scalar
-DINT-only UDT or a one-, two-, or three-dimensional array of those records.
-The type can have visible DINT scalars, one-dimensional DINT arrays, nested
-DINT-only records and one-dimensional arrays of such nested records. The
-model supports up to eight record levels. FLL follows member declaration
-order within each record and row-major order
-across records. The rightmost array index advances first. The fill clips at
-the end of the base tag. An alias uses its backing tag.
+In v35 ControlLogix 5580 ladder, a fill can start at a DINT or REAL member of
+an explicit UDT whose fields are all DINT, UDINT or REAL. The model supports
+eight levels of nested records, one-dimensional member arrays and up to three
+dimensions on the base-tag array. FLL follows declaration order for members
+and row-major order for arrays. It stops at the end of the resolved base tag.
+An alias uses its backing tag.
+
+The model converts the source to the selected member's type once. It repeats
+that four-byte pattern through the fill window and decodes each slot using its
+declared type. For example, starting at a REAL member with source 1 writes
+1.0 there and writes the value 1065353216 to a following DINT member reached
+by the fill. A later UDINT member can receive the same pattern. UDINT remains
+outside the documented direct FLL operand types.
 
 In a record with `Head`, `Values[3]` and `Tail`, `FLL(7,Packet.Values[1],3)`
 writes `Values[1]`, `Values[2]` and `Tail`. For a record array,
@@ -35,10 +40,11 @@ record's first value. An instruction starting at `Packet.Rows[i].Tail`
 can continue into the next nested row or the following enclosing member. The
 start may use a live index.
 
-This profile follows the base-tag limit and array memory order in installed
-v35 help topics 14512 and 14461 for uniform DINT slots. Mixed and packed
-records, AOIs and the emulator's ST extension use the selected logical member
-boundary. Native controller execution and partial effects remain unverified.
+The model combines the base-tag limit and array memory order from installed v35
+help topics 14512 and 14461 with the [32-bit field layout used by COP/CPS](numeric-copies.md#ladder-32-bit-udt-members).
+Records with other field types, AOIs and the emulator's ST extension use the
+logical member boundary. Native controller execution and partial effects remain
+unverified.
 
 ## Operands and capture
 

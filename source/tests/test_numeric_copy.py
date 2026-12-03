@@ -11,6 +11,8 @@ from logixlab.runtime import Engine
 import test_clipped_fills as clipped
 from test_st_timers import logic
 
+mixed_word_record = clipped.ClippedFillTests.mixed_word_record
+
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
 
@@ -23,16 +25,6 @@ def tag(parent,name,dtype,value,*,dims=None):
         for indices,item in zip(itertools.product(*(range(d) for d in dims)),value,strict=True):
             E.SubElement(E.SubElement(a,'Element',Index='['+','.join(map(str,indices))+']'),'DataValue',DataType=dtype,Value=str(item))
     return t
-
-
-def mixed_word_record(root):
-    clipped.ClippedFillTests.nested_dint_record(root)
-    members = root.find("./Controller/DataTypes/DataType[@Name='FlatDints']/Members")
-    data = root.find("./Controller/Tags/Tag[@Name='Packet1']/Data")
-    for name, dtype in (('Values', 'UDINT'), ('Next', 'REAL')):
-        members.find(f"Member[@Name='{name}']").set('DataType', dtype)
-        for member in data.findall(f".//ArrayMember[@Name='{name}']"):
-            member.set('DataType', dtype)
 
 
 class NumericCopyTests(unittest.TestCase):

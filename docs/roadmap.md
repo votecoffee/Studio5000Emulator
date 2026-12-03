@@ -1849,10 +1849,10 @@ widths and bit boundaries.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 
-[DINT-only base-tag fills](clipped-fills.md#flat-dint-base-tags) extend ladder
-FLL across consecutive members of DINT UDTs, including nested members and
-record arrays. The model follows declaration and row-major order, clips
-at the base-tag boundary and rolls back on a later scan fault.
+[Ladder FLL](clipped-fills.md#32-bit-udt-base-tags) accepts DINT and REAL
+member starts in qualified records. It repeats the converted byte pattern
+through later DINT, UDINT and REAL members until the base-tag boundary,
+including nested records and record arrays.
 [Ladder COP/CPS](numeric-copies.md#ladder-32-bit-udt-members) can span explicit
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.

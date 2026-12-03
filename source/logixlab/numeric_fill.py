@@ -1,7 +1,10 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, coerce
-from .numeric_copy import DINT_FIELDS, base_record_fields, block_literal, location, prefix, static_reference
+from .numeric_copy import (
+    FOUR_BYTE_FIELDS, base_record_fields, block_literal, decode, encode, location, numeric_window, prefix,
+    static_reference,
+)
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 from . import time_values
@@ -51,16 +54,17 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     memory = engine.memory
     routine = engine._executing_routine
     ladder = (routine.kind if execute and routine is not None else kind) == 'RLL'
+    base_tag = ladder and scope not in memory.frames
     previous = memory.structural
     memory.structural = True
     try:
         key, parts, dtype = memory.check_writable(op.args[1], scope)
         if dtype not in NUMERIC:return False
         # A scalar member can be the fill start inside a qualified record array.
-        scalar_record_member = (ladder and scope not in memory.frames and dtype == 'DINT'
+        scalar_record_member = (base_tag and dtype in FOUR_BYTE_FIELDS
                                 and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key, DINT_FIELDS))
+                                and base_record_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -73,12 +77,23 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     if type(count) is not int or not 0 <= count <= MAX_ELEMENTS:
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
-    key, paths, dtype = prefix(memory, op.args[1], scope, count, writable=True,
-                               dint_base=ladder and scope not in memory.frames)
-    if count:
-        source = immediate if immediate is not None else memory.read(op.args[0], scope)
-        value = converted(source, source_type, dtype, ladder=ladder)
-        for path in paths:memory.store(key, path, value)
+    window = numeric_window(memory, op.args[1], scope, count, writable=True, base_tag=base_tag)
+    if not count:
+        return True
+
+    source = immediate if immediate is not None else memory.read(op.args[0], scope)
+    value = converted(source, source_type, window.dtype, ladder=ladder)
+    other_types = set(window.member_types) - {window.dtype}
+    if other_types:
+        # The selected element sets the four-byte pattern for the whole fill.
+        image = encode(value, window.dtype)
+        values = {dtype: decode(image, dtype, allow_nonfinite=True) for dtype in other_types}
+        values[window.dtype] = value
+        for path, dtype in zip(window.paths, window.member_types):
+            memory.store(window.key, path, values[dtype])
+    else:
+        for path in window.paths:
+            memory.store(window.key, path, value)
     return True
 
 
@@ -227,11 +242,12 @@ def description(project):
                 zero_length='Validate the live destination reference without reading the source value',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
-                clipping_boundary='Selected logical numeric array/member or scalar, with a DINT-only base-record profile in ladder',
+                clipping_boundary='Selected logical numeric array/member or scalar, with a 32-bit base-record profile in ladder',
+                udt_base_record='Ladder DINT or REAL starts in explicit DINT/UDINT/REAL UDTs repeat the selected element image through the clipped base-tag window',
                 dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
                 failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
-                remaining=['Mixed records and native packed-layout qualification',
+                remaining=['Other record layouts and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',
                            'Aggregate zero fills have a separate declared-schema profile; other controller profiles retain legacy behavior'])
