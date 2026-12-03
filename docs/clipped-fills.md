@@ -60,8 +60,10 @@ An executed fill samples length, selects the complete clipped window, then
 samples/converts the source once before any stores. A source or length inside
 the destination cannot change that window midway through filling. The window
 uses the [numeric FLL conversion rules](numeric-fill.md#conversion).
-Unknown full destinations can be established without reading their
-previous values. Zero length validates the destination and skips the source.
+Complete writes can populate previously unknown destinations. An omitted
+integer source can write an unknown value to each fully reached field. A
+partial field needs a known source and the retained destination bytes.
+Zero length validates the destination and skips the source.
 False/prescan paths retain their existing lazy operand rules.
 
 Existing aliases and RLL AOI InOut/local arrays share clipping. Uncleared

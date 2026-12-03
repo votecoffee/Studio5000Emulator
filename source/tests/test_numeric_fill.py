@@ -86,13 +86,41 @@ class NumericFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before)
         e.memory.write('Source',126.5);e.step();self.assertEqual(e.memory.read('Fills')[1:4],[126]*3)
 
-    def test_omitted_source_value_is_not_consumed_by_preflight_or_false_rung(self):
+    def test_omitted_integer_source_fills_only_reached_elements(self):
         def missing(root):
-            arr=root.find('./Controller/Tags/Tag[@Name="Inputs"]/Data/Array');arr.remove(arr[0])
-        e=self.checked(['XIC(StartPB)FLL(Inputs[0],Fills[1],Mask);'],mutate=missing);e.step();self.assertEqual(e.memory.read('Fills'),[11,22,33,44,55])
-        e.memory.write('StartPB',True);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('Inputs[0]',4660);e.step();self.assertEqual(e.memory.read('Fills')[1:4],[52]*3)
+            inputs = root.find('./Controller/Tags/Tag[@Name="Inputs"]/Data/Array')
+            inputs.remove(inputs[0])
+
+        e = self.checked(['XIC(StartPB)FLL(Inputs[Dest],Fills[1],Mask);'], mutate=missing)
+        m = e.memory
+        m.write('Dest', 99)
+        e.step()
+        self.assertEqual(m.read('Fills'), [11, 22, 33, 44, 55])
+        m.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        m.values['dest'] = None
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Dest'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        m.write('Dest', 0)
+        e.step()
+        self.assertEqual(m.read('Fills'), [11, None, None, None, 55])
+        m.write('Inputs[0]', 4660)
+        e.step()
+        self.assertEqual(m.read('Fills'), [11, 52, 52, 52, 55])
+
+    def test_omitted_real_source_still_requires_a_value(self):
+        e = self.checked(source_type='REAL', dest_type='INT', value=3.5)
+        e.memory.values['source'] = None
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
 
     def test_omitted_length_and_bad_destination_index_are_lazy(self):
         def missing(root):

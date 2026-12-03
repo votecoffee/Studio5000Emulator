@@ -45,9 +45,12 @@ inside the destination do not change the operation midway through the fill.
 
 Zero length validates the live destination reference but does not read the
 source value or write anything. Unknown selected numeric elements can be
-established by a full fill; untouched elements remain unknown.
+established by a full fill. When a selected SINT, INT or DINT source is
+omitted, the fill writes unknown values to complete destination elements.
+Indices and length must still resolve. An omitted REAL source still faults
+because the numeric conversion can require a value-dependent range check.
 An out-of-bounds ladder operand can [skip the fill after a fault clear](controller-handlers.md#recover-fll-clr-and-swpb-array-faults).
-Uncleared faults, unknown operands, invalid lengths, REAL range errors and
+Uncleared faults, required unknown values, invalid lengths, REAL range errors and
 later faults roll back the complete advance, including AOI local/external
 data and binding metadata.
 Required copied AOI inputs are still consumed before the body, independently
@@ -58,14 +61,17 @@ clip](clipped-fills.md) at the selected array or member boundary. Ladder fills i
 a [SINT, INT, DINT or REAL member of an unpadded UDT](clipped-fills.md#unpadded-numeric-udt-base-tags)
 can reach later numeric fields of different widths, including nested records.
 The fill repeats the selected member's converted pattern and preserves
-untouched bytes in a final partial field. Invalid starting indices still fault.
+untouched bytes in a final partial field. If the source is omitted and the
+fill would only partly overwrite a field, the whole fill faults before stores.
+Invalid starting indices still fault.
 Native packed layouts, timing, partial effects and math status remain open.
 
 [Aggregate zero fills](aggregate-fill.md) have a separate declared-schema
 profile. Other controller profiles and languages retain their earlier contracts.
 The numeric conversion path does not enable general structure patterns, wide
 types or FBD forms. The emulator's ST FLL extension uses clipped windows and
-conservative FOR write effects, with checked REAL-to-integer conversion.
+conservative FOR write effects, with checked REAL-to-integer conversion and
+the same omitted-integer behavior for whole elements.
 
 ## Data lab
 

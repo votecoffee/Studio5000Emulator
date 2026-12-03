@@ -1,6 +1,6 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
-from .model import INT_BITS, ModelError, coerce
+from .model import INT_BITS, ModelError, UnknownValueError, coerce
 from .numeric_copy import (
     SIZES, base_record_fields, block_literal, decode, encode,
     location, numeric_window, prefix, record_fields, static_reference, store_numeric_bytes,
@@ -80,13 +80,24 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     if not count:
         return True
 
-    source = immediate if immediate is not None else memory.read(op.args[0], scope)
-    value = converted(source, source_type, window.dtype, ladder=ladder)
+    try:
+        source = immediate if immediate is not None else memory.read(op.args[0], scope)
+    except UnknownValueError:
+        if source_type not in INTEGERS:
+            raise
+        # An omitted value may fill an entire cell. Its address must still resolve.
+        memory.resolve(op.args[0], scope)
+        value = None
+    else:
+        value = converted(source, source_type, window.dtype, ladder=ladder)
     if any(kind != window.dtype for kind in window.member_types):
-        image = encode(value, window.dtype)
         size = min(byte_length, window.byte_size)
-        repetitions = (size + len(image) - 1) // len(image)
-        store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
+        if value is None:
+            store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\x01' * size)
+        else:
+            image = encode(value, window.dtype)
+            repetitions = (size + len(image) - 1) // len(image)
+            store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
     else:
         for path in window.paths:
             memory.store(window.key, path, value)
@@ -278,6 +289,7 @@ def description(project):
                 operands='Scalar source; decimal or grouped radix DINT and finite REAL source immediates; SINT/INT/DINT length or a bounded decimal/grouped radix DINT immediate',
                 selection='Structural preflight; false/prescan skip live operands; true calls sample length, destination window and source before stores',
                 zero_length='Validate the live destination reference without reading the source value',
+                omitted_source='An omitted SINT/INT/DINT source fills complete numeric elements as unknown. Partial elements and missing indices, lengths or REAL sources still fault.',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
                 clipping_boundary='Selected logical numeric array/member or scalar, with unpadded numeric base-record traversal in ladder',
@@ -285,7 +297,7 @@ def description(project):
                 udt_base_record='Ladder DINT or REAL starts in explicit DINT/UDINT/REAL UDTs repeat the selected element image through the clipped base-tag window',
                 dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',
-                failures='Unknown consumed values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
+                failures='Required unknown values, invalid indices/lengths, REAL range errors and later faults roll back the advance',
                 native_runtime_parity=False, native_math_status=False,
                 remaining=['Other record layouts and native packed-layout qualification',
                            'Wider types and native/controller/language/lifecycle qualification',

@@ -123,13 +123,18 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e), before); e.memory.write('Dest', 3); e.step(); self.assertEqual(e.memory.read('Fills'), [11, 22, 33, 52, 52])
         e.memory.write('StartPB', False); e.memory.write('Mask', -1); e.step()
 
-    def test_partial_unknown_array_source_and_destinations_are_not_zero_assumed(self):
+    def test_st_clipped_fill_propagates_an_omitted_integer_source_into_real_elements(self):
         def unknown(root):
-            for name, dtype in [('Inputs', 'DINT'), ('Fills', 'SINT')]:
-                node = root.find(f'./Controller/Tags/Tag[@Name="{name}"]/Data/Array'); dimensions = node.get('Dimensions'); node.clear(); node.attrib.update(DataType=dtype, Dimensions=dimensions)
-        e = self.checked(['XIC(StartPB)FLL(Inputs[0],Fills[3],Mask);'], count=100000, mutate=unknown); e.step(); e.memory.write('StartPB', True); before = self.snapshot(e)
-        with self.assertRaisesRegex(ModelError, 'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e), before); e.memory.write('Inputs[0]', 4660); e.step(); self.assertEqual(e.memory.read('Fills'), [None, None, None, 52, 52])
+            inputs = root.find('./Controller/Tags/Tag[@Name="Inputs"]/Data/Array')
+            inputs.remove(inputs[0])
+
+        e = self.st('FLL(Inputs[0],Fills[3],Mask);', dest_type='REAL', count=100000, mutate=unknown)
+        self.assertEqual(e.blockers, [])
+        e.step()
+        self.assertEqual(e.memory.read('Fills'), [11.0, 22.0, 33.0, None, None])
+        e.memory.write('Inputs[0]', -4660)
+        e.step()
+        self.assertEqual(e.memory.read('Fills'), [11.0, 22.0, 33.0, -4660.0, -4660.0])
 
     def test_multidimensional_tail_is_row_major_and_bounded(self):
         def matrix(root):
@@ -309,6 +314,43 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x7878, -32648])
         self.assertEqual(memory.read('Packet.Cells[0].Double'), 1.0)
         self.assertEqual(memory.read('Source'), 0x12345678)
+
+    @staticmethod
+    def omitted_mixed_source(root):
+        narrow_record(root)
+        inputs = root.find('./Controller/Tags/Tag[@Name="Inputs"]/Data/Array')
+        inputs.remove(inputs[0])
+
+    def test_omitted_fill_preserves_whole_mixed_fields_and_faults_on_partial_fields(self):
+        engine = self.checked(['XIC(StartPB)FLL(Inputs[0],ByteView,Mask);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              count=4, mutate=self.omitted_mixed_source)
+        m = engine.memory
+        m.write('StartPB', True)
+        m.write('SpeedSetpoint', 1)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'FLL cannot store omitted bytes'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        m.write('Mask', 3)
+        m.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        m.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(m.read('Packet.Cells[0].Bytes'), [-1, 2, 3, None])
+        self.assertEqual(m.read('Packet.Cells[0].Words'), [None, -32767])
+        self.assertEqual(m.read('Packet.Cells[0].Double'), 1.0)
+        self.assertEqual(m.read('Packet.Cells[1].Words'), [0x1122, -32767])
+
+        m.write('Inputs[0]', 0x12345678)
+        engine.step()
+        self.assertEqual(m.read('Packet.Cells[0].Bytes'), [-1, 2, 3, 0x78])
+        self.assertEqual(m.read('Packet.Cells[0].Words'), [0x7878, -32767])
 
     def test_narrow_fill_partial_lreal_needs_known_bytes_and_rolls_back(self):
         engine = self.checked(['FLL(Source,Packet.Cells[1].Words[1],2);',

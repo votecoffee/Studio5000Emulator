@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Numeric FLL](numeric-fill.md#selection-and-lifecycle) propagates omitted
+integer sources into complete destination elements in ladder and ST.
+
 [Ladder SQI](sequencer-sources.md#partially-exported-sqi-inputs) resolves matches
 against the same omitted DINT and rules out impossible matches against omitted
 SINT or INT inputs.

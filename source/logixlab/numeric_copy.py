@@ -361,7 +361,7 @@ def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
             unknown_bytes = omitted.count(1, start, offset)
             if unknown_bytes:
                 if unknown_bytes != width:
-                    raise ModelError('Numeric-copy cannot store omitted bytes in only part of a destination element')
+                    raise ModelError(f'{operation} cannot store omitted bytes in only part of a destination element')
                 writes.append((path, None))
                 continue
         if len(chunk) < width:
