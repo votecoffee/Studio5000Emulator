@@ -88,10 +88,11 @@ first element, shifts the entire configured region down, zeroes its last element
 and decrements POS. On an empty unload edge, FFU checks LEN and writes a typed
 zero. A one-dimensional empty FIFO needs no slot addresses for that check.
 On a nonempty unload, FFU captures the full LEN window directly from its
-resolved slots. In the v35 5580 numeric profile, slots at or beyond POS
-are inactive. If the export omitted one, the shift preserves it as unknown.
-The occupied slots still require known values. The capture also retains
-original values for recovery if the destination index faults after the shift.
+resolved slots. In the v35 5580 profile it can shift and unload omitted
+integer slots as unknown. An omitted REAL slot at or beyond POS can shift
+as unknown, while occupied REAL slots still require values. The capture
+retains original values for recovery if the destination index faults after
+the shift.
 DN indicates POS>=LEN; EM indicates empty. LEN<=0 or negative POS sets both
 status bits without data movement. POS beyond LEN remains outside the qualified
 profile and stops execution. A reached FFU unload with LEN past the selected
@@ -120,8 +121,10 @@ cannot overlap its CONTROL. These restrictions are checked before execution.
 ## LIFO pair
 
 LFL/LFU use the same qualified numeric/string/UDT types, bounds and EN/EU edges
-as FIFO. LFL loads at POS and increments it using the same slot check. LFU returns the newest value at
-POS-1, zeroes only that slot and decrements POS; lower entries do not shift.
+as FIFO. LFL loads at POS and increments it using the same slot check. LFU
+returns the newest value at POS-1, zeroes only that slot and decrements POS.
+Lower entries stay in place. Like FIFO, an integer stack can load or return
+an omitted payload as unknown.
 An empty unload edge writes zero. Held true does not repeat either operation.
 DN/EM and the bounded invalid-state policy follow the FIFO profile above.
 LFU raises Type 4 Code 20 for a standalone or member-array overrun and sets ER

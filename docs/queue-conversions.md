@@ -44,9 +44,14 @@ held and full-load paths skip unused payloads. A data-moving edge checks the
 actual selected source/destination; complete writes can establish unknown
 array elements or scalar destinations. Empty unload still requires a valid
 destination address and array region. A nonempty FFU shifts the full LEN
-window. Omitted values in inactive slots at or beyond POS remain unknown as
-they shift. The occupied slots still require saved values or runtime writes.
-LFU reads the selected top slot.
+window, and LFU reads the selected top slot.
+
+Integer queues and stacks can load an omitted SINT, INT or DINT payload
+and keep that slot unknown. FFU shifts omitted integer slots through the
+configured window, and FFU/LFU write an omitted integer payload as unknown
+to the selected numeric destination. Inactive REAL slots at or beyond POS
+can shift as unknown. Occupied REAL slots, and load conversions involving
+REAL, still require a known value.
 
 Required unknowns, invalid selected indices, excluded REAL results and later
 instruction failures roll back values, CONTROL state, AOI bindings, trace,

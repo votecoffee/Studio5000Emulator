@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer FIFO and LIFO](queue-conversions.md#selection-and-failures) load,
+shift and unload omitted integer payloads as unknown.
+
 [Numeric FLL](numeric-fill.md#selection-and-lifecycle) propagates omitted
 integer sources into complete destination elements in ladder and ST.
 
@@ -26,9 +29,6 @@ omitted source when it supplies every destination bit.
 
 [Mixed-width COP/CPS](numeric-copies.md#operand-selection) propagate omitted bytes
 when they fill an entire destination element. Partial unknown writes roll back.
-
-[Numeric FFU](control-operations.md#fifo-pair) shifts omitted inactive slots
-as unknown while unloading known queued values.
 
 [Controller change-detection GSV](controller-gsv.md#destinations-and-execution)
 can populate omitted LINT and DINT destinations, and checks live indices only

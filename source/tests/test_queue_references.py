@@ -201,12 +201,18 @@ class QueueReferenceTests(unittest.TestCase):
             with self.assertRaises(ModelError):e.step()
             self.assertEqual(self.snapshot(e),before)
 
-    def test_unknown_shift_data_and_numeric_queue_reads_fault_without_reading_guards(self):
+    def test_shift_and_queue_preserve_omitted_values_outside_or_inside_the_reached_window(self):
         e=self.checked(['BSL(Words[Index],Ctl,BitIn,?);'],words=(111,0,0,777));e.memory.values['words'][0]=None;e.step()
         self.assertIsNone(e.memory.values['words'][0]);self.assertEqual(e.memory.read('Words[1]'),1)
-        e=self.paired();e.step();e.memory.values['queue'][2]=None;e.memory.write('Ctl.POS',3);e.memory.write('PartSensor',True);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e),before)
+        e = self.paired()
+        e.step()
+        e.memory.values['queue'][2] = None
+        e.memory.write('Ctl.POS', 3)
+        e.memory.write('PartSensor', True)
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [101, None, 0, 0, 999])
+        self.assertEqual(e.memory.read('Outgoing'), 0)
+        self.assertEqual(e.memory.read('Ctl.POS'), 2)
 
     def test_program_local_alias_and_explicit_program_reference(self):
         def local(root):

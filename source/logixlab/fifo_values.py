@@ -2,7 +2,7 @@
 from itertools import chain
 
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix
-from .model import ModelError,coerce,INT_BITS
+from .model import INT_BITS, ModelError, UnknownValueError, coerce
 from . import numeric_storage, time_values
 
 NUMERIC=frozenset(('SINT','INT','DINT','REAL'))
@@ -58,8 +58,15 @@ def read(memory,ref,scope,dtype):
         word = dint_radix(ref)
         if word is not None:
             return numeric_storage.convert(word, 'DINT', dtype)
-        source=numeric_type(memory,ref,scope)
-        return convert_numeric(memory.read(ref,scope), source, dtype)
+        source = numeric_type(memory, ref, scope)
+        try:
+            value = memory.read(ref, scope)
+        except UnknownValueError:
+            # numeric_type has already resolved the live source address.
+            if source == 'REAL' or dtype == 'REAL':
+                raise
+            return None
+        return convert_numeric(value, source, dtype)
     if not aggregate(dtype):return coerce(memory.read(ref,scope),dtype)
     return require_record(memory.read(ref,scope,mutable=False))
 
@@ -73,11 +80,11 @@ def capture_slots(memory, key, paths, dtype, occupied):
     previous, payloads = [], []
     qualified = numeric_storage.available(memory.project)
     if qualified:
-        # Only occupied slots are queued payloads. Carry omissions in the rest
-        # of the configured window through the same-type shift as stored.
-        active = memory.read_cells(key, paths[:occupied])
-        inactive = (memory.at(key, path, mutable=False) for path in paths[occupied:])
-        cells = chain(active, inactive)
+        # Occupied REAL slots still need values for checked conversion.
+        required = occupied if dtype == 'REAL' else 0
+        known = memory.read_cells(key, paths[:required])
+        optional = (memory.at(key, path, mutable=False) for path in paths[required:])
+        cells = chain(known, optional)
     else:
         cells = memory.read_cells(key, paths)
     for value in cells:
@@ -96,7 +103,9 @@ def write(memory,ref,scope,dtype,value):
     if not aggregate(dtype) and numeric_storage.available(memory.project):
         target=numeric_type(memory,ref,scope,destination=True)
         key,parts,_=memory.check_writable(ref,scope)
-        memory.store(key, parts, convert_numeric(value, dtype, target))
+        if value is not None or dtype == 'REAL':
+            value = convert_numeric(value, dtype, target)
+        memory.store(key, parts, value)
         return
     if not aggregate(dtype):memory.write(ref,value,scope);return
     key,parts,kind=memory.check_writable(ref,scope)

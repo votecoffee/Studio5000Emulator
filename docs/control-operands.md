@@ -27,8 +27,9 @@ held queue latches also skip them. A full load does not read its payload;
 invalid-state paths keep the existing data-free behavior.
 
 A moving shift edge requires the live source-bit address and a known BOOL.
-A moving load edge requires the actual source address and the existing
-matching numeric/string/UDT value. An unload writes the actual destination,
+A moving load edge requires the actual source address. The
+[integer queue profile](queue-conversions.md#selection-and-failures) can
+transfer an omitted payload as unknown. An unload writes the actual destination,
 including the established typed-zero result on an empty unload edge. Complete
 numeric destination writes can establish unknown values. An empty unload also
 selects and writes its destination. In whole-project scans, a handler can

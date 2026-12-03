@@ -229,8 +229,9 @@ class ControlOperationTests(unittest.TestCase):
                 self.assertIs(type(fault.exception.__cause__), ModelError)
                 self.assertEqual(e.memory.values, before)
 
-    def test_fifo_unload_unknown_occupied_slot_rolls_back_prior_rungs_and_control(self):
-        e=self.checked(['MOV(7,SpeedCommand);','XIC(PartSensor)FFU(Queue[0],Outgoing,Ctl,?,?);'],length=3,position=2)
+    def test_fifo_unload_unknown_occupied_real_slot_rolls_back_prior_rungs_and_control(self):
+        e=self.checked(['MOV(7,SpeedCommand);','XIC(PartSensor)FFU(Queue[0],Outgoing,Ctl,?,?);'],
+                       dtype='REAL', length=3, position=2)
         e.step();e.memory.values['queue'][1]=None;e.memory.write('PartSensor',True);before=copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(e.memory.values,before)
@@ -440,14 +441,18 @@ class ControlOperationTests(unittest.TestCase):
             e.memory.write('StartPB',False);self.pulse(e,'PartSensor');e.step()
             self.assertEqual(e.memory.read('Outgoing'),value);self.assertEqual(e.memory.read('Ctl.POS'),0)
 
-    def test_lifo_offset_bounds_and_unknown_top_are_transactional(self):
+    def test_lifo_offset_preserves_guards_and_pops_an_omitted_integer_top(self):
         e=self.checked(['XIC(PartSensor)LFU(Queue[1],Outgoing,Ctl,?,?);'],length=2,position=2,queue=(111,11,22,999))
         e.step();self.pulse(e,'PartSensor');self.assertEqual(e.memory.read('Queue'),[111,11,0,999])
         self.assertEqual(e.memory.read('Outgoing'),22)
         e=self.checked(['XIC(PartSensor)LFU(Queue[0],Outgoing,Ctl,?,?);'],length=3,position=1)
-        e.step();e.memory.values['queue'][0]=None;e.memory.write('PartSensor',True);before=copy.deepcopy(e.memory.values)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(e.memory.values,before)
+        e.step()
+        e.memory.values['queue'][0] = None
+        e.memory.write('PartSensor', True)
+        e.step()
+        self.assertIsNone(e.memory.values['outgoing'])
+        self.assertEqual(e.memory.read('Queue'), [0, 0, 0, 999])
+        self.assertEqual(e.memory.read('Ctl.POS'), 0)
 
 
 if __name__=='__main__':unittest.main()

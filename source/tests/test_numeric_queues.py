@@ -196,11 +196,99 @@ class NumericQueueTests(unittest.TestCase):
             e.memory.write('Index',1);e.step();self.assertEqual(e.memory.read('Outputs'),[77,4])
             e.memory.write('Index',99);e.step();self.assertEqual(e.memory.read('Ctl.POS'),0)
 
+    @staticmethod
+    def omitted_integer_payload(root):
+        NumericQueueTests.indirect(root)
+        tags = root.find('./Controller/Tags')
+        for name, dtype in (('Inputs', 'INT'), ('Outputs', 'REAL')):
+            tag = tags.find(f'Tag[@Name="{name}"]')
+            tag.set('DataType', dtype)
+            tag.find('Data/Array').set('DataType', dtype)
+        source = tags.find('Tag[@Name="Inputs"]/Data/Array')
+        source.remove(source[0])
+        source[0].set('Value', '-73')
+
+    def test_omitted_integer_payloads_follow_fifo_and_lifo_order_with_rollback(self):
+        for load_op, unload_op, first, second in (
+            ('FFL', 'FFU', None, -73.0),
+            ('LFL', 'LFU', -73.0, None),
+        ):
+            with self.subTest(load=load_op, unload=unload_op):
+                e = self.checked([
+                    f'XIC(StartPB){load_op}(SourceAlias,Queue[1],Ctl,?,?);',
+                    f'XIC(PartSensor){unload_op}(Queue[1],DestAlias,Ctl,?,?);',
+                    'CPT(SpeedCommand,100/SpeedSetpoint);',
+                ], dtype='SINT', length=3, queue=(77, 11, 22, 33, 99),
+                    mutate=self.omitted_integer_payload)
+                m = e.memory
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                m.write('StartPB', True)
+                self.fault(e, 'outside bounds')
+                m.write('Index', 0)
+                e.step()
+                self.assertEqual(m.read('Queue'), [77, None, 22, 33, 99])
+                self.assertEqual(m.read('Ctl.POS'), 1)
+                m.write('Index', 99)
+                e.step()
+                self.assertEqual(m.read('Ctl.POS'), 1)
+
+                m.write('StartPB', False)
+                e.step()
+                m.write('Index', 1)
+                m.write('StartPB', True)
+                e.step()
+                self.assertEqual(m.read('Queue'), [77, None, -73, 33, 99])
+                self.assertEqual(m.read('Ctl.POS'), 2)
+
+                m.write('StartPB', False)
+                m.write('PartSensor', True)
+                m.write('Index', 99)
+                self.fault(e, 'outside bounds')
+                m.write('Index', 1)
+                m.write('SpeedSetpoint', 0)
+                self.fault(e, 'zero')
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                self.assertEqual(m.read('Outputs'), [77.0, first])
+                self.assertEqual(m.read('Ctl.POS'), 1)
+                e.step()
+                self.assertEqual(m.read('Ctl.POS'), 1)
+
+                fixtures.ControlOperationTests.pulse(e, 'PartSensor')
+                self.assertEqual(m.read('Outputs'), [77.0, second])
+                self.assertEqual(m.read('Ctl.POS'), 0)
+                self.assertIs(m.read('Ctl.EM'), True)
+                self.assertEqual(m.read('Queue'), [77, 33, 0, 0, 99] if unload_op == 'FFU'
+                                 else [77, 0, 0, 33, 99])
+                fixtures.ControlOperationTests.pulse(e, 'PartSensor')
+                self.assertEqual(m.read('Outputs'), [77.0, 0.0])
+
+    def test_omitted_real_queue_payload_still_requires_a_value(self):
+        for op in ('FFU', 'LFU'):
+            e = self.checked([f'XIC(StartPB){op}(Queue[0],Outgoing,Ctl,?,?);'],
+                             dtype='REAL', length=2, position=1)
+            e.memory.values['queue'][0] = None
+            e.step()
+            e.memory.write('StartPB', True)
+            self.fault(e, 'Unknown.*Queue')
+            e.memory.write('Queue[0]', 3.5)
+            e.step()
+            self.assertEqual(e.memory.read('Outgoing'), 4)
+
     def test_required_unknown_load_faults_and_can_recover(self):
-        for op in ('FFL','LFL'):
-            e=self.checked([f'XIC(StartPB){op}(Incoming,Queue[0],Ctl,?,?);'],dtype='INT',source_type='REAL',length=2)
-            e.memory.values['incoming']=None;e.step();e.memory.write('StartPB',True);self.fault(e,'Unknown')
-            e.memory.write('Incoming',3.5);e.step();self.assertEqual(e.memory.read('Queue[0]'),4)
+        for op in ('FFL', 'LFL'):
+            for dtype, source_type, value in (('INT', 'REAL', 3.5), ('REAL', 'DINT', 4)):
+                with self.subTest(instruction=op, source=source_type, queue=dtype):
+                    e = self.checked([f'XIC(StartPB){op}(Incoming,Queue[0],Ctl,?,?);'],
+                                     dtype=dtype, source_type=source_type, length=2)
+                    e.memory.values['incoming'] = None
+                    e.step()
+                    e.memory.write('StartPB', True)
+                    self.fault(e, 'Unknown.*Incoming')
+                    e.memory.write('Incoming', value)
+                    e.step()
+                    self.assertEqual(e.memory.read('Queue[0]'), 4)
 
     def test_real_overflow_restores_data_control_time_trace_and_scheduler(self):
         for op in ('FFL','LFL','FFU','LFU'):
