@@ -2,6 +2,7 @@
 import copy
 from itertools import product
 import math
+import struct
 import unittest
 from xml.etree import ElementTree as E
 
@@ -330,6 +331,85 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Packet1.Rows[1].Tail'), -1)
         self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), 207)
         self.assertEqual(e.memory.read('Packet1.Tail'), 999)
+
+    def test_whole_mixed_width_record_follows_the_source_pattern_across_fields(self):
+        e = self.checked(['FLL(16#1234_5678,Packet,1);'], clipped.narrow_record)
+        e.step()
+        memory = e.memory
+        self.assertEqual(memory.read('Packet.Lead'), 0x1234567812345678)
+        self.assertEqual(memory.read('Packet.Cells[0].Header'), 0x78)
+        self.assertEqual(memory.read('Packet.Cells[0].Code'), 0x56)
+        self.assertEqual(memory.read('Packet.Cells[0].Status'), 0x1234)
+        self.assertEqual(memory.read('Packet.Cells[1].Bytes'), [0x78, 0x56, 0x34, 0x12])
+        self.assertEqual(memory.read('Packet.Cells[1].Words'), [0x5678, 0x1234])
+        self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')),
+                         bytes.fromhex('7856341278563412'))
+        self.assertEqual(memory.read('Packet.Tail'), 0x1234567812345678)
+
+    def test_whole_mixed_width_rows_capture_int_source_and_length_and_retry(self):
+        def fixture(root):
+            clipped.narrow_record(root)
+            E.SubElement(root.find('Controller/Tags'), 'Tag', Name='RowsView',
+                         TagType='Alias', AliasFor='Packet.Cells')
+
+        e = self.checked([
+            'FLL(Packet.Cells[0].Status,RowsView[Index],Packet.Cells[0].Marker);',
+            'CPT(SpeedCommand,1/SpeedSetpoint);',
+        ], fixture)
+        memory = e.memory
+        memory.write('Index', 0)
+        memory.write('Packet.Cells[0].Status', 0x5678)
+        memory.write('Packet.Cells[0].Marker', 2)
+        memory.write('SpeedSetpoint', 0)
+        memory.read('Packet')
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('SpeedSetpoint', 1)
+        e.step()
+        for index in range(2):
+            self.assertEqual(memory.read(f'Packet.Cells[{index}].Bytes'), [0x78, 0x56] * 2)
+            self.assertEqual(memory.read(f'Packet.Cells[{index}].Marker'), 0x56785678)
+            self.assertEqual(memory.read(f'Packet.Cells[{index}].Words'), [0x5678] * 2)
+        self.assertEqual(memory.read('Packet.Tail'), 999)
+
+    def test_whole_mixed_width_sint_pattern_skips_dormant_indices_and_clips(self):
+        e = self.checked(['FLL(Packet.Cells[0].Bytes[SourceIndex],Packet.Cells[1],Lengths[0]);'],
+                         clipped.narrow_record)
+        memory = e.memory
+        memory.write('Lengths[0]', 0)
+        e.step()
+        self.assertEqual(memory.read('Packet.Cells[1].Marker'), 1777)
+
+        memory.write('SourceIndex', 3)
+        memory.write('Lengths[0]', 100000)
+        e.step()
+        self.assertEqual(memory.read('Packet.Cells[1].Status'), 0x0404)
+        self.assertEqual(memory.read('Packet.Cells[1].Marker'), 0x04040404)
+        self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')), bytes([4] * 8))
+        self.assertEqual(memory.read('Packet.Cells[0].Marker'), 777)
+        self.assertEqual(memory.read('Packet.Tail'), 999)
+
+    def test_numeric_copy_of_custom_string_length_stops_at_the_member(self):
+        e = self.checked(['COP(CustomTexts[0].LEN,Lengths[0],2);'])
+        e.memory.write('CustomTexts[0]', 'ABCD')
+        e.memory.write('Lengths[1]', 99)
+        e.step()
+        self.assertEqual(e.memory.read('Lengths[0]'), 4)
+        self.assertEqual(e.memory.read('Lengths[1]'), 99)
+
+    def test_whole_record_nonzero_patterns_require_an_unpadded_layout(self):
+        def padded(root):
+            clipped.narrow_record(root, padded='array end')
+
+        e = self.engine(['FLL(1,Packet,1);'], padded)
+        self.assertTrue(any('integer zero or -1 only' in entry for entry in e.blockers), e.blockers)
+        e = self.checked(['FLL(0,Packet,1);'], padded)
+        e.step()
+        self.assertEqual(e.memory.read('Packet.Cells[0].ByteGuard'), 0)
+        self.assertEqual(e.memory.read('Packet.Cells[0].Double'), 0.0)
 
     def test_whole_word_record_pattern_remains_ladder_only(self):
         def fixture(root):

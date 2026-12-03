@@ -14,8 +14,8 @@ FLL(0,Records[Start],Length);
 Source can also be a scalar SINT/INT/DINT tag whose executed value is zero.
 Length immediates accept decimal and grouped binary, octal and hexadecimal
 DINT forms. Constant sources are allowed. The [all-ones form](#all-ones-record-fills) has a
-narrower record profile. The [32-bit form](#32-bit-record-patterns) accepts DINT
-and finite REAL patterns for certain UDTs. Length is scalar SINT/INT/DINT or an
+narrower record profile. The [numeric record form](#unpadded-numeric-record-patterns)
+accepts SINT, INT, DINT and finite REAL patterns for unpadded UDTs. Length is scalar SINT/INT/DINT or an
 integer immediate in 0..100000.
 
 ## All-ones record fills
@@ -40,19 +40,25 @@ histories or qualify packed native layouts. Native partial effects remain open.
 The source basis is installed v35 FLL help 14512, which describes unconverted
 structure patterns, and the [Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
 
-## 32-bit record patterns
+<a id="32-bit-record-patterns"></a>
 
-Ladder FLL can repeat the bytes of a scalar DINT or finite REAL across whole
-explicit UDT records whose visible fields are all DINT, UDINT or REAL. The
-[32-bit layout](clipped-fills.md#32-bit-udt-base-tags) includes nested records
-and one-dimensional member arrays. The record operator counts whole selected
+## Unpadded numeric record patterns
+
+Ladder FLL can repeat the bytes of a scalar SINT, INT, DINT or finite REAL
+across whole explicit UDT records. The
+[unpadded numeric layout](numeric-copies.md#ladder-mixed-width-udt-members)
+supports 8-, 16-, 32- and 64-bit fields, including nested records and
+one-dimensional member arrays. Strings use their schema-based fill rules.
+The instruction counts whole selected
 elements and clips at the selected record array or member boundary. Aliases
 can address that storage. Scalar UDT destinations receive one record.
 
 `FLL(16#3F80_0000,Records[1],2)` writes pattern `0x3F800000` to each field in the
 two reached records. Their REAL fields read as 1.0. Their DINT and UDINT fields
-read as 1065353216. A REAL `-0.0` source writes the sign bit into every field's
-image. Dynamic lengths and sources are captured before the first store. The
+read as 1065353216. A DINT pattern of `16#1234_5678` contributes bytes
+`78 56 34 12` in order. If the record starts with two SINT fields and an INT,
+they receive `16#78`, `16#56` and `16#1234`. Dynamic lengths and sources
+are captured before the first store. The
 existing scalar-member budget and scan rollback apply. This pattern form is
 scoped to ladder routines outside AOIs. Native controller execution remains
 unverified.

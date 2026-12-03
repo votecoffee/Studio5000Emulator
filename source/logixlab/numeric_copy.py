@@ -13,8 +13,6 @@ SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FORMATS.items()}
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
-FOUR_BYTE_FIELDS = frozenset(('DINT', 'UDINT', 'REAL'))
-COPY_RECORD_FIELDS = frozenset(FORMATS)
 
 
 class RecordLayout(NamedTuple):
@@ -119,8 +117,8 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELDS):
-    if dtype in field_types:
+def record_fields(project, dtype, layouts, depth):
+    if dtype in FORMATS:
         return dtype
     if not depth or dtype.upper() in project.aois:
         return
@@ -130,7 +128,8 @@ def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELD
         return layouts[cache_key]
     schema = project.udts.get(name)
     if (schema is None or schema.get('Class', 'User') != 'User'
-            or schema.get('Family', 'NoFamily') != 'NoFamily'):
+            or schema.get('Family', 'NoFamily') != 'NoFamily'
+            or project.string_capacity(dtype) is not None):
         return
 
     fields = {}
@@ -144,8 +143,7 @@ def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELD
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
                 or len(extent) > 1):
             return
-        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1,
-                                 field_types=field_types)
+        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1)
         if children is None:
             return
         if isinstance(children, str):
@@ -167,10 +165,10 @@ def record_fields(project, dtype, layouts, depth, *, field_types=FOUR_BYTE_FIELD
         return layout
 
 
-def base_record_fields(memory, key, *, field_types=FOUR_BYTE_FIELDS):
+def base_record_fields(memory, key):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8, field_types=field_types)
+        layout = record_fields(memory.project, tag.dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout
 
@@ -198,9 +196,9 @@ def record_slots(value, schema, start, path=()):
 
 
 def record_window(memory, key, parts, dtype, length):
-    if not length or dtype not in COPY_RECORD_FIELDS or not any(isinstance(part, str) for part in parts):
+    if not length or not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key, field_types=COPY_RECORD_FIELDS)
+    layout = base_record_fields(memory, key)
     if layout is None:
         return
 

@@ -2,7 +2,7 @@
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_copy import (
-    COPY_RECORD_FIELDS, FOUR_BYTE_FIELDS, SIZES, base_record_fields, block_literal, decode, encode,
+    SIZES, base_record_fields, block_literal, decode, encode,
     location, numeric_window, prefix, record_fields, static_reference, store_numeric_bytes,
 )
 from .numeric_storage import round_real_to_narrow_signed
@@ -62,7 +62,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (base_tag and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key, field_types=COPY_RECORD_FIELDS))
+                                and base_record_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -162,13 +162,28 @@ def all_ones_value(project, dtype, template):
     return {name:all_ones_value(project,types[name],value) for name,value in template.items()}
 
 
-def fill_record_pattern(template, layout, values):
-    if isinstance(template, list):
-        return [fill_record_pattern(item, layout, values) for item in template]
-    if isinstance(layout, str):
-        return values[layout]
-    return {name: fill_record_pattern(template[name], fields, values)
-            for name, fields in layout.fields.items()}
+def fill_record_pattern(template, layout, image):
+    pattern_width = len(image)
+    repeated = image * (1 + max(SIZES.values()) // pattern_width)
+    phase = 0
+    # Decode each type and pattern position once, even for large member arrays.
+    values = {}
+
+    def fill(value, fields):
+        nonlocal phase
+        if isinstance(value, list):
+            return [fill(item, fields) for item in value]
+        if isinstance(fields, str):
+            dtype = fields
+            width = SIZES[dtype]
+            key = dtype, phase
+            if key not in values:
+                values[key] = decode(repeated[phase:phase + width], dtype, allow_nonfinite=True)
+            phase = (phase + width) % pattern_width
+            return values[key]
+        return {name: fill(value[name], child) for name, child in fields.fields.items()}
+
+    return fill(template, layout)
 
 
 def scalar_count(value):
@@ -191,8 +206,6 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
             layout = record_fields(project, dtype, {}, 8)
         if layout:
             source_type, source = operand_spec(memory, op.args[0], scope)
-            if source_type not in ('DINT', 'REAL'):
-                layout = None
         else:
             try:
                 source = block_literal(op.args[0])
@@ -220,9 +233,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     if count:
         if source is None:source=memory.read(op.args[0],scope)
         if layout:
-            image = encode(source, source_type)
-            values = {field_type: decode(image, field_type, allow_nonfinite=True) for field_type in FOUR_BYTE_FIELDS}
-            pattern = fill_record_pattern(template, layout, values)
+            pattern = fill_record_pattern(template, layout, encode(source, source_type))
         else:
             if type(source) is not int or source not in (0, -1):
                 raise ModelError('Aggregate FLL supports integer zero or -1 only')
@@ -238,8 +249,9 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
 
 def aggregate_description(project):
     return dict(available=project.version=='35' and project.processor.upper() in CONTROLLERS,language='RLL',instructions=['FLL'],
-                source='Scalar SINT/INT/DINT zero or -1; DINT and finite REAL patterns in qualified ladder records; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
+                source='Scalar SINT/INT/DINT zero or -1; any SINT/INT/DINT or finite REAL pattern in qualified ladder UDTs; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
                 word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
+                mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern that repeats through each selected unpadded numeric UDT record',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',

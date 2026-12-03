@@ -1853,9 +1853,9 @@ remain open.
 INT, DINT and REAL member starts in unpadded numeric records. It repeats the
 converted byte pattern across mixed-width fields and preserves unwritten bytes
 when the fill ends inside a field.
-[Whole-record ladder FLL](aggregate-fill.md#32-bit-record-patterns) repeats an
-unconverted DINT or REAL pattern over selected 32-bit UDT records and clips to
-the selected record array or member boundary.
+[Whole-record ladder FLL](aggregate-fill.md#unpadded-numeric-record-patterns)
+repeats an unconverted SINT, INT, DINT or REAL pattern over selected unpadded
+numeric UDT records and clips to the selected record array or member boundary.
 [Ladder COP/CPS](numeric-copies.md#ladder-32-bit-udt-members) can span explicit
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.
