@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[SRT](array-sort.md#supported-operation) completes one-element sorts with
+omitted data in ladder and ST after validating the selected address.
+
 [Integer FIFO and LIFO](queue-conversions.md#selection-and-failures) load,
 shift and unload omitted integer payloads as unknown.
 

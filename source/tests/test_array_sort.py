@@ -46,6 +46,73 @@ class ArraySortTests(unittest.TestCase):
         e=self.checked(['SRT(Queue[1],0,Ctl,?,?);'],length=3,queue=(111,6,2,4,999))
         e.step();self.assertEqual(e.memory.read('Queue'),[111,2,4,6,999])
 
+    @staticmethod
+    def omitted_singleton(root):
+        tags = root.find('./Controller/Tags')
+        queue = tags.find('Tag[@Name="Queue"]/Data/Array')
+        queue.remove(queue.find('Element[@Index="[1]"]'))
+        index = E.SubElement(tags, 'Tag', Name='SortIndex', TagType='Base', DataType='DINT')
+        E.SubElement(E.SubElement(index, 'Data', Format='Decorated'), 'DataValue',
+                     DataType='DINT', Value='99')
+        E.SubElement(tags, 'Tag', Name='SortView', TagType='Alias', AliasFor='Queue')
+
+    def test_ladder_singleton_sort_keeps_omitted_cell_and_journals_flags(self):
+        e = self.checked(['XIC(StartPB)SRT(SortView[SortIndex],0,Ctl,?,?)OTE(RunLatch);',
+                          'CPT(SpeedCommand,100/SpeedSetpoint);'],
+                         length=1, mutate=self.omitted_singleton)
+        m = e.memory
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        m.write('StartPB', True)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+        m.write('SortIndex', 1)
+        m.write('SpeedSetpoint', 0)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms), before)
+
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(m.read('Queue'), [8, None, 6, 4, 999])
+        self.assertEqual([m.read('Ctl.' + name) for name in ('EN', 'DN', 'ER', 'POS')],
+                         [True, True, False, 0])
+        self.assertTrue(m.read('RunLatch'))
+        m.write('SortIndex', 99)
+        e.step()
+        self.assertTrue(m.read('Ctl.DN'))
+
+        m.write('StartPB', False)
+        e.step()
+        m.write('SortIndex', 1)
+        m.write('Ctl.LEN', 2)
+        m.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[1\]'):
+            e.step()
+        self.assertFalse(m.read('Ctl.DN'))
+        m.write('Queue[1]', 10)
+        e.step()
+        self.assertEqual(m.read('Queue'), [8, 6, 10, 4, 999])
+
+    def test_st_singleton_keeps_omitted_real_and_still_checks_a_longer_window(self):
+        e = self.st('SRT(Queue[1],0,Ctl);', length=1, dtype='REAL')
+        self.assertEqual(e.blockers, [])
+        m = e.memory
+        m.values['queue'][1] = None
+        e.step()
+        self.assertEqual(m.read('Queue'), [8.0, None, 6.0, 4.0, 999.0])
+        self.assertTrue(m.read('Ctl.DN'))
+        m.write('Ctl.LEN', 2)
+        before = copy.deepcopy(m.values)
+        with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[1\]'):
+            e.step()
+        self.assertEqual(m.values, before)
+
     def test_two_dimensional_column_and_row_selection(self):
         change=self.multidimensional((2,3),(6,10,2,12,4,8))
         e=self.checked(['SRT(Queue[0,1],0,Ctl,?,?);'],length=2,mutate=change);e.step()

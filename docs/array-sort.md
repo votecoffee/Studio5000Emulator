@@ -19,11 +19,12 @@ array and CONTROL must be writable. See [implementation](../source/logixlab/arra
 ## Supported operation
 
 The qualified whole-region profile requires positive LEN and POS=0, with at
-most 4096 values inside the selected dimension/member. Sorting reads all
-values from the resolved window before writing. The writes journal the source
-array for rollback. Integers retain their exact declared precision;
-DINT values do not pass through REAL. REAL values must be finite and known.
-Guard elements and other rows, columns or members remain unchanged.
+most 4096 values inside the selected dimension/member. Sorting reads the
+resolved window before writing and journals its stores for rollback. Integer
+ordering uses the exact declared values. REAL values must be finite. With
+LEN=1, a valid selected element can stay unknown if its value was omitted
+from the export. With a longer window, every selected value must be known.
+The sort leaves guard elements and other rows, columns and members untouched.
 
 Prescan does not initialize state. Ladder executes on a rising EN condition;
 held true retains the array. A false rung clears EN/DN and retains ER/POS.
@@ -47,7 +48,7 @@ and clear ER to allow a retry. A reached negative
 LEN or POS raises [Type 4 Code 21](controller-handlers.md#recover-negative-sort-and-deviation-cursors)
 and sets ER before the handler runs. The array remains unchanged on a
 successful clear. Correct the cursor and clear ER to enable a later sort.
-Uncleared faults, other invalid cursors, and unknown or nonfinite values
+Uncleared faults, other invalid cursors, required unknown values and nonfinite values
 use whole-advance rollback. Native partial writes and
 internal status/cursor behavior remain unqualified.
 [Alias/indirect and AOI array starts](sort-references.md) now execute. Wider/unsigned
