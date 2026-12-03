@@ -206,8 +206,11 @@ INT result when stored in DINT. For a DINT, the selectors give these patterns:
 | HIGHLOW | ABCD | 16#34127856 (BADC) |
 
 Selectors are literal enum names, case-insensitive; use HIGHLOW without a slash.
-In-place swapping captures the source before writing. Existing scalar array,
-indirect-index, UDT member, alias and supported AOI bindings remain available.
+In-place swapping captures the source before writing. In ladder and ST, an
+omitted source value writes an unknown value to the selected destination for all
+three selectors, including INT-to-DINT sign extension. Other array elements and
+UDT members retain their values. Scalar array, indirect-index, UDT member, alias
+and supported AOI bindings use the same rules.
 ST FOR validation includes SWPB destination writes in bound/step protection.
 
 ## Operand selection
@@ -220,18 +223,17 @@ reaches it. Nonnegative literal indices retain their bounds checks. Missing
 references, invalid grammar/types/shapes, read-only destinations, excluded
 immediates and invalid selectors remain blocked, including on false rungs.
 
-Enabled calls retain actual source/destination index and required-source checks.
-Full result writes can establish unknown selected elements or members while
-preserving unwritten siblings. Existing aliases, UDT members and AOI local/InOut
-bindings follow the same rules. A handler can clear a reached array
+Enabled calls check actual source and destination indices. FRD and TOD require
+known source data. Full result writes can populate previously unknown selected
+elements or members while preserving unwritten siblings. Existing aliases, UDT
+members and AOI local/InOut bindings follow the same rules. A handler can clear a reached array
 subscript fault in [FRD or TOD](controller-handlers.md#recover-bcd-size-and-truncation-array-faults)
 or [SWPB](controller-handlers.md#recover-fll-clr-and-swpb-array-faults) during
 a whole-project ladder scan and skip the result write.
-Uncleared bounds faults, unknown values, range errors and later faults
-roll back the entire advance and existing AOI bindings. Preflight restores its prior
-structural context after success and errors. Calculations, type combinations,
-BCD range policy, byte-order selectors and the existing ST SWPB contract remain
-unchanged. FRD/TOD remain unavailable as ST calls.
+Uncleared bounds faults, required unknown values, range errors and later faults
+roll back the entire advance and existing AOI bindings, including SWPB writes from
+omitted sources. Preflight restores its prior structural context after success and
+errors. FRD/TOD remain unavailable as ST calls.
 
 ## Scans and demo
 

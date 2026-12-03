@@ -1,7 +1,7 @@
 """Bounded 8/16/32/64-bit BCD conversions and INT/DINT byte order for v35 5580."""
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, pattern, pattern_width, read_source
-from .model import INT_BITS, ModelError
+from .model import INT_BITS, ModelError, UnknownValueError
 
 INSTRUCTIONS = frozenset(('FRD', 'TOD', 'SWPB'))
 ORDERS = frozenset(('REVERSE', 'WORD', 'HIGHLOW'))
@@ -95,7 +95,13 @@ def execute(memory, op, power, scope):
         result = to_bcd(bounded, dtype)
         overflow = bounded != value
     else:
-        value = unsigned(memory, source, scope, width)
+        try:
+            value = unsigned(memory, source, scope, width)
+        except UnknownValueError:
+            # Byte permutation and sign extension derive every output bit from the source.
+            key, parts, _ = memory.check_writable(dest, scope)
+            memory.store(key, parts, None)
+            return True
         order = op.args[1].upper()
         if width == 16:
             # Every order swaps a two-byte source. INT->DINT sign-extends.
@@ -132,6 +138,7 @@ def description():
                     native_runtime_parity=False),
                 native_runtime_parity=False,
                 swpb='RLL/ST INT to INT/DINT (sign extension) or DINT to DINT tags',
+                swpb_omitted_source='All qualified byte orders propagate an omitted source to the entire destination.',
                 orders=sorted(ORDERS), native_math_status=False, native_fault_classification=False,
                 remaining=['BCD ST expressions and remaining FBD forms',
                            'Intermediate byte and word TOD overflow, remaining FRD destination conversions and native status/fault parity'])

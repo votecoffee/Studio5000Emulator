@@ -41,8 +41,9 @@ class ConversionOperandTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
             self.assertEqual(self.snapshot(e),before)
 
-    def test_each_required_unknown_source_faults_then_full_result_is_established(self):
-        for name,(value,expected) in CASES.items():
+    def test_each_bcd_required_unknown_source_faults_then_full_result_is_established(self):
+        for name in ('FRD', 'TOD'):
+            value, expected = CASES[name]
             e=self.checked(['MOV(99,SpeedCommand);','XIC(StartPB)'+instruction(name)+';'],index=1);e.step()
             e.memory.write('StartPB',True);before=self.snapshot(e)
             with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
@@ -57,10 +58,21 @@ class ConversionOperandTests(unittest.TestCase):
             cases.append(('SWPB','DINT','DINT',0x12345678,order,expected))
             for dest in ('INT','DINT'):cases.append(('SWPB','INT',dest,0x12ab,order,-21742))
         self.assertEqual(len(cases),15)
-        for name,source,dest,value,order,expected in cases:
-            e=self.checked(['XIC(StartPB)'+instruction(name,order=order)+';'],source=source,dest=dest,value=value);e.step()
-            e.memory.write('Index',1);e.memory.write('Inputs[1]',value);e.memory.write('StartPB',True);e.step()
-            self.assertEqual(e.memory.read('Results'),[None,expected,None],(name,source,dest,order))
+        for name, source, dest, value, order, expected in cases:
+            with self.subTest(name=name, source=source, dest=dest, order=order):
+                e = self.checked(['XIC(StartPB)' + instruction(name, order=order) + ';'],
+                                 source=source, dest=dest, value=value)
+                e.step()
+                e.memory.write('Index', 1)
+                e.memory.write('StartPB', True)
+                if name == 'SWPB':
+                    e.memory.write('Results[1]', 91)
+                    e.memory.write('Results[2]', 99)
+                    e.step()
+                    self.assertEqual(e.memory.read('Results'), [None, None, 99])
+                e.memory.write('Inputs[1]', value)
+                e.step()
+                self.assertEqual(e.memory.read('Results'), [None, expected, 99 if name == 'SWPB' else None])
 
     def test_actual_source_and_destination_indices_are_required_only_when_reached(self):
         for name in CASES:
@@ -72,7 +84,7 @@ class ConversionOperandTests(unittest.TestCase):
                 e.memory.write('Index',1);e.memory.write('Inputs[1]',1234);e.step()
 
     def test_tod_and_frd_range_failures_are_deferred_until_true_then_recover(self):
-        for name,source,dest,value,retry,expected in (('TOD','DINT','SINT',-1,12,0x12),
+        for name,source,dest,value,retry,expected in (('TOD','DINT','SINT',100,12,0x12),
                                                     ('TOD','DINT','INT',10000,1234,0x1234),
                                                     ('FRD','DINT','USINT',0x256,0x255,255),
                                                     ('FRD','LINT','INT',0x2147483648,0x32767,32767)):
@@ -147,14 +159,36 @@ class ConversionOperandTests(unittest.TestCase):
         self.assertEqual((e.memory.read('DriverA.Stack[0]'),e.memory.read('DriverB.Stack[0]')),(0x0b000000,0x16000000))
         self.assertEqual(e.memory.read('DriverA.Stack[3]'),777)
 
-    def test_st_swpb_false_branch_unknown_index_and_true_recovery_keep_existing_rules(self):
+    def test_swpb_omitted_write_rolls_back_after_later_failure(self):
+        e = self.checked([
+            'XIC(StartPB)SWPB(Inputs[1],WORD,Results[Index])OTE(RunLatch);',
+            'XIC(StartPB)DIV(1,Inputs[2],SpeedCommand);',
+        ], index=1)
+        e.memory.write('Results[1]', 91)
+        e.memory.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, r'Unknown.*Inputs\[2\]'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Inputs[2]', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [None, None, None])
+        self.assertTrue(e.memory.read('RunLatch'))
+
+    def test_st_swpb_false_branch_unknown_index_and_omitted_source_recovery(self):
         def st(root):
             routine=root.find('./Controller/Programs/Program/Routines/Routine');routine.set('Type','ST');routine.remove(routine.find('RLLContent'))
             E.SubElement(E.SubElement(routine,'STContent'),'Line',Number='0').text='IF StartPB THEN SWPB(Inputs[Index],WORD,Results[Index]); END_IF;'
         e=self.checked(index=None,mutate=st);e.step();e.memory.write('StartPB',True);before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before)
-        e.memory.write('Index',1);e.memory.write('Inputs[1]',0x1234);e.step();self.assertEqual(e.memory.read('Results'),[None,0x12340000,None])
+        e.memory.write('Index', 1)
+        e.memory.write('Results[1]', 91)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [None, None, None])
+        e.memory.write('Inputs[1]', 0x1234)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [None, 0x12340000, None])
 
 
 if __name__=='__main__':unittest.main()

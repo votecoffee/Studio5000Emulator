@@ -934,8 +934,9 @@ results stored in SINT or INT. TOD sets overflow when it clamps, and FRD sets
 it when narrowing changes the decoded value.
 Enable `WideConversions` in **Conversion lab** for exact 16-digit round trips,
 saturation and weighted hexadecimal nibbles. The profile also includes
-INT/DINT SWPB byte ordering in ladder, with SWPB also available in ST. Choose
-**Conversion lab** to inspect packed BCD, byte orders and sign extension.
+INT/DINT SWPB byte ordering in ladder and ST. SWPB carries an omitted source
+forward as an unknown destination value. Choose **Conversion lab** to inspect
+packed BCD, byte orders and sign extension.
 The ladder forms validate dynamic indices structurally and skip live operands
 while false or in prescan. Set `ConversionIndex` to 0 and enable
 `IndexedConversions` for selected BCD round-trip and byte-swap results.

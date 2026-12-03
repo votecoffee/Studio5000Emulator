@@ -121,13 +121,25 @@ class NumericConversionTests(unittest.TestCase):
         e.step();self.assertEqual(e.memory.read('Source'),0x12345678)
 
     def test_prescan_false_rungs_and_unknown_values(self):
-        for text in ('FRD(Source,Dest);','TOD(Source,Dest);','SWPB(Source,WORD,Dest);'):
-            e = self.checked(['AFI()'+text],values=(5,0,9))
-            self.assertEqual(e.memory.read('Dest'),9)
-            e.memory.values['source']=None;e.step();self.assertEqual(e.memory.read('Dest'),9)
-            e = self.checked([text]);e.memory.values['source']=None
-            with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-            self.assertEqual((e.scan_count,e.time_ms),(0,0))
+        for name, args in (('FRD', 'Source,Dest'), ('TOD', 'Source,Dest'),
+                           ('SWPB', 'Source,WORD,Dest')):
+            text = f'{name}({args});'
+            e = self.checked(['AFI()' + text], values=(5, 0, 9))
+            self.assertEqual(e.memory.read('Dest'), 9)
+            e.memory.values['source'] = None
+            e.step()
+            self.assertEqual(e.memory.read('Dest'), 9)
+            e = self.checked([text], values=(5, 0, 9))
+            e.memory.values['source'] = None
+            if name == 'SWPB':
+                e.step()
+                self.assertEqual(e.scan_count, 1)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Dest'):
+                    e.memory.read('Dest')
+            else:
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+                    e.step()
+                self.assertEqual((e.scan_count, e.time_ms), (0, 0))
 
     def test_full_writes_establish_unknown_destination_and_rung_out(self):
         for text, expected in (('FRD(16#1234,Dest)',1234),('TOD(1234,Dest)',0x1234),
