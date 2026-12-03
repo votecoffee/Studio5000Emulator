@@ -68,8 +68,11 @@ class EndpointAddressTests(unittest.TestCase):
 
     def test_occupied_udp_port_releases_partially_bound_tcp_socket(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as occupied:
-            occupied.bind(('127.0.0.2', 0))
-            port = occupied.getsockname()[1]
+            # A port assigned to UDP may be unavailable for TCP on Windows.
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as available:
+                available.bind(('127.0.0.2', 0))
+                port = available.getsockname()[1]
+                occupied.bind(('127.0.0.2', port))
             endpoint = Endpoint(self.app, port, bind_address='127.0.0.2')
             with self.assertRaisesRegex(ModelError, f'UDP at 127.0.0.2:{port}'):
                 endpoint.start()
