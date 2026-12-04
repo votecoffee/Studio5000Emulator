@@ -221,6 +221,31 @@ class StatisticsOperandTests(unittest.TestCase):
             self.assertEqual(self.snapshot(engine), before)
         self.assertTrue(any('CONTROL.ER' in b for b in self.engine(['AFI()AVE(Queue[0],0,Results[ResultIndex],Controls[0],?,?);']).blockers))
 
+    def test_indirect_control_and_result_require_distinct_records(self):
+        def saved_controls(root):
+            tags = root.find('./Controller/Tags')
+            tags.find('Tag[@Name="ControlIndex"]/Data/DataValue').set('Value', '0')
+            array = tags.find('Tag[@Name="Controls"]/Data/Array')
+            for index in range(2):
+                control_data(E.SubElement(array, 'Element', Index=f'[{index}]'), 3)
+
+        rungs = ['XIC(StartPB)AVE(Queue[0],0,Controls[ResultIndex].LEN,Controls[ControlIndex],?,?);']
+        e = self.checked(rungs, mutate=saved_controls)
+        e.step()
+        e.memory.write('ResultIndex', 0)
+        e.memory.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'overlap its CONTROL record'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        e.memory.write('ResultIndex', 1)
+        e.step()
+        self.assertTrue(e.memory.read('Controls[0].DN'))
+        self.assertEqual(e.memory.read('Controls[0].LEN'), 3)
+        self.assertEqual(e.memory.read('Controls[1].LEN'), 4)
+        self.assertFalse(e.memory.read('Controls[1].DN'))
+
     def test_literal_bounds_permissions_shapes_and_overlap_guards_remain(self):
         for text in ('AVE(Queue[0],0,Results[99],Ctl,?,?);', 'STD(Queue[0],0,IntegerResults[ResultIndex],Ctl,?,?);', 'AVE(Queue[0],0,Results,Ctl,?,?);', 'AVE(Queue[0],0,Queue[1],Ctl,?,?);', 'AVE(Queue[0],0,Ctl.LEN,Ctl,?,?);'):
             self.assertTrue(self.engine(['AFI()' + text]).blockers, text)

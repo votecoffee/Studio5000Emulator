@@ -34,6 +34,16 @@ Aliases, program-local results and supported AOI local/InOut references retain
 canonical storage and frame scope. Destinations cannot overlap the selected
 source array or their own CONTROL record. Constants cannot be destinations.
 
+### Overlap with indexed records
+
+Preflight rejects known overlaps. When an indirect index selects the parent
+record, AVE and STD check the resolved addresses on a fresh calculation.
+For example, `AVE(Packets[Source].Samples[0],0,Packets[Result].Samples[2],MeanState,?,?)`
+can run when Source and Result select different records. If they select the same
+record, the advance rolls back before changing its samples or CONTROL state.
+AVE can also write a DINT member of a separately selected CONTROL record.
+The CONTROL record that belongs to the instruction is always protected.
+
 Actual CONTROL addresses remain required during prescan and runtime. AVE keeps
 its existing ER-history read during prescan, and both instructions retain their
 runtime flag and LEN/POS requirements. These changes do not make every false

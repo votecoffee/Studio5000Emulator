@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Indexed statistics overlap checks](statistics-operands.md#overlap-with-indexed-records)
+use live parent records for AVE and STD without treating preflight indices as addresses.
+
 [SQO destinations in shared records](sequencer-references.md#sqo-destinations-in-shared-records)
 can write a disjoint member of the UDT holding the table, with live overlap checks.
 

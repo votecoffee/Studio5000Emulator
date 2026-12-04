@@ -840,6 +840,8 @@ to compare independent instances and selected axes. Whole-project ladder
 [negative SRT/STD cursor recovery](docs/controller-handlers.md#recover-negative-sort-and-deviation-cursors)
 routes Type 4 Code 21 through the fault handlers.
 
+[Indexed statistics overlap checks](docs/statistics-operands.md#overlap-with-indexed-records)
+let AVE and STD read from one record and write to another under the same tag.
 [Statistics references and AOIs](docs/statistics-references.md) extend AVE/STD to
 alias/indirect arrays and independent one-, two- and three-dimensional InOut/local
 AOI data. Choose **AOI statistics lab** to compare latched means, deviations and

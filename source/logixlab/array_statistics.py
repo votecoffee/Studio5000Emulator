@@ -4,6 +4,7 @@ import math
 from . import control_operations as controls
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix, integer_bounds
 from .model import ArrayBoundsError, INT_BITS, ModelError, UnknownValueError, coerce, literal
+from .numeric_copy import static_reference
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 
@@ -93,12 +94,22 @@ def destination(memory, op, scope, key, prefix):
     allowed = controls.NUMERIC if op.name == 'AVE' else {'REAL'}
     if dtype not in allowed or isinstance(memory.at(dk, dp, mutable=False), (list, dict)):
         raise ModelError(op.name + ' requires a scalar ' + ('SINT/INT/DINT/REAL' if op.name == 'AVE' else 'REAL') + ' destination')
-    if dk == key and dp[:len(prefix)] == prefix:
+    if dk == key and overlaps_result(memory, scope, op.args[2], dp, op.args[0], prefix):
         raise ModelError('Statistics destination must not overlap the source array')
     ck, cp, _ = memory.resolve(op.args[3], scope)
-    if dk == ck and dp[:len(cp)] == cp:
+    if dk == ck and overlaps_result(memory, scope, op.args[2], dp, op.args[3], cp):
         raise ModelError('Statistics destination must not overlap its CONTROL record')
     return dtype
+
+
+def overlaps_result(memory, scope, result_ref, result_path, record_ref, record_path):
+    if result_path[:len(record_path)] != record_path:
+        return False
+    if not memory.structural or not any(isinstance(part, int) for part in record_path):
+        return True
+    # Structural selection uses index zero for indirect parent records.
+    return (static_reference(memory, result_ref, scope, follow_aliases=True)
+            and static_reference(memory, record_ref, scope, follow_aliases=True))
 
 
 def prescan(memory, op, scope):
@@ -218,7 +229,7 @@ def description():
                 ave_errors='Float32 calculation overflow or a selected-dimension range overrun latches EN/ER, clears DN, records the failing offset in POS and retains the result. False retains errors, CONTROL RES rearms.',
                 std_overflow='Finite-sample float32 calculation overflow latches EN/ER, clears DN, records the failing sample offset in POS and retains the result; false/RES rearms',
                 std_extent='LEN beyond the selected dimension latches EN/ER, clears DN and records the first unavailable offset in POS before reading samples. The result is preserved.',
-                result_storage='Scalar aliases/members/AOI results disjoint from the source array and its CONTROL record',
+                result_storage='Scalar aliases/members/AOI results disjoint from the source array and its CONTROL record. Indexed overlaps are checked at live selection.',
                 selection='Structural source/result/control preflight; false or EN/DN/ER-inhibited calls skip live result indices and values',
                 result_writes='A fresh calculation resolves the actual result before reading samples; full writes establish unknown destinations',
                 array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips both the result write and CONTROL update',

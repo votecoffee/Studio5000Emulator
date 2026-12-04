@@ -116,16 +116,67 @@ class StatisticsReferenceTests(unittest.TestCase):
         e=self.checked(['AVE(View,0,Result,Ctl,?,?);'],length=3,queue=(101,2,4,6,999),mutate=self.tags)
         e.memory.values['queue'][4]=None;e.step();self.assertEqual(e.memory.read('Result'),4)
 
+    @staticmethod
+    def records(root):
+        StatisticsReferenceTests.tags(root)
+        controller = root.find('Controller')
+        dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='Packet',
+                             Family='NoFamily', Class='User')
+        E.SubElement(E.SubElement(dtype, 'Members'), 'Member', Name='Samples',
+                     DataType='REAL', Dimension='3')
+        tags = controller.find('Tags')
+        tag = E.SubElement(tags, 'Tag', Name='Packets', DataType='Packet', TagType='Base', Dimensions='2')
+        array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                             DataType='Packet', Dimensions='2')
+        for index, values in enumerate(((2, 6, 999), (10, 14, 888))):
+            record = E.SubElement(E.SubElement(array, 'Element', Index=f'[{index}]'),
+                                  'Structure', DataType='Packet')
+            samples = E.SubElement(record, 'ArrayMember', Name='Samples', DataType='REAL', Dimensions='3')
+            for slot, value in enumerate(values):
+                E.SubElement(samples, 'Element', Index=f'[{slot}]', Value=str(value))
+        E.SubElement(tags, 'Tag', Name='SampleStart', TagType='Alias',
+                     AliasFor='Packets[Incoming].Samples[0]')
+        E.SubElement(tags, 'Tag', Name='ResultSlot', TagType='Alias',
+                     AliasFor='Packets[Index].Samples[2]')
+
     def test_dynamic_parent_overlap_is_checked_at_execution(self):
-        def records(root):
-            c=root.find('Controller');dt=E.SubElement(c.find('DataTypes'),'DataType',Name='Packet',Family='NoFamily',Class='User');E.SubElement(E.SubElement(dt,'Members'),'Member',Name='Samples',DataType='REAL',Dimension='2')
-            tag=E.SubElement(c.find('Tags'),'Tag',Name='Packets',DataType='Packet',TagType='Base',Dimensions='2');arr=E.SubElement(E.SubElement(tag,'Data',Format='Decorated'),'Array',DataType='Packet',Dimensions='2')
-            for i in range(2):
-                obj=E.SubElement(E.SubElement(arr,'Element',Index=f'[{i}]'),'Structure',DataType='Packet');a=E.SubElement(obj,'ArrayMember',Name='Samples',DataType='REAL',Dimensions='2')
-                for j in range(2):E.SubElement(a,'Element',Index=f'[{j}]',Value=str(j+1))
-        e=self.checked(['AVE(Packets[Incoming].Samples[0],0,Packets[1].Samples[0],Ctl,?,?);'],length=2,mutate=records);e.memory.write('Incoming',1);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'overlap'):e.step()
-        self.assertEqual(self.snapshot(e),before)
+        e = self.checked(['AVE(Packets[Incoming].Samples[0],0,Packets[1].Samples[0],Ctl,?,?);'],
+                         length=2, mutate=self.records)
+        e.memory.write('Incoming', 1)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'overlap'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+    def test_indirect_source_and_result_can_select_distinct_parent_records(self):
+        for instruction, expected in (('AVE', 4), ('STD', 8 ** 0.5)):
+            with self.subTest(instruction=instruction):
+                e = self.checked([f'XIC(StartPB){instruction}(SampleStart,0,ResultSlot,Ctl,?,?);'],
+                                 length=2, mutate=self.records)
+                e.step()
+                e.memory.write('Incoming', 0)
+                e.memory.write('Index', 0)
+                e.memory.write('StartPB', True)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'overlap the source array'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+                e.memory.write('Index', 1)
+                e.step()
+                self.assertAlmostEqual(e.memory.read('Packets[1].Samples[2]'), expected, places=6)
+                self.assertEqual(e.memory.read('Packets[0].Samples'), [2, 6, 999])
+                self.assertTrue(e.memory.read('Ctl.DN'))
+
+                e.memory.write('Index', 0)
+                e.step()
+                self.assertEqual(e.memory.read('Packets[0].Samples'), [2, 6, 999])
+
+    def test_literal_parent_overlap_still_blocks_the_project(self):
+        for instruction in ('AVE', 'STD'):
+            e = self.engine([f'AFI(){instruction}(Packets[0].Samples[0],0,Packets[0].Samples[2],Ctl,?,?);'],
+                            length=2, mutate=self.records)
+            self.assertTrue(any('overlap the source array' in entry for entry in e.blockers))
 
     def test_srt_explicitly_qualifies_shared_geometry_reference_profile(self):
         for source in ('WholeView[0]','Queue[Index]','AliasChain'):
