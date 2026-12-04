@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Indirect file CONTROL indices](file-incremental.md#indirect-control-selection)
+can be initialized after loading FAL and FSC, including INC calls.
+
 [FAL indirect CONTROL selection](file-arithmetic.md#indirect-control-and-result-addresses)
 keeps the active record protected as live destinations change across iterations.
 

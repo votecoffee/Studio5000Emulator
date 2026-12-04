@@ -826,6 +826,8 @@ Program and Controller fault handlers can clear a reached
 as Type 4 Code 21. FAL and FSC journal their CONTROL field changes while keeping
 each iteration's position visible to its operands.
 
+[Indirect file CONTROL indices](docs/file-incremental.md#indirect-control-selection)
+can be initialized after load, with INC startup checks at live selection.
 The [FAL and FSC numeric mode](docs/file-incremental.md#mode-comparison) accepts
 grouped radix counts such as `16#0000 0002` for two elements per scan.
 

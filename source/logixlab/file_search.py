@@ -10,28 +10,29 @@ from .model import ArrayBoundsError, ModelError
 INSTRUCTIONS = frozenset(('FSC',))
 
 
-def validate(engine, op, scope):
+def validate(engine, op, scope, *, check_saved=True):
     memory = engine.memory
     if engine.project.version != '35' or engine.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FSC requires the v35 ControlLogix 5580 software profile')
     if op.args[1:3] != ['?', '?']:
         raise ModelError('FSC LEN/POS use neutral-text ?,? and saved CONTROL values')
-    controls.control(memory, op.args[0], scope, mutable=False)
     count = controls.file_mode(op.args[3], op.name)
     expression = engine.extensions.condition(op.args[4], allow_wide=True, bcd=True, lreal=True, integer_literals=True, radix_literals=True)
-    if count=='INC':incremental.validate(engine,op,scope)
     # Type-check dynamic subscripts at a structural position, without consuming
     # unknown data or rejecting a saved final cursor before execution begins.
     previous = memory.structural
     try:
         memory.structural = True
+        controls.control(memory, op.args[0], scope, mutable=False)
         expression.validate(memory, scope)
     finally:memory.structural = previous
+    if count == 'INC' and check_saved:
+        incremental.preflight(engine, op.args[0], scope)
     return count, expression
 
 
 def execute(engine, op, power, scope):
-    count, expression = validate(engine, op, scope)
+    count, expression = validate(engine, op, scope, check_saved=False)
     memory = engine.memory
     key, parts, dtype = memory.check_writable(op.args[0], scope)
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)

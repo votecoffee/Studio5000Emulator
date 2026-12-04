@@ -247,6 +247,77 @@ class IncrementalFileTests(unittest.TestCase):
             e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Ctl.POS'),0);self.assertEqual(len(e._file_incremental),1)
             e.memory.write('StartPB',False);e.step();e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Ctl.POS'),1)
 
+    @staticmethod
+    def indexed_control_fixture(initial_index=99):
+        from test_control_operations import control_data
+
+        def fields(root):
+            tags = root.find('./Controller/Tags')
+            indices = E.SubElement(tags, 'Tag', Name='ControlIndices', TagType='Base',
+                                   DataType='DINT', Dimensions='1')
+            selectors = E.SubElement(E.SubElement(indices, 'Data', Format='Decorated'),
+                                     'Array', DataType='DINT', Dimensions='1')
+            if initial_index is not None:
+                E.SubElement(selectors, 'Element', Index='[0]', Value=str(initial_index))
+            E.SubElement(tags, 'Tag', Name='ControlIndex', TagType='Alias',
+                         AliasFor='ControlIndices[0]')
+            controls = E.SubElement(tags, 'Tag', Name='FileControls', TagType='Base',
+                                    DataType='CONTROL', Dimensions='3')
+            array = E.SubElement(E.SubElement(controls, 'Data', Format='Decorated'),
+                                 'Array', DataType='CONTROL', Dimensions='3')
+            for slot in range(3):
+                control_data(E.SubElement(array, 'Element', Index=f'[{slot}]'), 3,
+                             position=int(slot == 2), EN=slot == 2)
+            E.SubElement(tags, 'Tag', Name='SelectedControl', TagType='Alias',
+                         AliasFor='FileControls[ControlIndex]')
+
+        return fields
+
+    def test_control_indices_can_be_repaired_after_load_in_each_mode(self):
+        from test_file_arithmetic import file_state
+
+        for kind, mode, initial_index in (
+                ('FAL', 'INC', None), ('FAL', 'INC', 99),
+                ('FSC', 'ALL', 99), ('FSC', '2', None), ('FSC', 'INC', 99)):
+            with self.subTest(kind=kind, mode=mode, initial_index=initial_index):
+                call = self.call(kind, 'SelectedControl').replace(',INC,', f',{mode},')
+                engine = self.checked(['XIC(StartPB)' + call],
+                                      mutate=self.indexed_control_fixture(initial_index))
+                before = file_state(engine)
+                with self.assertRaisesRegex(ModelError, 'outside bounds|Unknown'):
+                    engine.step()
+                self.assertEqual(file_state(engine), before)
+
+                memory = engine.memory
+                memory.write('ControlIndex', 1)
+                memory.write('Incoming', 1)
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertTrue(memory.read('FileControls[1].EN'))
+                self.assertFalse(memory.read('FileControls[0].EN'))
+                if kind == 'FSC':
+                    self.assertTrue(memory.read('FileControls[1].FD'))
+                    self.assertEqual(memory.read('FileControls[1].POS'), 0)
+                else:
+                    self.assertEqual(memory.read('Queue[0]'), 1)
+
+    def test_reached_partial_inc_record_still_faults_after_index_changes(self):
+        from test_file_arithmetic import file_state
+
+        for kind in ('FAL', 'FSC'):
+            with self.subTest(kind=kind):
+                call = self.call(kind, 'SelectedControl')
+                engine = self.checked(['XIC(StartPB)' + call], mutate=self.indexed_control_fixture())
+                engine.memory.write('ControlIndex', 2)
+                before = file_state(engine)
+                with self.assertRaisesRegex(ModelError, 'saved hidden progress'):
+                    engine.step()
+                self.assertEqual(file_state(engine), before)
+
+                self.assertTrue(self.engine([call], mutate=self.indexed_control_fixture(2)).blockers)
+                fixed = self.call(kind, 'FileControls[3]')
+                self.assertTrue(self.engine([fixed], mutate=self.indexed_control_fixture()).blockers)
+
     def test_selected_control_array_elements_have_independent_progress(self):
         def records(root):
             from test_control_operations import control_data

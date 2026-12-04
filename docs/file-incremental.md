@@ -52,6 +52,16 @@ simulator progress. Use completed false cleanup or CONTROL RES first. Saved
 partial, error or unknown controls remain blocked; no native hidden progress is
 reconstructed. ALL/numeric modes retain their existing saved-state profiles.
 
+### Indirect CONTROL selection
+
+FAL and FSC can load with an unknown or out-of-bounds saved CONTROL index.
+A reached call still needs a valid address, including on a false rung, and
+uses the selected record's saved state to check INC eligibility. If the
+selected saved record is partial, the call faults before changing state.
+Preflight still checks fixed subscripts and validates the saved state when
+the address is already available. For example, a program can initialize its
+selector on an earlier rung before executing its first file instruction.
+
 The simulator keeps INC progress separately from public CONTROL flags, keyed
 by the resolved CONTROL identity. Aliases share progress; selected array/member
 controls have their own identities. RES clears progress and public flags/POS,

@@ -62,7 +62,8 @@ share the exact wide/mixed CMP profile. [Binary64 searches](#binary64-searches)
 add an LREAL-selected profile. Narrow BCD forms are linked below.
 [INC mode](file-incremental.md) now supports one comparison per enable edge for
 idle-source controls, with explicit inhibit/rearming and transactional progress.
-Saved active INC controls remain blocked; native internal state stays unqualified.
+Saved active INC controls remain blocked. [Indirect CONTROL indices](file-incremental.md#indirect-control-selection)
+can be initialized after load. Native internal state stays unqualified.
 [RLL AOI execution](aoi-file-operations.md) now supports exact InOut/local
 operands, frame-scoped expressions and canonical per-CONTROL progress.
 ST/FBD instruction calls remain unsupported. CONTROL aliases

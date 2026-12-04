@@ -82,7 +82,7 @@ def calculate(engine,expression,scope,dtype,*,execute=False):
     expression.validate(memory, scope, calculation_type)
 
 
-def validate(engine, op, scope):
+def validate(engine, op, scope, *, check_saved=True):
     memory = engine.memory
     if engine.project.version != '35' or engine.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FAL requires the v35 ControlLogix 5580 software profile')
@@ -90,18 +90,19 @@ def validate(engine, op, scope):
         raise ModelError('FAL LEN/POS use neutral-text ?,? and saved CONTROL values')
     count = controls.file_mode(op.args[3], op.name)
     expression = engine.extensions.expression(op.args[5], bcd=True, floating_literals=True, integer_literals=True, radix_literals=True)
-    if count=='INC':incremental.validate(engine,op,scope)
     previous = memory.structural
     try:
         memory.structural = True
         controls.control(memory, op.args[0], scope, mutable=False)
         calculate(engine,expression,scope,destination(memory,op,scope)[2])
     finally:memory.structural = previous
+    if count == 'INC' and check_saved:
+        incremental.preflight(engine, op.args[0], scope)
     return count, expression
 
 
 def execute(engine, op, power, scope):
-    count, expression = validate(engine, op, scope)
+    count, expression = validate(engine, op, scope, check_saved=False)
     memory = engine.memory
     key, parts, dtype = memory.check_writable(op.args[0], scope)
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
