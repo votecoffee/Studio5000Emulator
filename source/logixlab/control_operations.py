@@ -261,10 +261,7 @@ def _validate(memory, op, scope):
         if ck == key and (parts[:len(cp)] == cp or cp[:len(parts)] == parts):
             raise ModelError('Array and CONTROL storage cannot overlap')
         if dtype != 'DINT':raise ModelError('BSL/BSR requires a DINT array')
-        bk, bp, bt = memory.resolve(a[2], scope)
-        if bt != 'BOOL':raise ModelError('BSL/BSR source must be a BOOL tag or integer bit')
-        if bk == ck and (bp[:len(cp)] == cp or cp[:len(bp)] == bp):
-            raise ModelError('Shift source must not overlap its CONTROL record')
+        check_shift_source(memory, op, scope, (ck, cp))
     else:
         if not fifo_values.supported(memory,dtype):raise ModelError('FIFO element type remains unqualified')
         array_address = key, array_member_path(parts)
@@ -292,6 +289,15 @@ def storage_overlaps(memory, scope, ref, address, other_ref, other_address):
         reference_inside_record(memory, scope, ref, parts, other_ref, other_parts)
         or reference_inside_record(memory, scope, other_ref, other_parts, ref, parts)
     )
+
+
+def check_shift_source(memory, op, scope, control_address):
+    ref = op.args[2]
+    key, parts, dtype = memory.resolve(ref, scope)
+    if dtype != 'BOOL':
+        raise ModelError('BSL/BSR source must be a BOOL tag or integer bit')
+    if storage_overlaps(memory, scope, ref, (key, parts), op.args[1], control_address):
+        raise ModelError('Shift source must not overlap its CONTROL record')
 
 
 def check_control_overlap(memory, op, scope, ref, address, control_address, operand):
@@ -401,7 +407,7 @@ def shift(memory, op, power, scope):
         store_fields(memory, key, parts, obj, {'ER': True})
         return True
     try:
-        unloaded = _shift_words(memory, op, scope, length)
+        unloaded = _shift_words(memory, op, scope, length, (key, parts))
     except ArrayBoundsError as error:
         if isinstance(error, ShiftExtentError):
             previous['ER'] = True
@@ -411,11 +417,12 @@ def shift(memory, op, power, scope):
     return True
 
 
-def _shift_words(memory, op, scope, length):
+def _shift_words(memory, op, scope, length, control_address):
     a = op.args
     if length:
         count = (length + 31) // 32
         key, paths, _, _ = _transfer_region(memory, op.name, a[0], count, scope)
+    check_shift_source(memory, op, scope, control_address)
     source = memory.read(a[2], scope)
     if type(source) is not bool:raise ModelError('Shift source bit is unknown or not BOOL')
     if length == 0:
@@ -520,6 +527,7 @@ def execute(memory, op, power, scope):
 def description():
     return dict(instructions=sorted(INSTRUCTIONS), language='RLL', control_fields=['LEN', 'POS', *FLAGS],
                 shifts='DINT arrays, rising EN, low-to-high word order, partial last word preserved',
+                shift_source_storage='Indirect BSL/BSR source bits may use a separate CONTROL element. A reached source cannot overlap the active CONTROL.',
                 shift_extent='v35 5580 BSL/BSR array and member overruns set ER for Type 4 Code 20 recovery',
                 unload_extent='v35 5580 FFU/LFU array and member overruns raise Type 4 Code 20. LFU and member FFU overruns set ER.',
                 fifo='SINT/INT/DINT/REAL plus qualified v35 5580 mixed numeric payloads and matching TIMER/COUNTER/CONTROL/PID, strings and explicit UDTs; rising EN/EU, saved LEN/POS, selected-member bounds',

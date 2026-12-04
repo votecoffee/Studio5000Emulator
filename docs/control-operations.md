@@ -64,6 +64,18 @@ fault. The emulator's work limit uses scan rollback. The selected-member rule
 follows the controller-specific
 [Rockwell replacement guide](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf#page=177).
 
+### Source bits in indexed CONTROL records
+
+BSL and BSR can read a bit from a separate CONTROL element under the same tag.
+For example, `BSL(Words[0],State[RunIndex],State[FeedIndex].UL,?)` uses the
+unload bit of the record selected by FeedIndex. Preflight rejects overlaps it
+can determine. A reached shift checks its live source against the CONTROL
+selected at call entry. An overlap rolls back the array and status updates.
+
+The check also applies to a zero-length shift, which reads the source into UL.
+False rungs and held enables leave the source index dormant. Native behavior for
+indirect CONTROL source bits remains unverified.
+
 ## FIFO pair
 
 FFL/FFU share a CONTROL with independent EN and EU edge latches. Prescan sets
@@ -114,7 +126,6 @@ native data/history/layout parity remain unfinished.
 bindings and represented local arrays, with scoped indices. [Alias and indirect starts](queue-references.md) are now available
 for shifts/FIFO/LIFO in the bounded v35 5580 profile. FFU/LFU can unload to a
 [disjoint member of the same tag](queue-references.md#unload-destinations-in-shared-records).
-Shift SourceBit cannot overlap its CONTROL.
 
 ## LIFO pair
 

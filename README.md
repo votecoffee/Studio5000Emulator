@@ -636,6 +636,8 @@ also skips out-of-bounds source, mask and reference selections. [PID prescan](do
 skips an out-of-bounds PID record.
 [CONTROL operand selection](docs/control-operands.md) defers shift and FIFO/LIFO
 payload indices until needed and lets false CONTROL resets skip live addresses.
+[Indexed bit-shift sources](docs/control-operations.md#source-bits-in-indexed-control-records)
+can read a separate CONTROL element under the same tag.
 CONTROL resets, bit shifts and idle queue calls journal individual CONTROL
 fields. FIFO/LIFO transfers journal the selected CONTROL record.
 A [shift or queue access past an array](docs/controller-handlers.md#recover-shift-and-queue-array-faults)

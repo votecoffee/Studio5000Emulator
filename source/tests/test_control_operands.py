@@ -47,6 +47,58 @@ class ControlOperandTests(unittest.TestCase):
             e.memory.write('SourceIndex', 99); e.step(); self.assertEqual(e.memory.read('Words'), words)
             e.memory.write('StartPB', False); e.step(); self.assertFalse(e.memory.read('Ctl.EN'))
 
+    @staticmethod
+    def indexed_shift_source(root):
+        tags = root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='ShiftSource', TagType='Alias',
+                     AliasFor='Controls[SourceIndex].UL')
+
+    def test_shift_uses_source_from_disjoint_indexed_control(self):
+        for op, shifted in (('BSL', 9), ('BSR', 10)):
+            for length in (0, 4):
+                with self.subTest(op=op, length=length):
+                    e = self.checked([f'XIC(StartPB){op}(Words[0],Controls[ControlIndex],ShiftSource,?);'],
+                                     words=(4, 31, 99), mutate=self.indexed_shift_source)
+                    m = e.memory
+                    m.write('ControlIndex', 0)
+                    m.write('Controls[0].LEN', length)
+                    m.write('Controls[0].UL', False)
+                    m.write('Controls[1].UL', True)
+                    m.write('SourceIndex', 0)
+                    e.step()
+                    m.write('StartPB', True)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, 'Shift source must not overlap'):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+
+                    m.write('SourceIndex', 1)
+                    e.step()
+                    self.assertEqual(m.read('Words'), [shifted if length else 4, 31, 99])
+                    self.assertEqual(m.read('Controls[0].POS'), length)
+                    self.assertEqual(m.read('Controls[0].UL'), not length)
+                    self.assertTrue(m.read('Controls[0].DN'))
+                    self.assertTrue(m.read('Controls[1].UL'))
+
+                    m.write('SourceIndex', 0)
+                    e.step()
+                    self.assertEqual(m.read('Words'), [shifted if length else 4, 31, 99])
+
+    def test_fixed_source_can_overlap_actual_but_not_placeholder_control(self):
+        e = self.checked(['XIC(StartPB)BSR(Words[0],Controls[ControlIndex],Controls[1].UL,?);'])
+        e.memory.write('ControlIndex', 1)
+        e.memory.write('Controls[1].LEN', 4)
+        e.memory.write('Controls[1].UL', True)
+        e.step()
+        e.memory.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Shift source must not overlap'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        fixed = self.engine(['AFI()BSR(Words[0],Controls[1],Controls[1].UL,?);'])
+        self.assertTrue(any('Shift source must not overlap' in reason for reason in fixed.blockers))
+
     def test_shift_journals_only_the_selected_control_and_known_words(self):
         e = self.checked([
             'XIC(StartPB)BSL(Words[0],Controls[ControlIndex],Bits[SourceIndex],?);',
