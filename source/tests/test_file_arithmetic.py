@@ -145,6 +145,87 @@ class FileArithmeticTests(unittest.TestCase):
                     e.step()
                 self.assertEqual(file_state(e), before)
 
+    @staticmethod
+    def integer_copy_source(dtype, value):
+        def add(root):
+            tags = root.find('./Controller/Tags')
+            array = tag(tags, 'CopyValues', dtype, [value, 0, value], dims=(3,)).find('Data/Array')
+            array.remove(array.find("Element[@Index='[1]']"))
+            E.SubElement(tags, 'Tag', Name='CopySource', TagType='Alias', AliasFor='CopyValues[Ctl.POS]')
+        return add
+
+    def test_direct_integer_copy_carries_an_omitted_value_when_its_type_fits(self):
+        cases = (
+            ('SINT', 'SINT', -128), ('INT', 'INT', -32768), ('DINT', 'DINT', -(1 << 31)),
+            ('LINT', 'LINT', -9007199254740993), ('USINT', 'USINT', 255), ('UINT', 'UINT', 65535),
+            ('UDINT', 'UDINT', (1 << 32) - 1), ('ULINT', 'ULINT', (1 << 64) - 1),
+            ('SINT', 'INT', -128), ('DINT', 'LINT', -(1 << 31)),
+            ('USINT', 'INT', 255), ('UINT', 'DINT', 65535),
+            ('UDINT', 'LINT', (1 << 32) - 1), ('UDINT', 'ULINT', (1 << 32) - 1),
+        )
+        for source, destination, value in cases:
+            with self.subTest(source=source, destination=destination):
+                e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],CopySource);'],
+                                 dtype=destination, length=3, queue=(0, 0, 0, 99),
+                                 mutate=self.integer_copy_source(source, value))
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [value, None, value, 99])
+                self.assertTrue(e.memory.read('Ctl.DN'))
+
+    def test_integer_direct_copies_keep_numeric_and_incremental_progress(self):
+        for mode in ('2', 'INC'):
+            with self.subTest(mode=mode):
+                e = self.checked([
+                    f'XIC(StartPB)FAL(Ctl,?,?,{mode},Queue[Ctl.POS],CopySource);',
+                    'CPT(SpeedCommand,100/SpeedSetpoint);',
+                ], dtype='LINT', length=3, queue=(0, 0, 0, 99),
+                    mutate=self.integer_copy_source('DINT', -7))
+                m = e.memory
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                m.write('StartPB', True)
+                if mode == 'INC':
+                    e.step()
+                    self.assertEqual(m.read('Queue'), [-7, 0, 0, 99])
+                    m.write('StartPB', False)
+                    e.step()
+                    m.write('StartPB', True)
+                m.write('SpeedSetpoint', 0)
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'zero'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                self.assertEqual(m.read('Queue'), [-7, None, 0, 99])
+                m.write('StartPB', False)
+                e.step()
+                if mode == 'INC':
+                    m.write('StartPB', True)
+                    e.step()
+                self.assertEqual(m.read('Queue'), [-7, None, -7, 99])
+                self.assertTrue(m.read('Ctl.DN'))
+
+    def test_integer_direct_copy_requires_a_value_if_conversion_can_overflow(self):
+        for source, destination, invalid in (('INT', 'SINT', 128), ('DINT', 'USINT', -1),
+                                             ('ULINT', 'LINT', 1 << 63)):
+            with self.subTest(source=source, destination=destination):
+                e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],CopySource);'],
+                                 dtype=destination, length=3, queue=(0, 0, 0, 99),
+                                 mutate=self.integer_copy_source(source, 7))
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
+                e.memory.write('CopyValues[1]', invalid)
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'overflow'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
+                e.memory.write('CopyValues[1]', 6)
+                e.step()
+                self.assertEqual(e.memory.read('Queue'), [7, 6, 7, 99])
+
     def test_integer_fal_can_initialize_omitted_rows_with_an_all_ones_mask(self):
         e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],Queue[Ctl.POS] OR 65535);'],
                          dtype='UINT', length=2, queue=(1, 1, 99))
@@ -502,7 +583,7 @@ class FileArithmeticTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Ctl.POS'),2);self.assertFalse(e.memory.read('Ctl.EN'));self.assertFalse(e.memory.read('Ctl.DN'))
 
     def test_unknown_destination_can_be_overwritten_but_required_source_is_deferred(self):
-        e=self.checked(['FAL(Ctl,?,?,1,Queue[Ctl.POS],Incoming);'])
+        e=self.checked(['FAL(Ctl,?,?,1,Queue[Ctl.POS],Incoming+0);'])
         e.memory.values['queue'][0]=None;e.step();self.assertEqual(e.memory.read('Queue[0]'),11)
         e.memory.values['incoming']=None;before=copy.deepcopy(e.memory.values)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()

@@ -794,6 +794,8 @@ For example, an expression over DINT and INT tags can store its result in a LINT
 indexed array transforms, scalar accumulation and arithmetic/bitwise expressions.
 [Matching REAL and LREAL copies](docs/file-arithmetic.md#matching-real-and-lreal-copies)
 preserve the stored floating-point bits and carry omitted values through FAL.
+[Direct integer copies](docs/file-arithmetic.md#direct-integer-copies) carry
+omitted values when the destination can represent the full source type range.
 Each iteration uses one resolved destination for its result and recovery.
 **Stats lab** demonstrates full-array, scan-distributed and
 [incremental transforms](docs/file-incremental.md), including

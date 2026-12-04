@@ -106,7 +106,9 @@ FAL(Calc,?,?,ALL,LintResults[Calc.POS],DintInput[Calc.POS]+IntDelta);
 ```
 
 ALL, numeric and INC modes use the same rule, including alias destinations and
-existing AOI bindings. An out-of-range result rolls back the current simulation
+existing AOI bindings. [Direct integer copies](file-arithmetic.md#direct-integer-copies)
+can carry omitted values when the destination covers the source type's entire
+range. An out-of-range result rolls back the current simulation
 advance, including earlier writes and CONTROL progress. Native overflow
 results, flags and partial effects remain unverified.
 [Rockwell FAL reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html)

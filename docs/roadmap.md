@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Direct integer FAL copies](file-arithmetic.md#direct-integer-copies)
+carry omitted values into destinations that cover the source type's entire range.
+
 [Matching REAL and LREAL FAL copies](file-arithmetic.md#matching-real-and-lreal-copies)
 preserve stored floating-point bits and omitted values across file modes.
 

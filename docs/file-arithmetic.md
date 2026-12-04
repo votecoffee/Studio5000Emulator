@@ -150,6 +150,24 @@ bit patterns and omitted values is documented here for the emulator.
 Native exceptional-value behavior remains unverified.
 [Rockwell FAL copy examples](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html)
 
+## Direct integer copies
+
+A single integer tag reference can carry an omitted value through FAL when
+every value of the source type fits the destination. This includes matching
+integer types and range-preserving conversions such as DINT to LINT and
+USINT to INT. A known value copies exactly, including LINT and ULINT values
+above 2^53.
+
+```text
+FAL(Ctl,?,?,ALL,WideOutput[Ctl.POS],DintInput[Ctl.POS]);
+```
+
+If a conversion can overflow for some source values, FAL needs a known
+value for its range check. For example, DINT to USINT requires the actual
+input because it could be negative or greater than 255. An invalid address,
+required omitted value or out-of-range result rolls back the scan. ALL,
+numeric and INC use the same copy rule and retain their normal progress.
+
 ## Binary64 expressions
 
 App `26.1105.172023` adds LREAL to ladder FAL in ALL, positive numeric

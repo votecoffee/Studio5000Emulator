@@ -42,7 +42,7 @@ class IntegerFileTests(unittest.TestCase):
         e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],ABS(Queue[Ctl.POS]));'], queue=(-9007199254740993, -7, 7, 0, 99)); e.step(); self.assertEqual(e.memory.read('Queue')[0], 9007199254740993)
 
     def test_numeric_mode_continues_when_false_and_rolls_back_required_unknown(self):
-        e = self.checked(['XIC(StartPB)FAL(Ctl,?,?,2,Queue[Ctl.POS],Incoming);']); e.step()
+        e = self.checked(['XIC(StartPB)FAL(Ctl,?,?,2,Queue[Ctl.POS],Incoming+0);']); e.step()
         e.memory.write('Incoming', 9007199254740993); e.memory.write('StartPB', True); e.step()
         self.assertEqual(e.memory.read('Queue')[:2], [9007199254740993] * 2); e.memory.write('StartPB', False); e.memory.values['incoming'] = None; before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError, 'Unknown'):e.step()

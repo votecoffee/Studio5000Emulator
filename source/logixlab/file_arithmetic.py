@@ -3,10 +3,10 @@ from functools import partial
 
 from . import control_operations as controls
 from . import file_incremental as incremental
-from .integer_math import CONTROLLERS, WIDE_TYPES
+from .integer_math import CONTROLLERS, WIDE_TYPES, integer_bounds
 from .comparisons import INTEGER_RANK
 from . import lreal_expressions, wide_st, time_values
-from .model import ArrayBoundsError, ModelError, coerce
+from .model import INT_BITS, ArrayBoundsError, ModelError, coerce
 
 INSTRUCTIONS = frozenset(('FAL',))
 
@@ -28,19 +28,31 @@ def destination(memory, op, scope):
     return key, parts, dtype, previous
 
 
+def copy_compatible(source, destination):
+    if source == destination:
+        return True
+    if source not in INT_BITS or destination not in INT_BITS:
+        return False
+    source_min, source_max = integer_bounds(source)
+    dest_min, dest_max = integer_bounds(destination)
+    return dest_min <= source_min and source_max <= dest_max
+
+
 def calculate(engine,expression,scope,dtype,*,execute=False):
     memory = engine.memory
-    if dtype in ('REAL', 'LREAL') and expression.tree[0] == 'ref':
+    if dtype in lreal_expressions.NUMERIC and expression.tree[0] == 'ref':
         ref = expression.tree[1]
         key, parts, source_type = memory.resolve(ref, scope)
-        if source_type == dtype:
+        if copy_compatible(source_type, dtype):
             value = memory.at(key, parts, mutable=False)
             if value is not None and type(value) not in (int, float):
                 raise ModelError(f'FAL requires a numeric scalar source: {ref}')
-            if execute:
-                # Preserve stored bits, including signaling NaNs and omissions.
-                return coerce(value, dtype) if type(value) is int else value
-            return None
+            if not execute or value is None:
+                return None
+            # A matching float copy preserves the stored bits, including NaN payloads.
+            if dtype not in INT_BITS and type(value) is float:
+                return value
+            return coerce(value, dtype)
     temporal=time_values.expression_profile(expression,memory,scope,dtype,consumer='FAL')
     if temporal is not None:
         return time_values.evaluate_expression(expression,memory,scope,temporal) if execute else None
@@ -172,6 +184,7 @@ def description():
                 wide_integer_result='A wide integer expression is evaluated in its existing source type, then range-checked against the integer destination for each reached iteration.',
                 narrow_integer_result='SINT/INT/DINT tag expressions still use DINT intermediates when the destination is LINT or an unsigned integer.',
                 direct_float_copy='A matching REAL or LREAL scalar reference copies the stored value as-is, including signed zero, infinity, NaN payloads and omitted values.',
+                direct_integer_copy='A direct integer scalar reference can carry an omitted value into a destination whose range covers the entire source type.',
                 omitted_integer_arithmetic='Direct omitted integer operands can resolve in subtraction, multiplication, modulo and power when the outcome is fixed.',
                 typed_integer_literals=dict(types=['LINT','UDINT','ULINT'],suffixes=['L/l','U/u','UL/ul/Ul/uL'],radix_bases=[2,8,16],
                     range='One matching numeric type or qualified mixed tags with literal type matching the common actual source type; check range with its unary sign before execution',

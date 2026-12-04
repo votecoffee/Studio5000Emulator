@@ -21,8 +21,8 @@ class IncrementalFileTests(unittest.TestCase):
             obj.find(f'DataValueMember[@Name="{member}"]').set('Value',str(value))
 
     @staticmethod
-    def call(kind,control='Ctl'):
-        expression=f'Queue[{control}.POS]>Incoming' if kind=='FSC' else f'Queue[{control}.POS],Incoming'
+    def call(kind,control='Ctl',*,operand='Incoming'):
+        expression=f'Queue[{control}.POS]>{operand}' if kind=='FSC' else f'Queue[{control}.POS],{operand}'
         return f'{kind}({control},?,?,INC,{expression});'
 
     def test_arithmetic_requires_a_new_enable_edge_for_each_element(self):
@@ -82,7 +82,7 @@ class IncrementalFileTests(unittest.TestCase):
 
     def test_held_true_and_false_calls_do_not_consume_unknown_expression_values(self):
         for kind in ('FAL','FSC'):
-            e=self.checked(['XIC(StartPB)'+self.call(kind)]);e.memory.write('StartPB',True);e.step()
+            e=self.checked(['XIC(StartPB)'+self.call(kind,operand='Incoming+0')]);e.memory.write('StartPB',True);e.step()
             e.memory.values['incoming']=None;e.step();e.memory.write('StartPB',False);e.step()
             self.assertEqual(e.memory.read('Ctl.POS'),0);self.assertFalse(e.memory.read('Ctl.EN'))
             e.memory.write('StartPB',True);before=copy.deepcopy(e.memory.values);progress=set(e._file_incremental)
@@ -197,7 +197,7 @@ class IncrementalFileTests(unittest.TestCase):
 
     def test_first_iteration_fault_and_retry_do_not_lose_position_zero(self):
         for kind in ('FAL','FSC'):
-            e=self.checked([self.call(kind)]);e.memory.values['incoming']=None;before=copy.deepcopy(e.memory.values)
+            e=self.checked([self.call(kind,operand='Incoming+0')]);e.memory.values['incoming']=None;before=copy.deepcopy(e.memory.values)
             with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
             self.assertEqual(e.memory.values,before);self.assertEqual(e._file_incremental,set())
             self.assertEqual((e.scan_count,e.time_ms),(0,0));e.memory.write('Incoming',11);e.step();self.assertEqual(e.memory.read('Ctl.POS'),0)
