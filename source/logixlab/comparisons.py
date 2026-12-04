@@ -199,6 +199,11 @@ def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
     return exact_relation(memory, op.args, scope, RELATIONS[op.name], read, temporal=bool(temporal))
 
 
+def integer_condition_relation(memory, scope, compare, operands, read):
+    refs = [node[1] if node[0] == 'ref' else None for node in operands]
+    return exact_relation(memory, refs, scope, compare, lambda index: read(operands[index]), temporal=False)
+
+
 def exact_relation(memory, references, scope, compare, read, *, temporal):
     """Compare exact ordinals, consulting the declared domain for an omitted tag."""
     types = time_values.TYPES if temporal else INT_BITS
@@ -208,6 +213,8 @@ def exact_relation(memory, references, scope, compare, read, *, temporal):
         try:
             value = read(index)
         except UnknownValueError as error:
+            if ref is None:
+                raise
             key, parts, dtype = memory.resolve(ref, scope)
             address = (key, parts)
             if missing is not None:

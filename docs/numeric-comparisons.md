@@ -283,6 +283,19 @@ value stops and rolls back the advance. This covers the emulator's direct
 integer comparisons with incomplete exports. Native runtime parity remains
 unverified.
 
+### Integer CMP and FSC with omitted operands
+
+Direct integer relations in ladder CMP and FSC use the same exact ranges
+and shared-cell checks. For example, `CMP(Count<128)` is true for an omitted
+SINT Count. `CMP(FirstCount=Counts[Slot])` is true when the current addresses
+identify the same omitted cell. Narrow integer and qualified wide or mixed
+expressions retain their existing type and constant checks.
+
+The rule applies to a tag used directly as a relation operand. Arithmetic
+such as `Count+1` still requires the stored value, and sibling expressions
+are evaluated eagerly. FSC preserves first-match order by faulting and
+rolling back whenever an omitted value could change the current result.
+
 ## LIM with an omitted integer Test
 
 Ladder LIM can decide the result from known integer limits and the entire

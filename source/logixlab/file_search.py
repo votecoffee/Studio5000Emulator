@@ -41,7 +41,7 @@ def execute(engine, op, power, scope):
 
     def compare():
         return expression.evaluate(memory, scope, partial_string_relations=partial_strings,
-                                   partial_floating_relations=True)
+                                   partial_numeric_relations=True)
 
     try:
         if count == 'INC':
@@ -91,6 +91,7 @@ def description():
                 numeric_mode='Positive DINT comparisons per scan, including grouped binary, octal and hexadecimal immediates.',
                 expressions='Existing bounded CMP grammar including qualified integer FRD/TOD/SQR/power, exact wide/mixed integers, binary64 comparisons and dynamic CONTROL.POS subscripts',
                 floating_selection='Direct floating relations use an omitted integer range when it fixes the result. Ambiguous values, nonfinite operands and eager sibling faults stop the search.',
+                integer_selection='Direct integer relations can use an omitted tag range or a shared resolved cell. Ambiguous comparisons preserve first-match order by faulting the advance.',
                 string_selection='Scheduled ladder compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',
                 binary64=dict(selection='LREAL source or floating L/l literal',
                     modes=['ALL','positive DINT immediate','INC'],

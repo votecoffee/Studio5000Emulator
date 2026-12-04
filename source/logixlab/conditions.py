@@ -115,9 +115,9 @@ class Condition(Expression):
         return real,types
 
     def evaluate(self, memory, scope='', *, allow_nonfinite_relations=False,
-                 partial_floating_relations=False, partial_string_relations=False):
-        qualified_floating = comparisons.available(memory.project)
-        partial_floating = qualified_floating and partial_floating_relations
+                 partial_numeric_relations=False, partial_string_relations=False):
+        qualified_numeric = comparisons.available(memory.project)
+        partial_numeric = qualified_numeric and partial_numeric_relations
         temporal=time_values.condition_profile(self,memory,scope)
         if temporal is not None:return bool(time_values.evaluate_condition(self,memory,scope,temporal))
         floating=self.floating_profile(memory,scope)
@@ -125,20 +125,17 @@ class Condition(Expression):
             from . import lreal_expressions
             return bool(lreal_expressions.evaluate(
                 self, memory, scope, floating, allow_nonfinite_relations=allow_nonfinite_relations,
-                partial_floating_relations=partial_floating, partial_string_relations=partial_string_relations))
+                partial_floating_relations=partial_numeric, partial_string_relations=partial_string_relations))
         wide=self.wide_profile(memory,scope)
         if wide is not None:
             from . import wide_st
-            return bool(wide_st.evaluate(self,memory,scope,wide,partial_string_relations=partial_string_relations))
+            return bool(wide_st.evaluate(self, memory, scope, wide, partial_integer_relations=partial_numeric,
+                                         partial_string_relations=partial_string_relations))
         samples = {}
         real,types=self._validate_plain(
             memory, scope, read_string_data=not partial_string_relations, samples=samples,
-            defer_numeric_omissions=partial_floating)
-        compare_nonfinite = qualified_floating and real and allow_nonfinite_relations
-        if partial_floating and not real:
-            for sample in samples.values():
-                if isinstance(sample, UnknownValueError):
-                    raise sample
+            defer_numeric_omissions=partial_numeric)
+        compare_nonfinite = qualified_numeric and real and allow_nonfinite_relations
         def number(x):return coerce(x,'REAL' if real else 'DINT')
         def visit(node, *, relation_operand=False):
             kind,value=node[:2]
@@ -165,10 +162,12 @@ class Condition(Expression):
                     result = string_operations.compare_condition_relation(memory, scope, types, node, RELATIONS[value])
                     if result is not None:
                         return result
-                if real and partial_floating:
-                    return comparisons.floating_condition_relation(
-                        memory, scope, RELATIONS[value], node[2:], visit, 'REAL',
-                        allow_nonfinite=compare_nonfinite)
+                if partial_numeric:
+                    if real:
+                        return comparisons.floating_condition_relation(
+                            memory, scope, RELATIONS[value], node[2:], visit, 'REAL',
+                            allow_nonfinite=compare_nonfinite)
+                    return comparisons.integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
                 return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
                                         visit(node[3], relation_operand=compare_nonfinite))
             x,y=visit(node[2]),visit(node[3])

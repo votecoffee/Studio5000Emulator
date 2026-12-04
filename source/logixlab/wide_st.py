@@ -1,6 +1,6 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
 from .conditions import RELATIONS
-from .comparisons import ordering_type, INTEGER_RANK
+from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import CONTROLLERS,WIDE_TYPES,bit_value,quotient
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
@@ -98,7 +98,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST'):
     return dtype,infer(expression.tree),types
 
 
-def evaluate(expression,memory,scope,profile,*,partial_string_relations=False):
+def evaluate(expression,memory,scope,profile,*,partial_integer_relations=False,partial_string_relations=False):
     dtype,_,types=profile
     def number(value):return coerce(value,dtype)
     def visit(node):
@@ -128,6 +128,8 @@ def evaluate(expression,memory,scope,profile,*,partial_string_relations=False):
                 result = string_operations.compare_condition_relation(memory, scope, types, node, RELATIONS[value])
                 if result is not None:
                     return result
+            if partial_integer_relations:
+                return integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
             return RELATIONS[value](visit(node[2]),visit(node[3]))
         left,right=visit(node[2]),visit(node[3])
         if value in ('AND','OR','XOR','&&','||','^^') and type(left) is type(right) is bool:
@@ -184,6 +186,7 @@ def ladder_description(project):
                 arithmetic='Exact declared-width integers; every intermediate must fit; quotient truncates toward zero',
                 operators=['+','-','*','/','MOD','AND','OR','XOR','NOT','ABS','comparisons'],
                 cmp_logic=['&&','||','^^','!','BOOL AND/OR/XOR/NOT'],eager_cmp=True,
+                omitted_integer_relations='CMP and FSC can use the declared range or a shared resolved cell in direct integer relations. Arithmetic and sibling conditions still require their operands.',
                 mixed_integer_comparisons=dict(instructions=['CMP'],types=list(INTEGER_RANK),
                     operands='Highest-ranked actual numeric tag type covers every complete declared numeric tag range in the expression',
                     operators='Direct numeric relations and BOOL composition, including BOOL equality, eager AND/OR/XOR/NOT and symbolic forms',

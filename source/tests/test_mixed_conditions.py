@@ -3,6 +3,7 @@ import unittest
 from xml.etree import ElementTree as E
 
 import test_mixed_relations as fixtures
+from logixlab.conditions import Condition
 from logixlab.model import ModelError
 
 
@@ -47,6 +48,65 @@ class MixedConditionTests(unittest.TestCase):
                                    (('INT','USINT','DINT'),(-1,255,0),'(Source<Mask)&&(Source=-1)')]:
             e=self.checked(['CMP('+expr+')OTE(RunLatch);'],types=types,values=values);before=tuple(e.memory.read(t) for t in ('Source','Mask'))
             e.step();self.assertTrue(e.memory.read('RunLatch'));self.assertEqual(tuple(e.memory.read(t) for t in ('Source','Mask')),before)
+
+    def test_cmp_resolves_direct_omitted_integer_ranges_in_both_operand_orders(self):
+        cases = (
+            ('Values[0]=128', ('SINT', 'DINT', 'DINT'), False),
+            ('128<>Values[0]', ('SINT', 'DINT', 'DINT'), True),
+            ('Values[0]<128', ('SINT', 'DINT', 'DINT'), True),
+            ('128<=Values[0]', ('SINT', 'DINT', 'DINT'), False),
+            ('Values[0]>-129', ('SINT', 'DINT', 'DINT'), True),
+            ('127>=Values[0]', ('SINT', 'DINT', 'DINT'), True),
+            ('(0<=Values[0])&&(Values[0]<Mask)', ('USINT', 'LINT', 'DINT'), True),
+            ('Values[0]>=-9223372036854775808L', ('LINT', 'DINT', 'DINT'), True),
+            ('18446744073709551615UL>=Values[0]', ('ULINT', 'DINT', 'DINT'), True),
+        )
+        for expression, types, expected in cases:
+            with self.subTest(expression=expression):
+                e = self.checked([f'CMP({expression})OTE(RunLatch);'], types=types, values=(0, 256, 0))
+                e.memory.write('RunLatch', not expected)
+                e.step()
+                self.assertIs(e.memory.read('RunLatch'), expected)
+                self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_cmp_same_integer_cell_preserves_eager_checks_and_transactional_retry(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='View',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        for dtype in ('SINT', 'LINT'):
+            with self.subTest(dtype=dtype):
+                e = self.checked(['MOV(77,SpeedCommand);',
+                                  'XIC(StartPB)CMP((View=Values[Index])||(100/Mask>0))OTE(RunLatch);'],
+                                 types=(dtype, 'LINT' if dtype == 'LINT' else 'DINT', 'DINT'),
+                                 values=(0, 4, 0), mutate=alias)
+                memory = e.memory
+                e.step()
+                self.assertFalse(memory.read('RunLatch'))
+                memory.write('StartPB', True)
+                for index, divisor, message in ((99, 4, 'outside bounds'), (0, 0, 'zero'), (1, 4, 'Unknown')):
+                    with self.subTest(index=index):
+                        memory.write('Index', index)
+                        memory.write('Mask', divisor)
+                        before = self.snapshot(e)
+                        with self.assertRaisesRegex(ModelError, message):
+                            e.step()
+                        self.assertEqual(self.snapshot(e), before)
+                memory.write('Index', 0)
+                e.step()
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertEqual(memory.read('Values'), [None] * 3)
+
+    def test_integer_arithmetic_and_generic_conditions_still_require_omitted_values(self):
+        e = self.checked(['CMP((Values[0]<128)||(Values[0]+1>0))OTE(RunLatch);'],
+                         types=('SINT', 'DINT', 'DINT'))
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        generic = Condition('Values[0]<128', allow_wide=True)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            generic.evaluate(e.memory, 'mainprogram')
 
     def test_false_skips_indices_and_eager_logic_requires_unknown_right_side(self):
         for left,op in [('1=1','||'),('1=2','&&'),('1=1','^^'),('1=1','OR')]:

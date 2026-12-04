@@ -19,6 +19,44 @@ class FileSearchTests(unittest.TestCase):
         self.assertFalse(e.memory.read('Ctl.DN'));self.assertTrue(e.memory.read('Ctl.EN'))
         e.memory.write('Incoming',1);e.step();self.assertEqual(e.memory.read('Ctl.POS'),2)
 
+    def test_integer_all_proves_miss_but_faults_if_an_earlier_match_is_possible(self):
+        def omit(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in (0, 1):
+                queue.remove(queue.find(f"Element[@Index='[{index}]']"))
+
+        e = self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>(127-Ctl.POS));'],
+                         dtype='SINT', queue=(1, 1, 127, 4, 99), mutate=omit)
+        before = copy.deepcopy((e.memory.values, e.scan_count, e.trace))
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Queue'):
+            e.step()
+        self.assertEqual((e.memory.values, e.scan_count, e.trace), before)
+        e.memory.write('Queue[1]', 126)
+        e.step()
+        self.assertEqual(e.memory.read('Ctl.POS'), 2)
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertIsNone(e.memory.read('Queue')[0])
+
+    def test_wide_integer_inc_accepts_a_definite_match_at_an_omitted_row(self):
+        e = self.checked(['XIC(StartPB)FSC(Ctl,?,?,INC,Queue[Ctl.POS]>=0);'],
+                         dtype='UINT', length=2, queue=(1, 1, 4, 8, 99))
+        memory = e.memory
+        memory.values['queue'][:2] = [None, None]
+        memory.write('StartPB', True)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 0)
+        self.assertTrue(memory.read('Ctl.FD'))
+        self.assertTrue(memory.read('Ctl.IN'))
+        memory.write('Ctl.IN', False)
+        memory.write('StartPB', False)
+        e.step()
+        memory.write('StartPB', True)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 1)
+        self.assertTrue(memory.read('Ctl.FD'))
+        self.assertTrue(memory.read('Ctl.DN'))
+        self.assertEqual(memory.read('Queue')[:2], [None, None])
+
     def test_clearing_in_resumes_after_matching_element_and_marks_last_match_done(self):
         e=self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>=Incoming);']);e.memory.write('Incoming',5);e.step()
         e.memory.write('Ctl.IN',False);e.step()

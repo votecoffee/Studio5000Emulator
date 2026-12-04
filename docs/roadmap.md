@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer CMP and FSC with omitted operands](numeric-comparisons.md#integer-cmp-and-fsc-with-omitted-operands)
+use exact declared ranges and shared cell identities in direct ladder relations.
+
 [Floating FSC with omitted integers](file-search.md#floating-searches-with-omitted-integers)
 decides each reached row from its integer range and retains first-match order and transactional progress.
 

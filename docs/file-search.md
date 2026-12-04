@@ -90,6 +90,14 @@ rolls back the advance, so the search cannot miss a possible earlier match.
 ALL, numeric and INC apply the same rule. Required arithmetic operands and
 indices are still checked, and floating operands must be finite.
 
+### Integer searches with omitted operands
+
+An [integer relation](numeric-comparisons.md#integer-cmp-and-fsc-with-omitted-operands)
+can use the declared range of an omitted tag or compare two references to the
+same omitted cell. A definite hit sets FD/IN at that row, and a definite miss
+lets the search continue. When the missing value could change the match, FSC
+rolls back the scan and keeps the cursor available for retry.
+
 ## Binary64 searches
 
 App `26.1105.174720` adds LREAL comparisons to ladder FSC in ALL, positive
