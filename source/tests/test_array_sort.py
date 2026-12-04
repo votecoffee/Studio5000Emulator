@@ -2,6 +2,7 @@
 import copy
 import math
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as E
 
 import test_array_statistics as fixtures
@@ -71,6 +72,65 @@ class ArraySortTests(unittest.TestCase):
         E.SubElement(E.SubElement(index, 'Data', Format='Decorated'), 'DataValue',
                      DataType='DINT', Value='99')
         E.SubElement(tags, 'Tag', Name='SortView', TagType='Alias', AliasFor='Queue')
+
+    def test_empty_ladder_sort_checks_live_start_and_rearms_for_populated_window(self):
+        e = self.checked([
+            'XIC(StartPB)SRT(SortView[SortIndex],0,Ctl,?,?)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], length=0, mutate=self.omitted_singleton)
+        m = e.memory
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        m.write('StartPB', True)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+
+        m.write('SortIndex', 1)
+        m.write('SpeedSetpoint', 0)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+        with patch('logixlab.array_sort.ordered_window', side_effect=AssertionError('Empty sort compared values')):
+            with self.assertRaisesRegex(ModelError, 'zero'):
+                e.step()
+            self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+            m.write('SpeedSetpoint', 1)
+            e.step()
+
+        self.assertEqual(m.read('Queue'), [8, None, 6, 4, 999])
+        self.assertEqual([m.read('Ctl.' + name) for name in ('LEN', 'POS', 'EN', 'DN', 'ER')],
+                         [0, 0, True, True, False])
+        self.assertTrue(m.read('RunLatch'))
+        m.write('SortIndex', 99)
+        m.write('Ctl.LEN', 2)
+        e.step()
+        self.assertEqual(m.read('Queue'), [8, None, 6, 4, 999])
+        m.write('StartPB', False)
+        e.step()
+        self.assertFalse(m.read('Ctl.DN'))
+        m.write('SortIndex', 2)
+        m.write('StartPB', True)
+        e.step()
+        self.assertEqual(m.read('Queue'), [8, None, 4, 6, 999])
+        self.assertTrue(m.read('Ctl.DN'))
+
+    def test_empty_st_sort_completes_without_comparing_nan(self):
+        e = self.st('SRT(Queue[1],0,Ctl);', dtype='REAL', length=0)
+        self.assertEqual(e.blockers, [])
+        m = e.memory
+        m.values['queue'][1] = math.nan
+        e.step()
+        self.assertTrue(math.isnan(m.read('Queue[1]')))
+        self.assertTrue(m.read('Ctl.DN'))
+        m.write('Ctl.LEN', 2)
+        before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+        with self.assertRaisesRegex(ModelError, 'orderable'):
+            e.step()
+        self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+        m.write('Queue[1]', 10.0)
+        e.step()
+        self.assertEqual(m.read('Queue'), [8.0, 6.0, 10.0, 4.0, 999.0])
 
     def test_ladder_singleton_sort_keeps_omitted_cell_and_journals_flags(self):
         e = self.checked(['XIC(StartPB)SRT(SortView[SortIndex],0,Ctl,?,?)OTE(RunLatch);',
@@ -252,7 +312,7 @@ class ArraySortTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Queue'),[2,4,6,8,999])
 
     def test_invalid_lengths_positions_and_dimension_bounds_roll_back(self):
-        for length,position in ((0,0),(-1,0),(4,-1),(4,1),(6,0)):
+        for length,position in ((0,1),(-1,0),(4,-1),(4,1),(6,0)):
             e=self.checked(['SRT(Queue[0],0,Ctl,?,?);'],length=length,position=position);before=copy.deepcopy(e.memory.values)
             with self.assertRaises(ModelError):e.step()
             self.assertEqual(e.memory.values,before);self.assertEqual((e.scan_count,e.time_ms),(0,0))

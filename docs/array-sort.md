@@ -18,7 +18,7 @@ array and CONTROL must be writable. See [implementation](../source/logixlab/arra
 
 ## Supported operation
 
-The qualified whole-region profile requires positive LEN and POS=0, with at
+The qualified whole-region profile requires nonnegative LEN and POS=0, with at
 most 4096 values inside the selected dimension/member. Sorting reads the
 resolved window before writing and journals its stores for rollback. Integer
 ordering uses the exact declared values. REAL ordering includes negative and
@@ -33,6 +33,13 @@ sorts to `[-128, unknown, unknown, 127]`. A known value between the type's
 limits makes the positions of omitted values ambiguous and the scan faults.
 Longer REAL windows still require known values. The sort leaves guard
 elements and other rows, columns and members untouched.
+
+With LEN=0, SRT checks the selected starting address and completes with EN
+and DN set, without comparing or writing array elements. This lets a program
+pass a collection count that is still zero. A valid start is still required,
+and a nonzero POS still falls outside the whole-region profile. Native
+zero-length status behavior remains unverified.
+[Rockwell SRT reference](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-sort-srt.html)
 
 Prescan does not initialize state. Ladder executes on a rising EN condition;
 held true retains the array. A false rung clears EN/DN and retains ER/POS.

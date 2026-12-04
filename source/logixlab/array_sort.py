@@ -64,15 +64,15 @@ def execute(memory, op, power, scope):
     except controls.NegativeFileCursorError:
         controls.store_fields(memory, ck, cp, obj, {'ER': True})
         raise
-    if position != 0 or length < 1:
-        raise ModelError('SRT qualified whole-region profile requires POS zero and positive LEN')
+    if position != 0:
+        raise ModelError('SRT qualified whole-region profile requires POS zero')
     try:
         key, paths, _, dtype = geometry.region(memory, op, scope, length, writable=True, references=True)
     except geometry.SortMemberExtentError:
         controls.store_fields(memory, ck, cp, obj, {'ER': True})
         raise
-    # A single omitted element is already in its only possible position.
-    if length > 1 or memory.at(key, paths[0], mutable=False) is not None:
+    # An empty window and an omitted singleton have nothing to move.
+    if paths and (length > 1 or memory.at(key, paths[0], mutable=False) is not None):
         for path, value in zip(paths, ordered_window(memory, key, paths, dtype)):
             memory.store(key, path, value)
     # The qualified whole-region profile retains POS=0; native internal sort
@@ -95,7 +95,8 @@ def description():
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/EN/ER-inhibited ladder calls skip live source indices; no CONTROL.POS-dependent starts',
                 aoi='RLL/ST bodies with exact one/two/three-dimensional numeric InOut arrays or represented saved locals; existing copied-input/Prescan/EnableInFalse/binding rollback rules',
                 write_effects='Whole selected array member; enclosing parent arrays widened conservatively for FOR bounds/step; CONTROL EN/DN tracked separately',
-                position='Qualified POS zero retained; positive LEN, at most 4096 values in selected dimension/member',
+                position='Qualified POS zero retained; nonnegative LEN, at most 4096 values in selected dimension/member',
+                empty='LEN zero completes with EN and DN set after checking the live starting address. No array values are compared or written.',
                 singleton='LEN one can complete with an omitted element after checking the selected address.',
                 omitted_integer='An integer window with omitted elements can sort when every known value equals the declared minimum or maximum.',
                 array_recovery='Reached subscripts or LEN beyond the selected dimension/member raise Type 4 Code 20 before sorting in whole-project ladder. A member overrun sets ER for the handler.',

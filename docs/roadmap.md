@@ -6,6 +6,7 @@ implementations remain available; their presence does not complete these gates.
 
 [SRT with omitted integers and signed REAL infinities](array-sort.md#supported-operation)
 orders omitted integers between known type extrema and places infinities at the ends of a REAL sort.
+Zero-length sorts complete after validating the selected start.
 
 [Direct integer FAL copies](file-arithmetic.md#direct-integer-copies)
 carry omitted values into destinations that cover the source type's entire range.

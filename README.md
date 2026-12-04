@@ -831,7 +831,8 @@ grouped radix counts such as `16#0000 0002` for two elements per scan.
 exact integer ordering and selected array dimensions. REAL sorts include signed
 infinities. Integer sorts can place omitted values when every known value
 is the type's minimum or maximum.
-A one-element sort can also keep an omitted value. **Stats lab** demonstrates
+A zero-length sort checks its starting address and completes without changing
+the array. A one-element sort can keep an omitted value. **Stats lab** demonstrates
 ladder enable edges and ST sorting on each executed call. [Sorting references
 and AOIs](docs/sort-references.md) add alias/indirect starts, one/two/three-dimensional
 InOut/local arrays and conservative ST FOR write protection. Choose **AOI sort lab**
