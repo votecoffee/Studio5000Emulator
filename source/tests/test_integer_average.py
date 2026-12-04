@@ -48,8 +48,37 @@ class IntegerAverageTests(unittest.TestCase):
         for dtype,value,expected in (('SINT',127.49,127),('SINT',-128.5,-128),('INT',32767.49,32767),('INT',-32768.5,-32768),('DINT',2147483520,2147483520),('DINT',-2147483648,-2147483648)):
             e=self.checked(result_type=dtype,dtype='REAL',length=1,queue=(value,99));e.step();self.assertEqual(e.memory.read('Result'),expected)
 
-    def test_range_errors_restore_result_controls_and_prior_changes(self):
-        for dtype,value in (('SINT',127.5),('SINT',-128.51),('INT',32767.5),('INT',-32768.51),('DINT',2147483648.0)):
+    def test_ave_narrows_the_rounded_mean_and_reports_conversion_overflow(self):
+        for dtype, sample, expected, narrowed in (
+            ('SINT', 127.5, -128, True), ('SINT', -128.51, 127, True),
+            ('SINT', 255.5, 0, True), ('INT', 32767.5, -32768, True),
+            ('INT', -32768.51, 32767, True), ('INT', 32767.49, 32767, False),
+        ):
+            for reporting in (False, True):
+                with self.subTest(dtype=dtype, sample=sample, reporting=reporting):
+                    def configure(root):
+                        root.find('Controller').set('ReportMinorOverflow', str(reporting).lower())
+
+                    e = self.checked([
+                        'AVE(Queue[0],0,Result,Ctl,?,?)XIC(S:V)OTE(RunLatch);',
+                        'XIC(S:MINOR)OTE(MotorRunning);',
+                        'XIC(S:V)OTE(StopPB);',
+                    ], result_type=dtype, dtype='REAL', length=2, queue=(sample, sample, 99), mutate=configure)
+                    e.step()
+                    m = e.memory
+                    self.assertEqual(m.read('Result'), expected)
+                    self.assertIs(m.read('RunLatch'), narrowed)
+                    self.assertIs(m.read('MotorRunning'), narrowed and reporting)
+                    self.assertFalse(m.read('StopPB'))
+                    self.assertEqual([m.read('Ctl.' + name) for name in ('EN','DN','ER','POS')],
+                                     [True, True, False, 2])
+                    self.assertEqual(m.read('Queue[2]'), 99.0)
+                    e.step()
+                    self.assertEqual(m.read('Result'), expected)
+                    self.assertFalse(m.read('RunLatch'))
+
+    def test_results_outside_dint_restore_result_controls_and_prior_changes(self):
+        for dtype,value in (('SINT',2**31),('INT',-(2**31)-256),('DINT',2**31)):
             e=self.checked(['MOV(23,SpeedCommand);','AVE(Queue[0],0,Result,Ctl,?,?);'],result_type=dtype,dtype='REAL',length=1,queue=(value,99));before=self.snapshot(e)
             with self.assertRaisesRegex(ModelError,dtype+' overflow'):e.step()
             self.assertEqual(self.snapshot(e),before)
@@ -147,12 +176,15 @@ class IntegerAverageTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('FaultDivisor',1);e.step();self.assertEqual((e.memory.read('MeanOutA'),e.memory.read('MeanOutB')),(2,20))
 
-    def test_second_aoi_integer_overflow_rolls_back_first_instance(self):
+    def test_late_fault_rolls_back_aoi_integer_narrowing_and_outputs(self):
         e=self.aoi('SINT');e.memory.write('Calculate',True)
         for i in (2,3,4):e.memory.write(f'SamplesB[{i}]',127.5)
+        e.memory.write('FaultDivisor',0)
         before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'SINT overflow'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('SamplesB[2]',126);e.step();self.assertEqual((e.memory.read('DriverA.Mean'),e.memory.read('DriverB.Mean')),(2,127))
+        with self.assertRaisesRegex(ModelError,'zero'):e.step()
+        self.assertEqual(self.snapshot(e),before)
+        e.memory.write('FaultDivisor',1);e.step()
+        self.assertEqual((e.memory.read('DriverA.Mean'),e.memory.read('DriverB.Mean')),(2,-128))
 
     def test_report_distinguishes_integer_ave_from_real_only_std(self):
         e=self.checked();report=e.report()['array_statistics']

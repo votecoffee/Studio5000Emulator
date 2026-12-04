@@ -43,9 +43,16 @@ profile; native precision and bit-for-bit parity remain unverified.
 
 An integer AVE result rounds the float32 mean to the nearest whole number,
 with exact halves going to the nearest even value: 2.5 becomes 2, 3.5 becomes
-4, and -2.5 becomes -2. Range checks apply after rounding: SINT -128.5 fits as
--128, while 127.5 rounds outside SINT and rolls back the advance. These
-destination range errors do not synthesize native saturation results or math flags.
+4, and -2.5 becomes -2.
+
+### Narrow integer destinations
+
+When the rounded mean fits DINT, SINT and INT destinations keep its low bits.
+For example, 127.5 rounds to 128 and stores as SINT -128. A conversion that
+changes the signed value sets `S:V` for the current rung and reports a minor
+overflow when configured. AVE completes with DN set and ER clear. A mean
+that rounds outside DINT range still faults and rolls back the advance.
+[Rockwell data conversion rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/37-00/contents-ditamap/data-conversions.html)
 
 Integer results retain the same float32 accumulation order as REAL results.
 For example, DINT samples [16777216,1,-16777216,2] produce a modeled float32
@@ -81,7 +88,7 @@ AVE retains its error state on a false rung. Correct the input range or values
 and execute CONTROL RES to clear EN/ER/POS before a fresh call. This differs
 from STD's false-rung rearm. Held error states skip live source/result operands.
 A later fault still rolls back the entire advance, including both latches and
-AOI output transfers. Integer destination range checks keep their rollback policy.
+AOI output transfers. Means outside the rounded DINT range still roll back.
 
 Invalid starting subscripts retain Type 4 Code 20. Unsupported cursors and
 lengths above 4096 use scan rollback.

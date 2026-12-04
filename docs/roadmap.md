@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[AVE with narrow integer destinations](array-statistics.md#narrow-integer-destinations)
+stores the low bits of a rounded DINT-range mean and reports conversion overflow.
+
 [SRT with omitted integers and signed REAL infinities](array-sort.md#supported-operation)
 orders omitted integers between known type extrema and places infinities at the ends of a REAL sort.
 Zero-length sorts complete after validating the selected start.

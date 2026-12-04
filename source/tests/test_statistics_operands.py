@@ -121,7 +121,7 @@ class StatisticsOperandTests(unittest.TestCase):
             self.assertEqual(self.snapshot(e), before); e.memory.write('Queue[0]', 2); e.step()
             self.assertEqual(e.memory.read('Results')[1], expected); self.assertIsNone(e.memory.read('Results')[2])
 
-    def test_indexed_integer_averages_keep_rounding_and_range_rollback(self):
+    def test_indexed_integer_averages_keep_rounding_and_narrowing(self):
         for kind in ('SINT', 'INT', 'DINT'):
             def typed(root):
                 tag = root.find('./Controller/Tags/Tag[@Name="IntegerResults"]'); tag.set('DataType', kind); tag.find('./Data/Array').set('DataType', kind)
@@ -130,10 +130,12 @@ class StatisticsOperandTests(unittest.TestCase):
             self.assertIs(type(e.memory.read('IntegerResults')[1]), int); self.assertIsNone(e.memory.read('IntegerResults')[0])
         def byte(root):
             tag = root.find('./Controller/Tags/Tag[@Name="IntegerResults"]'); tag.set('DataType', 'SINT'); tag.find('./Data/Array').set('DataType', 'SINT')
-        e = self.checked(['AVE(Queue[0],0,IntegerResults[ResultIndex],Ctl,?,?);'], length=2, queue=(127, 128, 999), mutate=byte)
-        e.memory.write('ResultIndex', 1); before = self.snapshot(e)
-        with self.assertRaises(ModelError):e.step()
-        self.assertEqual(self.snapshot(e), before); e.memory.write('Queue[1]', 127); e.step(); self.assertEqual(e.memory.read('IntegerResults')[1], 127)
+        e = self.checked(['AVE(Queue[0],0,IntegerResults[ResultIndex],Ctl,?,?)XIC(S:V)OTE(RunLatch);'],
+                         length=2, queue=(127, 128, 999), mutate=byte)
+        e.memory.write('ResultIndex', 1)
+        e.step()
+        self.assertEqual(e.memory.read('IntegerResults'), [None, -128, None])
+        self.assertTrue(e.memory.read('RunLatch'))
 
     def test_integer_average_resolves_an_omitted_sample_at_the_rounding_boundary(self):
         def omit_sample(root):

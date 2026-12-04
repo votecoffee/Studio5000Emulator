@@ -847,8 +847,10 @@ selected axes.
 
 [Array statistics](docs/array-statistics.md) add ladder AVE and sample STD with
 REAL sample deviation and SINT/INT/DINT/REAL averages, including nearest-even
-integer conversion and range rollback. [Integer AVE](docs/array-statistics.md#integer-ave-with-omitted-samples)
-can complete with omitted integer samples when the rounded result is fixed.
+integer conversion. [Narrow AVE results](docs/array-statistics.md#narrow-integer-destinations)
+retain the low bits and report overflow when a rounded DINT-range mean exceeds
+the destination's range. [Integer AVE with omitted samples](docs/array-statistics.md#integer-ave-with-omitted-samples)
+can complete when both bounds give the same in-range rounded result.
 **Stats lab** demonstrates averages,
 deviation, row/column selection and CONTROL rearming. AVE, STD and SRT read
 directly from the selected array window and journal their CONTROL field changes.

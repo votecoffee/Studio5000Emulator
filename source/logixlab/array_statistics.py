@@ -2,8 +2,9 @@
 import math
 
 from . import control_operations as controls
-from .integer_math import CONTROLLERS, dint_radix, integer_bounds
+from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix, integer_bounds
 from .model import ArrayBoundsError, INT_BITS, ModelError, UnknownValueError, coerce, literal
+from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 
 INSTRUCTIONS = frozenset(('AVE', 'STD'))
@@ -198,7 +199,12 @@ def execute(memory, op, power, scope):
     if overflow_position is not None:
         controls.store_fields(memory, ck, cp, obj, dict(EN=True, DN=False, ER=True, POS=overflow_position))
         return True
+    narrowed = False
+    if result_type in NARROW_RESULT_TYPES:
+        result, narrowed = round_real_to_narrow_signed(result, result_type)
     memory.write(op.args[2], result, scope)
+    if narrowed:
+        memory.record_overflow(True)
     controls.store_fields(memory, ck, cp, obj, dict(EN=True, DN=True, ER=False, POS=length))
     return True
 
@@ -207,7 +213,7 @@ def description():
     return dict(profile='v35-5580-complete-array-statistics', language='RLL', instructions=sorted(INSTRUCTIONS),
                 source_types=sorted(controls.NUMERIC), destination='AVE: SINT/INT/DINT/REAL; STD: REAL',
                 destinations={'AVE':sorted(controls.NUMERIC),'STD':['REAL']}, max_elements=controls.MAX_ELEMENTS,
-                integer_ave='Float32 mean rounded to nearest integer, ties to even; rounded range errors roll back the advance',
+                integer_ave='Float32 mean rounded to nearest integer, ties to even. SINT/INT keep the low bits of a DINT-range result and set S:V on loss. Results outside DINT range roll back.',
                 omitted_integer_ave='An integer AVE can complete if the minimum and maximum completions of omitted integer samples give the same valid rounded result.',
                 ave_errors='Float32 calculation overflow or a selected-dimension range overrun latches EN/ER, clears DN, records the failing offset in POS and retains the result. False retains errors, CONTROL RES rearms.',
                 std_overflow='Finite-sample float32 calculation overflow latches EN/ER, clears DN, records the failing sample offset in POS and retains the result; false/RES rearms',
