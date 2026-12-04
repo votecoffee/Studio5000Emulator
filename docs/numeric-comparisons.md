@@ -52,6 +52,7 @@ relation. For example, `CMP(Quotient<>Quotient)OTE(QuotientIsNaN);` detects a
 NaN, and `CMP((Quotient>Limit)&&Ready)OTE(High);` can compare a stored infinity
 within a Boolean condition. Required operands are still evaluated eagerly.
 Arithmetic and math functions inside the condition require finite inputs.
+[Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
 
 ## Mixed floating comparisons with omitted integers
 
@@ -77,7 +78,20 @@ For an omitted SINT Count, `LIM(0.25,Count,0.75)` is false and
 `LIM(0.75,Count,-0.5)` still needs the saved value because zero falls in the
 gap. Live indices must resolve, and the scan rolls back if the outcome
 depends on the omitted value.
-[Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
+
+### Floating LIM with a shared omitted integer
+
+When Test and either limit resolve to the same omitted integer cell, Test
+is at an inclusive endpoint after promotion and LIM is true. This includes
+aliases and live indices that select the same cell. When both limits resolve
+to that cell, LIM checks whether its promoted value can equal the known Test.
+For example, `LIM(Count,0.5L,Count)` is false for any integer Count.
+`LIM(Count,1.0L,Count)` still needs the value.
+
+With a known floating value and two distinct omitted integer cells, both
+results are possible. Every pair of supported integer types shares the
+range 0 through 127, so exchanging two distinct values on the same side
+of the known value can change the outcome. A known NaN still forces false.
 
 ## Mixed integer ordering and limits
 
@@ -294,6 +308,7 @@ cell's range always returns false. Aliases and live indices follow the same
 rules. Unresolved addresses and comparisons that could change with the
 omitted values roll back the advance.
 
-Floating-point LIM also handles [one omitted integer](#floating-lim-with-an-omitted-integer)
+Floating-point LIM also handles [one omitted integer](#floating-lim-with-an-omitted-integer),
+[two references to the same omitted integer](#floating-lim-with-a-shared-omitted-integer)
 or a [known NaN](#nan-and-infinity).
 The omitted-value behavior is part of the emulator's software model.

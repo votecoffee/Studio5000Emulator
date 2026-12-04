@@ -582,6 +582,63 @@ class NumericComparisonTests(unittest.TestCase):
         e.step()
         self.assertFalse(memory.read('RunLatch'))
 
+    def test_floating_lim_accepts_omitted_test_at_either_shared_endpoint(self):
+        def add_alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        e = self.checked([
+            'XIC(StartPB)LIM(FirstValue,Values[Index],-2.0)OTE(RunLatch);',
+            'XIC(StartPB)LIM(2.0L,Values[Index],FirstValue)OTE(BatchComplete);',
+            'CPT(SpeedCommand,100/Mask);',
+        ], types=('SINT', 'DINT', 'DINT'), values=(0, 4, 0), mutate=add_alias)
+        memory = e.memory
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        for index, divisor, message in ((99, 4, 'outside bounds'), (0, 0, 'zero'), (1, 4, 'Unknown')):
+            with self.subTest(index=index):
+                memory.write('Index', index)
+                memory.write('Mask', divisor)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Index', 0)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertTrue(memory.read('BatchComplete'))
+        self.assertEqual(memory.read('Values'), [None] * 3)
+
+    def test_floating_lim_shared_omitted_limits_use_promoted_equality(self):
+        for dtype in ('REAL', 'LREAL'):
+            with self.subTest(dtype=dtype):
+                e = self.checked(['LIM(Values[0],Mask,Values[Index])OTE(RunLatch);'],
+                                 types=('ULINT', dtype, 'DINT'), values=(0, 0.5, 0))
+                memory = e.memory
+                memory.write('Index', 0)
+                memory.write('RunLatch', True)
+                e.step()
+                self.assertFalse(memory.read('RunLatch'))
+                memory.write('Mask', 1 << 64)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+                memory.write('Values[0]', (1 << 64) - 1)
+                e.step()
+                self.assertTrue(memory.read('RunLatch'))
+
+    def test_floating_lim_needs_values_for_distinct_cells_and_shared_floating_cells(self):
+        for call, dtype in (('LIM(Values[0],128.0,Values[1])', 'SINT'),
+                            ('LIM(Values[0],Values[0],0.0L)', 'REAL')):
+            with self.subTest(call=call):
+                e = self.checked([f'{call}OTE(RunLatch);'], types=(dtype, 'DINT', 'DINT'))
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
     def test_program_local_alias_array_references(self):
         def alias(root):
             tags = root.find('./Controller/Programs/Program/Tags')

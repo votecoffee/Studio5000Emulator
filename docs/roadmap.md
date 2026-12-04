@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Floating LIM with a shared omitted integer](numeric-comparisons.md#floating-lim-with-a-shared-omitted-integer)
+recognizes inclusive endpoints and checks equality after promotion when both limits share a cell.
+
 [Floating LIM with one omitted integer](numeric-comparisons.md#floating-lim-with-an-omitted-integer)
 tests promoted values at both known boundaries for normal and reversed limits.
 

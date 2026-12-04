@@ -339,28 +339,28 @@ def execute(engine, op, power, scope):
 def floating_comparison(memory, op, scope, dtype):
     read_source = lreal_math_source if dtype == 'LREAL' else real_math_source
     values = []
-    omitted = None
+    omitted = {}
     for index, ref in enumerate(op.args):
         try:
             value = read_source(memory, ref, scope, execute=True, radix=True, allow_nonfinite_tag=True)
         except UnknownValueError as error:
             # An omitted subscript prevents identifying the operand's cell.
-            _, _, source_type = memory.resolve(ref, scope)
-            if omitted is None:
-                omitted = index, source_type, error
+            key, parts, source_type = memory.resolve(ref, scope)
+            omitted[index] = ((key, parts), source_type, error)
             value = None
         values.append(value)
     if any(value is not None and math.isnan(value) for value in values):
         return op.name == 'NEQ'
-    if omitted is not None:
-        index, source_type, error = omitted
-        if source_type in INT_BITS and values.count(None) == 1:
+    if omitted:
+        index, (_, source_type, error) = next(iter(omitted.items()))
+        result = None
+        if all(entry[1] in INT_BITS for entry in omitted.values()):
             if op.name == 'LIM':
-                result = floating_limit_from_integer_bounds(values, index, source_type, dtype)
-            else:
+                result = floating_limit_from_omitted_integers(values, omitted, dtype)
+            elif len(omitted) == 1:
                 result = floating_relation_from_integer_bounds(RELATIONS[op.name], values, index, source_type, dtype)
-            if result is not None:
-                return result
+        if result is not None:
+            return result
         raise error
     if op.name == 'LIM':
         return within_limits(*values)
@@ -370,13 +370,33 @@ def floating_comparison(memory, op, scope, dtype):
 def floating_relation_from_integer_bounds(compare, values, index, source_type, dtype):
     low, high = (convert(bound, source_type, dtype) for bound in integer_bounds(source_type))
     if compare in (operator.eq, operator.ne):
-        known = values[1 - index]
-        # Promotion yields integer-valued floats. Each such float within the
-        # promoted range has a source integer, including a rounded endpoint.
-        if known.is_integer() and low <= known <= high:
+        if integer_promotion_can_equal(values[1 - index], low, high):
             return None
         return compare is operator.ne
     return ordering_from_endpoints(compare, values, index, low, high)
+
+
+def integer_promotion_can_equal(known, low, high):
+    # Every integer-valued float inside the promoted range has a source
+    # integer, including a rounded endpoint.
+    return known.is_integer() and low <= known <= high
+
+
+def floating_limit_from_omitted_integers(values, omitted, dtype):
+    if len(omitted) == 1:
+        index, (_, source_type, _) = next(iter(omitted.items()))
+        return floating_limit_from_integer_bounds(values, index, source_type, dtype)
+
+    # Floating LIM has at least one floating operand.
+    (first, source_type, _), (second, _, _) = omitted.values()
+    if first != second:
+        # All integer types share at least 0..127. Pick two distinct integers
+        # on one side of the known value. Swapping them changes the outcome.
+        return None
+    if 1 in omitted:
+        return True
+    low, high = (convert(bound, source_type, dtype) for bound in integer_bounds(source_type))
+    return None if integer_promotion_can_equal(values[1], low, high) else False
 
 
 def floating_limit_from_integer_bounds(values, index, source_type, dtype):
@@ -416,7 +436,7 @@ def description(project):
                 selection='Structural preflight; false/prescan skip saved values and dynamic indices; true calls check addresses and required operands',
                 floating_exceptions=dict(instructions=sorted((*RELATIONS, 'CMP', 'LIM', *FLOAT_PREDICATES)),
                     relations='NEQ is true with either operand NaN. Other relations and LIM are false with any NaN.',
-                    omitted_operands='A known NaN determines a direct relation or LIM. Both can also use the promoted range of one omitted integer operand. Every operand address remains required.',
+                    omitted_operands='A known NaN determines a direct relation or LIM. Both can use one omitted integer range. LIM can also resolve two references to the same omitted integer cell. Every address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
                     cmp_relations='REAL and LREAL tags can supply exceptional values as direct relation operands inside CMP.',
