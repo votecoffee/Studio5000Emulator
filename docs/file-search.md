@@ -79,6 +79,17 @@ possible earlier match. ALL, numeric and INC use the same comparison rules,
 including eager Boolean operands. Native partial-export behavior remains
 unverified.
 
+### Floating searches with omitted integers
+
+FSC can use the declared range of an omitted integer in a direct REAL or
+LREAL relation at the current POS. For example,
+`FSC(Ctl,?,?,ALL,Values[Ctl.POS]>127.0L)` can pass an omitted SINT row
+because its value cannot exceed 127. An ambiguous row still faults and
+rolls back the advance, so the search cannot miss a possible earlier match.
+
+ALL, numeric and INC apply the same rule. Required arithmetic operands and
+indices are still checked, and floating operands must be finite.
+
 ## Binary64 searches
 
 App `26.1105.174720` adds LREAL comparisons to ladder FSC in ALL, positive

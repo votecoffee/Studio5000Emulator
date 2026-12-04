@@ -376,12 +376,12 @@ def floating_relation_from_integer_bounds(compare, values, index, source_type, d
     return ordering_from_endpoints(compare, values, index, low, high)
 
 
-def floating_condition_relation(memory, scope, compare, operands, read, dtype):
+def floating_condition_relation(memory, scope, compare, operands, read, dtype, *, allow_nonfinite):
     values = []
     omitted = {}
     for index, node in enumerate(operands):
         try:
-            value = read(node, relation_operand=True)
+            value = read(node, relation_operand=allow_nonfinite)
         except UnknownValueError as error:
             if node[0] != 'ref':
                 raise

@@ -40,7 +40,8 @@ def execute(engine, op, power, scope):
     partial_strings = string_operations.scheduled_ladder_context(engine, scope)
 
     def compare():
-        return expression.evaluate(memory, scope, partial_string_relations=partial_strings)
+        return expression.evaluate(memory, scope, partial_string_relations=partial_strings,
+                                   partial_floating_relations=True)
 
     try:
         if count == 'INC':
@@ -89,6 +90,7 @@ def description():
     return dict(profile='v35-5580-FSC-ALL-numeric-INC', language='RLL', modes=['ALL','positive DINT immediate','INC'],
                 numeric_mode='Positive DINT comparisons per scan, including grouped binary, octal and hexadecimal immediates.',
                 expressions='Existing bounded CMP grammar including qualified integer FRD/TOD/SQR/power, exact wide/mixed integers, binary64 comparisons and dynamic CONTROL.POS subscripts',
+                floating_selection='Direct floating relations use an omitted integer range when it fixes the result. Ambiguous values, nonfinite operands and eager sibling faults stop the search.',
                 string_selection='Scheduled ladder compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',
                 binary64=dict(selection='LREAL source or floating L/l literal',
                     modes=['ALL','positive DINT immediate','INC'],

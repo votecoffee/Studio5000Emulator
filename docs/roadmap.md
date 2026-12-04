@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Floating FSC with omitted integers](file-search.md#floating-searches-with-omitted-integers)
+decides each reached row from its integer range and retains first-match order and transactional progress.
+
 [Floating CMP with omitted operands](lreal-expressions.md#floating-cmp-with-omitted-operands)
 resolves direct relations from a known NaN or an omitted integer range and evaluates sibling expressions eagerly.
 

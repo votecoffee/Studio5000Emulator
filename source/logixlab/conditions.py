@@ -114,7 +114,10 @@ class Condition(Expression):
                 raise ModelError('Integer expression power requires the v35 ControlLogix 5580 profile')
         return real,types
 
-    def evaluate(self,memory,scope='',*,allow_nonfinite_relations=False,partial_string_relations=False):
+    def evaluate(self, memory, scope='', *, allow_nonfinite_relations=False,
+                 partial_floating_relations=False, partial_string_relations=False):
+        qualified_floating = comparisons.available(memory.project)
+        partial_floating = qualified_floating and partial_floating_relations
         temporal=time_values.condition_profile(self,memory,scope)
         if temporal is not None:return bool(time_values.evaluate_condition(self,memory,scope,temporal))
         floating=self.floating_profile(memory,scope)
@@ -122,18 +125,17 @@ class Condition(Expression):
             from . import lreal_expressions
             return bool(lreal_expressions.evaluate(
                 self, memory, scope, floating, allow_nonfinite_relations=allow_nonfinite_relations,
-                partial_string_relations=partial_string_relations))
+                partial_floating_relations=partial_floating, partial_string_relations=partial_string_relations))
         wide=self.wide_profile(memory,scope)
         if wide is not None:
             from . import wide_st
             return bool(wide_st.evaluate(self,memory,scope,wide,partial_string_relations=partial_string_relations))
         samples = {}
-        ladder_floating = allow_nonfinite_relations and comparisons.available(memory.project)
         real,types=self._validate_plain(
             memory, scope, read_string_data=not partial_string_relations, samples=samples,
-            defer_numeric_omissions=ladder_floating)
-        compare_nonfinite = ladder_floating and real
-        if ladder_floating and not real:
+            defer_numeric_omissions=partial_floating)
+        compare_nonfinite = qualified_floating and real and allow_nonfinite_relations
+        if partial_floating and not real:
             for sample in samples.values():
                 if isinstance(sample, UnknownValueError):
                     raise sample
@@ -163,9 +165,12 @@ class Condition(Expression):
                     result = string_operations.compare_condition_relation(memory, scope, types, node, RELATIONS[value])
                     if result is not None:
                         return result
-                if compare_nonfinite:
-                    return comparisons.floating_condition_relation(memory, scope, RELATIONS[value], node[2:], visit, 'REAL')
-                return RELATIONS[value](visit(node[2]), visit(node[3]))
+                if real and partial_floating:
+                    return comparisons.floating_condition_relation(
+                        memory, scope, RELATIONS[value], node[2:], visit, 'REAL',
+                        allow_nonfinite=compare_nonfinite)
+                return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
+                                        visit(node[3], relation_operand=compare_nonfinite))
             x,y=visit(node[2]),visit(node[3])
             if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y
             if value in ('/','MOD') and not y:raise ModelError('CMP divide by zero')

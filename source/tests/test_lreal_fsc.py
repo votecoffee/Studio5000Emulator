@@ -1,4 +1,4 @@
-"""Binary64 FSC comparisons, match/inhibit state and transactional progress."""
+"""Floating FSC comparisons, match/inhibit state and transactional progress."""
 import unittest
 
 import test_aoi_files as aois
@@ -11,6 +11,80 @@ class LrealFscTests(unittest.TestCase):
     checked = files.FileBcdTests.checked
     snapshot = staticmethod(files.FileBcdTests.snapshot)
     fault = files.FileBcdTests.fault
+
+    @staticmethod
+    def omit_rows(*indices):
+        def mutate(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in indices:
+                queue.remove(queue.find(f"Element[@Index='[{index}]']"))
+        return mutate
+
+    def test_all_passes_definite_misses_and_finds_first_match_in_each_floating_profile(self):
+        for dtype, limit in (('SINT', '127.0'), ('USINT', '255.0'), ('SINT', '127.0L')):
+            with self.subTest(dtype=dtype, limit=limit):
+                e = self.checked([f'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]>{limit})||(Ctl.POS>=2));'],
+                                 source_type=dtype, values=(0, 0, 1, 2, 99), mutate=self.omit_rows(0, 1, 2, 3))
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 2)
+                self.assertTrue(e.memory.read('Ctl.FD'))
+                self.assertTrue(e.memory.read('Ctl.IN'))
+                self.assertFalse(e.memory.read('Ctl.DN'))
+                e.memory.write('Ctl.IN', False)
+                e.step()
+                self.assertEqual(e.memory.read('Ctl.POS'), 3)
+                self.assertTrue(e.memory.read('Ctl.DN'))
+                self.assertEqual(e.memory.read('Queue')[:4], [None] * 4)
+
+    def test_numeric_false_continuation_keeps_eager_faults_and_cursor(self):
+        e = self.checked([
+            'XIC(StartPB)FSC(Ctl,?,?,1,(Queue[Ctl.POS]>127.0L)||(Ctl.POS>=1)||(1.0L/Divisor<0));',
+        ], source_type='SINT', values=(0, 0, 1, 2, 99), mutate=self.omit_rows(0, 1))
+        memory = e.memory
+        memory.write('StartPB', True)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 0)
+        self.assertFalse(memory.read('Ctl.FD'))
+        memory.write('StartPB', False)
+        memory.write('Divisor', 0)
+        self.fault(e, 'divide by zero')
+        memory.write('Divisor', 1)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 1)
+        self.assertTrue(memory.read('Ctl.FD'))
+
+    def test_inc_ambiguous_row_retains_progress_and_pending_edge(self):
+        e = self.checked(['XIC(StartPB)FSC(Ctl,?,?,INC,Queue[Ctl.POS]>(127.0L-Ctl.POS));'],
+                         source_type='SINT', values=(0, 0, 1, 2, 99), mutate=self.omit_rows(0, 1))
+        memory = e.memory
+        memory.write('StartPB', True)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 0)
+        self.assertFalse(memory.read('Ctl.FD'))
+        memory.write('StartPB', False)
+        e.step()
+        memory.write('StartPB', True)
+        self.fault(e, 'Unknown.*Queue')
+        memory.write('Queue[1]', 127)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 1)
+        self.assertTrue(memory.read('Ctl.IN'))
+
+    def test_all_rolls_back_instead_of_skipping_a_possible_earlier_match(self):
+        e = self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>(127.0L-Ctl.POS));'],
+                         source_type='SINT', values=(1, 1, 127, 4, 99), mutate=self.omit_rows(0, 1))
+        self.fault(e, 'Unknown.*Queue')
+        e.memory.write('Queue[1]', 126)
+        e.step()
+        self.assertEqual(e.memory.read('Ctl.POS'), 2)
+        self.assertTrue(e.memory.read('Ctl.FD'))
+
+    def test_fsc_still_rejects_exceptional_floating_values(self):
+        for dtype in ('REAL', 'LREAL'):
+            with self.subTest(dtype=dtype):
+                e = self.checked(['DIV(0.0,0.0,Queue[0]);',
+                                  'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<>0.0);'], source_type=dtype)
+                self.fault(e, 'Nonfinite')
 
     def test_all_finds_a_binary64_only_difference_and_resumes_after_match(self):
         engine = self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>1.0L);'],

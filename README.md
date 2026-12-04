@@ -792,6 +792,8 @@ can hold their saved results and rearm from element zero after false cleanup.
 elements, latches ER and retries the failing position after repair, including a
 [finite LREAL result that overflows REAL storage](docs/file-arithmetic.md#binary64-result-narrowing).
 
+[Floating file search](docs/file-search.md#floating-searches-with-omitted-integers) can
+continue past an omitted integer when its range proves the row does not match.
 [File search](docs/file-search.md) adds FSC ALL/numeric/INC modes, match/inhibit
 state and resumable searches using the existing comparison grammar. Narrow
 scalar comparisons read each numeric or BOOL operand once. **Stats lab**

@@ -71,7 +71,8 @@ outcome, CMP still needs the value.
 
 CMP validates live indices and evaluates sibling relations and arithmetic
 operands eagerly. An omitted arithmetic input, an invalid index or a zero
-divisor still faults the advance.
+divisor still faults the advance. [Floating FSC](file-search.md#floating-searches-with-omitted-integers)
+uses the same integer range calculation and requires finite floating operands.
 
 ## AOIs, selection and recovery
 

@@ -129,7 +129,8 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
     return result
 
 
-def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=False, partial_string_relations=False):
+def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=False,
+             partial_floating_relations=False, partial_string_relations=False):
     precision = profile.get('precision','LREAL')
     def number(value):
         if precision == 'REAL' and type(value) is int:
@@ -177,9 +178,12 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
                 result = string_operations.compare_condition_relation(memory, scope, profile['types'], node, RELATIONS[value])
                 if result is not None:
                     return result
-            if allow_nonfinite_relations:
-                return comparisons.floating_condition_relation(memory, scope, RELATIONS[value], node[2:], visit, precision)
-            return RELATIONS[value](visit(node[2]), visit(node[3]))
+            if partial_floating_relations:
+                return comparisons.floating_condition_relation(
+                    memory, scope, RELATIONS[value], node[2:], visit, precision,
+                    allow_nonfinite=allow_nonfinite_relations)
+            return RELATIONS[value](visit(node[2], relation_operand=allow_nonfinite_relations),
+                                    visit(node[3], relation_operand=allow_nonfinite_relations))
         x, y = visit(node[2]), visit(node[3])
         if value in LOGICAL:
             return (x and y) if value in ('&&', 'AND') else (x or y) if value in ('||', 'OR') else x != y
