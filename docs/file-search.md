@@ -105,6 +105,14 @@ when the earlier integer values were omitted. Each position validates its
 addresses and evaluates required arithmetic and Boolean operands before
 the search can advance or record a match.
 
+### BOOL searches with omitted values
+
+FSC applies [shared BOOL equality](numeric-comparisons.md#bool-equality-with-omitted-values)
+at each search position. For example, a direct comparison of two references
+to the same omitted bit in the current row can contribute to the match
+condition. A comparison that needs an omitted value faults and rolls the
+search back.
+
 ## Binary64 searches
 
 App `26.1105.174720` adds LREAL comparisons to ladder FSC in ALL, positive

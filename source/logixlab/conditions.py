@@ -44,7 +44,7 @@ class Condition(Expression):
         if wide is not None:return False,wide[2]
         return self._validate_plain(memory, scope, read_string_data=read_string_data)
 
-    def _validate_plain(self, memory, scope, *, read_string_data, samples=None, defer_numeric_omissions=False):
+    def _validate_plain(self, memory, scope, *, read_string_data, samples=None, defer_omissions=False):
         if self.typed_types:raise ModelError('Typed integer literals require the qualified integer expression profile')
         types={};real=False
         integer_root = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
@@ -52,18 +52,15 @@ class Condition(Expression):
             if samples is not None and ref in samples:
                 continue
             dtype=memory.resolve(ref,scope)[2]
-            if dtype=='BOOL':
-                types[ref]='bool'
-                value=memory.read(ref,scope)
-            elif dtype in ('SINT','INT','DINT','REAL'):
+            if dtype in ('BOOL','SINT','INT','DINT','REAL'):
                 try:
                     value=memory.read(ref,scope)
                 except UnknownValueError as error:
-                    if not defer_numeric_omissions:
+                    if not defer_omissions:
                         raise
                     value=error
-                if isinstance(value,(dict,list)):raise ModelError('CMP requires scalar numeric operands')
-                types[ref]='number';real|=dtype=='REAL'
+                if isinstance(value,(dict,list)):raise ModelError('CMP requires scalar operands')
+                types[ref]='bool' if dtype=='BOOL' else 'number';real|=dtype=='REAL'
             elif memory.project.string_capacity(dtype) is not None:
                 if read_string_data:
                     memory.string(ref,scope)
@@ -119,7 +116,9 @@ class Condition(Expression):
         qualified_numeric = comparisons.available(memory.project)
         partial_numeric = qualified_numeric and partial_numeric_relations
         temporal=time_values.condition_profile(self,memory,scope)
-        if temporal is not None:return bool(time_values.evaluate_condition(self,memory,scope,temporal))
+        if temporal is not None:
+            return bool(time_values.evaluate_expression(
+                self, memory, scope, temporal, partial_bool_relations=partial_numeric))
         floating=self.floating_profile(memory,scope)
         if floating is not None:
             from . import lreal_expressions
@@ -135,7 +134,7 @@ class Condition(Expression):
         samples = {}
         real,types=self._validate_plain(
             memory, scope, read_string_data=not partial_string_relations, samples=samples,
-            defer_numeric_omissions=partial_numeric)
+            defer_omissions=partial_numeric)
         compare_nonfinite = qualified_numeric and real and allow_nonfinite_relations
         def number(x):return coerce(x,'REAL' if real else 'DINT')
         def visit(node, *, relation_operand=False):
@@ -166,9 +165,9 @@ class Condition(Expression):
                 if partial_numeric:
                     if real:
                         return comparisons.floating_condition_relation(
-                            memory, scope, RELATIONS[value], node[2:], visit, 'REAL',
+                            memory, scope, types, RELATIONS[value], node[2:], visit, 'REAL',
                             allow_nonfinite=compare_nonfinite)
-                    return comparisons.integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
+                    return comparisons.integer_condition_relation(memory, scope, types, RELATIONS[value], node[2:], visit)
                 return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
                                         visit(node[3], relation_operand=compare_nonfinite))
             if partial_numeric and not real and value in OMITTED_SOURCE_OPERATORS:

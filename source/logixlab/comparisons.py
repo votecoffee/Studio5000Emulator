@@ -199,7 +199,26 @@ def scalar_relation(memory, op, scope, *, radix=False, temporal=None):
     return exact_relation(memory, op.args, scope, RELATIONS[op.name], read, temporal=bool(temporal))
 
 
-def integer_condition_relation(memory, scope, compare, operands, read):
+def bool_condition_relation(memory, scope, types, compare, operands, read):
+    """Compare direct BOOL references with a shared omitted value."""
+    if compare not in (operator.eq, operator.ne) or any(
+            node[0] != 'ref' or types[node[1]] != 'bool' for node in operands):
+        return None
+    left, right = operands
+    try:
+        return compare(read(left), read(right))
+    except UnknownValueError:
+        left_address = memory.resolve(left[1], scope)
+        right_address = memory.resolve(right[1], scope)
+        if left_address[0] is None or left_address != right_address:
+            raise
+        return compare(False, False)
+
+
+def integer_condition_relation(memory, scope, types, compare, operands, read):
+    result = bool_condition_relation(memory, scope, types, compare, operands, read)
+    if result is not None:
+        return result
     refs = [node[1] if node[0] == 'ref' else None for node in operands]
     return exact_relation(memory, refs, scope, compare, lambda index: read(operands[index]), temporal=False)
 
@@ -383,7 +402,10 @@ def floating_relation_from_integer_bounds(compare, values, index, source_type, d
     return ordering_from_endpoints(compare, values, index, low, high)
 
 
-def floating_condition_relation(memory, scope, compare, operands, read, dtype, *, allow_nonfinite):
+def floating_condition_relation(memory, scope, types, compare, operands, read, dtype, *, allow_nonfinite):
+    result = bool_condition_relation(memory, scope, types, compare, operands, read)
+    if result is not None:
+        return result
     values = []
     omitted = {}
     for index, node in enumerate(operands):

@@ -150,6 +150,67 @@ class CalculationSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Values[0]',1);e.step();self.assertTrue(e.memory.read('RunLatch'));self.assertFalse(e.memory.structural)
 
+    def test_cmp_compares_shared_omitted_bool_through_alias_in_each_profile(self):
+        def flags(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Flags', DataType='BOOL', Dimensions='3', TagType='Base')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                         DataType='BOOL', Dimensions='3')
+            E.SubElement(tags, 'Tag', Name='FirstFlag', TagType='Alias', AliasFor='Flags[0]')
+
+        for dtype, other_check in (('DINT', '1=1'), ('LINT', 'Source<Mask'), ('REAL', 'Source<0.5'),
+                                   ('LREAL', 'Source<0.5L'), ('LTIME', 'Source<Mask')):
+            for relation, expected in (('=', True), ('<>', False)):
+                with self.subTest(dtype=dtype, relation=relation):
+                    e = self.checked([
+                        'MOV(99,SpeedCommand);',
+                        f'XIC(StartPB)CMP((FirstFlag{relation}Flags[Index])&&({other_check}))OTE(RunLatch);',
+                    ], types=(dtype, dtype, 'DINT'), mutate=flags)
+                    e.step()
+                    e.memory.write('StartPB', True)
+                    for index, fault in ((1, 'Unknown'), (3, 'outside bounds')):
+                        e.memory.write('Index', index)
+                        e.memory.write('SpeedCommand', 123)
+                        before = self.snapshot(e)
+                        with self.assertRaisesRegex(ModelError, fault):
+                            e.step()
+                        self.assertEqual(self.snapshot(e), before)
+                    e.memory.write('Index', 0)
+                    e.memory.write('RunLatch', not expected)
+                    e.step()
+                    self.assertEqual(e.memory.read('RunLatch'), expected)
+                    self.assertEqual(e.memory.read('Flags'), [None] * 3)
+
+    def test_cmp_shared_omitted_packed_bit_keeps_index_and_sibling_faults(self):
+        def bit_alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstBit',
+                         TagType='Alias', AliasFor='Values[0].3')
+
+        e = self.checked([
+            'MOV(99,SpeedCommand);',
+            'CMP((FirstBit=Values[0].[Index])||(1/Source=0))OTE(RunLatch);',
+        ], mutate=bit_alias)
+        for index, fault in ((32, 'bit selection'), (4, 'Unknown'), (3, 'zero')):
+            e.memory.write('Index', index)
+            before = self.snapshot(e)
+            with self.assertRaisesRegex(ModelError, fault):
+                e.step()
+            self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Source', 1)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+        e = self.checked(['CMP(FirstBit=Values[0].[Values[1]])OTE(RunLatch);'], mutate=bit_alias)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Values[1]', 3)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertIsNone(e.memory.read('Values')[0])
+
     @staticmethod
     def aoi_logic(root):
         import test_aoi_queues as queues

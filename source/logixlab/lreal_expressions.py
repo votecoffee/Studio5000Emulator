@@ -180,7 +180,7 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
                     return result
             if partial_floating_relations:
                 return comparisons.floating_condition_relation(
-                    memory, scope, RELATIONS[value], node[2:], visit, precision,
+                    memory, scope, profile['types'], RELATIONS[value], node[2:], visit, precision,
                     allow_nonfinite=allow_nonfinite_relations)
             return RELATIONS[value](visit(node[2], relation_operand=allow_nonfinite_relations),
                                     visit(node[3], relation_operand=allow_nonfinite_relations))

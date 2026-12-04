@@ -296,6 +296,19 @@ such as `Count+1` still requires the stored value, and sibling expressions
 are evaluated eagerly. FSC preserves first-match order by faulting and
 rolling back whenever an omitted value could change the current result.
 
+### BOOL equality with omitted values
+
+For the v35 ControlLogix 5580 profile, ladder CMP and FSC can decide a direct
+BOOL comparison when both references resolve to the same omitted cell.
+`CMP(FirstFlag=Flags[Slot])` is true when `FirstFlag` aliases `Flags[0]` and
+`Slot` is zero. The same operands with `<>` yield false. This also works with
+packed integer bits and within qualified integer, floating-point and temporal
+conditions.
+
+The comparisons leave the stored value omitted. Invalid addresses, distinct
+cells whose values are required, and other expressions that need the omitted
+value still fault. Boolean composition evaluates both sides.
+
 ## LIM with an omitted integer Test
 
 Ladder LIM can decide the result from known integer limits and the entire

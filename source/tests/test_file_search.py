@@ -105,6 +105,30 @@ class FileSearchTests(unittest.TestCase):
         self.assertTrue(e.memory.read('Ctl.FD'))
         self.assertEqual(e.memory.read('Queue'), [None, None, 3, 99])
 
+    def test_bool_search_matches_shared_omitted_bits_and_resumes(self):
+        def omit(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in range(4):
+                queue.remove(queue.find(f"Element[@Index='[{index}]']"))
+
+        e = self.checked([
+            'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS].3=Queue[Ctl.POS].[SpeedCommand])&&(Ctl.POS>=1));',
+        ], mutate=omit)
+        memory = e.memory
+        memory.write('SpeedCommand', 4)
+        before = copy.deepcopy((memory.values, e.scan_count, e.trace))
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            e.step()
+        self.assertEqual((memory.values, e.scan_count, e.trace), before)
+        memory.write('SpeedCommand', 3)
+        for position in (1, 2):
+            e.step()
+            self.assertEqual(memory.read('Ctl.POS'), position)
+            self.assertTrue(memory.read('Ctl.FD'))
+            self.assertTrue(memory.read('Ctl.IN'))
+            memory.write('Ctl.IN', False)
+        self.assertEqual(memory.read('Queue'), [None] * 4 + [999])
+
     def test_clearing_in_resumes_after_matching_element_and_marks_last_match_done(self):
         e=self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>=Incoming);']);e.memory.write('Incoming',5);e.step()
         e.memory.write('Ctl.IN',False);e.step()

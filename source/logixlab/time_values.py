@@ -358,10 +358,6 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     return dict(consumer=consumer,condition=condition,destination_type=destination_type,declared=declared,types=types,nodes=nodes)
 
 
-def evaluate_condition(expression, memory, scope, profile):
-    return evaluate_expression(expression,memory,scope,profile)
-
-
 def negate_range(result):
     low, high, terms = result
     return -high, -low, {address: -coefficient for address, coefficient in terms.items()}
@@ -458,9 +454,9 @@ def compare_omitted_ranges(left, right, relation, compare, error):
     raise error
 
 
-def evaluate_expression(expression, memory, scope, profile):
+def evaluate_expression(expression, memory, scope, profile, *, partial_bool_relations=False):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
-    from .comparisons import exact_relation
+    from .comparisons import bool_condition_relation, exact_relation
     from .conditions import RELATIONS
     from .model import ModelError, UnknownValueError, coerce
     tree = expression.tree
@@ -480,6 +476,10 @@ def evaluate_expression(expression, memory, scope, profile):
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
         left_node, right_node = node[2:]
+        if partial_bool_relations and value in RELATIONS:
+            result = bool_condition_relation(memory, scope, profile['types'], RELATIONS[value], (left_node, right_node), visit)
+            if result is not None:
+                return result
         temporal_relation = value in RELATIONS and profile['nodes'][id(left_node)] in ('date', 'duration')
         if (temporal_relation and left_node[0] in ('ref', 'time_literal')
                 and right_node[0] in ('ref', 'time_literal')):

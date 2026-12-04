@@ -135,7 +135,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
                 if result is not None:
                     return result
             if partial_integer_relations:
-                return integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
+                return integer_condition_relation(memory, scope, types, RELATIONS[value], node[2:], visit)
             return RELATIONS[value](visit(node[2]),visit(node[3]))
         if partial_integer_arithmetic and value in OMITTED_SOURCE_OPERATORS:
             left, right = integer_expression_sources(memory, value, node[2:], scope, visit, dtype)
