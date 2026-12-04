@@ -264,8 +264,42 @@ class WideRootPowerTests(unittest.TestCase):
         engine.memory.write('Mask', 1)
         engine.step()
         self.assertEqual(engine.memory.read('Results'), [None, 9007199254740993, None])
-        for call in ('XPY(Inputs[1],0,Results[1]);', 'XPY(1,Inputs[1],Results[1]);'):
+        for call in ('XPY(Inputs[1],2,Results[1]);', 'XPY(2,Inputs[1],Results[1]);'):
             self.fault(self.checked([call], source='ULINT', dest='ULINT'), 'Unknown')
+
+    def test_integer_unit_powers_establish_one_and_update_rung_flags(self):
+        for dtype in ('DINT', 'LINT', 'ULINT'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'ADD(-1,1,SpeedCommand)XPY(Inputs[0],0,Results[0])'
+                    'XIO(S:Z)XIO(S:N)XIO(S:V)XIC(S:C)OTE(RunLatch);',
+                    'XPY(1,Inputs[1],Results[1])OTE(BatchComplete);',
+                ], source=dtype, dest=dtype)
+                e.step()
+                self.assertEqual(e.memory.read('Results'), [1, 1, None])
+                self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertTrue(e.memory.read('BatchComplete'))
+
+    def test_integer_unit_power_checks_live_addresses_and_rolls_back_on_later_failure(self):
+        e = self.checked([
+            'XIC(StartPB)XPY(Inputs[Index],0,Results[Index])OTE(RunLatch);',
+            'XIC(StartPB)CPT(SpeedCommand,100/Mask);',
+        ], source='DINT', other='DINT', dest='DINT')
+        memory = e.memory
+        memory.write('Index', 99)
+        e.step()
+        self.assertEqual(memory.read('Results'), [None] * 3)
+        memory.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        memory.write('Index', 1)
+        memory.write('Mask', 0)
+        self.fault(e, 'zero')
+        memory.write('Mask', 4)
+        e.step()
+        self.assertEqual(memory.read('Results'), [None, 1, None])
+        self.assertIsNone(memory.read('Inputs')[1])
+        self.assertTrue(memory.read('RunLatch'))
 
     def test_exact_selection_leaves_floating_and_legacy_paths_available(self):
         engine = self.checked([

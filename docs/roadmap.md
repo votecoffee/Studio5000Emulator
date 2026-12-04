@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer XPY with an omitted operand](math-operations.md#integer-xpy-with-an-omitted-operand)
+resolves a zero exponent or a base of one in narrow and wide ladder calls.
+
 [Integer MUL with an omitted factor](scalar-math.md#integer-mul-with-an-omitted-factor)
 resolves a zero product in either operand order and updates the modeled rung flags.
 

@@ -2,7 +2,7 @@
 import math
 
 from .integer_math import CONTROLLERS, WIDE_TYPES, integer_operand, read_source
-from .model import INT_BITS, ModelError, coerce, literal
+from .model import INT_BITS, ModelError, UnknownValueError, coerce, literal
 
 
 def square_root(value):
@@ -79,6 +79,25 @@ def integer_power_result(base, exponent, dtype):
     return base ** exponent
 
 
+def integer_power_sources(memory, refs, scope):
+    base_ref, exponent_ref = refs
+    try:
+        base = read_source(memory, base_ref, scope)
+    except UnknownValueError:
+        if memory.resolve(base_ref, scope)[2] not in INT_BITS:
+            raise
+        exponent = read_source(memory, exponent_ref, scope)
+        if exponent == 0:
+            return 0, exponent
+        raise
+    try:
+        return base, read_source(memory, exponent_ref, scope)
+    except UnknownValueError:
+        if base == 1 and memory.resolve(exponent_ref, scope)[2] in INT_BITS:
+            return base, 0
+        raise
+
+
 def validate(memory, op, scope):
     if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError('Standalone math requires the v35 ControlLogix 5580 software profile')
@@ -125,11 +144,10 @@ def execute(memory, op, power, scope):
         return False
     profile=validate(memory,op,scope)
     if profile in INT_BITS:
-        values = [read_source(memory, ref, scope) for ref in op.args[:-1]]
         if op.name == 'SQR':
-            result = rounded_integer_root(values[0])
+            result = rounded_integer_root(read_source(memory, op.args[0], scope))
         else:
-            base, exponent = values
+            base, exponent = integer_power_sources(memory, op.args[:-1], scope)
             result = integer_power_result(base, exponent, profile)
         memory.write(op.args[-1], result, scope, math_result=True)
         return True
@@ -141,6 +159,8 @@ def execute(memory, op, power, scope):
         read = lreal_math_source if profile == 'LREAL' else real_math_source
         values = [read(memory, ref, scope, execute=True, radix=True, allow_nonfinite_tag=allow_nonfinite)
                   for ref in op.args[:-1]]
+    elif name == 'XPY':
+        values = [real(value) for value in integer_power_sources(memory, op.args[:-1], scope)]
     else:
         values = [real(memory.read(ref, scope)) for ref in op.args[:-1]]
     try:
@@ -186,6 +206,7 @@ def description():
                     immediates='Bounded DINT numeric values and decimal L/U/UL constants',
                     square_root='Round the square root of the exact absolute value to the nearest integer',
                     power='Exact bounded integer powers; negative integral exponents round their reciprocal to the nearest even integer',
+                    omitted_integer_powers='An integer exponent of zero or an integer base of one determines a result of one with an omitted operand. Applies to narrow and exact integer XPY.',
                     conversion='Range-check the final result; zero to a negative exponent and overflow roll back the advance',
                     native_runtime_parity=False),
                 real_destination=dict(instructions=sorted(INSTRUCTIONS),source_types=sorted({*INT_BITS,'REAL'}),

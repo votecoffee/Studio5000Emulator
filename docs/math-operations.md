@@ -167,6 +167,20 @@ calls retain the established float32 model. The v35 operand and rounding
 references are help 14617 and 14478. Native intermediate precision, flags
 and fault status remain unqualified.
 
+### Integer XPY with an omitted operand
+
+For ladder XPY with integer operands and an integer destination,
+`XPY(Base,0,Result)` stores one when Base was omitted.
+`XPY(1,Exponent,Result)` also stores one when Exponent was omitted.
+The known operand may be a live tag or a qualified integer constant. Both
+source addresses and the destination are validated before the result is
+stored.
+
+This rule applies to narrow integer calls and the exact wide profile.
+The completed store clears `S:Z`, `S:N` and `S:V` and retains `S:C`.
+Floating-point XPY and integer powers that depend on the omitted value
+still require both values.
+
 ## Expressions and languages
 
 The installed v35 reference specifies taking the absolute value before a square

@@ -572,6 +572,8 @@ from partially exported strings when no match is possible. A reached ladder
 [DELETE](docs/string-operations.md#ladder-capacity-diagnostics) with zero quantity
 reports Type 4 Code 56 and rolls back the scan.
 
+[Integer XPY](docs/math-operations.md#integer-xpy-with-an-omitted-operand) writes one
+for an omitted base with exponent zero or an omitted exponent with base one.
 [Wide integer file operations](docs/integer-files.md) add exact LINT and
 unsigned FAL transforms and wide FSC comparisons, including values beyond
 floating-point integer precision.
