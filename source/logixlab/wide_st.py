@@ -1,7 +1,8 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
 from .conditions import RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
-from .integer_math import CONTROLLERS, WIDE_TYPES, OMITTED_SOURCE_OPERATORS, bit_value, integer_expression_sources, quotient
+from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
+                           bit_value, integer_expression_sources, quotient)
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
@@ -10,6 +11,10 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     label='Wide '+consumer
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     wide=(set(declared.values())&WIDE_TYPES)|expression.typed_types
+    if (consumer == 'FAL' and destination_type in WIDE_TYPES and not wide
+            and declared and all(kind in SIGNED_WRAP_TYPES for kind in declared.values())):
+        # Narrow tag expressions keep the normal DINT calculation path.
+        return None
     # FAL converts the completed result separately when the expression already
     # selects a wide integer type. A destination can still type a bare constant.
     convert_result = consumer == 'FAL' and destination_type in INT_BITS and bool(wide)

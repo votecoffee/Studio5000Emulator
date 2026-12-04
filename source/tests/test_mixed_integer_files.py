@@ -147,6 +147,56 @@ class MixedIntegerFileTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('Results'), [65535, None, None, 99])
 
+    def test_narrow_signed_sources_can_store_in_each_wide_integer_type(self):
+        rung = 'FAL(Ctl,?,?,ALL,SelectedResult,Queue[Ctl.POS]+Small);'
+        for source_type, small_type in (('SINT', 'INT'), ('INT', 'DINT'), ('DINT', 'SINT')):
+            for dest_type in ('LINT', 'USINT', 'UINT', 'UDINT', 'ULINT'):
+                with self.subTest(source=source_type, adjustment=small_type, dest=dest_type):
+                    e = self.checked(rungs=[rung], mutate=self.results(dest_type),
+                                     dtype=source_type, small_type=small_type, small=-3,
+                                     queue=(3, 7, 11, 99), length=3)
+                    e.step()
+                    self.assertEqual(e.memory.read('Results'), [0, 4, 8, 99])
+                    self.assertTrue(e.memory.read('Ctl.DN'))
+
+    def test_narrow_source_arithmetic_checks_dint_before_a_lint_store(self):
+        rung = 'XIC(StartPB)FAL(Ctl,?,?,ALL,SelectedResult,Queue[Ctl.POS]+Small);'
+        e = self.checked(rungs=[rung], dtype='DINT', mutate=self.results('LINT'), length=2,
+                         queue=(-16, (1 << 31) - 1, 99))
+        e.step()
+        e.memory.write('StartPB', True)
+        self.fault(e, 'DINT overflow')
+        e.memory.write('Queue[1]', (1 << 31) - 4)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [-13, (1 << 31) - 1, None, 99])
+
+    def test_narrow_negative_result_fails_against_an_unsigned_destination(self):
+        rung = 'XIC(StartPB)FAL(Ctl,?,?,2,SelectedResult,Queue[Ctl.POS]+Small);'
+        e = self.checked(rungs=[rung], dtype='INT', mutate=self.results('UDINT'), length=3,
+                         queue=(2, 4, -9, 99))
+        m = e.memory
+        e.step()
+        m.write('StartPB', True)
+        e.step()
+        self.assertEqual(m.read('Results'), [5, 7, None, 99])
+        m.write('StartPB', False)
+        self.fault(e, 'UDINT overflow')
+        m.write('Queue[2]', -3)
+        e.step()
+        self.assertEqual(m.read('Results'), [5, 7, 0, 99])
+        self.assertTrue(m.read('Ctl.DN'))
+
+    def test_dint_bcd_and_destination_typed_constants_keep_their_own_widths(self):
+        e = self.checked(rungs=['FAL(Ctl,?,?,ALL,SelectedResult,FRD(Queue[Ctl.POS]));'],
+                         dtype='DINT', mutate=self.results('LINT'), queue=(0x76543210, 99), length=1)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [76543210, None, None, 99])
+
+        e = self.checked(rungs=['FAL(Ctl,?,?,ALL,SelectedResult,2147483647+1);'],
+                         dtype='DINT', mutate=self.results('LINT'), length=1)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [2147483648, None, None, 99])
+
     def test_overflow_underflow_division_and_late_fault_restore_integer_file_work(self):
         for dtype, small_type, value, expr, pattern in [('LINT', 'DINT', 9223372036854775807, 'Queue[Ctl.POS]+Small-Small', 'overflow'),
                 ('ULINT', 'UDINT', 0, 'Queue[Ctl.POS]-Small', 'overflow|range'),

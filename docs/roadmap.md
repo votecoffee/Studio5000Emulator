@@ -4,8 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
-[Wide integer FAL results](integer-files.md#integer-result-conversion)
-can write to other integer types after exact calculation and a destination range check.
+[Narrow integer FAL expressions](integer-files.md#integer-result-conversion)
+retain DINT intermediates when storing results in LINT or unsigned destinations.
+Qualified wide expressions also support checked integer result conversion.
 
 [Matching REAL FIFO and LIFO](queue-conversions.md#matching-real-values)
 preserve exceptional bit patterns and carry omitted values through loads, shifts and unloads.

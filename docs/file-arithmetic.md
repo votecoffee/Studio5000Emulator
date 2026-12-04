@@ -22,7 +22,9 @@ See [implementation](../source/logixlab/file_arithmetic.py).
 [Mixed integer FAL](integer-files.md#mixed-integer-fal) also accepts compatible
 source tag types under the existing common-range/subtree rules.
 [Integer result conversion](integer-files.md#integer-result-conversion)
-range-checks each finished wide integer expression against its destination.
+range-checks each finished expression against its integer destination.
+SINT, INT and DINT tag expressions retain DINT intermediates when storing
+results in LINT or unsigned destinations.
 ALL, numeric and INC modes retain exact arithmetic, lazy reads and rollback.
 
 [Integer arithmetic with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)

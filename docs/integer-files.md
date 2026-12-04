@@ -87,15 +87,22 @@ source type and do not replace the common-tag requirement for each subtree.
 
 ## Integer result conversion
 
-In ladder FAL, a qualified wide integer expression can write to any of the eight
+In ladder FAL, a qualified integer expression can write to any of the eight
 integer destination types when the result fits. Each reached iteration evaluates
 the expression at its original width, then range-checks the finished value
 against the destination. A LINT calculation can reduce a value above 2^53 to a
-SINT result without losing integer precision. A LINT destination still requires
-each intermediate of a homogeneous UINT expression to fit UINT.
+SINT result without losing integer precision.
+
+Expressions over SINT, INT and DINT tags use the existing DINT calculation
+rules when writing to LINT or unsigned destinations. Signed results retain their
+value when stored in LINT. Unsigned destinations require a nonnegative result
+within their range. A homogeneous UINT expression still requires each
+intermediate to fit UINT. Expressions made entirely of untyped constants can
+continue to use the destination type.
 
 ```text
 FAL(Calc,?,?,ALL,ByteResults[Calc.POS],(Wide[Calc.POS] MOD 10)+DintDelta);
+FAL(Calc,?,?,ALL,LintResults[Calc.POS],DintInput[Calc.POS]+IntDelta);
 ```
 
 ALL, numeric and INC modes use the same rule, including alias destinations and
