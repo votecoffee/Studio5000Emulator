@@ -19,6 +19,84 @@ class FileSearchTests(unittest.TestCase):
         self.assertFalse(e.memory.read('Ctl.DN'));self.assertTrue(e.memory.read('Ctl.EN'))
         e.memory.write('Incoming',1);e.step();self.assertEqual(e.memory.read('Ctl.POS'),2)
 
+    def test_floating_search_uses_nan_and_signed_infinity_in_each_mode(self):
+        for dtype, limit in (('REAL', '10'), ('REAL', '10U'), ('LREAL', '10.0L')):
+            for mode in ('ALL', '1', 'INC'):
+                with self.subTest(dtype=dtype, limit=limit, mode=mode):
+                    e = self.checked([
+                        'DIV(0,0,Queue[0]);',
+                        'DIV(-1,0,Queue[1]);',
+                        'DIV(1,0,Queue[2]);',
+                        f'XIC(StartPB)FSC(Ctl,?,?,{mode},Queue[Ctl.POS]>{limit});',
+                    ], dtype=dtype, queue=(0, 0, 0, 99), length=3)
+                    m = e.memory
+                    e.step()
+                    m.write('StartPB', True)
+                    e.step()
+                    if mode != 'ALL':
+                        for position in (0, 1):
+                            self.assertEqual(m.read('Ctl.POS'), position)
+                            self.assertFalse(m.read('Ctl.FD'))
+                            if mode == 'INC':
+                                e.step()
+                                self.assertEqual(m.read('Ctl.POS'), position)
+                            m.write('StartPB', False)
+                            e.step()
+                            if mode == 'INC':
+                                m.write('StartPB', True)
+                                e.step()
+                    self.assertEqual(m.read('Ctl.POS'), 2)
+                    self.assertTrue(m.read('Ctl.FD'))
+                    self.assertTrue(m.read('Ctl.IN'))
+                    self.assertTrue(m.read('Ctl.DN'))
+                    self.assertEqual(m.read('Queue[1]'), float('-inf'))
+                    self.assertEqual(m.read('Queue[2]'), float('inf'))
+                    self.assertEqual(m.read('Queue[3]'), 99.0)
+
+    def test_known_nan_decides_fsc_relations_against_an_omitted_value(self):
+        def omit_row(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            queue.remove(queue.find("Element[@Index='[0]']"))
+
+        for relation in ('=', '<>', '<', '<=', '>', '>='):
+            with self.subTest(relation=relation):
+                e = self.checked([
+                    'DIV(0,0,Incoming);',
+                    f'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]{relation}Incoming);',
+                ], dtype='LREAL', queue=(0, 99), length=1, mutate=omit_row)
+                e.step()
+                self.assertTrue(e.memory.read('Ctl.DN'))
+                self.assertIs(e.memory.read('Ctl.FD'), relation == '<>')
+                self.assertIsNone(e.memory.read('Queue')[0])
+
+    def test_nonfinite_search_keeps_first_match_and_eager_fault_checks(self):
+        for dtype in ('REAL', 'LREAL'):
+            for condition, failure in (
+                ('Queue[Ctl.POS]>10', r'Unknown.*Queue\[Ctl\.POS\]'),
+                ('(Queue[Ctl.POS]<>Queue[Ctl.POS])||(1/Incoming>0)', 'zero'),
+                ('Queue[Ctl.POS]+1>10', 'Nonfinite'),
+            ):
+                with self.subTest(dtype=dtype, condition=condition):
+                    e = self.checked([
+                        'DIV(0,0,Queue[0]);',
+                        'DIV(1,0,Queue[2]);',
+                        f'XIC(StartPB)FSC(Ctl,?,?,ALL,{condition});',
+                    ], dtype=dtype, queue=(0, 0, 0, 99), length=3)
+                    m = e.memory
+                    e.step()
+                    m.values['queue'][1] = None
+                    m.write('Incoming', 0)
+                    m.write('StartPB', True)
+                    before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+                    with self.assertRaisesRegex(ModelError, failure):
+                        e.step()
+                    self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+                    if condition == 'Queue[Ctl.POS]>10':
+                        m.write('Queue[1]', 1)
+                        e.step()
+                        self.assertEqual(m.read('Ctl.POS'), 2)
+                        self.assertTrue(m.read('Ctl.FD'))
+
     def test_integer_all_proves_miss_but_faults_if_an_earlier_match_is_possible(self):
         def omit(root):
             queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")

@@ -55,9 +55,9 @@ logical negation and Boolean composition. Both operands are evaluated eagerly;
 an unknown, domain error or zero divisor cannot hide behind an already true or
 false Boolean operand. BOOL tags cannot serve as numeric arguments.
 
-In ladder CMP, a REAL or LREAL tag can supply NaN or infinity directly to a
+In ladder CMP and FSC, a REAL or LREAL tag can supply NaN or infinity directly to a
 relation. For example, `CMP(Result<>Result)` is true when Result is NaN.
-Math inside the condition and FSC require finite operands.
+Math inside either condition requires finite operands.
 See [NaN and infinity](numeric-comparisons.md#nan-and-infinity).
 
 ### Floating CMP with omitted operands
@@ -71,16 +71,15 @@ outcome, CMP still needs the value.
 
 When both direct operands resolve to the same omitted integer cell,
 promotion produces equal values at either precision. Both CMP and FSC can
-decide all six relations in this case. A direct `<` or `>` in CMP also yields
+decide all six relations in this case. A direct `<` or `>` also yields
 false for a shared omitted REAL or LREAL cell, even if the value could be NaN.
 Equality, inequality and inclusive ordering of an omitted floating value
 still require its value because those results can change with NaN.
 
 CMP validates live indices and evaluates sibling relations and arithmetic
 operands eagerly. An omitted arithmetic input, an invalid index or a zero
-divisor still faults the advance. [Floating FSC](file-search.md#floating-searches-with-omitted-integers)
-uses the same integer range and shared integer checks. FSC requires finite
-floating operands even for strict ordering of a shared cell.
+divisor still faults the advance. [Floating FSC](file-search.md#nan-and-infinity-in-direct-comparisons)
+uses the same rules at each reached row.
 
 ## AOIs, selection and recovery
 

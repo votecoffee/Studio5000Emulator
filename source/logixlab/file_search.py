@@ -40,7 +40,8 @@ def execute(engine, op, power, scope):
     partial_strings = string_operations.scheduled_ladder_context(engine, scope)
 
     def compare():
-        return expression.evaluate(memory, scope, partial_string_relations=partial_strings,
+        return expression.evaluate(memory, scope, allow_nonfinite_relations=True,
+                                   partial_string_relations=partial_strings,
                                    partial_numeric_relations=True)
 
     try:
@@ -90,7 +91,7 @@ def description():
     return dict(profile='v35-5580-FSC-ALL-numeric-INC', language='RLL', modes=['ALL','positive DINT immediate','INC'],
                 numeric_mode='Positive DINT comparisons per scan, including grouped binary, octal and hexadecimal immediates.',
                 expressions='Existing bounded CMP grammar including qualified integer FRD/TOD/SQR/power, exact wide/mixed integers, binary64 comparisons and dynamic CONTROL.POS subscripts',
-                floating_selection='Direct floating relations use an omitted integer range when it fixes the result. Ambiguous values, nonfinite operands and eager sibling faults stop the search.',
+                floating_selection='Direct REAL and LREAL relations use CMP rules for NaN, signed infinity and omitted values. Arithmetic still requires finite values, and ambiguous values or eager sibling faults stop the search.',
                 integer_selection='Direct integer relations can use an omitted tag range or a shared resolved cell. Ambiguous comparisons preserve first-match order by faulting the advance.',
                 omitted_integer_arithmetic='Fixed integer results can use omitted direct tag operands inside a search condition. Other arithmetic and Boolean operands are still evaluated.',
                 string_selection='Scheduled ladder compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',

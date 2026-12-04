@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Direct floating FSC comparisons](file-search.md#nan-and-infinity-in-direct-comparisons)
+evaluate NaN and signed infinity while preserving first-match order.
+
 [Narrow integer FAL expressions](integer-files.md#integer-result-conversion)
 retain DINT intermediates when storing results in LINT or unsigned destinations.
 Qualified wide expressions also support checked integer result conversion.

@@ -88,13 +88,31 @@ because its value cannot exceed 127. An ambiguous row still faults and
 rolls back the advance, so the search cannot miss a possible earlier match.
 
 ALL, numeric and INC apply the same rule. Required arithmetic operands and
-indices are still checked, and floating operands must be finite.
+indices are still checked.
 
 When both direct operands resolve to the same omitted integer cell, its
 promoted values compare equal in REAL and LREAL searches. For example,
 `FSC(Ctl,?,?,ALL,(Counts[Ctl.POS]=Counts[Slot])&&(Ctl.POS>=1.0L))` can
-match when both indices point to the same cell. FSC still reads shared
-REAL and LREAL cells to check that their values are finite.
+match when both indices point to the same cell.
+
+### NaN and infinity in direct comparisons
+
+FSC applies the [ladder comparison rules](numeric-comparisons.md#nan-and-infinity)
+to REAL and LREAL tags used directly in a relation. A NaN matches `<>`; equality
+and ordered comparisons with NaN are false. Positive and negative infinity
+participate in normal ordering.
+
+For example, `FSC(Ctl,?,?,ALL,Values[Ctl.POS]>Limit)` skips a NaN row and can
+match a later positive infinity. A known NaN can determine the result even
+when the value of the other, validly addressed operand was omitted. A shared
+omitted REAL or LREAL cell compares false with itself under strict `<` or `>`.
+
+Arithmetic still requires finite inputs. FSC evaluates both sides of Boolean
+conditions. An invalid operand or an omitted value that could hide an earlier
+match faults and rolls back the advance so the same row can be retried.
+These are emulator comparison rules. Native exceptional-value behavior
+remains unverified.
+[Rockwell FSC reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-search-and-compare-fsc.html)
 
 ### Integer searches with omitted operands
 

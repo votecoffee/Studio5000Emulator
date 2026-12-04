@@ -144,6 +144,8 @@ round at the final store and raise `S:V` on narrowing.
 Selected REAL/LREAL CMP and FSC also combine numeric and STRING/user-string
 relations. Try StringNumericEnabled with StringNumericIndex=1; see
 [mixed string conditions](docs/real-expressions.md#string-conditions-alongside-numeric-math).
+[Direct FSC comparisons](docs/file-search.md#nan-and-infinity-in-direct-comparisons)
+use the ladder CMP rules for NaN and signed infinity at each reached row.
 [Exact integer/string conditions](docs/ladder-wide-expressions.md#string-conditions-with-exact-integer-math)
 add the same composition to integer CMP/FSC while preserving values above 2^53.
 Try IntegerStringEnabled with IntegerStringIndex=1 in **Wide expression lab**.
