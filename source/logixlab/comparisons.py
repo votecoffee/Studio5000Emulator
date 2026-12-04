@@ -324,17 +324,35 @@ def execute(engine, op, power, scope):
     if temporal:
         return scalar_relation(memory, op, scope, temporal=temporal)
     if floating:
-        read_source = lreal_math_source if floating == 'LREAL' else real_math_source
-        values = [read_source(memory, arg, scope, execute=True, radix=True, allow_nonfinite_tag=True)
-                  for arg in op.args]
-        if op.name == 'LIM':
-            return not any(math.isnan(value) for value in values) and within_limits(*values)
-        return RELATIONS[op.name](*values)
+        return floating_comparison(memory, op, scope, floating)
     if not radix:
         ordering_profile(engine, op, scope)
     if op.name == 'LIM':
         return integer_limit(memory, op.args, scope, radix=bool(radix))
     return scalar_relation(memory, op, scope, radix=bool(radix))
+
+
+def floating_comparison(memory, op, scope, dtype):
+    read_source = lreal_math_source if dtype == 'LREAL' else real_math_source
+    values = []
+    omitted = None
+    for ref in op.args:
+        try:
+            value = read_source(memory, ref, scope, execute=True, radix=True, allow_nonfinite_tag=True)
+        except UnknownValueError as error:
+            # An omitted subscript prevents identifying the operand's cell.
+            memory.resolve(ref, scope)
+            if omitted is None:
+                omitted = error
+        else:
+            values.append(value)
+    if any(math.isnan(value) for value in values):
+        return op.name == 'NEQ'
+    if omitted is not None:
+        raise omitted
+    if op.name == 'LIM':
+        return within_limits(*values)
+    return RELATIONS[op.name](*values)
 
 
 def description(project):
@@ -343,6 +361,7 @@ def description(project):
                 selection='Structural preflight; false/prescan skip saved values and dynamic indices; true calls check addresses and required operands',
                 floating_exceptions=dict(instructions=sorted((*RELATIONS, 'CMP', 'LIM', *FLOAT_PREDICATES)),
                     relations='NEQ is true with either operand NaN. Other relations and LIM are false with any NaN.',
+                    omitted_operands='A known NaN determines a direct relation or LIM even if other values are omitted. Every operand address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
                     cmp_relations='REAL and LREAL tags can supply exceptional values as direct relation operands inside CMP.',

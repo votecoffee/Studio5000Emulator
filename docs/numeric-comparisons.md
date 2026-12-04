@@ -35,6 +35,11 @@ finite values and positive infinity above them.
 [Rockwell controller guide, page 171](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm100_-en-p.pdf)
 [Rockwell LIM reference](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/limit--limit-.html)
 
+A known NaN also determines all six direct comparisons and LIM when the other
+operands have omitted saved values. An enabled instruction still validates
+every address, including live indices. Without a known NaN, these floating
+comparisons require the operand values.
+
 ISNAN goes true for NaN. ISINF goes true for positive or negative infinity.
 Each takes one scalar REAL or LREAL tag. False rungs skip reading the source.
 The predicates leave the source and math status flags alone.
@@ -265,5 +270,5 @@ cell's range always returns false. Aliases and live indices follow the same
 rules. Unresolved addresses and comparisons that could change with the
 omitted values roll back the advance.
 
-Floating-point LIM still requires the operand values, since any one may be
-NaN. The omitted-value behavior is part of the emulator's software model.
+Floating-point LIM has a separate [NaN rule](#nan-and-infinity).
+The omitted-value behavior is part of the emulator's software model.

@@ -395,6 +395,60 @@ class NumericComparisonTests(unittest.TestCase):
                              types=(dtype,) * 3, values=(9007199254740993, 9007199254740994, 9007199254740992));e.step()
             self.assertTrue(e.memory.read('RunLatch'));self.assertTrue(e.memory.read('BatchComplete'))
 
+    def test_known_nan_decides_direct_relations_and_lim_with_omitted_values(self):
+        cases = [
+            (f'{name}({args})', name == 'NEQ')
+            for name in ('EQU', 'NEQ', 'LES', 'LEQ', 'GRT', 'GEQ')
+            for args in ('Values[0],Source', 'Source,Values[0]')
+        ] + [
+            (f'LIM({args})', False) for args in
+            ('Source,Values[0],Values[1]', 'Values[0],Source,Values[1]', 'Values[0],Values[1],Source')
+        ]
+        for dtype in ('REAL', 'LREAL'):
+            for call, expected in cases:
+                with self.subTest(dtype=dtype, call=call):
+                    e = self.checked([f'{call}OTE(RunLatch);'], types=(dtype, 'DINT', 'DINT'))
+                    e.memory.write('RunLatch', not expected)
+                    e.memory.write_floating_exception('Source', float('nan'))
+                    e.step()
+                    self.assertEqual(e.memory.read('RunLatch'), expected)
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_floating_omitted_values_require_nan_and_all_live_addresses(self):
+        def add_omitted_indices(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Indices', DataType='DINT', Dimensions='1', TagType='Base')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array', DataType='DINT', Dimensions='1')
+
+        e = self.checked([
+            'XIC(StartPB)NEQ(Source,Values[Indices[0]])OTE(RunLatch);',
+            'CPT(SpeedCommand,100/Mask);',
+        ], types=('REAL', 'DINT', 'DINT'), values=(0, 4, 0), mutate=add_omitted_indices)
+        memory = e.memory
+        memory.write_floating_exception('Source', float('nan'))
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        for index, error in ((None, 'Unknown.*Indices'), (99, 'outside bounds'), (0, 'zero')):
+            with self.subTest(index=index):
+                if index is not None:
+                    memory.write('Indices[0]', index)
+                memory.write('Mask', 0 if index == 0 else 4)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Mask', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+
+        memory.write_floating_exception('Source', float('inf'))
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        memory.write_floating_exception('Values[0]', float('inf'))
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+
     def test_program_local_alias_array_references(self):
         def alias(root):
             tags = root.find('./Controller/Programs/Program/Tags')

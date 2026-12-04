@@ -193,10 +193,14 @@ class MixedRealComparisonTests(unittest.TestCase):
                 e.step()
                 self.assertFalse(e.memory.read('RunLatch'))
 
-    def test_nan_comparison_still_requires_the_other_operand(self):
-        e = self.checked(['DIV(0,0,Source);', 'NEQ(Source,Values[0])OTE(RunLatch);'])
-        self.fault(e, 'Unknown')
+    def test_nan_created_in_scan_requires_a_valid_operand_address(self):
+        e = self.checked(['DIV(0,0,Source);', 'NEQ(Source,Values[Index])OTE(RunLatch);'])
+        self.fault(e, 'outside bounds')
         self.assertEqual(e.memory.read('Source'), 7.0)
+        e.memory.write('Index', 0)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertIsNone(e.memory.read('Values')[0])
 
     def test_literal_type_shape_and_other_family_guards_remain_structural(self):
         for token in ('TRUE','2147483648','-2147483649','1e40','1e999','1LU','Values'):

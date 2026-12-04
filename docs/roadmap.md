@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Floating ladder comparisons with NaN](numeric-comparisons.md#nan-and-infinity)
+resolve the six direct relations and LIM with omitted values after validating the operand addresses.
+
 [Integer LIM with omitted limits](numeric-comparisons.md#lim-with-omitted-limits)
 resolves normal and reversed comparisons when every permitted operand value gives the same result.
 
