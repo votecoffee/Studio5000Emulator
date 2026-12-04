@@ -57,11 +57,20 @@ def _validate(memory, op, scope):
         if op.name=='SQO' and width!=32:
             raise ModelError('SQO requires a scalar writable DINT destination')
         if op.name == 'SQO':
-            dk, dp, _ = memory.resolve(a[2], scope)
-            if dk == key:
-                boundary=parts[:-1] if parts and isinstance(parts[-1],int) else parts
-                if scope not in memory.frames or dp[:len(boundary)]==boundary or boundary[:len(dp)]==dp:
-                    raise ModelError('SQO destination must not share the table array storage')
+            output_address(memory, a[2], scope, key, parts)
+
+
+def output_address(memory, ref, scope, table_key, table_parts):
+    key, parts, _ = memory.check_writable(ref, scope)
+    if key == table_key:
+        boundary = list(table_parts)
+        while boundary and isinstance(boundary[-1], int):
+            boundary.pop()
+        # Preflight uses placeholder indices for indirect parent records.
+        deferred = memory.structural and any(isinstance(part, int) for part in boundary)
+        if not deferred and parts[:len(boundary)] == boundary:
+            raise ModelError('SQO destination must not share the selected table array storage')
+    return key, parts
 
 
 def _selected_control(memory, op, scope):
@@ -186,7 +195,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
         # Every bit in the declared mask width could be selected.
         try:
             if n == 'SQO':
-                memory.check_writable(a[2], scope)
+                output_address(memory, a[2], scope, key, table_parts)
             matches = row_matches(memory, key, paths[0], a[2], scope, (1 << width) - 1)
         except ModelError:
             # A known zero mask would skip this operand altogether.
@@ -203,12 +212,15 @@ def _execute_powered(memory, op, scope, obj, set_control):
     except UnknownValueError:
         if not full_mask:
             raise
-        output_key, output_parts, _ = memory.check_writable(a[2], scope)
+        source = None
+    output_key, output_parts = output_address(memory, a[2], scope, key, table_parts)
+    if source is None:
         memory.store(output_key, output_parts, None)
         return True
-    if type(source) is not int:raise ModelError('Sequencer table row is unknown or not DINT')
-    old = 0 if full_mask else memory.read(a[2], scope)
-    memory.write(a[2], bit_value((old & ~mask) | (source & mask), 'DINT'), scope)
+    if type(source) is not int:
+        raise ModelError('Sequencer table row is not DINT')
+    old = 0 if full_mask else next(memory.read_cells(output_key, (output_parts,)))
+    memory.store(output_key, output_parts, bit_value((old & ~mask) | (source & mask), 'DINT'))
     return True
 
 
@@ -224,6 +236,7 @@ def description():
                 bounds='Check the reached row against the selected array/member. One-dimensional tables resolve that row directly. Maximum 4096 configured rows.',
                 starting_references='Aliases and bounded indirect starts; no CONTROL.POS-dependent subscripts; false/invalid CONTROL calls do not consume live table indices',
                 selection='Structural preflight for table, mask and payload references; false/invalid-state paths skip live mask/source/destination indices',
+                output_storage='SQO can write a disjoint member of the table UDT. Powered calls check the selected output against the actual table array.',
                 zero_mask='Row address checked first; zero mask skips row values and live compared-source/output references',
                 omitted_values='SQL can load an omitted source; SQO can propagate an omitted row with a full DINT mask.',
                 omitted_mask='SQI matches and SQO retains its output when the reached row agrees with every bit the omitted mask could select.',

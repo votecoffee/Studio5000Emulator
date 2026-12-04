@@ -29,6 +29,63 @@ class SequencerReferenceTests(unittest.TestCase):
         e.memory.write('StartPB',False);e.step();e.memory.write('StartPB',True);e.step()
         self.assertEqual((e.memory.read('Outgoing'),e.memory.read('Ctl.POS')),(17,1));self.assertEqual(e.memory.read('Queue[4]'),999)
 
+    @staticmethod
+    def recipes(root):
+        SequencerReferenceTests.tags(root)
+        controller = root.find('Controller')
+        dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='RecipeData',
+                             Family='NoFamily', Class='User')
+        members = E.SubElement(dtype, 'Members')
+        E.SubElement(members, 'Member', Name='Slots', DataType='DINT', Dimension='3')
+        E.SubElement(members, 'Member', Name='Output', DataType='DINT', Dimension='0')
+        tags = controller.find('Tags')
+        tag = E.SubElement(tags, 'Tag', Name='Recipes', TagType='Base',
+                           DataType='RecipeData', Dimensions='2')
+        array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                             DataType='RecipeData', Dimensions='2')
+        for index, values in enumerate(((0x13, 0x55, 999), (0x17, 0x59, 888))):
+            record = E.SubElement(E.SubElement(array, 'Element', Index=f'[{index}]'),
+                                  'Structure', DataType='RecipeData')
+            slots = E.SubElement(record, 'ArrayMember', Name='Slots', DataType='DINT', Dimensions='3')
+            for slot, value in enumerate(values):
+                E.SubElement(slots, 'Element', Index=f'[{slot}]', Value=str(value))
+            E.SubElement(record, 'DataValueMember', Name='Output', DataType='DINT', Value=str(0x120000))
+        E.SubElement(tags, 'Tag', Name='RecipeOutput', TagType='Alias', AliasFor='Recipes[Index].Output')
+        E.SubElement(tags, 'Tag', Name='SlotOutput', TagType='Alias', AliasFor='Recipes[Index].Slots[2]')
+
+    def test_sqo_writes_disjoint_sibling_members_through_aliases(self):
+        e = self.checked(['SQO(Recipes[Index].Slots[0],255,RecipeOutput,Ctl,?,?);'],
+                         length=2, position=1, mutate=self.recipes)
+        e.step()
+        self.assertEqual(e.memory.read('Recipes[1].Output'), 0x120059)
+        e.memory.write('Index', 0)
+        e.step()
+        self.assertEqual(e.memory.read('Recipes[0].Output'), 0x120055)
+        self.assertEqual(e.memory.read('Recipes[0].Slots'), [0x13, 0x55, 999])
+        self.assertEqual(e.memory.read('Recipes[1].Slots'), [0x17, 0x59, 888])
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+
+    def test_sqo_checks_live_array_collision_only_when_an_output_is_selected(self):
+        e = self.checked(['XIC(StartPB)SQO(Recipes[0].Slots[0],Incoming,SlotOutput,Ctl,?,?);'],
+                         length=2, mutate=self.recipes)
+        e.memory.write('Index', 99)
+        e.step()
+        e.memory.write('StartPB', True)
+        e.memory.write('Incoming', 0)
+        e.step()
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        e.memory.write('Index', 0)
+        e.memory.write('Incoming', -1)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'selected table array storage'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Index', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Recipes[0].Slots[2]'), 999)
+        self.assertEqual(e.memory.read('Recipes[1].Slots[2]'), 0x55)
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+
     def test_sql_alias_writes_only_selected_window(self):
         e=self.checked(['XIC(StartPB)SQL(ViewAgain,Incoming,Ctl,?,?);'],length=2,queue=(101,0,0,0,999),mutate=self.tags)
         e.step();e.memory.write('StartPB',True);e.step();self.assertEqual(e.memory.read('Queue'),[101,0,11,0,999])

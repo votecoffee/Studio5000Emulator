@@ -38,10 +38,19 @@ elements. No operation crosses into adjacent members. Input tables
 may be constant outside AOIs; SQL targets must be writable. Existing AOI InOut
 bindings require writable actuals even for a read-only instruction use.
 
-SQO destinations outside AOIs retain the existing separate-base-tag restriction.
-Within an AOI, disjoint instance members can share the instance base tag, while
-a destination inside the selected table array remains blocked. These are
-software qualification boundaries, not a complete native operand/fault model.
+### SQO destinations in shared records
+
+SQO can write a separate member of the UDT that contains the table, including
+an indexed UDT or an AOI instance. For example,
+`SQO(Recipes[Slot].Patterns[0],255,Recipes[Slot].Output,Sequence,?,?)`
+copies the selected pattern's low byte to the scalar Output member.
+
+A selected output inside the active table array faults and rolls back the scan,
+including when the destination points outside the configured LEN window. Fixed
+table members can be checked during preflight. For tables inside arrays of
+records, the emulator checks the live addresses when SQO selects the output.
+A zero mask still skips the destination. Native shared-record behavior remains
+unverified.
 
 ## Scope and AOI lifecycle
 

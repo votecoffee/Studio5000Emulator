@@ -1053,6 +1053,8 @@ values into the table. Full-mask SQO carries omitted rows to the output.
 [SQI can resolve some comparisons with omitted values](docs/sequencer-sources.md#partially-exported-sqi-inputs).
 [SQI and SQO can proceed with an omitted mask](docs/sequencer-sources.md#sqi-and-sqo-with-an-omitted-mask)
 when every bit it could select already matches.
+[SQO destinations in shared records](docs/sequencer-references.md#sqo-destinations-in-shared-records)
+can address a disjoint member of the UDT that holds the selected pattern table.
 [Sequencer references and AOIs](docs/sequencer-references.md)
 add alias/indirect starts, caller-scope indices and independent InOut/local tables.
 One-dimensional tables resolve the current row directly, including at large

@@ -75,9 +75,9 @@ errors roll back data, flags, time and scheduling.
 
 Input tables may be constant. SQL tables and CONTROL records must be writable.
 [Aliases, indirect starts and ladder AOI tables](sequencer-references.md) now
-execute with explicit index-consumption and boundary rules. SQO destinations
-outside AOIs cannot share the table base tag; disjoint AOI instance members
-are supported. Wider source types, ST/FBD forms, other controller profiles and native
+execute with explicit index-consumption and boundary rules. SQO can write a
+disjoint member of the UDT that holds its table, including within an AOI.
+Wider source types, ST/FBD forms, other controller profiles and native
 CONTROL layout/scan/status parity remain unfinished.
 
 ## Sequence Lab

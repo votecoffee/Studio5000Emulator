@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[SQO destinations in shared records](sequencer-references.md#sqo-destinations-in-shared-records)
+can write a disjoint member of the UDT holding the table, with live overlap checks.
+
 [Narrow SIZE destinations](size-truncate.md#narrow-size-destinations)
 store DINT count bits in SINT or INT and preserve math status in ladder and ST.
 
