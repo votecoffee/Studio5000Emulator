@@ -7,6 +7,7 @@ from .integer_math import CONTROLLERS, WIDE_TYPES, integer_bounds
 from .comparisons import INTEGER_RANK
 from . import lreal_expressions, wide_st, time_values
 from .model import INT_BITS, ArrayBoundsError, ModelError, coerce
+from .numeric_copy import reference_inside_record
 
 INSTRUCTIONS = frozenset(('FAL',))
 
@@ -15,15 +16,20 @@ class RealCalculationOverflow(OverflowError):
     """A reached FAL calculation or completed result cannot fit finite REAL."""
 
 
-def destination(memory, op, scope):
-    key, parts, dtype = memory.check_writable(op.args[4], scope)
+def destination(memory, op, scope, *, active_control=None):
+    ref = op.args[4]
+    key, parts, dtype = memory.check_writable(ref, scope)
     if dtype not in lreal_expressions.NUMERIC | time_values.TYPES:
         raise ModelError('FAL requires a writable numeric scalar destination')
     previous = memory.at(key, parts, mutable=False)
     if isinstance(previous, (list, dict, bool)):
         raise ModelError('FAL requires a writable numeric scalar destination')
-    ck, cp, _ = memory.resolve(op.args[0], scope)
-    if key == ck and parts[:len(cp)] == cp:
+    control_ref = op.args[0]
+    if active_control is None:
+        ck, cp, _ = memory.resolve(control_ref, scope)
+    else:
+        ck, cp = active_control
+    if key == ck and reference_inside_record(memory, scope, ref, parts, control_ref, cp):
         raise ModelError('FAL destination must not overlap its CONTROL record')
     return key, parts, dtype, previous
 
@@ -82,13 +88,13 @@ def validate(engine, op, scope):
         raise ModelError('FAL requires the v35 ControlLogix 5580 software profile')
     if op.args[1:3] != ['?', '?']:
         raise ModelError('FAL LEN/POS use neutral-text ?,? and saved CONTROL values')
-    controls.control(memory, op.args[0], scope, mutable=False)
     count = controls.file_mode(op.args[3], op.name)
     expression = engine.extensions.expression(op.args[5], bcd=True, floating_literals=True, integer_literals=True, radix_literals=True)
     if count=='INC':incremental.validate(engine,op,scope)
     previous = memory.structural
     try:
         memory.structural = True
+        controls.control(memory, op.args[0], scope, mutable=False)
         calculate(engine,expression,scope,destination(memory,op,scope)[2])
     finally:memory.structural = previous
     return count, expression
@@ -101,12 +107,13 @@ def execute(engine, op, power, scope):
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
     previous = obj.copy()
     update_control = partial(controls.store_fields, memory, key, parts, obj)
+    active_control = key, parts
     control_id = key, tuple(parts)
     previous_retry = control_id in engine._file_arithmetic_retry
     writes = {}
 
     def write_element():
-        key, parts, dtype, old_value = destination(memory, op, scope)
+        key, parts, dtype, old_value = destination(memory, op, scope, active_control=active_control)
         try:
             value = calculate(engine, expression, scope, dtype, execute=True)
         except OverflowError as error:
@@ -196,6 +203,7 @@ def description():
                 numeric='Active numeric work continues on false rungs; partial EN stays set',
                 completion='DN set at last element; false completed call clears EN/DN/POS; ER inhibits',
                 writes='Sequential live reads/writes; source/destination array overlap can propagate',
+                control_overlap='Each destination is checked against the CONTROL record selected at entry to the call.',
                 array_recovery='Type 4 Code 20 restores CONTROL and destination values from before the current whole-project call',
                 prescan='No initialization', max_elements=controls.MAX_ELEMENTS,
                 aoi='RLL exact-type/dimension InOut and represented local operands; frame-scoped indices and canonical per-CONTROL progress',

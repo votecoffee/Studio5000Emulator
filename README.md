@@ -792,6 +792,8 @@ keeps the expression's width and range-checks the completed result against the d
 For example, an expression over DINT and INT tags can store its result in a LINT array.
 [File arithmetic](docs/file-arithmetic.md) adds FAL ALL/numeric/INC modes for
 indexed array transforms, scalar accumulation and arithmetic/bitwise expressions.
+[FAL indirect CONTROL selection](docs/file-arithmetic.md#indirect-control-and-result-addresses)
+protects the active record throughout the call while allowing disjoint writes.
 [Matching REAL and LREAL copies](docs/file-arithmetic.md#matching-real-and-lreal-copies)
 preserve the stored floating-point bits and carry omitted values through FAL.
 [Direct integer copies](docs/file-arithmetic.md#direct-integer-copies) carry

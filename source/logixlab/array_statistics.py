@@ -4,7 +4,7 @@ import math
 from . import control_operations as controls
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix, integer_bounds
 from .model import ArrayBoundsError, INT_BITS, ModelError, UnknownValueError, coerce, literal
-from .numeric_copy import static_reference
+from .numeric_copy import reference_inside_record
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
 
@@ -94,22 +94,12 @@ def destination(memory, op, scope, key, prefix):
     allowed = controls.NUMERIC if op.name == 'AVE' else {'REAL'}
     if dtype not in allowed or isinstance(memory.at(dk, dp, mutable=False), (list, dict)):
         raise ModelError(op.name + ' requires a scalar ' + ('SINT/INT/DINT/REAL' if op.name == 'AVE' else 'REAL') + ' destination')
-    if dk == key and overlaps_result(memory, scope, op.args[2], dp, op.args[0], prefix):
+    if dk == key and reference_inside_record(memory, scope, op.args[2], dp, op.args[0], prefix):
         raise ModelError('Statistics destination must not overlap the source array')
     ck, cp, _ = memory.resolve(op.args[3], scope)
-    if dk == ck and overlaps_result(memory, scope, op.args[2], dp, op.args[3], cp):
+    if dk == ck and reference_inside_record(memory, scope, op.args[2], dp, op.args[3], cp):
         raise ModelError('Statistics destination must not overlap its CONTROL record')
     return dtype
-
-
-def overlaps_result(memory, scope, result_ref, result_path, record_ref, record_path):
-    if result_path[:len(record_path)] != record_path:
-        return False
-    if not memory.structural or not any(isinstance(part, int) for part in record_path):
-        return True
-    # Structural selection uses index zero for indirect parent records.
-    return (static_reference(memory, result_ref, scope, follow_aliases=True)
-            and static_reference(memory, record_ref, scope, follow_aliases=True))
 
 
 def prescan(memory, op, scope):

@@ -80,6 +80,17 @@ def static_reference(memory, ref, scope, *, follow_aliases=False):
         ref, scope = tag.alias.strip(), tag.scope
 
 
+def reference_inside_record(memory, scope, result_ref, result_path, record_ref, record_path):
+    """Test containment when structural indices can establish the record identity."""
+    if result_path[:len(record_path)] != record_path:
+        return False
+    if not memory.structural or not any(isinstance(part, int) for part in record_path):
+        return True
+    # Structural selection uses index zero for indirect parent records.
+    return (static_reference(memory, result_ref, scope, follow_aliases=True)
+            and static_reference(memory, record_ref, scope, follow_aliases=True))
+
+
 def preflight(engine,op,scope,*,ladder=False):
     """Check numeric copy structure without live lengths, values or indices."""
     memory=engine.memory;project=memory.project

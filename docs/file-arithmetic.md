@@ -118,9 +118,18 @@ positions. There is no operation-wide source snapshot.
 Type validation uses structural subscripts and restores the memory mode even
 when validation fails. Actual data reads are deferred until execution. An
 unknown destination can be overwritten; an unknown required source fails.
-Constants remain read-only. Control/destination aliases are supported; a
-destination overlapping its own CONTROL record is rejected on each iteration.
-Array accesses remain within the selected member/dimension.
+Constants remain read-only. Array accesses remain within the selected member
+or dimension.
+
+### Indirect CONTROL and result addresses
+
+FAL selects its CONTROL record at the start of each call. Destinations are
+resolved on every reached iteration and checked against that same record,
+even if advancing POS changes the index used to select the control. FAL can
+write to a disjoint record under the same tag. Preflight rejects overlaps it
+can establish without live indices. A reached overlap rolls back the advance,
+including writes completed earlier in the call. Native controller behavior
+for indirect CONTROL selection remains unverified.
 
 [INC mode](file-incremental.md) now supports one iteration per enable edge for
 idle or completed source controls, with separate transactional progress and RES

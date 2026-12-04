@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[FAL indirect CONTROL selection](file-arithmetic.md#indirect-control-and-result-addresses)
+keeps the active record protected as live destinations change across iterations.
+
 [Indexed statistics overlap checks](statistics-operands.md#overlap-with-indexed-records)
 use live parent records for AVE and STD without treating preflight indices as addresses.
 

@@ -653,6 +653,50 @@ class FileArithmeticTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'overlap'):e.step()
         self.assertEqual(e.memory.values,before)
 
+    @staticmethod
+    def indexed_controls(root):
+        from test_control_operations import control_data
+
+        tags = root.find('./Controller/Tags')
+        tag(tags, 'Offset', 'DINT', 1)
+        records = E.SubElement(tags, 'Tag', Name='Ctls', DataType='CONTROL', TagType='Base', Dimensions='3')
+        array = E.SubElement(E.SubElement(records, 'Data', Format='Decorated'),
+                             'Array', DataType='CONTROL', Dimensions='3')
+        for index, length in enumerate((2, 4, 5)):
+            control_data(E.SubElement(array, 'Element', Index=f'[{index}]'), length)
+        E.SubElement(tags, 'Tag', Name='ActiveCtl', TagType='Alias', AliasFor='Ctls[Ctls[0].POS]')
+        E.SubElement(tags, 'Tag', Name='OutputLen', TagType='Alias', AliasFor='Ctls[Offset-Ctls[0].POS].LEN')
+
+    def test_indirect_destination_protects_control_captured_at_call_entry(self):
+        for mode in ('ALL', '2'):
+            with self.subTest(mode=mode):
+                e = self.checked([f'XIC(StartPB)FAL(ActiveCtl,?,?,{mode},OutputLen,9+Ctls[0].POS);'],
+                                 mutate=self.indexed_controls)
+                e.step()
+                e.memory.write('StartPB', True)
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'overlap its CONTROL record'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
+
+                e.memory.write('Offset', 2)
+                e.step()
+                self.assertEqual([e.memory.read(f'Ctls[{i}].LEN') for i in range(3)], [2, 10, 9])
+                self.assertEqual(e.memory.read('Ctls[0].POS'), 1)
+                self.assertTrue(e.memory.read('Ctls[0].DN'))
+                self.assertFalse(e.memory.read('Ctls[1].EN'))
+
+    def test_indirect_fal_allows_disjoint_control_members_but_blocks_fixed_overlap(self):
+        e = self.checked(['FAL(Ctls[Incoming],?,?,ALL,Ctls[Outgoing].POS,7);'],
+                         mutate=self.indexed_controls)
+        e.memory.write('Incoming', 0)
+        e.memory.write('Outgoing', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Ctls[1].POS'), 7)
+        self.assertEqual(e.memory.read('Ctls[0].POS'), 1)
+        self.assertTrue(self.engine(['AFI()FAL(Ctls[0],?,?,ALL,Ctls[0].LEN,1);'],
+                                    mutate=self.indexed_controls).blockers)
+
     def test_unqualified_modes_types_destinations_and_expressions_block(self):
         for mode in ('BAD', '0', '-1', '1.5', 'Incoming', '2147483648', 'TRUE',
                      '16#0000 0000', '16#8000 0000', '16#1 0000 0000', '16#0000 0002U'):
