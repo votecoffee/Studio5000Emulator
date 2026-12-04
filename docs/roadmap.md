@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[FLL with matching REAL operands](numeric-fill.md#matching-real-source-and-destination)
+preserves exceptional bit patterns and fills complete elements from an omitted source.
+
 [Integer AVE with omitted samples](array-statistics.md#integer-ave-with-omitted-samples)
 writes a mean when both ends of the omitted sample range round to the same valid result.
 

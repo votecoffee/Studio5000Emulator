@@ -114,11 +114,87 @@ class NumericFillTests(unittest.TestCase):
         e.step()
         self.assertEqual(m.read('Fills'), [11, 52, 52, 52, 55])
 
-    def test_omitted_real_source_still_requires_a_value(self):
+    def test_matching_real_fill_preserves_exact_exception_and_signed_zero_bits(self):
+        def bit_views(root):
+            controller = root.find('Controller')
+            tags = controller.find('Tags')
+            observed = E.SubElement(tags, 'Tag', Name='Observed', DataType='DINT', TagType='Base', Dimensions='3')
+            E.SubElement(E.SubElement(observed, 'Data', Format='Decorated'), 'Array',
+                         DataType='DINT', Dimensions='3')
+            record_type = E.SubElement(controller.find('DataTypes'), 'DataType', Name='RealPacket', Class='User')
+            members = E.SubElement(record_type, 'Members')
+            packet = E.SubElement(tags, 'Tag', Name='Packet', DataType='RealPacket', TagType='Base')
+            record = E.SubElement(E.SubElement(packet, 'Data', Format='Decorated'), 'Structure',
+                                  DataType='RealPacket')
+            for name, dtype, value in (('Value', 'REAL', '1'), ('Raw', 'DINT', '2'), ('Guard', 'DINT', '77')):
+                E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension='0')
+                E.SubElement(record, 'DataValueMember', Name=name, DataType=dtype, Value=value)
+
+        e = self.checked([
+            'COP(Inputs[0],Source,1);',
+            'FLL(Source,Fills[1],3);',
+            'FLL(Source,Packet.Value,2);',
+            'COP(Fills[1],Observed[0],3);',
+        ], source_type='REAL', dest_type='REAL', mutate=bit_views)
+        m = e.memory
+        for bits in (0x7f800000, 0xff800000, 0x7fc12345, 0xff812345, 0x80000000):
+            with self.subTest(bits=f'{bits:08x}'):
+                signed = bits if bits < 1 << 31 else bits - (1 << 32)
+                m.write('Inputs[0]', signed)
+                e.step()
+                self.assertEqual(m.read('Observed'), [signed] * 3)
+                self.assertEqual(m.read('Packet.Raw'), signed)
+                self.assertEqual(m.read('Packet.Guard'), 77)
+                self.assertEqual((m.read('Fills[0]'), m.read('Fills[4]')), (11.0, 55.0))
+
+    def test_omitted_real_source_fills_matching_elements_and_rolls_back_a_later_fault(self):
+        def omitted_real(root):
+            inputs = root.find("./Controller/Tags/Tag[@Name='Inputs']")
+            inputs.set('DataType', 'REAL')
+            array = inputs.find('Data/Array')
+            array.set('DataType', 'REAL')
+            array.remove(array.find("Element[@Index='[0]']"))
+
+        e = self.checked([
+            'XIC(StartPB)FLL(Inputs[Dest],Fills[1],Mask);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], dest_type='REAL', mutate=omitted_real)
+        m = e.memory
+        m.write('Dest', 99)
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(m.read('Fills'), [11.0, 22.0, 33.0, 44.0, 55.0])
+        m.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        m.write('Dest', 0)
+        m.write('SpeedSetpoint', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(m.read('Fills'), [11.0, None, None, None, 55.0])
+        self.assertEqual(m.read('Inputs'), [None, 99.0])
+
+    def test_omitted_real_source_still_requires_a_value_for_integer_conversion(self):
         e = self.checked(source_type='REAL', dest_type='INT', value=3.5)
         e.memory.values['source'] = None
         before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError, 'Unknown.*Source'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+    def test_real_to_integer_fill_still_rejects_nonfinite_input(self):
+        e = self.checked(['COP(Inputs[0],Source,1);', 'FLL(Source,Fills[1],Mask);'],
+                         source_type='REAL', dest_type='INT')
+        e.memory.write('Inputs[0]', 0x7f800000)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Nonfinite REAL'):
             e.step()
         self.assertEqual(self.snapshot(e), before)
 

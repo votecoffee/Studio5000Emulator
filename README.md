@@ -557,8 +557,8 @@ omitted inactive slots while unloading known data. **Control lab** includes
 an example for both queues and stacks.
 
 [Clipped numeric fills](docs/clipped-fills.md) let FLL stop oversized requests
-at the selected array boundary. An omitted integer source fills complete
-destination elements as unknown. Ladder [FLL starting at a numeric UDT member](docs/clipped-fills.md#unpadded-numeric-udt-base-tags)
+at the selected array boundary. An omitted integer or matching REAL source
+fills complete destination elements as unknown. Ladder [FLL starting at a numeric UDT member](docs/clipped-fills.md#unpadded-numeric-udt-base-tags)
 can repeat the converted byte pattern across unpadded fields of different
 widths and preserve unwritten bytes in the final field. Ladder [COP/CPS](docs/numeric-copies.md#ladder-32-bit-udt-members)
 can span the same field types and clip at both the source and destination base tags.
@@ -982,6 +982,8 @@ SIZE, AVE, STD and SRT accept grouped DINT immediates for the array dimension.
 
 [Numeric file fills](docs/numeric-fill.md) support integer narrowing and REAL
 rounding into SINT or INT, with structural validation and lazy operand reads.
+[REAL-to-REAL fills](docs/numeric-fill.md#matching-real-source-and-destination)
+preserve signed zeros, infinities and NaN payloads.
 Grouped binary, octal and
 hexadecimal DINT sources also work in FLL and
 [numeric queue loads](docs/queue-conversions.md). The same immediate formats

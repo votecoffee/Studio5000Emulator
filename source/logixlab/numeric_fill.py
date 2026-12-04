@@ -1,4 +1,6 @@
 """Numeric FLL selection and conversion for the bounded v35 5580 profile."""
+import math
+
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, UnknownValueError, coerce
 from .numeric_copy import (
@@ -39,6 +41,9 @@ def converted(value, source_type, destination_type, *, ladder=False):
         if destination_type in INTEGERS:
             return bit_value(value, destination_type)
         return real(value)
+    if destination_type == 'REAL' and type(value) is float and not math.isfinite(value):
+        # Matching REAL types retain the stored image, including NaN payloads.
+        return value
     value = real(value)
     if ladder and destination_type in NARROW_RESULT_TYPES:
         result, _ = round_real_to_narrow_signed(value, destination_type)
@@ -83,7 +88,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     try:
         source = immediate if immediate is not None else memory.read(op.args[0], scope)
     except UnknownValueError:
-        if source_type not in INTEGERS:
+        if source_type not in INTEGERS and source_type != window.dtype:
             raise
         # An omitted value may fill an entire cell. Its address must still resolve.
         memory.resolve(op.args[0], scope)
@@ -95,7 +100,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         if value is None:
             store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\x01' * size)
         else:
-            image = encode(value, window.dtype)
+            image = encode(value, window.dtype, allow_nonfinite=True)
             repetitions = (size + len(image) - 1) // len(image)
             store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
     else:
@@ -289,7 +294,8 @@ def description(project):
                 operands='Scalar source; decimal or grouped radix DINT and finite REAL source immediates; SINT/INT/DINT length or a bounded decimal/grouped radix DINT immediate',
                 selection='Structural preflight; false/prescan skip live operands; true calls sample length, destination window and source before stores',
                 zero_length='Validate the live destination reference without reading the source value',
-                omitted_source='An omitted SINT/INT/DINT source fills complete numeric elements as unknown. Partial elements and missing indices, lengths or REAL sources still fault.',
+                omitted_source='An omitted SINT/INT/DINT source or matching REAL source fills complete numeric elements as unknown. Partial fields, missing indices/lengths and REAL-to-integer conversions still require their values.',
+                floating_image='A REAL-to-REAL fill retains signed zeros, infinities and NaN payloads, including patterned writes across qualified numeric fields.',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
                 clipping_boundary='Selected logical numeric array/member or scalar, with unpadded numeric base-record traversal in ladder',

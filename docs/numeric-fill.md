@@ -25,7 +25,7 @@ top bit. DINT 16#12345678 becomes SINT 120 or INT 22136; DINT 128 becomes SINT
 -128. Widening sign-extends: SINT -1 becomes DINT -1. The source is sampled once
 before stores, including when it overlaps the selected destination window.
 
-REAL values use finite float32. Integer results round to the nearest integer,
+Conversions between REAL and integer use finite float32. Integer results round to the nearest integer,
 with ties going to even. In ladder FLL, a rounded DINT-range result fills a
 SINT or INT window with its low destination bits. For example, REAL 127.5
 rounds to 128 and fills SINT elements with -128. FLL leaves the rung's math
@@ -33,6 +33,15 @@ flags and the task's minor-fault flag intact. Rounded values outside DINT
 range use the existing checked conversion. Integer-to-REAL conversion can
 lose precision, as when DINT 16777217 becomes REAL 16777216.0.
 [Rockwell FLL reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html)
+
+### Matching REAL source and destination
+
+A REAL-to-REAL fill repeats the stored source pattern, preserving signed
+zero, infinity and NaN payloads. If the export omitted the source value,
+fully overwritten destination cells become unknown. This also applies to
+qualified numeric UDT windows that start at a REAL field. A partial field
+still requires its incoming bytes and the retained destination bytes.
+REAL-to-integer fills still require a known finite source.
 
 ## Selection and lifecycle
 
@@ -45,10 +54,9 @@ inside the destination do not change the operation midway through the fill.
 
 Zero length validates the live destination reference but does not read the
 source value or write anything. Unknown selected numeric elements can be
-established by a full fill. When a selected SINT, INT or DINT source is
-omitted, the fill writes unknown values to complete destination elements.
-Indices and length must still resolve. An omitted REAL source still faults
-because the numeric conversion can require a value-dependent range check.
+established by a full fill. When a selected SINT, INT or DINT source, or a
+matching REAL source, is omitted, the fill writes unknown values to complete
+destination elements. Indices and length must still resolve.
 An out-of-bounds ladder operand can [skip the fill after a fault clear](controller-handlers.md#recover-fll-clr-and-swpb-array-faults).
 Uncleared faults, required unknown values, invalid lengths, REAL range errors and
 later faults roll back the complete advance, including AOI local/external
@@ -71,7 +79,7 @@ profile. Other controller profiles and languages retain their earlier contracts.
 The numeric conversion path does not enable general structure patterns, wide
 types or FBD forms. The emulator's ST FLL extension uses clipped windows and
 conservative FOR write effects, with checked REAL-to-integer conversion and
-the same omitted-integer behavior for whole elements.
+the same omitted-value behavior for whole elements.
 
 ## Data lab
 

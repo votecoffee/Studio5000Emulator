@@ -50,7 +50,7 @@ unverified.
 
 ## Operands and capture
 
-Source/destination types remain SINT, INT, DINT and finite REAL. The installed
+Source/destination types remain SINT, INT, DINT and REAL. The installed
 v35 FLL table does not qualify wide/unsigned operands. Length remains a scalar
 SINT/INT/DINT or bounded DINT immediate with runtime value 0..100000. Negative,
 unknown or larger values fault; the simulator limit is not removed by clipping.
@@ -61,8 +61,8 @@ samples/converts the source once before any stores. A source or length inside
 the destination cannot change that window midway through filling. The window
 uses the [numeric FLL conversion rules](numeric-fill.md#conversion).
 Complete writes can populate previously unknown destinations. An omitted
-integer source can write an unknown value to each fully reached field. A
-partial field needs a known source and the retained destination bytes.
+integer source or matching REAL source can make each fully reached field
+unknown. A partial field needs known incoming and retained bytes.
 Zero length validates the destination and skips the source.
 False/prescan paths retain their existing lazy operand rules.
 
