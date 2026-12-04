@@ -90,6 +90,12 @@ rolls back the advance, so the search cannot miss a possible earlier match.
 ALL, numeric and INC apply the same rule. Required arithmetic operands and
 indices are still checked, and floating operands must be finite.
 
+When both direct operands resolve to the same omitted integer cell, its
+promoted values compare equal in REAL and LREAL searches. For example,
+`FSC(Ctl,?,?,ALL,(Counts[Ctl.POS]=Counts[Slot])&&(Ctl.POS>=1.0L))` can
+match when both indices point to the same cell. FSC still reads shared
+REAL and LREAL cells to check that their values are finite.
+
 ### Integer searches with omitted operands
 
 An [integer relation](numeric-comparisons.md#integer-cmp-and-fsc-with-omitted-operands)

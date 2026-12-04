@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Shared omitted values in floating-point comparisons](lreal-expressions.md#floating-cmp-with-omitted-operands)
+resolve promoted integers in CMP and FSC and strict REAL/LREAL ordering in LES, GRT and CMP.
+
 [BOOL equality with omitted values](numeric-comparisons.md#bool-equality-with-omitted-values)
 compares aliases, selected array cells and packed bits by resolved address in ladder CMP and FSC.
 

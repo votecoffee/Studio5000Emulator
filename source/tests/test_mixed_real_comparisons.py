@@ -202,6 +202,28 @@ class MixedRealComparisonTests(unittest.TestCase):
         self.assertTrue(e.memory.read('RunLatch'))
         self.assertIsNone(e.memory.read('Values')[0])
 
+    def test_shared_omitted_floats_resolve_only_strict_direct_ordering(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        for dtype in ('REAL', 'LREAL'):
+            for name in RELATIONS:
+                with self.subTest(dtype=dtype, relation=name):
+                    e = self.checked([f'{name}(FirstValue,Values[Index])OTE(RunLatch);'],
+                                     source=dtype, mutate=alias)
+                    self.fault(e, 'outside bounds')
+                    e.memory.write('Index', 1)
+                    self.fault(e, 'Unknown')
+                    e.memory.write('Index', 0)
+                    e.memory.write('RunLatch', True)
+                    if name in ('LES', 'GRT'):
+                        e.step()
+                        self.assertFalse(e.memory.read('RunLatch'))
+                    else:
+                        self.fault(e, 'Unknown')
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
     def test_literal_type_shape_and_other_family_guards_remain_structural(self):
         for token in ('TRUE','2147483648','-2147483649','1e40','1e999','1LU','Values'):
             self.assertTrue(self.engine([f'AFI()EQU(Source,{token});']).blockers,token)

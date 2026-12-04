@@ -378,16 +378,14 @@ def floating_comparison(memory, op, scope, dtype):
     if any(value is not None and math.isnan(value) for value in values):
         return op.name == 'NEQ'
     if omitted:
-        index, (_, source_type, error) = next(iter(omitted.items()))
-        result = None
+        if op.name != 'LIM':
+            return floating_relation_from_omissions(
+                RELATIONS[op.name], values, omitted, dtype, allow_nonfinite=True)
         if all(entry[1] in INT_BITS for entry in omitted.values()):
-            if op.name == 'LIM':
-                result = floating_limit_from_omitted_integers(values, omitted, dtype)
-            elif len(omitted) == 1:
-                result = floating_relation_from_integer_bounds(RELATIONS[op.name], values, index, source_type, dtype)
-        if result is not None:
-            return result
-        raise error
+            result = floating_limit_from_omitted_integers(values, omitted, dtype)
+            if result is not None:
+                return result
+        raise next(iter(omitted.values()))[2]
     if op.name == 'LIM':
         return within_limits(*values)
     return RELATIONS[op.name](*values)
@@ -415,10 +413,10 @@ def floating_condition_relation(memory, scope, types, compare, operands, read, d
             if node[0] != 'ref':
                 raise
             # A missing tag value can be inferred only after its address resolves.
-            _, _, source_type = memory.resolve(node[1], scope)
+            key, parts, source_type = memory.resolve(node[1], scope)
             if source_type not in INT_BITS and source_type not in ('REAL', 'LREAL'):
                 raise
-            omitted[index] = source_type, error
+            omitted[index] = (key, parts), source_type, error
             value = None
         values.append(value)
 
@@ -426,8 +424,20 @@ def floating_condition_relation(memory, scope, types, compare, operands, read, d
         return compare(*values)
     if any(isinstance(value, float) and math.isnan(value) for value in values):
         return compare is operator.ne
-    index, (source_type, error) = next(iter(omitted.items()))
-    if len(omitted) == 1 and source_type in INT_BITS:
+    return floating_relation_from_omissions(compare, values, omitted, dtype, allow_nonfinite=allow_nonfinite)
+
+
+def floating_relation_from_omissions(compare, values, omitted, dtype, *, allow_nonfinite):
+    index, (address, source_type, error) = next(iter(omitted.items()))
+    if len(omitted) == 2:
+        if address == omitted[1 - index][0]:
+            if source_type in INT_BITS:
+                return compare(0.0, 0.0)
+            # Strict comparisons are false even if the shared value is NaN.
+            # A finite-only consumer still needs a value to perform its check.
+            if allow_nonfinite and compare in (operator.lt, operator.gt):
+                return False
+    elif source_type in INT_BITS:
         result = floating_relation_from_integer_bounds(compare, values, index, source_type, dtype)
         if result is not None:
             return result
@@ -494,10 +504,10 @@ def description(project):
                 selection='Structural preflight; false/prescan skip saved values and dynamic indices; true calls check addresses and required operands',
                 floating_exceptions=dict(instructions=sorted((*RELATIONS, 'CMP', 'LIM', *FLOAT_PREDICATES)),
                     relations='NEQ is true with either operand NaN. Other relations and LIM are false with any NaN.',
-                    omitted_operands='A known NaN determines a direct relation or LIM. Both can use one omitted integer range. LIM can also resolve two references to the same omitted integer cell. Every address remains required.',
+                    omitted_operands='A known NaN determines a direct relation or LIM. Both can use one omitted integer range. Strict ordering of the same omitted floating cell is false. LIM can also resolve two references to the same omitted integer cell. Every address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
-                    cmp_relations='Direct relation operands in ladder CMP can use known NaN or the promoted range of an omitted integer. Other expression operands are still evaluated eagerly.',
+                    cmp_relations='Direct ladder CMP relations use known NaN, promoted integer ranges and shared cell addresses. Other expression operands are still evaluated eagerly.',
                     scope='Ladder v35 5580; exceptional values are read from tags', native_runtime_parity=False),
                 time_date=dict(types=sorted(time_values.TYPES), instructions=sorted(RELATIONS),
                     operands='Same-family scalar tags or typed literals; exact ordering at nanosecond precision',

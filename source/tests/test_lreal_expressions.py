@@ -90,6 +90,43 @@ class LrealExpressionTests(unittest.TestCase):
                 self.assertFalse(e.memory.read('MotorRunning'))
                 self.assertEqual(e.memory.read('Inputs'), [None] * 3)
 
+    def test_floating_cmp_compares_shared_omitted_integers_after_promotion(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstInput',
+                         TagType='Alias', AliasFor='Inputs[1]')
+
+        for dtype, zero in (('DINT', '0.0'), ('ULINT', '0.0'), ('LINT', '0.0L')):
+            for relation in ('=', '<>', '<', '<=', '>', '>='):
+                with self.subTest(dtype=dtype, relation=relation):
+                    expected = relation in ('=', '<=', '>=')
+                    e = self.checked([
+                        'MOV(99,SpeedCommand);',
+                        f'CMP((FirstInput{relation}Inputs[Index])&&(Other>{zero}))OTE(RunLatch);',
+                    ], source=dtype, other='DINT', mutate=alias)
+                    e.memory.write('Index', 3)
+                    self.fault(e, 'outside bounds')
+                    e.memory.write('Index', 2)
+                    self.fault(e, 'Unknown')
+                    e.memory.write('Index', 1)
+                    e.memory.write('RunLatch', not expected)
+                    e.step()
+                    self.assertIs(e.memory.read('RunLatch'), expected)
+                    self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
+    def test_cmp_strict_shared_omitted_float_keeps_eager_sibling_faults(self):
+        for dtype, relation in (('REAL', '<'), ('LREAL', '>')):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    f'CMP((Inputs[1]{relation}Inputs[Index])&&(1.0/Other>0.0))OTE(RunLatch);',
+                ], source=dtype, other=dtype, rhs=0)
+                e.memory.write('Index', 1)
+                self.fault(e, 'zero')
+                e.memory.write('Other', 1)
+                e.memory.write('RunLatch', True)
+                e.step()
+                self.assertFalse(e.memory.read('RunLatch'))
+                self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
     def test_determinate_cmp_leaves_preserve_eager_faults_and_rollback(self):
         e = self.checked([
             'XIC(StartPB)CMP((Inputs[Index]>=Other)||(1.0L/Divisor>0))OTE(RunLatch);',

@@ -800,6 +800,8 @@ elements, latches ER and retries the failing position after repair, including a
 can resolve omitted operands from their declared ranges or shared addresses.
 [BOOL equality in CMP and FSC](docs/numeric-comparisons.md#bool-equality-with-omitted-values)
 can compare two references to the same omitted BOOL or packed bit.
+[Floating-point comparisons of a shared omitted value](docs/lreal-expressions.md#floating-cmp-with-omitted-operands)
+cover promoted integers in CMP/FSC and strict ordering of REAL or LREAL in ladder comparisons.
 [Floating file search](docs/file-search.md#floating-searches-with-omitted-integers) can
 continue past an omitted integer when its range proves the row does not match.
 [File search](docs/file-search.md) adds FSC ALL/numeric/INC modes, match/inhibit

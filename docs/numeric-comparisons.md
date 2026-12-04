@@ -39,6 +39,11 @@ A known NaN also determines all six direct comparisons and LIM when the other
 operands have omitted saved values. An enabled instruction still validates
 every address, including live indices.
 
+For a REAL or LREAL cell whose value was omitted, LES and GRT are false when
+both operands resolve to that cell. This holds for finite values, infinities
+and NaN. EQU, NEQ, LEQ and GEQ still need the value because their results
+depend on whether it is NaN.
+
 ISNAN goes true for NaN. ISINF goes true for positive or negative infinity.
 Each takes one scalar REAL or LREAL tag. False rungs skip reading the source.
 The predicates leave the source and math status flags alone.

@@ -86,6 +86,40 @@ class LrealFscTests(unittest.TestCase):
                                   'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<>0.0);'], source_type=dtype)
                 self.fault(e, 'Nonfinite')
 
+    def test_floating_fsc_matches_shared_omitted_integer_in_search_order(self):
+        for dtype, threshold in (('DINT', '1.0'), ('ULINT', '1.0'), ('LINT', '1.0L')):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    f'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]=Queue[SpeedCommand])&&(Ctl.POS>={threshold}));',
+                ], source_type=dtype, position=1, length=4, mutate=self.omit_rows(1, 2))
+                memory = e.memory
+                memory.write('SpeedCommand', 2)
+                self.fault(e, 'Unknown')
+                for position in (1, 2):
+                    memory.write('SpeedCommand', position)
+                    e.step()
+                    self.assertEqual(memory.read('Ctl.POS'), position)
+                    self.assertTrue(memory.read('Ctl.FD'))
+                    self.assertTrue(memory.read('Ctl.IN'))
+                    memory.write('Ctl.IN', False)
+                self.assertEqual(memory.read('Queue')[1:3], [None, None])
+
+    def test_strict_shared_float_fsc_still_requires_a_finite_value(self):
+        for dtype in ('REAL', 'LREAL'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'XIC(StartPB)DIV(0,0,Queue[0]);',
+                    'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<Queue[Ctl.POS]);',
+                ], source_type=dtype, length=1, mutate=self.omit_rows(0))
+                self.fault(e, 'Unknown')
+                e.memory.write('StartPB', True)
+                self.fault(e, 'Nonfinite')
+                e.memory.write('StartPB', False)
+                e.memory.write('Queue[0]', 1)
+                e.step()
+                self.assertTrue(e.memory.read('Ctl.DN'))
+                self.assertFalse(e.memory.read('Ctl.FD'))
+
     def test_all_finds_a_binary64_only_difference_and_resumes_after_match(self):
         engine = self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>1.0L);'],
                               source_type='LREAL', values=(1, 1+2**-52, 1, 2, 777))

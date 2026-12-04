@@ -69,10 +69,18 @@ For example, `CMP(Count>=0.0)` is true for an omitted UINT Count, and
 `CMP(Count=0.5L)` is false. If rounding leaves more than one possible
 outcome, CMP still needs the value.
 
+When both direct operands resolve to the same omitted integer cell,
+promotion produces equal values at either precision. Both CMP and FSC can
+decide all six relations in this case. A direct `<` or `>` in CMP also yields
+false for a shared omitted REAL or LREAL cell, even if the value could be NaN.
+Equality, inequality and inclusive ordering of an omitted floating value
+still require its value because those results can change with NaN.
+
 CMP validates live indices and evaluates sibling relations and arithmetic
 operands eagerly. An omitted arithmetic input, an invalid index or a zero
 divisor still faults the advance. [Floating FSC](file-search.md#floating-searches-with-omitted-integers)
-uses the same integer range calculation and requires finite floating operands.
+uses the same integer range and shared integer checks. FSC requires finite
+floating operands even for strict ordering of a shared cell.
 
 ## AOIs, selection and recovery
 
