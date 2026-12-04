@@ -78,6 +78,39 @@ class RecordQueueTests(unittest.TestCase):
                 e.memory.write('IncomingPart.Readings[0]', 999)
                 self.assertEqual(e.memory.read(slot), expected)
 
+    def test_record_queue_unloads_into_a_sibling_of_its_array(self):
+        def wrap(root):
+            controller = root.find('Controller')
+            dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='StationQueue',
+                                 Family='NoFamily', Class='User')
+            members = E.SubElement(dtype, 'Members')
+            E.SubElement(members, 'Member', Name='Slots', DataType='PartRecord', Dimension='4')
+            E.SubElement(members, 'Member', Name='Output', DataType='PartRecord', Dimension='0')
+            tags = controller.find('Tags')
+            station = E.SubElement(tags, 'Tag', Name='Station', TagType='Base', DataType='StationQueue')
+            record = E.SubElement(E.SubElement(station, 'Data', Format='Decorated'),
+                                  'Structure', DataType='StationQueue')
+            slots = copy.deepcopy(tags.find('Tag[@Name="PartQueue"]/Data/Array'))
+            slots.tag = 'ArrayMember'
+            slots.set('Name', 'Slots')
+            record.append(slots)
+            output = copy.deepcopy(tags.find('Tag[@Name="OutgoingPart"]/Data/Structure'))
+            output.tag = 'StructureMember'
+            output.set('Name', 'Output')
+            record.append(output)
+
+        for op in ('FFU', 'LFU'):
+            with self.subTest(op=op):
+                e = self.checked([f'XIC(UnloadPart){op}(Station.Slots[0],Station.Output,PartControl,?,?);'],
+                                 mutate=wrap)
+                e.memory.write('Station.Slots[0].Id', 77)
+                e.memory.write('PartControl.POS', 1)
+                expected = copy.deepcopy(e.memory.read('Station.Slots[0]'))
+                self.pulse(e, 'UnloadPart')
+                self.assertEqual(e.memory.read('Station.Output'), expected)
+                self.assertEqual(e.memory.read('Station.Slots[3].Id'), 999)
+                self.assertEqual(e.memory.read('PartControl.POS'), 0)
+
     def test_unloaded_record_is_detached_from_shifted_storage(self):
         e=self.checked();expected=self.part(e,11);self.pulse(e,'LoadPart');self.part(e,22);self.pulse(e,'LoadPart')
         self.pulse(e,'UnloadPart');e.memory.write('PartQueue[0].Id',777);e.memory.write('PartQueue[0].Readings[0]',999)

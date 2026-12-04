@@ -8,6 +8,7 @@ from struct import iter_unpack
 
 from .model import ArrayBoundsError, BlockExtentError, ModelError, coerce, literal, split_indices
 from .integer_math import CONTROLLERS, dint_radix
+from .numeric_copy import reference_inside_record
 from . import fifo_values
 
 FLAGS = ('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD')
@@ -274,13 +275,27 @@ def _validate(memory, op, scope):
         if fifo_values.aggregate(dtype) and vk==ck and (vp[:len(cp)]==cp or cp[:len(vp)]==vp):
             raise ModelError('Aggregate FIFO payload and CONTROL storage cannot overlap')
         if n in ('FFU', 'LFU'):
-            dk, dp, _ = memory.resolve(value, scope)
-            if dk == key:
-                # Saved AOI locals share one instance base. Permit disjoint
-                # members, while retaining the whole selected array boundary.
-                boundary=parts[:-1]
-                if scope not in memory.frames or dp[:len(boundary)]==boundary or boundary[:len(dp)]==dp:
-                    raise ModelError('FFU destination must not share the FIFO array storage')
+            check_unload_destination(memory, op, scope, key, parts)
+
+
+def array_member_path(parts):
+    end = len(parts)
+    while end and isinstance(parts[end - 1], int):
+        end -= 1
+    return parts[:end]
+
+
+def check_unload_destination(memory, op, scope, array_key, array_parts):
+    source, dest = op.args[:2]
+    key, parts, _ = memory.check_writable(dest, scope)
+    if key != array_key:
+        return
+    member = array_member_path(array_parts)
+    qualified = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
+    if ((not qualified and scope not in memory.frames)
+            or reference_inside_record(memory, scope, dest, parts, source, member)
+            or reference_inside_record(memory, scope, source, member, dest, parts)):
+        raise ModelError(f'{op.name} destination must not share the selected queue array storage')
 
 
 def _fifo_cursor(obj):
@@ -327,14 +342,15 @@ def _transfer_region(memory, name, ref, count, scope, *, position=None):
     loading = name in ('FFL', 'LFL')
     try:
         if qualified and loading:
-            return memory.region(ref, 1, scope, offset=position)
-        if name == 'LFU' or (name == 'FFU' and position == 0):
-            return memory.region(ref, int(position > 0), scope,
-                                 offset=max(0, position - 1), minimum_extent=count)
-        key, paths, dtype = memory.region(ref, count, scope)
-        if loading:
-            paths = paths[position:position + 1]
-        return key, paths, dtype
+            key, paths, dtype = memory.region(ref, 1, scope, offset=position)
+        elif name == 'LFU' or (name == 'FFU' and position == 0):
+            key, paths, dtype = memory.region(ref, int(position > 0), scope,
+                                              offset=max(0, position - 1), minimum_extent=count)
+        else:
+            key, paths, dtype = memory.region(ref, count, scope)
+            if loading:
+                paths = paths[position:position + 1]
+        return key, paths, dtype, parts
     except BlockExtentError as error:
         if not qualified:
             raise
@@ -377,7 +393,7 @@ def _shift_words(memory, op, scope, length):
     a = op.args
     if length:
         count = (length + 31) // 32
-        key, paths, _ = _transfer_region(memory, op.name, a[0], count, scope)
+        key, paths, _, _ = _transfer_region(memory, op.name, a[0], count, scope)
     source = memory.read(a[2], scope)
     if type(source) is not bool:raise ModelError('Shift source bit is unknown or not BOOL')
     if length == 0:
@@ -400,7 +416,7 @@ def _shift_words(memory, op, scope, length):
     return unloaded
 
 
-def _unload(memory, dest, scope, key, paths, dtype):
+def _unload(memory, op, scope, key, paths, dtype, array_parts):
     # The destination index can read the queue after it moves. Retain the
     # original elements during validation so a bounds error can restore them.
     previous, values = fifo_values.capture_slots(memory, key, paths, dtype)
@@ -408,7 +424,8 @@ def _unload(memory, dest, scope, key, paths, dtype):
     for path,value in zip(paths,values[1:]+[fifo_values.zero(memory,dtype)]):
         memory.store(key,path,value)
     try:
-        fifo_values.write(memory, dest, scope, dtype, values[0], omitted_source=omitted_source)
+        check_unload_destination(memory, op, scope, key, array_parts)
+        fifo_values.write(memory, op.args[1], scope, dtype, values[0], omitted_source=omitted_source)
     except ArrayBoundsError:
         for path,value in zip(paths,previous):
             memory.store(key,path,value)
@@ -453,15 +470,16 @@ def fifo(memory, op, power, scope):
 def _fifo_transfer(memory, op, scope, obj, length, position, loading):
     a = op.args
     array = a[1] if loading else a[0]
-    key, paths, dtype = _transfer_region(memory, op.name, array, length, scope, position=position)
+    key, paths, dtype, array_parts = _transfer_region(memory, op.name, array, length, scope, position=position)
     if loading:
         source = fifo_values.read(memory,a[0],scope,dtype)
         memory.store(key, paths[0], source)
         obj['POS'] += 1
     elif position == 0:
+        check_unload_destination(memory, op, scope, key, array_parts)
         fifo_values.write(memory,a[1],scope,dtype,fifo_values.zero(memory,dtype))
     else:
-        _unload(memory,a[1],scope,key,paths,dtype)
+        _unload(memory, op, scope, key, paths, dtype, array_parts)
         obj['POS'] -= 1
     obj.update(_fifo_status(*_fifo_cursor(obj)))
 
@@ -484,6 +502,7 @@ def description():
                 fifo_shift='v35 5580 FFU shifts omitted integer and REAL slots as unknown through the configured window.',
                 omitted_queue_payloads='Matching REAL loads and unloads preserve omitted values. Loads between integer and REAL types and REAL-to-integer unloads require known values. Integer unloads retain omitted values.',
                 real_queue_images='Matching REAL loads, shifts and unloads preserve signed zeros, infinities and NaN payloads.',
+                unload_storage='v35 5580 FFU/LFU can write a disjoint record member. Live overlap with the selected array faults.',
                 fifo_empty='Empty unload checks the configured LEN without building slot paths and writes a typed zero element once per qualified rising edge',
                 load_position='v35 5580 FFL/LFL check start + POS on the load edge. A reached missing slot raises Type 4 Code 20 and sets ER if it exceeds a member boundary.',
                 aggregate_values='Whole logical basic records/strings/UDTs including backing bytes; unknown represented fields remain unknown; no private instruction histories or native byte-layout claim',

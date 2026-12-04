@@ -117,10 +117,9 @@ edge. RES retains queue data while clearing CONTROL progress.
 Static starting indices and the selected array/member boundary are enforced,
 with the existing 4,096-element software limit. Aggregate arrays and CONTROL
 must have separate base tags; aggregate payload and CONTROL storage cannot
-overlap. Unload destinations outside AOIs cannot share the queue base tag;
-the bounded AOI profile permits disjoint instance members, while keeping
-destinations within the selected array member blocked. Scalar payload
-aliases and Program-local sources remain supported.
+overlap. FFU and LFU can unload to a
+[disjoint member of the same tag](queue-references.md#unload-destinations-in-shared-records).
+Scalar payload aliases and Program-local sources remain supported.
 
 Unknown whole sources, bounds errors and later instruction faults roll back
 records, CONTROL flags/position, time, change history and task scheduling together.

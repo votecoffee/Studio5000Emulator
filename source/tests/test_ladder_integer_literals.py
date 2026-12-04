@@ -162,7 +162,7 @@ class LadderIntegerLiteralTests(unittest.TestCase):
                             mutate=lambda root: root.find('Controller').set(key, value))
             self.assertTrue(e.blockers)
 
-    def test_generic_file_and_index_consumers_do_not_gain_ladder_suffixes(self):
+    def test_typed_literals_require_qualified_consumers_and_matching_comparison_types(self):
         for create, text in [(Expression, '1L'), (Condition, '1U=1U'),
                              (lambda text: Expression(text, subscript=True), '1UL')]:
             with self.assertRaises(ModelError):
@@ -173,8 +173,13 @@ class LadderIntegerLiteralTests(unittest.TestCase):
             Expression('1L', integer_literals=True).evaluate(e.memory)
         import test_file_bcd as files
         f = files.FileBcdTests(); f.setUp(); self.addCleanup(f.doCleanups)
-        for rung in ['FAL(Ctl,?,?,ALL,Results[Ctl.POS],1L);', 'FSC(Ctl,?,?,ALL,1L=1UL);']:
-            self.assertTrue(f.engine([rung]).blockers)
+        copy = f.checked(['FAL(Ctl,?,?,ALL,Results[Ctl.POS],1L);'])
+        copy.step()
+        self.assertEqual(copy.memory.read('Results'), [1, 1, 1, 1, 101])
+        search = f.checked(['FSC(Ctl,?,?,ALL,1L=1L);'])
+        search.step()
+        self.assertTrue(search.memory.read('Ctl.FD'))
+        self.assertTrue(f.engine(['FSC(Ctl,?,?,ALL,1L=1UL);']).blockers)
 
     @staticmethod
     def aoi_fields(root):

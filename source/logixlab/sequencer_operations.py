@@ -63,9 +63,7 @@ def _validate(memory, op, scope):
 def output_address(memory, ref, scope, table_key, table_parts):
     key, parts, _ = memory.check_writable(ref, scope)
     if key == table_key:
-        boundary = list(table_parts)
-        while boundary and isinstance(boundary[-1], int):
-            boundary.pop()
+        boundary = controls.array_member_path(table_parts)
         # Preflight uses placeholder indices for indirect parent records.
         deferred = memory.structural and any(isinstance(part, int) for part in boundary)
         if not deferred and parts[:len(boundary)] == boundary:

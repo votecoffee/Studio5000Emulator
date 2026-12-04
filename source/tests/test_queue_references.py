@@ -141,6 +141,65 @@ class QueueReferenceTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Outgoing'), 15)
         self.assertEqual(e.memory.read('Ctl.POS'), 0)
 
+    @staticmethod
+    def shared_queue_records(root):
+        controller = root.find('Controller')
+        dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='QueueRecord',
+                             Family='NoFamily', Class='User')
+        fields = E.SubElement(dtype, 'Members')
+        E.SubElement(fields, 'Member', Name='Slots', DataType='DINT', Dimension='4')
+        E.SubElement(fields, 'Member', Name='Output', DataType='DINT', Dimension='0')
+        tags = controller.find('Tags')
+        scalar(tags, 'Bias', 'DINT', 0)
+        tag = E.SubElement(tags, 'Tag', Name='QueueRecords', DataType='QueueRecord',
+                           TagType='Base', Dimensions='2')
+        data = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                            DataType='QueueRecord', Dimensions='2')
+        for index, values in enumerate(((11, 0, 33, 444), (13, 14, 15, 555))):
+            record = E.SubElement(E.SubElement(data, 'Element', Index=f'[{index}]'),
+                                  'Structure', DataType='QueueRecord')
+            slots = E.SubElement(record, 'ArrayMember', Name='Slots', DataType='DINT', Dimensions='4')
+            for slot, value in enumerate(values):
+                E.SubElement(slots, 'Element', Index=f'[{slot}]', Value=str(value))
+            E.SubElement(record, 'DataValueMember', Name='Output', DataType='DINT', Value='99')
+        E.SubElement(tags, 'Tag', Name='LocalOutput', TagType='Alias', AliasFor='QueueRecords[0].Output')
+        E.SubElement(tags, 'Tag', Name='LiveOutput', TagType='Alias',
+                     AliasFor='QueueRecords[QueueRecords[0].Slots[0]+Bias].Slots[3]')
+
+    def test_unloads_write_same_record_sibling_and_empty_zero(self):
+        for name in ('FFU', 'LFU'):
+            for position, expected in ((1, 11), (0, 0)):
+                with self.subTest(name=name, position=position):
+                    e = self.checked([f'XIC(PartSensor){name}(QueueRecords[0].Slots[0],LocalOutput,Ctl,?,?);'],
+                                     length=3, position=position, mutate=self.shared_queue_records)
+                    self.pulse(e, 'PartSensor')
+                    self.assertEqual(e.memory.read('QueueRecords[0].Output'), expected)
+                    self.assertEqual(e.memory.read('QueueRecords[0].Slots[3]'), 444)
+                    self.assertTrue(e.memory.read('Ctl.EM'))
+
+    def test_unload_checks_output_after_moving_slots_and_rolls_back_overlap(self):
+        for name in ('FFU', 'LFU'):
+            with self.subTest(name=name):
+                e = self.checked([f'XIC(PartSensor){name}(QueueRecords[0].Slots[0],LiveOutput,Ctl,?,?);'],
+                                 length=3, position=1, mutate=self.shared_queue_records)
+                e.step()
+                e.memory.write('PartSensor', True)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'selected queue array storage'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+                e.memory.write('Bias', 1)
+                e.step()
+                self.assertEqual(e.memory.read('QueueRecords[1].Slots[3]'), 11)
+                self.assertEqual(e.memory.read('QueueRecords[0].Slots[3]'), 444)
+                self.assertEqual(e.memory.read('Ctl.POS'), 0)
+
+    def test_fixed_output_in_queue_still_blocks_preflight(self):
+        logic = 'AFI()FFU(QueueRecords[0].Slots[0],QueueRecords[0].Slots[3],Ctl,?,?);'
+        self.assertTrue(any('queue array storage' in reason for reason in
+                            self.engine([logic], mutate=self.shared_queue_records).blockers))
+
     def test_shifts_alias_and_indirect_start_preserve_partial_word(self):
         for start in ('Words[Index]','BitAlias'):
             e=self.checked([f'BSL({start},Ctl,BitIn,?);'],words=(111,-2147483648,0x12345678,777));e.step()

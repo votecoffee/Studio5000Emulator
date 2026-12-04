@@ -112,11 +112,9 @@ stays within its selected member. Other operational/AOI record schemas and
 native data/history/layout parity remain unfinished.
 [One-dimensional AOI queues/shifts](aoi-queues.md) now support exact InOut
 bindings and represented local arrays, with scoped indices. [Alias and indirect starts](queue-references.md) are now available
-for shifts/FIFO/LIFO in the bounded v35 5580 profile. FFU/LFU
-destinations outside AOIs cannot share their array base tag. Inside the bounded
-AOI profile, disjoint instance members can share a base tag; destinations within
-the selected array member remain blocked. Shift SourceBit
-cannot overlap its CONTROL. These restrictions are checked before execution.
+for shifts/FIFO/LIFO in the bounded v35 5580 profile. FFU/LFU can unload to a
+[disjoint member of the same tag](queue-references.md#unload-destinations-in-shared-records).
+Shift SourceBit cannot overlap its CONTROL.
 
 ## LIFO pair
 

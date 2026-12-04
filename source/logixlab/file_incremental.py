@@ -17,14 +17,19 @@ def completed_source(saved):
             and 0 <= saved['POS'] <= saved['LEN'])
 
 
+def identity(engine, ref, scope):
+    key, parts, _ = engine.memory.resolve(ref, scope)
+    return key, tuple(parts)
+
+
 def preflight(engine, ref, scope):
     try:
-        key, parts, _ = engine.memory.resolve(ref, scope)
+        key = identity(engine, ref, scope)
     except (ArrayBoundsError, UnknownValueError):
         # Shape and literal indices were already checked structurally.
         # A late-bound selection still needs validation when it executes.
         return
-    validate_source(source_control(engine, (key, tuple(parts))))
+    validate_source(source_control(engine, key))
 
 
 def validate_source(saved):

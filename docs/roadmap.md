@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[FFU and LFU destinations in shared records](queue-references.md#unload-destinations-in-shared-records)
+can use a disjoint member of the same tag and check for overlap after movement.
+
 [Indirect file CONTROL indices](file-incremental.md#indirect-control-selection)
 can be initialized after loading FAL and FSC, including INC calls.
 

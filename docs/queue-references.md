@@ -30,7 +30,17 @@ Existing selected-array/member boundaries and the 4096-element limit still
 apply. A selected UDT array member cannot spill into a neighboring member.
 Multidimensional starts use the existing flat region order. Aliases retain
 the base tag's constant protection. FIFO/LIFO keep their exact payload-type
-requirements, unload/base-tag overlap restrictions and logical record copies.
+requirements and logical record copies.
+
+### Unload destinations in shared records
+
+In the v35 5580 profile, FFU and LFU can unload to a separate member of the
+same UDT that holds the selected array. An empty unload can write its typed
+zero to that member as well. Preflight rejects overlaps it can determine
+without live indices. On a reached unload, the destination is evaluated after
+the FIFO shifts or the LIFO clears its slot. If that address resolves inside
+the selected array, including a guard outside the configured LEN, the scan
+rolls back. Native behavior for this shared storage layout remains unverified.
 
 ## Preflight, edges and faults
 

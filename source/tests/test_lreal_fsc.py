@@ -1,4 +1,5 @@
 """Floating FSC comparisons, match/inhibit state and transactional progress."""
+import math
 import unittest
 
 import test_aoi_files as aois
@@ -79,11 +80,19 @@ class LrealFscTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Ctl.POS'), 2)
         self.assertTrue(e.memory.read('Ctl.FD'))
 
-    def test_fsc_still_rejects_exceptional_floating_values(self):
+    def test_direct_fsc_inequality_matches_nan_and_arithmetic_still_faults(self):
         for dtype in ('REAL', 'LREAL'):
             with self.subTest(dtype=dtype):
                 e = self.checked(['DIV(0.0,0.0,Queue[0]);',
                                   'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<>0.0);'], source_type=dtype)
+                e.step()
+                self.assertTrue(math.isnan(e.memory.read('Queue[0]')))
+                self.assertTrue(e.memory.read('Ctl.FD'))
+                self.assertTrue(e.memory.read('Ctl.IN'))
+                self.assertEqual(e.memory.read('Ctl.POS'), 0)
+
+                e = self.checked(['DIV(0.0,0.0,Queue[0]);',
+                                  'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]+0.0)<>0.0);'], source_type=dtype)
                 self.fault(e, 'Nonfinite')
 
     def test_floating_fsc_matches_shared_omitted_integer_in_search_order(self):
@@ -104,21 +113,28 @@ class LrealFscTests(unittest.TestCase):
                     memory.write('Ctl.IN', False)
                 self.assertEqual(memory.read('Queue')[1:3], [None, None])
 
-    def test_strict_shared_float_fsc_still_requires_a_finite_value(self):
+    def test_strict_shared_float_fsc_is_false_for_omitted_nan_and_finite_values(self):
         for dtype in ('REAL', 'LREAL'):
             with self.subTest(dtype=dtype):
                 e = self.checked([
                     'XIC(StartPB)DIV(0,0,Queue[0]);',
-                    'FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<Queue[Ctl.POS]);',
+                    'XIC(PartSensor)FSC(Ctl,?,?,ALL,Queue[Ctl.POS]<Queue[Ctl.POS]);',
                 ], source_type=dtype, length=1, mutate=self.omit_rows(0))
-                self.fault(e, 'Unknown')
-                e.memory.write('StartPB', True)
-                self.fault(e, 'Nonfinite')
-                e.memory.write('StartPB', False)
-                e.memory.write('Queue[0]', 1)
-                e.step()
-                self.assertTrue(e.memory.read('Ctl.DN'))
-                self.assertFalse(e.memory.read('Ctl.FD'))
+                memory = e.memory
+                for value in (None, float('nan'), 1.0):
+                    memory.write('PartSensor', False)
+                    memory.write('StartPB', False)
+                    e.step()
+                    if value is not None:
+                        if math.isnan(value):
+                            memory.write('StartPB', True)
+                        else:
+                            memory.write('Queue[0]', value)
+                    memory.write('PartSensor', True)
+                    e.step()
+                    self.assertTrue(memory.read('Ctl.DN'))
+                    self.assertFalse(memory.read('Ctl.FD'))
+                self.assertEqual(memory.read('Queue[0]'), 1.0)
 
     def test_all_finds_a_binary64_only_difference_and_resumes_after_match(self):
         engine = self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>1.0L);'],
