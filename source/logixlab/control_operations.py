@@ -6,7 +6,8 @@ Length/position pseudo-operands use saved LEN/POS, never per-scan initialization
 import re
 from struct import iter_unpack
 
-from .model import ArrayBoundsError, BlockExtentError, ModelError, coerce, literal, split_indices
+from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownValueError,
+                    coerce, literal, split_indices)
 from .integer_math import CONTROLLERS, dint_radix
 from .numeric_copy import reference_inside_record
 from . import fifo_values
@@ -344,7 +345,13 @@ def store_fields(memory, key, parts, obj, updates):
 
 def prescan(memory, op, scope):
     is_shift = op.name in ('BSL', 'BSR')
-    key, parts, dtype = memory.check_writable(op.args[1 if is_shift else 2], scope)
+    try:
+        key, parts, dtype = memory.check_writable(op.args[1 if is_shift else 2], scope)
+    except UnknownValueError:
+        if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
+            raise
+        # An omitted selector cannot identify a record to initialize.
+        return
     obj = control_at(memory, key, parts, dtype, mutable=False)
     if is_shift:
         store_fields(memory, key, parts, obj, _SHIFT_RESET)
@@ -553,7 +560,7 @@ def description():
                 skipped_references='v35 5580 structural preflight; false/latched calls skip live array starts and payload indices until needed',
                 array_recovery='Whole-project Type 4 Code 20 covers reached subscripts and v35 5580 shift/queue array extents. Queue recovery restores CONTROL and queue data, with ER set for member extent faults and LFU length overruns.',
                 reset_selection='v35 5580 CONTROL RES skips live indices on false/prescan; true establishes POS/flags, retains LEN and clears modeled incremental progress',
-                lifecycle='Shift/queue prescan still requires actual CONTROL addresses and queue LEN/POS; algorithms and runtime state selection unchanged',
+                lifecycle='v35 5580 shift/queue prescan skips absent CONTROL indices. Selected queue controls still require LEN/POS, and normal scans resolve the live CONTROL.',
                 aoi_arrays='v35 5580 RLL: selected elements in one-dimensional exact-type InOut arrays or represented local arrays; disjoint instance members permitted',
                 max_elements=MAX_ELEMENTS, native_control_layout=False, native_fault_classification=False,
                 remaining=['FIFO scalar wide/unsigned types, native overflow conversions and broader predefined/AOI records', 'Remaining FIFO/LIFO/sequencer forms and file consumers',

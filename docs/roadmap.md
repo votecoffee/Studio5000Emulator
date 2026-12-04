@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Omitted shift and queue CONTROL indices](controller-handlers.md#omitted-shift-and-queue-control-indices)
+defer prescan selection so earlier ladder logic can initialize the index.
+
 [Indexed bit-shift sources](control-operations.md#source-bits-in-indexed-control-records)
 support disjoint CONTROL selections in BSL and BSR and check live source overlap.
 

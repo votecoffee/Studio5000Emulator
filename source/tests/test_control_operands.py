@@ -261,16 +261,65 @@ class ControlOperandTests(unittest.TestCase):
         e.step(); e.memory.values['inputs'][1] = 53; e.memory.write('SourceIndex', 1); e.memory.write('StartPB', True); e.step()
         self.assertEqual(e.memory.read('Queue[0]'), 53); self.assertEqual(e.memory.read('Inputs')[1], 53)
 
-    def test_prescan_skips_bad_control_addresses_but_requires_known_indices_and_queue_state(self):
+    def test_prescan_skips_bad_control_addresses_but_requires_resolved_queue_state(self):
         for text in ('BSL(Words[0],Controls[ControlIndex],BitIn,?);', 'FFL(Incoming,Queue[0],Controls[ControlIndex],?,?);'):
             engine = self.checked(['AFI()' + text])
             before = self.snapshot(engine)
             with self.assertRaisesRegex(ModelError, 'outside bounds'):
                 engine.step()
             self.assertEqual(self.snapshot(engine), before)
-        unknown = self.engine(['AFI()BSL(Words[0],Controls[Inputs[0]],BitIn,?);'])
-        self.assertTrue(any('Prescan' in b and 'Unknown' in b for b in unknown.blockers))
         self.assertTrue(any('CONTROL.LEN' in b for b in self.engine(['AFI()FFL(Incoming,Queue[0],Controls[0],?,?);']).blockers))
+
+    @staticmethod
+    def omitted_control_selector(root):
+        tags = root.find('./Controller/Tags')
+        array = tags.find('Tag[@Name="Controls"]/Data/Array')
+        for index in range(3):
+            fixtures.control_data(E.SubElement(array, 'Element', Index=f'[{index}]'), 2,
+                                  position=1, EN=True, EU=True, DN=True, UL=True)
+        E.SubElement(tags, 'Tag', Name='LateControl', TagType='Alias',
+                     AliasFor='Controls[Inputs[0]]')
+        control = tags.find('Tag[@Name="Ctl"]/Data/Structure')
+        for field, value in (('EN', '1'), ('POS', '7'), ('UL', '1')):
+            control.find(f'DataValueMember[@Name="{field}"]').set('Value', value)
+
+    def test_omitted_control_selector_can_be_initialized_in_ladder(self):
+        cases = (
+            ('BSL(Words[0],LateControl,BitIn,?);', 'Words[0]', 3, 2),
+            ('BSR(Words[0],LateControl,BitIn,?);', 'Words[0]', 2, 2),
+            ('FFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2),
+            ('LFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2),
+            ('FFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0),
+            ('LFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0),
+        )
+        for call, output, expected, position in cases:
+            with self.subTest(call=call):
+                e = self.checked([
+                    'XIC(RunLatch)MOV(1,Inputs[0]);',
+                    'XIC(StartPB)' + call,
+                    'AFI()BSL(Words[1],Ctl,BitIn,?);',
+                ], words=(1, 5, 99), queue=(10, 20, 77), mutate=self.omitted_control_selector)
+                m = e.memory
+                self.assertEqual(m.read('Controls', mutable=False), e.project.initial['controls'])
+                self.assertIsNone(m.read('Inputs', mutable=False)[0])
+                self.assertFalse(m.read('Ctl.EN'))
+                self.assertEqual(m.read('Ctl.POS'), 0)
+                self.assertTrue(m.read('Ctl.UL'))
+
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Inputs'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+                m.write('RunLatch', True)
+                e.step()
+                self.assertEqual(m.read('Inputs[0]'), 1)
+                m.write('StartPB', True)
+                e.step()
+                self.assertEqual(m.read(output), expected)
+                self.assertEqual(m.read('Controls[1].POS'), position)
+                for guard in (0, 2):
+                    self.assertEqual(m.read(f'Controls[{guard}]'), e.project.initial['controls'][guard])
 
     def test_structural_errors_permissions_literal_bounds_and_older_profiles_stay_blocked(self):
         for text in ('FFL(Inputs[99],Queue[0],Ctl,?,?);', 'FFU(Queue[0],Outputs[99],Ctl,?,?);', 'BSL(Words[0],Ctl,Inputs[SourceIndex],?);', 'FFL(Bits[SourceIndex],Queue[0],Ctl,?,?);', 'RES(Controls[99]);', 'RES(Controls);'):

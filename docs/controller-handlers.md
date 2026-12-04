@@ -583,6 +583,17 @@ Type 4 Code 20 path. Native controller behavior remains unverified.
 
 [Rockwell prescan fault reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/controller-properties/major-fault-state.html)
 
+### Omitted shift and queue CONTROL indices
+
+In the v35 ControlLogix 5580 emulator, an index omitted from an export can
+leave the CONTROL address unavailable during BSL, BSR, FFL, FFU, LFL or LFU
+prescan. The instruction leaves the saved CONTROL records untouched, and
+prescan continues. Earlier ladder logic can supply the index before the
+first reached call. Queue prescan still checks LEN and POS when it can
+resolve the record. During a normal scan the instruction needs a valid
+CONTROL address, including on a false rung. A missing live index rolls back
+that scan.
+
 ## Recover file arithmetic and search array faults
 
 A reached out-of-bounds array subscript in FAL or FSC can raise Type 4

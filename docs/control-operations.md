@@ -51,7 +51,9 @@ including high bits in the final word and following words, remain unchanged.
 The emulator reads resolved DINT words directly and shifts one packed bit
 window. An omitted word still reports its address before any data is written.
 
-Prescan and false rungs clear EN/DN/ER/POS and retain array data and UL. A true
+Prescan and false rungs clear EN/DN/ER/POS and retain array data and UL.
+[Omitted CONTROL indices](controller-handlers.md#omitted-shift-and-queue-control-indices)
+leave CONTROL fields untouched when prescan cannot select the record. A true
 rung with EN already set does not shift again. A new edge sets EN, clears other
 control bits and then performs the operation. Success sets DN and POS=LEN.
 LEN=0 sets DN, POS=0 and UL=SourceBit without changing data; negative LEN sets ER.

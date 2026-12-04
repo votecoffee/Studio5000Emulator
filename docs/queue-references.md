@@ -62,7 +62,9 @@ faults, unknown required data and later errors roll back the entire advance,
 including array data, outputs, CONTROL state, time, scheduler and trace.
 Correct the input and retry the pending edge.
 [Shift and queue fault recovery](controller-handlers.md#recover-shift-and-queue-array-faults)
-Run entry preserves FIFO/LIFO startup inhibition and shift prescan rules.
+Run entry applies FIFO/LIFO startup inhibition and shift prescan rules to
+resolved CONTROL records. If an export omitted the selector, prescan
+[leaves the records untouched](controller-handlers.md#omitted-shift-and-queue-control-indices).
 
 These are bounded software semantics. Native index-fault classification,
 partial effects, exact lifecycle behavior and Studio import acceptance still
@@ -108,4 +110,4 @@ provide context. Later references do not extend this emulator's v35 profile clai
 
 Payload and CONTROL-reset selection is documented in [CONTROL operands](control-operands.md).
 The array-start rules above remain; payload indices now wait until a data path
-needs them. Actual shift/queue prescan and runtime CONTROL selection remain.
+needs them. Normal scans still require the actual CONTROL address.
