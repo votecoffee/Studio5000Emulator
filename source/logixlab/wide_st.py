@@ -138,7 +138,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
                 return integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
             return RELATIONS[value](visit(node[2]),visit(node[3]))
         if partial_integer_arithmetic and value in OMITTED_SOURCE_OPERATORS:
-            left, right = integer_expression_sources(memory, value, node[2:], scope, visit)
+            left, right = integer_expression_sources(memory, value, node[2:], scope, visit, dtype)
         else:
             left, right = visit(node[2]), visit(node[3])
         if value in ('AND','OR','XOR','&&','||','^^') and type(left) is type(right) is bool:

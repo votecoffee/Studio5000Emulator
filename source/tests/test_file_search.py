@@ -96,6 +96,15 @@ class FileSearchTests(unittest.TestCase):
         self.assertTrue(memory.read('Ctl.FD'))
         self.assertIsNone(memory.read('Queue')[0])
 
+    def test_integer_search_can_use_a_zero_mask_on_omitted_rows(self):
+        e = self.checked(['FSC(Ctl,?,?,ALL,(0 AND Queue[Ctl.POS])=0);'],
+                         dtype='LINT', length=3, position=1, queue=(1, 1, 3, 99))
+        e.memory.values['queue'][:2] = [None, None]
+        e.step()
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertEqual(e.memory.read('Queue'), [None, None, 3, 99])
+
     def test_clearing_in_resumes_after_matching_element_and_marks_last_match_done(self):
         e=self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>=Incoming);']);e.memory.write('Incoming',5);e.step()
         e.memory.write('Ctl.IN',False);e.step()

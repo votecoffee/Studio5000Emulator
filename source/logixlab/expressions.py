@@ -273,7 +273,7 @@ class Expression:
                 x=visit(node[2])
                 return number(index_function(value,x) if index or value in BCD_FUNCTIONS or not real and value=='SQR' else FUNCTIONS[value](x))
             if partial_integer_arithmetic and not real and value in OMITTED_SOURCE_OPERATORS:
-                x, y = integer_expression_sources(memory, value, node[2:], scope, visit)
+                x, y = integer_expression_sources(memory, value, node[2:], scope, visit, 'DINT')
             else:
                 x, y = visit(node[2]), visit(node[3])
             if value in ('/','MOD') and not y: raise ModelError('Expression divide by zero')

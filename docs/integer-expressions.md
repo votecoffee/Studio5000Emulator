@@ -93,6 +93,9 @@ outcome:
 | `A*B` | One factor is a known zero. |
 | `A MOD B` | The divisor is a known 1 or -1. |
 | `A**B` | The exponent is a known zero. |
+| `A AND B` | One operand is a known zero. |
+| `A OR B` | One operand has every bit set at the expression's integer width. |
+| `A XOR B` | A and B resolve to the same omitted integer cell. |
 
 The evaluator checks live addresses, nested arithmetic and intermediate ranges.
 For example, `0*(Value+1)` still requires Value, and `1**Exponent` still
@@ -100,6 +103,10 @@ requires Exponent because its allowed range must be checked. The same rules
 apply at each FAL or FSC cursor position in ALL, numeric and INC modes.
 CMP and FSC still evaluate every required Boolean operand. For example,
 `CMP((Count*0=0)||(1/Divisor>0))` still faults if Divisor is zero.
+Bitwise arithmetic uses the expression width. For a SINT value in a narrow
+expression, `Value OR 255` can still depend on the omitted sign bit because
+the expression uses a DINT intermediate. Boolean AND, OR and XOR still
+require both Boolean operands.
 
 ## Execution and failures
 

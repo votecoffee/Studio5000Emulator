@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer bitwise expressions with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
+resolve zero AND, all-ones OR and shared-cell XOR in ladder CPT, CMP, FAL and FSC.
+
 [Integer CMP and FSC arithmetic with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
 resolves fixed arithmetic results in conditions with eager sibling checks and transactional search progress.
 

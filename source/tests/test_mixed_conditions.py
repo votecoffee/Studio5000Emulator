@@ -142,6 +142,26 @@ class MixedConditionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'Unknown'):
             e.step()
 
+    def test_cmp_fixed_integer_masks_preserve_required_bool_operands(self):
+        def flags(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Flags', DataType='BOOL', Dimensions='2', TagType='Base')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array', DataType='BOOL', Dimensions='2')
+
+        for dtype in ('DINT', 'LINT'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'CMP(((Values[0] OR -1)=-1)||(Flags[0] AND StartPB))OTE(RunLatch);',
+                ], types=(dtype, dtype, 'DINT'), mutate=flags)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Flags'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+                e.memory.write('Flags[0]', False)
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertIsNone(e.memory.read('Values')[0])
+
     def test_false_skips_indices_and_eager_logic_requires_unknown_right_side(self):
         for left,op in [('1=1','||'),('1=2','&&'),('1=1','^^'),('1=1','OR')]:
             e=self.checked(['ADD(SpeedCommand,1,SpeedCommand);',f'XIC(StartPB)CMP(({left}){op}(Values[Index]>Mask))OTE(RunLatch);'],types=('LINT','DINT','DINT'),values=(0,7,0))

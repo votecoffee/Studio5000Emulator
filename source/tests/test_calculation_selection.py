@@ -88,6 +88,31 @@ class CalculationSelectionTests(unittest.TestCase):
                     e.step()
                 self.assertEqual(self.snapshot(e), before)
 
+    def test_integer_cpt_fixes_omitted_bits_in_narrow_signed_and_wide_unsigned_expressions(self):
+        for dtype, mask, all_ones in (('DINT', '-1', -1), ('ULINT', '18446744073709551615UL', (1 << 64) - 1)):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'CPT(Results[0],Values[0] AND 0)OTE(RunLatch);',
+                    f'CPT(Results[1],{mask} OR Values[0]);',
+                    'CPT(Results[2],Values[0] XOR Values[Index]);',
+                ], dtype=dtype)
+                e.memory.write('Index', 0)
+                e.step()
+                self.assertEqual(e.memory.read('Results'), [0, all_ones, 0])
+                self.assertEqual(e.memory.read('Values'), [None] * 3)
+                self.assertTrue(e.memory.read('RunLatch'))
+
+    def test_integer_cpt_uses_expression_width_and_keeps_nested_faults(self):
+        for expression, fault in (('Values[0] OR 255', 'Unknown'),
+                                  ('Values[0] XOR Values[1]', 'Unknown'),
+                                  ('(1/Source) AND 0', 'zero')):
+            with self.subTest(expression=expression):
+                e = self.checked([f'CPT(Results[0],{expression});'], types=('SINT', 'DINT', 'DINT'))
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, fault):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
     def test_later_fault_restores_new_values_coils_unknown_siblings_and_schedule(self):
         e=self.checked(['MOV(99,SpeedCommand);','CPT(Results[0],Values[0]+Mask);','CMP((1=1)||(Dest/Source>0))OTE(RunLatch);'])
         e.memory.write('Values[0]',5);before=self.snapshot(e)

@@ -172,7 +172,7 @@ class Condition(Expression):
                 return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
                                         visit(node[3], relation_operand=compare_nonfinite))
             if partial_numeric and not real and value in OMITTED_SOURCE_OPERATORS:
-                x, y = integer_expression_sources(memory, value, node[2:], scope, visit)
+                x, y = integer_expression_sources(memory, value, node[2:], scope, visit, 'DINT')
             else:
                 x, y = visit(node[2]), visit(node[3])
             if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y

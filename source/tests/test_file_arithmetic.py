@@ -52,6 +52,15 @@ class FileArithmeticTests(unittest.TestCase):
                 self.assertEqual(memory.read('Ctl.POS'), 2)
                 self.assertTrue(memory.read('Ctl.DN'))
 
+    def test_integer_fal_can_initialize_omitted_rows_with_an_all_ones_mask(self):
+        e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],Queue[Ctl.POS] OR 65535);'],
+                         dtype='UINT', length=2, queue=(1, 1, 99))
+        e.memory.values['queue'][:2] = [None, None]
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [65535, 65535, 99])
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+        self.assertTrue(e.memory.read('Ctl.DN'))
+
     def overflow(self,mode='ALL',*,rungs=None,mutate=None):
         return self.checked(rungs or [real_overflow_logic(mode)],dtype='REAL',length=3,
                             queue=(2,3e38,6,8,999),mutate=mutate)

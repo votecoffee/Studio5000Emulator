@@ -18,7 +18,8 @@ SIGNED_UNARY_INSTRUCTIONS = frozenset(('ABS', 'NEG'))
 SIGNED_WRAP_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 NARROW_RESULT_TYPES = frozenset(('SINT', 'INT'))
 OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MUL', 'MOD'))
-OMITTED_SOURCE_OPERATORS = {'-': 'SUB', '*': 'MUL', 'MOD': 'MOD', '**': 'XPY'}
+OMITTED_SOURCE_OPERATORS = {'-': 'SUB', '*': 'MUL', 'MOD': 'MOD', '**': 'XPY',
+                            'AND': 'AND', 'OR': 'OR', 'XOR': 'XOR'}
 COMPARISONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
                'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
 INSTRUCTIONS = frozenset((*COMPARISONS, 'LIM', 'MOV', 'CLR', 'ADD', 'SUB', 'MUL',
@@ -271,13 +272,21 @@ def integer_binary_sources(memory, name, refs, scope, *, radix=False):
                              lambda index: read_source(memory, refs[index], scope, radix=radix, signed_dint=radix))
 
 
-def integer_expression_sources(memory, symbol, nodes, scope, visit):
+def integer_expression_sources(memory, symbol, nodes, scope, visit, dtype):
     refs = [node[1] if node[0] == 'ref' else None for node in nodes]
     return _integer_operands(memory, OMITTED_SOURCE_OPERATORS[symbol], refs, scope,
-                             lambda index: visit(nodes[index]))
+                             lambda index: visit(nodes[index]), dtype=dtype)
 
 
-def _integer_operands(memory, name, refs, scope, read):
+def _fixed_integer_operand(name, value, dtype):
+    if type(value) is not int:
+        return False
+    if name in ('MUL', 'AND'):
+        return value == 0
+    return name == 'OR' and value == bit_value(-1, dtype)
+
+
+def _integer_operands(memory, name, refs, scope, read, *, dtype=None):
     left, right = refs
     try:
         first = read(0)
@@ -294,17 +303,19 @@ def _integer_operands(memory, name, refs, scope, read):
                 raise
             # A failed subscript cannot establish that both operands share a cell.
             other = memory.resolve(right, scope)
-            if name == 'SUB' and address == other:
+            if name in ('SUB', 'XOR') and address == other:
                 return 0, 0
             raise omitted from None
+        if _fixed_integer_operand(name, second, dtype):
+            return 0, second
         # Expressions still validate their exponent bounds, even for a unit base.
-        if type(second) is int and (name in ('MUL', 'XPY') and second == 0 or name == 'MOD' and abs(second) == 1):
+        if type(second) is int and (name == 'XPY' and second == 0 or name == 'MOD' and abs(second) == 1):
             return 0, second
         raise
     try:
         return first, read(1)
     except UnknownValueError:
-        if (name == 'MUL' and right is not None and type(first) is int and first == 0
+        if (right is not None and _fixed_integer_operand(name, first, dtype)
                 and memory.resolve(right, scope)[2] in INT_BITS):
             return first, 0
         raise
