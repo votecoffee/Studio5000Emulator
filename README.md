@@ -785,6 +785,8 @@ unused bytes; false rungs skip dynamic indices and saved operand values.
 source types, including LINT arrays with DINT adjustments. Stats Lab exposes
 WideFileDelta for this profile. [Matching typed constants](docs/ladder-wide-expressions.md#matching-typed-constants)
 also work with compatible mixed source tags in CPT/CMP and FAL/FSC.
+[FAL integer result conversion](docs/integer-files.md#integer-result-conversion)
+keeps the expression's width and range-checks the completed result against the destination.
 [File arithmetic](docs/file-arithmetic.md) adds FAL ALL/numeric/INC modes for
 indexed array transforms, scalar accumulation and arithmetic/bitwise expressions.
 Each iteration uses one resolved destination for its result and recovery.

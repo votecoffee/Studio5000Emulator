@@ -119,7 +119,7 @@ class FileIntegerLiteralTests(unittest.TestCase):
                 self.assertTrue(self.engine([rung], dtype=dtype).blockers, rung)
 
     def test_narrow_mixed_floating_radix_and_other_arguments_remain_guarded(self):
-        for dtype, text in [('LINT', '1U'), ('ULINT', '1L'), ('DINT', '1L'), ('REAL', '9223372036854775808L'),
+        for dtype, text in [('LINT', 'Queue[Ctl.POS]+1U'), ('ULINT', 'Queue[Ctl.POS]+1L'), ('REAL', '9223372036854775808L'),
                             ('LINT', '1L+1U'), ('LINT', '1L+1e39'), ('LINT', '1e999L'),
                             ('LINT', '16#FF_L'), ('LINT', '1_000L'), ('LINT', 'SQRT(1L,2L)')]:
             self.assertTrue(self.engine(['AFI()FAL(Ctl,?,?,ALL,Queue[Ctl.POS],' + text + ');'], dtype=dtype).blockers)
@@ -128,6 +128,12 @@ class FileIntegerLiteralTests(unittest.TestCase):
         for key, value in [('ProcessorType', '1756-L75'), ('MajorRev', '34')]:
             self.assertTrue(self.engine(['AFI()FSC(Ctl,?,?,ALL,1L=1L);'],
                                        mutate=lambda root: root.find('Controller').set(key, value)).blockers)
+
+    def test_typed_only_fal_expression_converts_the_finished_value(self):
+        e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],9007199254740993L MOD 10);'],
+                         dtype='DINT', queue=(0, 99), length=1)
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [3, 99])
 
     def test_mid_file_overflow_and_later_fault_restore_earlier_writes_and_controls(self):
         e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],Queue[Ctl.POS]+1L);'],

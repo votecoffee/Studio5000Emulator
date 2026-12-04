@@ -249,9 +249,25 @@ class AOIFileTests(unittest.TestCase):
                 if kind=='type':root.find('.//Parameter[@Name="Output"]').set('DataType','REAL')
                 elif kind=='dimensions':root.find('.//Parameter[@Name="Input"]').set('Dimensions','6')
                 elif kind=='constant':root.find('./Controller/Tags/Tag[@Name="OutputA"]').set('Constant','true')
-                elif kind=='wide':body(root).find('Rung[@Number="1"]/Text').text='FAL(Calc,?,?,ALL,Output[Calc.POS],2147483648L);'
+                elif kind=='wide':body(root).find('Rung[@Number="1"]/Text').text='FAL(Calc,?,?,ALL,Output[Calc.POS],9223372036854775808L);'
                 else:body(root).find('Rung[@Number="1"]/Text').text='FAL(Calc,?,?,ALL,Output[Calc.POS],EXP(Input[Calc.POS]));'
             self.assertTrue(self.engine(bad).blockers)
+
+    def test_wide_fal_converts_results_in_bound_dint_arrays(self):
+        def convert(root):
+            body(root).find('Rung[@Number="1"]/Text').text = (
+                'XIC(Transform)FAL(Calc,?,?,ALL,Output[Calc.POS],9007199254740993L MOD 10);'
+            )
+        e = self.checked(convert, kind='ALL')
+        self.write(e, Transform=True, FaultDivisor=0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        self.write(e, FaultDivisor=1)
+        e.step()
+        self.assertEqual(e.memory.read('OutputA'), [3, 3, 3, 3, 901])
+        self.assertEqual(e.memory.read('OutputB'), [3, 3, 3, 3, 902])
 
     def test_periodic_and_routine_harness_use_same_file_state(self):
         def periodic(root):t=root.find('./Controller/Tasks/Task');t.set('Type','Periodic');t.set('Rate','10')

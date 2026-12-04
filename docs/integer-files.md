@@ -4,8 +4,9 @@ App `26.1103.195250` adds LINT, USINT, UINT, UDINT and ULINT expressions to
 the bounded v35 L81E–L85E ladder FAL/FSC profiles. Narrow integer and REAL
 behavior remains available. FAL/FSC are not new ST or FBD calls.
 
-FAL uses the existing exact-integer evaluator with a matching declared numeric
-tag type and destination type. Basic arithmetic, bitwise operations, unary
+FAL uses the existing exact-integer evaluator with matching declared numeric
+source tag types. It can [convert the completed result](#integer-result-conversion)
+to a different integer destination. Basic arithmetic, bitwise operations, unary
 signs and ABS are supported. Literal-only expressions use the destination
 type. Immediates remain signed DINT integers representable in that type.
 Every intermediate must fit; quotient truncates toward zero and remainder
@@ -51,9 +52,8 @@ parity remain unverified.
 App `26.1112.223602` extends the existing CPT mixed-integer software rules to FAL
 ALL, numeric and qualified INC modes. An actual numeric source tag selects the
 highest-ranked type: SINT, USINT, INT, UINT, DINT, UDINT, LINT, ULINT. That type
-must represent every complete source tag range, and the destination must match
-it. Saved positive values do not justify signed-to-unsigned conversions; neither
-the destination nor a constant invents a wider source type.
+must represent every complete source tag range. The source types determine the
+calculation type, including on scans where all values happen to be nonnegative.
 
 ```text
 FAL(Calc,?,?,ALL,Result[Calc.POS],Wide[Calc.POS]+DintDelta);
@@ -70,7 +70,7 @@ would cancel an overflow. Results above 2^53 remain integer-exact.
 
 Signed-DINT constants must fit the selected type. Mixed numeric bitwise,
 nonmatching typed or untyped larger/REAL literals, independent lower-type arithmetic subtrees, other
-functions, negative/fractional powers, narrowing and additional ST/index forms remain excluded.
+functions, negative/fractional powers and additional ST/index forms remain excluded.
 Homogeneous typed constants and binary64 expressions retain their separate rules.
 
 Structural preflight checks types without saved values or dynamic indices.
@@ -84,6 +84,25 @@ parity remain unqualified. See [focused cases](../source/tests/test_mixed_intege
 [Matching typed constants](ladder-wide-expressions.md#matching-typed-constants)
 can also accompany mixed integer source tags. They must match the actual common
 source type and do not replace the common-tag requirement for each subtree.
+
+## Integer result conversion
+
+In ladder FAL, a qualified wide integer expression can write to any of the eight
+integer destination types when the result fits. Each reached iteration evaluates
+the expression at its original width, then range-checks the finished value
+against the destination. A LINT calculation can reduce a value above 2^53 to a
+SINT result without losing integer precision. A LINT destination still requires
+each intermediate of a homogeneous UINT expression to fit UINT.
+
+```text
+FAL(Calc,?,?,ALL,ByteResults[Calc.POS],(Wide[Calc.POS] MOD 10)+DintDelta);
+```
+
+ALL, numeric and INC modes use the same rule, including alias destinations and
+existing AOI bindings. An out-of-range result rolls back the current simulation
+advance, including earlier writes and CONTROL progress. Native overflow
+results, flags and partial effects remain unverified.
+[Rockwell FAL reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html)
 
 ## Stats lab
 

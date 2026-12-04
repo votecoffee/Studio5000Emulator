@@ -2,8 +2,9 @@
 
 The bounded v35 ControlLogix 5580 file evaluator accepts decimal L/l (LINT),
 U/u (UDINT) and UL/ul/Ul/uL (ULINT) constants in FAL expressions and FSC search
-conditions. The homogeneous profile requires matching numeric tags, typed constants
-and FAL destinations. [Matching constants in mixed expressions](ladder-wide-expressions.md#matching-typed-constants)
+conditions. The homogeneous profile requires matching source tags and typed
+constants. FAL may [store a representable result](integer-files.md#integer-result-conversion)
+in a different integer type. [Matching constants in mixed expressions](ladder-wide-expressions.md#matching-typed-constants)
 also allow compatible tags when the literal matches the common actual source type.
 Representable signed-DINT constants may participate. Every integer intermediate
 must fit the selected type; values above 2^53 remain exact.
@@ -14,9 +15,9 @@ FAL(Calc,?,?,1,Output[Calc.POS],Input[Calc.POS]+2UL);
 FSC(Find,?,?,INC,Input[Find.POS]>=18446744073709551615UL);
 ```
 
-Use the type matching the file operands: the second example requires ULINT
-input/output arrays. Literal-only FSC conditions can select their integer type
-without numeric tags. Signed minima, unary signs, leading decimal zeroes and
+The second example uses a ULINT input array. Literal-only FAL expressions and
+FSC conditions can select their integer type from a typed constant.
+Signed minima, unary signs, leading decimal zeroes and
 all listed suffix cases follow the existing
 [ladder integer constant rules](ladder-integer-literals.md).
 
@@ -50,7 +51,7 @@ not add typed literals to mode, length, position or other instruction arguments.
 
 [Typed radix constants](ladder-wide-expressions.md#typed-radix-expressions)
 now share the integer file grammar and existing progress/rollback rules.
-Nonmatching typed/tag combinations, narrowing, floating/radix mixtures, decimal
+Nonmatching typed source combinations, floating/radix mixtures, decimal
 separators and additional functions remain blocked. Existing mixed-tag FSC
 conditions remain a separate profile. Saved active INC state, native CONTROL
 layout, final cursor/math/status/fault/partial-effect behavior and Studio/controller

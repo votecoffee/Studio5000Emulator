@@ -134,9 +134,11 @@ Disabling the gate retains numeric outputs and clears `MixedExpressionMatches`.
 App `26.1112.224640` extends mixed integer CPT/CMP and FAL/FSC expressions with
 decimal L/l, U/u and UL/ul/Ul/uL constants **matching the common actual source
 tag type**. The highest-ranked actual source type must still cover all source
-ranges. Every arithmetic subtree must contain a source tag of that common type,
-and a CPT/FAL destination must match. A literal does not satisfy that subtree
-rule, select a wider common type, or permit a signed-to-unsigned conversion.
+ranges. Every arithmetic subtree must contain a source tag of that common type.
+CPT requires a matching destination. FAL can
+[convert the completed integer result](integer-files.md#integer-result-conversion).
+A typed literal must match the common source type and cannot supply the source
+tag required in each subtree.
 
 ```text
 CPT(Result,Wide+Small+9007199254740993L);

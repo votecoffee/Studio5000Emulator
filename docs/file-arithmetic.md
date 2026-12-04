@@ -20,9 +20,10 @@ iterations can still observe earlier writes.
 See [implementation](../source/logixlab/file_arithmetic.py).
 
 [Mixed integer FAL](integer-files.md#mixed-integer-fal) also accepts compatible
-source tag types under the existing common-range/subtree rules. The destination
-matches the source-selected type; ALL/numeric/INC, lazy reads, exact arithmetic
-and transactional failures retain their separate contracts.
+source tag types under the existing common-range/subtree rules.
+[Integer result conversion](integer-files.md#integer-result-conversion)
+range-checks each finished wide integer expression against its destination.
+ALL, numeric and INC modes retain exact arithmetic, lazy reads and rollback.
 
 [Integer arithmetic with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
 can establish a result at the current cursor when its value is fixed. For example,

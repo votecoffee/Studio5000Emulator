@@ -10,7 +10,10 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     label='Wide '+consumer
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     wide=(set(declared.values())&WIDE_TYPES)|expression.typed_types
-    if destination_type in WIDE_TYPES:wide.add(destination_type)
+    # FAL converts the completed result separately when the expression already
+    # selects a wide integer type. A destination can still type a bare constant.
+    convert_result = consumer == 'FAL' and destination_type in INT_BITS and bool(wide)
+    if destination_type in WIDE_TYPES and not convert_result:wide.add(destination_type)
     if not wide:return None
     if memory.project.version!='35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError(label+' requires the v35 ControlLogix 5580 profile')
@@ -26,7 +29,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if len(wide)!=1 or numeric-wide:
             raise ModelError(label+' numeric tag operands must have one matching declared type')
         dtype=next(iter(wide))
-    if destination_type not in (None,'BOOL',dtype):
+    if not convert_result and destination_type not in (None,'BOOL',dtype):
         raise ModelError(label+' numeric destination must match the expression type')
     ladder_math = consumer in ('CPT','CMP','FAL')
     bcd = {'FRD','TOD'} if expression.bcd and ladder_math and not mixed else set()
@@ -206,7 +209,7 @@ def ladder_description(project):
                     native_runtime_parity=False),
                 mixed_integer_arithmetic=dict(instructions=['CPT','CMP','FAL','FSC'],types=list(INTEGER_RANK),
                     operators=['+','-','*','/','MOD','unary +','unary -','ABS','SQR','**'],
-                    operands='Highest-ranked actual source tag type covers every complete numeric source range; CPT/FAL destination matches that type',
+                    operands='Highest-ranked actual source tag type covers every complete numeric source range; CPT requires a matching destination and FAL supports checked final integer conversion',
                     intermediates='Every arithmetic subexpression contains an actual source tag of the selected common type; every result must fit',
                     constants='Signed-DINT values or decimal/radix L/U/UL constants matching the actual common source type; destination and constants do not invent a wider source type',
                     typed_constants=dict(types=['LINT','UDINT','ULINT'],radix_bases=[2,8,16],matching_common_source_type=True,

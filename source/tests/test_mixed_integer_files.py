@@ -88,6 +88,65 @@ class MixedIntegerFileTests(unittest.TestCase):
         e.memory.write('Incoming', 9007199254740993);e.memory.write('StartPB', True);e.step()
         self.assertEqual(e.memory.read('Queue'), [9007199254740996] * 4 + [99])
 
+    @staticmethod
+    def results(dtype):
+        def add(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Results', DataType=dtype, TagType='Base', Dimensions='4')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                                 DataType=dtype, Dimensions='4')
+            E.SubElement(array, 'Element', Index='[3]', Value='99')
+            E.SubElement(tags, 'Tag', Name='SelectedResult', TagType='Alias', AliasFor='Results[Ctl.POS]')
+        return add
+
+    def test_wide_expression_converts_only_the_completed_integer_result_in_each_mode(self):
+        for mode in ('ALL', '2', 'INC'):
+            with self.subTest(mode=mode):
+                rung = f'XIC(StartPB)FAL(Ctl,?,?,{mode},SelectedResult,(Queue[Ctl.POS] MOD 10)+Small);'
+                e = self.checked(rungs=[rung], mutate=self.results('SINT'), length=3,
+                                 queue=(9007199254740993, 9007199254740994, -9007199254740995, 99))
+                m = e.memory
+                e.step()
+                m.write('StartPB', True)
+                e.step()
+                if mode == '2':
+                    self.assertEqual(m.read('Results'), [6, 7, None, 99])
+                    m.write('StartPB', False)
+                    e.step()
+                elif mode == 'INC':
+                    self.assertEqual(m.read('Results'), [6, None, None, 99])
+                    for _ in range(2):
+                        m.write('StartPB', False)
+                        e.step()
+                        m.write('StartPB', True)
+                        e.step()
+                self.assertEqual(m.read('Results'), [6, 7, -2, 99])
+                self.assertEqual(m.read('Ctl.POS'), 2)
+                self.assertTrue(m.read('Ctl.DN'))
+
+    def test_destination_range_failure_rolls_back_the_completed_prefix_and_can_retry(self):
+        rung = 'XIC(StartPB)FAL(Ctl,?,?,ALL,SelectedResult,Queue[Ctl.POS]+Small);'
+        e = self.checked(rungs=[rung], mutate=self.results('INT'), length=3,
+                         queue=(6, 32767, -5, 99))
+        e.step()
+        e.memory.write('StartPB', True)
+        self.fault(e, 'INT overflow')
+        e.memory.write('Queue[1]', 32764)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [9, 32767, -2, 99])
+        self.assertTrue(e.memory.read('Ctl.DN'))
+
+    def test_wider_destination_does_not_change_the_expression_width(self):
+        rung = 'XIC(StartPB)FAL(Ctl,?,?,ALL,SelectedResult,Queue[Ctl.POS]+1);'
+        e = self.checked(rungs=[rung], mutate=self.results('LINT'), dtype='UINT', length=1,
+                         queue=(65535, 99))
+        e.step()
+        e.memory.write('StartPB', True)
+        self.fault(e, 'UINT overflow')
+        e.memory.write('Queue[0]', 65534)
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [65535, None, None, 99])
+
     def test_overflow_underflow_division_and_late_fault_restore_integer_file_work(self):
         for dtype, small_type, value, expr, pattern in [('LINT', 'DINT', 9223372036854775807, 'Queue[Ctl.POS]+Small-Small', 'overflow'),
                 ('ULINT', 'UDINT', 0, 'Queue[Ctl.POS]-Small', 'overflow|range'),
@@ -107,12 +166,10 @@ class MixedIntegerFileTests(unittest.TestCase):
         e = self.checked('(Queue[Ctl.POS]+Small)+1');e.memory.write('StartPB', True);e.step()
         self.assertEqual(e.memory.read('Queue')[:2], [6, 8])
 
-    def test_source_ranges_destination_and_typed_literal_limits_remain_explicit(self):
+    def test_source_ranges_and_typed_literal_limits_remain_explicit(self):
         self.assertTrue(self.engine(dtype='ULINT', small_type='DINT', small=1).blockers)
         self.assertTrue(self.engine('Queue[Ctl.POS]+Small+1U').blockers)
         self.assertTrue(self.engine('Queue[Ctl.POS]+Small+2147483648').blockers)
-        def narrow_dest(root):root.find('./Controller/Tags/Tag[@Name="Outgoing"]').set('DataType', 'DINT')
-        self.assertTrue(self.engine(rungs=['FAL(Ctl,?,?,ALL,Outgoing,Queue[Ctl.POS]+Small);'], mutate=narrow_dest).blockers)
         for processor, revision in [('1756-L75', '35'), ('1756-L85E', '34')]:
             def target(root):root.find('Controller').set('ProcessorType', processor);root.find('Controller').set('MajorRev', revision)
             self.assertTrue(self.engine(mutate=target).blockers)
