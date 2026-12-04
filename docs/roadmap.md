@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer SUB and MOD with omitted values](scalar-math.md#integer-sub-and-mod-with-omitted-values)
+produce zero for a shared subtraction cell or a unit divisor and update the modeled rung flags.
+
 [Integer CMP and FSC with omitted operands](numeric-comparisons.md#integer-cmp-and-fsc-with-omitted-operands)
 use exact declared ranges and shared cell identities in direct ladder relations.
 

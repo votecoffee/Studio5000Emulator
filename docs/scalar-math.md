@@ -202,6 +202,21 @@ export explicitly enables `ReportMinorOverflow`. The flag starts clear on the
 next task invocation. Native fault-record parity remains unverified.
 [Rockwell MOD reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compute-math-instructions/modulo--mod-.html)
 
+## Integer SUB and MOD with omitted values
+
+In the v35 5580 ladder profile, `SUB(First,Second,Result)` stores zero when
+First and Second resolve to the same omitted integer cell. The zero result
+sets `S:Z` and clears `S:N`, `S:V` and the subtraction borrow flag `S:C`.
+
+With a known integer divisor of `1` or `-1`, `MOD` stores zero even if the
+dividend was omitted. This sets `S:Z`, clears `S:N` and `S:V`, and retains
+the rung's existing `S:C`.
+
+Both instructions validate the live operand and destination addresses.
+The checked integer profile still requires the value if an input conversion
+could reject it. Floating-point arithmetic and the existing zero-divisor
+rules retain their operand requirements.
+
 ## Integer DIV with a zero divisor
 
 In the v35 5580 ladder profile, an enabled integer DIV with a zero divisor

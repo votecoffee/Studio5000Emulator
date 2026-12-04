@@ -872,6 +872,8 @@ Enable `MixedArithmetic` in **Integer lab** for exact LINT/DINT and unsigned
 examples across ADD/SUB/MUL/DIV/MOD/NEG/ABS. Enable `ArithmeticConstants`
 for mixed tag/constant examples: signed DINT literals must fit the destination,
 while the destination covers every source tag type's full range.
+[Integer SUB and MOD](docs/scalar-math.md#integer-sub-and-mod-with-omitted-values)
+can write zero for a shared omitted integer operand or a unit divisor.
 Ladder `MOD` supports mixed numeric sources and integer, REAL and LREAL results
 in the v35 5580 profile. Enable `RealModulo` for fractional remainders and rounded
 results. A zero divisor writes zero and continues the rung for

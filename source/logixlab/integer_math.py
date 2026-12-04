@@ -7,7 +7,7 @@ signed minimum on overflow. Qualified DIV and MOD by zero complete.
 import math
 import operator
 
-from .model import INT_BITS, UNSIGNED_BITS, ModelError, coerce, literal
+from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 
 WIDE_TYPES = frozenset(('LINT', *UNSIGNED_BITS))
 CONTROLLERS = frozenset(f'1756-L8{number}E' for number in range(1, 6))
@@ -17,6 +17,7 @@ WRAPPING_BINARY_INSTRUCTIONS = CARRY_INSTRUCTIONS | NARROWING_BINARY_INSTRUCTION
 SIGNED_UNARY_INSTRUCTIONS = frozenset(('ABS', 'NEG'))
 SIGNED_WRAP_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 NARROW_RESULT_TYPES = frozenset(('SINT', 'INT'))
+OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MOD'))
 COMPARISONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
                'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
 INSTRUCTIONS = frozenset((*COMPARISONS, 'LIM', 'MOV', 'CLR', 'ADD', 'SUB', 'MUL',
@@ -263,6 +264,32 @@ def read_source(memory, ref, scope, *, radix=False, signed_dint=False):
     return typed[1] if typed is not None else memory.read(ref,scope)
 
 
+def subtraction_or_remainder_sources(memory, name, refs, scope, *, radix=False):
+    left, right = refs
+
+    def read(ref):
+        return read_source(memory, ref, scope, radix=radix, signed_dint=radix)
+
+    try:
+        first = read(left)
+    except UnknownValueError as omitted:
+        address = memory.resolve(left, scope)
+        if address[2] not in INT_BITS:
+            raise
+        try:
+            second = read(right)
+        except UnknownValueError:
+            # A failed subscript cannot establish that both operands share a cell.
+            other = memory.resolve(right, scope)
+            if name == 'SUB' and address == other:
+                return 0, 0
+            raise omitted from None
+        if name == 'MOD' and type(second) is int and abs(second) == 1:
+            return 0, second
+        raise
+    return first, read(right)
+
+
 def pattern_width(memory, ref, scope, *, radix=False):
     """Declared integer width; typed radix requires an explicit consumer opt-in."""
     typed=typed_integer(ref,radix=radix)
@@ -332,7 +359,10 @@ def execute(engine, op, scope, dtype, *, radix=False):
     memory = engine.memory
     name = op.name
     sources = op.args if name in COMPARISONS or name == 'LIM' else op.args[:-1]
-    values = [read_source(memory, argument, scope, radix=radix, signed_dint=radix) for argument in sources]
+    if name in OMITTED_SOURCE_INSTRUCTIONS:
+        values = subtraction_or_remainder_sources(memory, name, sources, scope, radix=radix)
+    else:
+        values = [read_source(memory, argument, scope, radix=radix, signed_dint=radix) for argument in sources]
     if name in COMPARISONS:
         return COMPARISONS[name](*values)
     if name == 'LIM':

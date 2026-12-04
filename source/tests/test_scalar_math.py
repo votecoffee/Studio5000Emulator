@@ -36,6 +36,62 @@ class ScalarMathTests(unittest.TestCase):
             e = self.checked([operation(name) + ';']);self.assertEqual(e.memory.read('Results'), [None] * 3)
             e.step();self.assertEqual(e.memory.read('Results'), [None, expected, None]);self.assertEqual(e.memory.read('Source'), 7)
 
+    def test_integer_subtract_of_shared_omitted_cell_sets_exact_rung_flags(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstValue',
+                         TagType='Alias', AliasFor='Inputs[0]')
+
+        for dtype in ('DINT', 'LINT'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'XIC(StartPB)ADD(-1,1,SpeedCommand)SUB(FirstValue,Inputs[Index],Results[Index])'
+                    'XIC(S:Z)XIO(S:C)XIO(S:N)XIO(S:V)OTE(RunLatch);',
+                    'CPT(SpeedCommand,100/Mask);',
+                ], source=dtype, dest=dtype, mutate=alias)
+                memory = e.memory
+                memory.write('Index', 99)
+                e.step()
+                self.assertEqual(memory.read('Results'), [None] * 3)
+                memory.write('StartPB', True)
+                for index, mask, error in ((99, 4, 'outside bounds'), (0, 0, 'zero'), (1, 4, 'Unknown')):
+                    with self.subTest(index=index):
+                        memory.write('Index', index)
+                        memory.write('Mask', mask)
+                        before = self.snapshot(e)
+                        with self.assertRaisesRegex(ModelError, error):
+                            e.step()
+                        self.assertEqual(self.snapshot(e), before)
+                memory.write('Index', 0)
+                e.step()
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertEqual(memory.read('Results'), [0, None, None])
+                self.assertEqual(memory.read('Inputs'), [None] * 3)
+
+    def test_integer_unit_modulo_resolves_omitted_dividend_and_preserves_carry(self):
+        for dtype, divisor in (('DINT', '1'), ('DINT', '-1'), ('LINT', '16#FFFFFFFFFFFFFFFFL'),
+                               ('ULINT', '1UL')):
+            with self.subTest(dtype=dtype, divisor=divisor):
+                e = self.checked([
+                    f'ADD(-1,1,SpeedCommand)MOD(Inputs[0],{divisor},Results[1])'
+                    'XIC(S:Z)XIC(S:C)XIO(S:N)XIO(S:V)OTE(RunLatch);',
+                ], source=dtype, dest=dtype)
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertEqual(e.memory.read('Results'), [None, 0, None])
+                self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
+    def test_unit_modulo_still_requires_declared_checked_input_narrowing(self):
+        e = self.checked(['MOD(Inputs[0],1,Results[1]);'], source='LINT', dest='DINT')
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Inputs[0]', 1 << 31)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'overflow'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
     def test_integer_carry_and_borrow_contacts(self):
         pairs = [(kind, kind) for kind in ('SINT', 'INT', 'DINT', 'LINT')]
         pairs.append(('LINT', 'DINT'))
