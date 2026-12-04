@@ -37,12 +37,13 @@ def calculate(engine,expression,scope,dtype,*,execute=False):
                 lreal_expressions.analyze(expression,memory,scope,dtype,consumer='FAL',precision='REAL'))
     if floating is not None:
         return coerce(lreal_expressions.evaluate(expression, memory, scope, floating), dtype) if execute else None
-    profile = wide_st.analyze(expression, memory, scope, dtype, consumer='FAL')
+    profile = wide_st.analyze(expression, memory, scope, dtype, consumer='FAL',
+                              partial_integer_arithmetic=execute)
     if profile is not None and profile[1] != 'number':
         raise ModelError('FAL requires a numeric expression result')
     if execute:
-        value = (wide_st.evaluate(expression, memory, scope, profile) if profile is not None
-                 else expression.evaluate(memory, scope, dtype))
+        value = (wide_st.evaluate(expression, memory, scope, profile, partial_integer_arithmetic=True)
+                 if profile is not None else expression.evaluate(memory, scope, dtype, partial_integer_arithmetic=True))
         return coerce(value, dtype)
     if profile is None:
         expression.validate(memory, scope, dtype)
@@ -153,6 +154,7 @@ def description():
                     constants='Signed DINT values representable in the common source type or matching decimal/radix L/U/UL constants; no constant-driven promotion',
                     execution='Exact checked intermediates with existing progress, lazy references, AOI bindings and whole-advance rollback',
                     native_runtime_parity=False), expressions='Existing bounded CPT grammar including qualified integer FRD/TOD/SQR/power, destination-indexed per iteration',
+                omitted_integer_arithmetic='Direct omitted integer operands can resolve in subtraction, multiplication, modulo and power when the outcome is fixed.',
                 typed_integer_literals=dict(types=['LINT','UDINT','ULINT'],suffixes=['L/l','U/u','UL/ul/Ul/uL'],radix_bases=[2,8,16],
                     range='One matching numeric type or qualified mixed tags with literal type matching the common actual source type; check range with its unary sign before execution',
                     precision='Exact integers at declared width; every numeric intermediate must fit',

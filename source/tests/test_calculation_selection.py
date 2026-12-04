@@ -55,12 +55,38 @@ class CalculationSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('OutputIndex[0]',1);e.step();self.assertEqual(e.memory.read('Results'),[None,7,None])
 
-    def test_known_zero_cpt_multiplier_and_false_cmp_left_do_not_fold_unknowns(self):
-        for rung in ('CPT(Results[0],Values[0]*0);','CMP((1=2)&&(Values[0]>Mask))OTE(RunLatch);'):
-            e=self.checked(['MOV(99,SpeedCommand);',rung]);before=self.snapshot(e)
-            with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-            self.assertEqual(self.snapshot(e),before);e.memory.write('Values[0]',5);e.step();self.assertFalse(e.memory.read('RunLatch'))
-            if rung.startswith('CPT'):self.assertEqual(e.memory.read('Results'),[0,None,None])
+    def test_integer_cpt_can_resolve_direct_omitted_operands(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='First',
+                         TagType='Alias', AliasFor='Values[0]')
+
+        for dtype in ('DINT', 'LINT'):
+            for expression, expected in (('Values[0]*0', 0), ('0*Values[0]', 0),
+                                         ('(First-Values[Index])+7', 7),
+                                         ('(Values[0] MOD -1)+2', 2), ('Values[0]**0', 1)):
+                with self.subTest(dtype=dtype, expression=expression):
+                    e = self.checked([f'CPT(Results[0],{expression});'], dtype=dtype, mutate=alias)
+                    e.memory.write('Index', 0)
+                    e.step()
+                    self.assertEqual(e.memory.read('Results'), [expected, None, None])
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_integer_cpt_keeps_operand_addresses_nested_faults_and_exponent_bounds(self):
+        cases = (
+            ('CPT(Results[0],Values[Index]*0);', 'outside bounds'),
+            ('CPT(Results[0],0*(1/Source));', 'zero'),
+            ('CPT(Results[0],0*(Values[0]+1));', 'Unknown'),
+            ('CPT(Results[0],1**Values[0]);', 'Unknown'),
+            ('CPT(Results[0],1**32);', 'exponent'),
+            ('CMP((1=2)&&(Values[0]>Mask))OTE(RunLatch);', 'Unknown'),
+        )
+        for rung, message in cases:
+            with self.subTest(rung=rung):
+                e = self.checked(['MOV(99,SpeedCommand);', rung])
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
 
     def test_later_fault_restores_new_values_coils_unknown_siblings_and_schedule(self):
         e=self.checked(['MOV(99,SpeedCommand);','CPT(Results[0],Values[0]+Mask);','CMP((1=1)||(Dest/Source>0))OTE(RunLatch);'])

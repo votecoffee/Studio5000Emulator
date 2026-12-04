@@ -67,13 +67,19 @@ class MixedExpressionMathTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Values[0]',9007199254740993);e.step();self.assertEqual(e.memory.read('Results'),[9007199254740996,None,None])
 
-    def test_zero_multiplier_true_or_and_divisor_do_not_hide_required_data(self):
-        for rung in ('CPT(Results[0],Values[0]*0+Mask);','CMP((1=1)||(Values[0]/Mask>0))OTE(RunLatch);'):
-            e=self.checked(['MOV(99,SpeedCommand);',rung]);before=self.snapshot(e)
-            with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-            self.assertEqual(self.snapshot(e),before);e.memory.write('Values[0]',7);e.step()
-            if rung.startswith('CPT'):self.assertEqual(e.memory.read('Results'),[3,None,None])
-            else:self.assertTrue(e.memory.read('RunLatch'))
+    def test_mixed_zero_multiplier_resolves_cpt_but_cmp_keeps_eager_operands(self):
+        e = self.checked(['CPT(Results[0],Values[0]*0+Mask);'])
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [3, None, None])
+        self.assertEqual(e.memory.read('Values'), [None] * 3)
+        e = self.checked(['MOV(99,SpeedCommand);', 'CMP((1=1)||(Values[0]/Mask>0))OTE(RunLatch);'])
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Values[0]', 7)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
         e=self.checked(['MOV(99,SpeedCommand);','CMP((1=1)||(Source/Mask>0))OTE(RunLatch);'],values=(7,0,0));before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'zero'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Mask',3);e.step();self.assertTrue(e.memory.read('RunLatch'))

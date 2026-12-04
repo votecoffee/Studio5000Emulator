@@ -57,8 +57,8 @@ unsupported operand forms remain blockers even on false rungs.
 False rungs and ordinary prescan skip live calculation operands. CPT retains
 its destination; CMP propagates false so downstream OTE coils clear. Enabled
 calculations retain their existing address checks, consume required operands
-and evaluate logical operands eagerly. A zero multiplier, true OR operand or
-false AND operand does not conceal missing data. Full CPT writes can establish
+and evaluate logical operands eagerly. A true OR operand or false AND operand
+does not bypass a required value. Full CPT writes can establish
 unknown scalar results; untouched elements and members remain unknown. Runtime
 faults restore prior writes/coils, unknown state, task/time state and AOI bindings.
 Completed deferred prescan remains a separate lifecycle boundary.
@@ -80,6 +80,23 @@ true. Unwritten siblings remain unknown. Disable the section to retain results
 and clear those coils, even with the index set back to 99. Enabling before
 initializing both inputs demonstrates a runtime fault with earlier work rolled
 back; provide the missing input and retry. These are software-model checks.
+
+### Integer arithmetic with omitted operands
+
+Qualified integer ladder CPT and FAL can determine a result when a direct tag
+operand has no saved value and the operation still has a single outcome:
+
+| Expression | When the result is fixed |
+| --- | --- |
+| `A-B` | A and B resolve to the same omitted integer cell. |
+| `A*B` | One factor is a known zero. |
+| `A MOD B` | The divisor is a known 1 or -1. |
+| `A**B` | The exponent is a known zero. |
+
+The evaluator checks live addresses, nested arithmetic and intermediate ranges.
+For example, `0*(Value+1)` still requires Value, and `1**Exponent` still
+requires Exponent because its allowed range must be checked. The same rules
+apply at each FAL cursor position in ALL, numeric and INC modes.
 
 ## Execution and failures
 

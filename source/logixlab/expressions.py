@@ -1,9 +1,9 @@
 """Bounded expression parser. No Python eval, attribute lookup, or function dispatch."""
 import math
 from functools import lru_cache
-from .integer_math import CONTROLLERS, quotient, integer_power
+from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, quotient, integer_power
 import re
-from .model import ModelError, coerce, literal
+from .model import ModelError, UnknownValueError, coerce, literal
 from .real_math import square_root
 from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
@@ -198,7 +198,8 @@ class Expression:
             raise ModelError('Signed DINT radix expressions require the v35 ControlLogix 5580 profile')
         if real:raise ModelError('Signed DINT radix expressions require integer arithmetic')
 
-    def validate(self, memory, scope='', destination_type=None, index=False, *, samples=None):
+    def validate(self, memory, scope='', destination_type=None, index=False, *, samples=None,
+                 defer_numeric_omissions=False):
         if self.temporal_types:raise ModelError('Time/date literals require qualified ladder CMP/FSC')
         if self.typed_types:raise ModelError('Typed integer literals require a qualified integer expression profile')
         if self.literal_types:raise ModelError('LREAL literals require the qualified ladder floating expression profile')
@@ -206,7 +207,12 @@ class Expression:
         for ref in self.refs:
             if samples is not None and ref in samples:
                 continue
-            value = memory.read(ref, scope)
+            try:
+                value = memory.read(ref, scope)
+            except UnknownValueError as error:
+                if not defer_numeric_omissions:
+                    raise
+                value = error
             dtype = memory.resolve(ref, scope)[2]
             if dtype not in ('SINT','INT','DINT','REAL') or isinstance(value, (list,dict,bool)):
                 raise ModelError(f'Expression requires numeric scalar: {ref}')
@@ -239,10 +245,15 @@ class Expression:
             raise ModelError('Bitwise CPT operators require integer expressions')
         return real
 
-    def evaluate(self, memory, scope='', destination_type=None, index=False):
+    def evaluate(self, memory, scope='', destination_type=None, index=False, *, partial_integer_arithmetic=False):
         # Read operands in validation order before testing arithmetic.
-        samples = {} if index and self.refs else None
-        real = self.validate(memory, scope, destination_type, index, samples=samples)
+        samples = {} if self.refs and (index or partial_integer_arithmetic) else None
+        real = self.validate(memory, scope, destination_type, index, samples=samples,
+                             defer_numeric_omissions=partial_integer_arithmetic)
+        if real and partial_integer_arithmetic and samples:
+            for sample in samples.values():
+                if isinstance(sample, UnknownValueError):
+                    raise sample
         def number(value):
             if index and not -(1 << 31) <= value < (1 << 31):
                 raise SubscriptOverflowError(f'DINT overflow in subscript: {value}')
@@ -251,14 +262,20 @@ class Expression:
             kind, value = node[:2]
             if kind == 'literal': return number(value)
             if kind == 'ref':
-                return number(memory.read(value, scope) if samples is None else samples[value])
+                sample = memory.read(value, scope) if samples is None else samples[value]
+                if isinstance(sample, UnknownValueError):
+                    raise sample
+                return number(sample)
             if kind == 'unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2]);return number(x if value=='+' else -x if value=='-' else ~x)
             if kind == 'call':
                 x=visit(node[2])
                 return number(index_function(value,x) if index or value in BCD_FUNCTIONS or not real and value=='SQR' else FUNCTIONS[value](x))
-            x,y=visit(node[2]),visit(node[3])
+            if partial_integer_arithmetic and not real and value in OMITTED_SOURCE_OPERATORS:
+                x, y = integer_expression_sources(memory, value, node[2:], scope, visit)
+            else:
+                x, y = visit(node[2]), visit(node[3])
             if value in ('/','MOD') and not y: raise ModelError('Expression divide by zero')
             if value=='**' and abs(y)>1024: raise ModelError('Expression exponent outside modeled range')
             if value=='+': result=x+y

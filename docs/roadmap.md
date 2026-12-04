@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer CPT and FAL with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
+resolve fixed arithmetic results and retain nested operand, cursor and rollback checks.
+
 [Integer XPY with an omitted operand](math-operations.md#integer-xpy-with-an-omitted-operand)
 resolves a zero exponent or a base of one in narrow and wide ladder calls.
 

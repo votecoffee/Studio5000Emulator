@@ -1,12 +1,12 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
 from .conditions import RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
-from .integer_math import CONTROLLERS,WIDE_TYPES,bit_value,quotient
+from .integer_math import CONTROLLERS, WIDE_TYPES, OMITTED_SOURCE_OPERATORS, bit_value, integer_expression_sources, quotient
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
 
-def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST'):
+def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',partial_integer_arithmetic=False):
     label='Wide '+consumer
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     wide=(set(declared.values())&WIDE_TYPES)|expression.typed_types
@@ -38,7 +38,12 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST'):
         if ref in strings:
             memory.string(ref,scope)
             continue
-        if isinstance(memory.read(ref,scope),(list,dict)):
+        if partial_integer_arithmetic:
+            key, parts, _ = memory.resolve(ref, scope)
+            value = memory.at(key, parts, mutable=False)
+        else:
+            value = memory.read(ref, scope)
+        if isinstance(value, (list, dict)):
             raise ModelError(label+' operands must be scalar values')
     def immediate(value):
         if type(value) is not int or not -(1<<31)<=value<1<<31:
@@ -98,7 +103,8 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST'):
     return dtype,infer(expression.tree),types
 
 
-def evaluate(expression,memory,scope,profile,*,partial_integer_relations=False,partial_string_relations=False):
+def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
+             partial_integer_relations=False,partial_string_relations=False):
     dtype,_,types=profile
     def number(value):return coerce(value,dtype)
     def visit(node):
@@ -131,7 +137,10 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_relations=False,p
             if partial_integer_relations:
                 return integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
             return RELATIONS[value](visit(node[2]),visit(node[3]))
-        left,right=visit(node[2]),visit(node[3])
+        if partial_integer_arithmetic and value in OMITTED_SOURCE_OPERATORS:
+            left, right = integer_expression_sources(memory, value, node[2:], scope, visit)
+        else:
+            left, right = visit(node[2]), visit(node[3])
         if value in ('AND','OR','XOR','&&','||','^^') and type(left) is type(right) is bool:
             return left and right if value in ('AND','&&') else left or right if value in ('OR','||') else left!=right
         if value=='+':result=left+right

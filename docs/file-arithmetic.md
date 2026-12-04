@@ -24,6 +24,12 @@ source tag types under the existing common-range/subtree rules. The destination
 matches the source-selected type; ALL/numeric/INC, lazy reads, exact arithmetic
 and transactional failures retain their separate contracts.
 
+[Integer arithmetic with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
+can establish a result at the current cursor when its value is fixed. For example,
+`FAL(Ctl,?,?,ALL,Values[Ctl.POS],Values[Ctl.POS]*0)` can initialize omitted
+integer elements to zero. A later fault restores those elements and CONTROL
+progress.
+
 ## Scan state
 
 Prescan has no initialization. The bounded software profile starts at saved POS

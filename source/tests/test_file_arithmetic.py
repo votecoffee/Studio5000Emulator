@@ -24,6 +24,34 @@ class FileArithmeticTests(unittest.TestCase):
     engine=fixtures.ArrayStatisticsTests.engine
     checked=fixtures.ArrayStatisticsTests.checked
 
+    def test_integer_fal_establishes_omitted_elements_in_each_mode(self):
+        def omit(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in range(3):
+                queue.remove(queue.find(f"Element[@Index='[{index}]']"))
+
+        for mode, dtype in (('ALL', 'DINT'), ('2', 'LINT'), ('INC', 'DINT')):
+            with self.subTest(mode=mode, dtype=dtype):
+                e = self.checked([f'XIC(StartPB)FAL(Ctl,?,?,{mode},Queue[Ctl.POS],Queue[Ctl.POS]*0+7);'],
+                                 dtype=dtype, length=3, queue=(0, 0, 0, 99), mutate=omit)
+                memory = e.memory
+                memory.write('StartPB', True)
+                e.step()
+                if mode == '2':
+                    self.assertEqual(memory.read('Queue'), [7, 7, None, 99])
+                    memory.write('StartPB', False)
+                    e.step()
+                elif mode == 'INC':
+                    self.assertEqual(memory.read('Queue'), [7, None, None, 99])
+                    for _ in range(2):
+                        memory.write('StartPB', False)
+                        e.step()
+                        memory.write('StartPB', True)
+                        e.step()
+                self.assertEqual(memory.read('Queue'), [7, 7, 7, 99])
+                self.assertEqual(memory.read('Ctl.POS'), 2)
+                self.assertTrue(memory.read('Ctl.DN'))
+
     def overflow(self,mode='ALL',*,rungs=None,mutate=None):
         return self.checked(rungs or [real_overflow_logic(mode)],dtype='REAL',length=3,
                             queue=(2,3e38,6,8,999),mutate=mutate)

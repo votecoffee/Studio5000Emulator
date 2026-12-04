@@ -110,13 +110,16 @@ class Extensions:
                 result = lreal_expressions.evaluate(expression, self.memory, scope, floating)
                 return result, narrow_real and floating.get('precision') == 'REAL'
             return
-        profile=wide_st.analyze(expression,self.memory,scope,dtype,consumer='CPT')
+        partial_integer = execute and numeric_storage.available(self.engine.project)
+        profile = wide_st.analyze(expression, self.memory, scope, dtype, consumer='CPT',
+                                  partial_integer_arithmetic=partial_integer)
         if profile is not None:
             if profile[1]!='number':raise ModelError('CPT requires a numeric expression result')
             if execute:
-                return wide_st.evaluate(expression, self.memory, scope, profile), False
+                return wide_st.evaluate(expression, self.memory, scope, profile,
+                                        partial_integer_arithmetic=partial_integer), False
         elif execute:
-            result = expression.evaluate(self.memory, scope, dtype)
+            result = expression.evaluate(self.memory, scope, dtype, partial_integer_arithmetic=partial_integer)
             return result, narrow_real and type(result) is float
         else:
             expression.validate(self.memory, scope, dtype)
