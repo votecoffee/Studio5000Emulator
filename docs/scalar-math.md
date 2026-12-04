@@ -217,6 +217,18 @@ The checked integer profile still requires the value if an input conversion
 could reject it. Floating-point arithmetic and the existing zero-divisor
 rules retain their operand requirements.
 
+## Integer MUL with an omitted factor
+
+A known integer zero in either source position determines the product when the
+other factor's saved value is omitted. This applies to a zero tag or a
+qualified integer literal. MUL validates both source addresses and the
+destination, writes zero, sets `S:Z`, clears `S:N` and `S:V`, and retains
+the rung's `S:C`.
+
+The floating-point and checked integer input-conversion profiles still require
+both factor values. They can encounter nonfinite values or failing conversions
+even when one factor is zero.
+
 ## Integer DIV with a zero divisor
 
 In the v35 5580 ladder profile, an enabled integer DIV with a zero divisor

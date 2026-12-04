@@ -1415,7 +1415,7 @@ class Engine:
         elif n in ("ADD", "SUB", "MUL", "DIV", "MOD", "AND", "OR", "XOR"):
             if p:
                 if n in integer_math.OMITTED_SOURCE_INSTRUCTIONS and scalar_math.available(self.project):
-                    x, y = integer_math.subtraction_or_remainder_sources(self.memory, n, a[:2], scope)
+                    x, y = integer_math.integer_binary_sources(self.memory, n, a[:2], scope)
                 else:
                     x, y = r(0), r(1)
                 if n in ("DIV", "MOD") and y == 0:

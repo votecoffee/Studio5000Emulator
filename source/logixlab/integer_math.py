@@ -17,7 +17,7 @@ WRAPPING_BINARY_INSTRUCTIONS = CARRY_INSTRUCTIONS | NARROWING_BINARY_INSTRUCTION
 SIGNED_UNARY_INSTRUCTIONS = frozenset(('ABS', 'NEG'))
 SIGNED_WRAP_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 NARROW_RESULT_TYPES = frozenset(('SINT', 'INT'))
-OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MOD'))
+OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MUL', 'MOD'))
 COMPARISONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
                'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
 INSTRUCTIONS = frozenset((*COMPARISONS, 'LIM', 'MOV', 'CLR', 'ADD', 'SUB', 'MUL',
@@ -264,7 +264,8 @@ def read_source(memory, ref, scope, *, radix=False, signed_dint=False):
     return typed[1] if typed is not None else memory.read(ref,scope)
 
 
-def subtraction_or_remainder_sources(memory, name, refs, scope, *, radix=False):
+def integer_binary_sources(memory, name, refs, scope, *, radix=False):
+    """Read operands for integer math that can sometimes resolve an omission."""
     left, right = refs
 
     def read(ref):
@@ -284,10 +285,15 @@ def subtraction_or_remainder_sources(memory, name, refs, scope, *, radix=False):
             if name == 'SUB' and address == other:
                 return 0, 0
             raise omitted from None
-        if name == 'MOD' and type(second) is int and abs(second) == 1:
+        if type(second) is int and (name == 'MUL' and second == 0 or name == 'MOD' and abs(second) == 1):
             return 0, second
         raise
-    return first, read(right)
+    try:
+        return first, read(right)
+    except UnknownValueError:
+        if name == 'MUL' and type(first) is int and first == 0 and memory.resolve(right, scope)[2] in INT_BITS:
+            return first, 0
+        raise
 
 
 def pattern_width(memory, ref, scope, *, radix=False):
@@ -360,7 +366,7 @@ def execute(engine, op, scope, dtype, *, radix=False):
     name = op.name
     sources = op.args if name in COMPARISONS or name == 'LIM' else op.args[:-1]
     if name in OMITTED_SOURCE_INSTRUCTIONS:
-        values = subtraction_or_remainder_sources(memory, name, sources, scope, radix=radix)
+        values = integer_binary_sources(memory, name, sources, scope, radix=radix)
     else:
         values = [read_source(memory, argument, scope, radix=radix, signed_dint=radix) for argument in sources]
     if name in COMPARISONS:

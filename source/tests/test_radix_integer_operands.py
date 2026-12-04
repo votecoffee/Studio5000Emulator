@@ -87,11 +87,12 @@ class RadixIntegerOperandTests(unittest.TestCase):
             for call in (f'ADD(Source,{token},Results[1]);',f'LIM(0L,Source,{token})OTE(RunLatch);'):
                 self.assertTrue(self.engine(['AFI()'+call]).blockers,(token,call))
 
-    def test_false_paths_defer_indices_and_zero_products_require_known_sources(self):
+    def test_false_paths_defer_indices_and_zero_products_require_valid_addresses(self):
         e=self.checked(['XIC(StartPB)MUL(Inputs[Index],16#0L,Results[Index]);'])
         e.memory.write('Index',999);e.step();e.memory.write('StartPB',True);self.fault(e,'outside bounds')
-        e.memory.write('Index',1);self.fault(e,'Unknown');e.memory.write('Inputs[1]',37);e.step()
+        e.memory.write('Index',1);e.step()
         self.assertEqual(e.memory.read('Results'),[None,0,None])
+        self.assertEqual(e.memory.read('Inputs'), [None] * 3)
         e=self.checked(['LIM(16#0L,Inputs[1],16#0L)OTE(RunLatch);']);self.fault(e,'Unknown')
 
     def test_reached_overflow_restores_previous_writes(self):

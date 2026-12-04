@@ -94,9 +94,13 @@ class TypedIntegerOperandTests(unittest.TestCase):
         e=self.checked(['XIC(StartPB)ADD(Inputs[Index],1L,Results[Index]);']);e.memory.write('Index',999);e.step();e.memory.write('StartPB',True);self.fault(e,'outside bounds');e.memory.write('Index',1);self.fault(e,'Unknown');e.memory.write('Inputs[1]',9007199254740993);e.step();self.assertEqual(e.memory.read('Results'),[None,9007199254740994,None])
         e=self.checked(['XIC(StartPB)EQU(Inputs[1],1L)OTE(RunLatch);']);e.memory.write('RunLatch',True);e.step();self.assertFalse(e.memory.read('RunLatch'));e.memory.write('StartPB',True);self.fault(e,'Unknown')
 
-    def test_zero_products_and_zero_width_limits_consume_all_required_sources(self):
-        for call in ('MUL(Inputs[1],0L,Results[1]);','LIM(1L,Inputs[1],1L)OTE(RunLatch);'):
-            e=self.checked([call]);self.fault(e,'Unknown')
+    def test_typed_integer_zero_product_resolves_but_singleton_limit_needs_value(self):
+        e = self.checked(['MUL(Inputs[1],0L,Results[1]);'])
+        e.step()
+        self.assertEqual(e.memory.read('Results'), [None, 0, None])
+        self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+        e = self.checked(['LIM(1L,Inputs[1],1L)OTE(RunLatch);'])
+        self.fault(e, 'Unknown')
 
     def test_alias_udt_members_and_overlapping_writes_preserve_exact_values(self):
         def fields(root):

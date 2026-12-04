@@ -77,8 +77,15 @@ class ArithmeticConstantTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before)
         e.memory.write('Inputs[1]',7);e.step();self.assertEqual(e.memory.read('Results'),[None,8,None])
 
-    def test_zero_constant_does_not_skip_unknown_tags(self):
-        for text in ('MUL(0,Inputs[0],Results[1]);','MUL(Inputs[0],0,Results[1]);','DIV(0,Inputs[0],Results[1]);','MOD(0,Inputs[0],Results[1]);'):
+    def test_zero_integer_factor_sets_only_the_selected_result(self):
+        for text in ('MUL(0,Inputs[0],Results[1]);', 'MUL(Inputs[0],0,Results[1]);'):
+            e = self.checked([text], source='DINT')
+            e.step()
+            self.assertEqual(e.memory.read('Results'), [None, 0, None])
+            self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
+    def test_zero_dividend_still_requires_a_known_divisor(self):
+        for text in ('DIV(0,Inputs[0],Results[1]);', 'MOD(0,Inputs[0],Results[1]);'):
             e=self.checked([text],source='DINT');before=self.snapshot(e)
             with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
             self.assertEqual(self.snapshot(e),before)

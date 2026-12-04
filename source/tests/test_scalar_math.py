@@ -80,6 +80,35 @@ class ScalarMathTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('Results'), [None, 0, None])
                 self.assertEqual(e.memory.read('Inputs'), [None] * 3)
 
+    def test_integer_zero_factor_from_live_tag_preserves_flags_and_fault_checks(self):
+        e = self.checked([
+            'XIC(StartPB)ADD(-1,1,SpeedCommand)MUL(Mask,Inputs[Index],Results[Index])'
+            'XIC(S:Z)XIC(S:C)XIO(S:N)XIO(S:V)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/Source);',
+        ])
+        memory = e.memory
+        memory.write('Index', 99)
+        memory.write('Mask', 0)
+        e.step()
+        self.assertEqual(memory.read('Results'), [None] * 3)
+        memory.write('StartPB', True)
+        for index, mask, source, error in ((99, 0, 4, 'outside bounds'),
+                                           (0, 0, 0, 'zero'),
+                                           (0, 1, 4, 'Unknown')):
+            with self.subTest(index=index, mask=mask, source=source):
+                memory.write('Index', index)
+                memory.write('Mask', mask)
+                memory.write('Source', source)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, error):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Mask', 0)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertEqual(memory.read('Results'), [0, None, None])
+        self.assertEqual(memory.read('Inputs'), [None] * 3)
+
     def test_unit_modulo_still_requires_declared_checked_input_narrowing(self):
         e = self.checked(['MOD(Inputs[0],1,Results[1]);'], source='LINT', dest='DINT')
         before = self.snapshot(e)
