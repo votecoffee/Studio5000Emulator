@@ -42,6 +42,22 @@ class ArraySortTests(unittest.TestCase):
         self.assertEqual(values,[-1.0,0.0,-0.0,1.0,999])
         self.assertEqual(math.copysign(1,values[1]),1);self.assertEqual(math.copysign(1,values[2]),-1)
 
+    def test_real_sort_orders_infinities_and_preserves_the_signs_of_zeros(self):
+        for language in ('RLL', 'ST'):
+            with self.subTest(language=language):
+                options = dict(dtype='REAL', length=6, queue=(31, 0, -0.0, 0.0, -3.5, 0, 1.5, 99))
+                e = (self.checked(['SRT(Queue[1],0,Ctl,?,?);'], **options) if language == 'RLL'
+                     else self.st('SRT(Queue[1],0,Ctl);', **options))
+                self.assertEqual(e.blockers, [])
+                m = e.memory
+                m.values['queue'][1] = math.inf
+                m.values['queue'][5] = -math.inf
+                e.step()
+                values = m.read('Queue')
+                self.assertEqual(values, [31, -math.inf, -3.5, -0.0, 0.0, 1.5, math.inf, 99])
+                self.assertEqual([math.copysign(1, x) for x in values[3:5]], [-1.0, 1.0])
+                self.assertTrue(m.read('Ctl.DN'))
+
     def test_selected_offset_preserves_prefix_and_suffix(self):
         e=self.checked(['SRT(Queue[1],0,Ctl,?,?);'],length=3,queue=(111,6,2,4,999))
         e.step();self.assertEqual(e.memory.read('Queue'),[111,2,4,6,999])
@@ -99,18 +115,23 @@ class ArraySortTests(unittest.TestCase):
         e.step()
         self.assertEqual(m.read('Queue'), [8, 6, 10, 4, 999])
 
-    def test_integer_extremes_pin_one_omitted_sort_value_and_keep_guards(self):
+    def test_integer_extremes_place_multiple_omitted_sort_values_and_keep_guards(self):
+        def omit(root):
+            self.omitted_singleton(root)
+            array = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            array.remove(array.find("Element[@Index='[4]']"))
+
         for dtype, minimum, maximum in (('SINT', -128, 127), ('INT', -32768, 32767),
                                        ('DINT', -(1 << 31), (1 << 31) - 1)):
             with self.subTest(dtype=dtype):
                 e = self.checked([
                     'XIC(StartPB)SRT(SortView[SortIndex],0,Ctl,?,?)OTE(RunLatch);',
                     'CPT(SpeedCommand,100/SpeedSetpoint);',
-                ], length=3, dtype=dtype, queue=(31, 0, maximum, minimum, 99), mutate=self.omitted_singleton)
+                ], length=6, dtype=dtype, queue=(31, 0, maximum, minimum, 0, minimum, maximum, 99), mutate=omit)
                 m = e.memory
                 m.write('SpeedSetpoint', 1)
                 e.step()
-                self.assertEqual(m.read('Queue'), [31, None, maximum, minimum, 99])
+                self.assertEqual(m.read('Queue'), [31, None, maximum, minimum, None, minimum, maximum, 99])
                 m.write('StartPB', True)
                 m.write('SortIndex', 1)
                 m.write('SpeedSetpoint', 0)
@@ -121,14 +142,14 @@ class ArraySortTests(unittest.TestCase):
 
                 m.write('SpeedSetpoint', 4)
                 e.step()
-                self.assertEqual(m.read('Queue'), [31, minimum, None, maximum, 99])
+                self.assertEqual(m.read('Queue'), [31, minimum, minimum, None, None, maximum, maximum, 99])
                 self.assertTrue(m.read('RunLatch'))
                 self.assertTrue(m.read('Ctl.EN'))
                 self.assertTrue(m.read('Ctl.DN'))
                 self.assertEqual(m.read('Ctl.POS'), 0)
 
     def test_integer_sort_still_faults_for_ambiguous_omitted_windows(self):
-        for interior, second in ((0, 127), (-128, None)):
+        for interior, second in ((0, 127), (0, None)):
             with self.subTest(interior=interior, second=second):
                 e = self.checked(['SRT(Queue[1],0,Ctl,?,?);'], length=3, dtype='SINT',
                                  queue=(31, 0, interior, 127, 99), mutate=self.omitted_singleton)
@@ -137,6 +158,14 @@ class ArraySortTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[1\]'):
                     e.step()
                 self.assertEqual((e.memory.values, e.scan_count, e.trace), before)
+
+    def test_all_omitted_integer_window_completes_and_retains_neighboring_values(self):
+        e = self.st('SRT(Queue[1],0,Ctl);', length=3, dtype='DINT')
+        self.assertEqual(e.blockers, [])
+        e.memory.values['queue'][1:4] = [None, None, None]
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [8, None, None, None, 999])
+        self.assertTrue(e.memory.read('Ctl.DN'))
 
     def test_st_sort_can_move_one_omitted_integer_after_repeated_minima(self):
         e = self.st('SRT(Queue[0],0,Ctl);', length=3, dtype='INT',
@@ -233,8 +262,8 @@ class ArraySortTests(unittest.TestCase):
         e=self.checked(['SRT(Queue[0],0,Ctl,?,?);'],length=4097,queue=(0,)*4097)
         with self.assertRaisesRegex(ModelError,'software limit'):e.step()
 
-    def test_unknown_and_nonfinite_data_roll_back_and_guards_are_not_read(self):
-        for value in (None,float('nan'),float('inf')):
+    def test_unknown_real_and_nan_roll_back_and_guards_are_not_read(self):
+        for value in (None,float('nan')):
             e=self.checked(['SRT(Queue[0],0,Ctl,?,?);'],dtype='REAL');e.memory.values['queue'][1]=value
             with self.assertRaises(ModelError):e.step()
             self.assertEqual(e.memory.read('Queue[0]'),8.0);self.assertFalse(e.memory.read('Ctl.DN'))

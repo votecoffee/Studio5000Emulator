@@ -32,21 +32,22 @@ def write_effects(memory, op, scope):
 
 def ordered_window(memory, key, paths, dtype):
     values = [memory.at(key, path, mutable=False) for path in paths]
-    if None in values:
-        if dtype in INT_BITS and values.count(None) == 1:
+    omitted = values.count(None)
+    if omitted:
+        if dtype in INT_BITS:
             minimum, maximum = integer_bounds(dtype)
             lower = sum(type(value) is int and value == minimum for value in values)
             upper = sum(type(value) is int and value == maximum for value in values)
-            if lower + upper == len(values) - 1:
-                # Any value of this type sorts between the same two groups.
-                return [minimum] * lower + [None] + [maximum] * upper
+            if lower + upper + omitted == len(values):
+                # Every possible omitted value sorts between the same two groups.
+                return [minimum] * lower + [None] * omitted + [maximum] * upper
         # Use the ordinary read path to report the required omitted address.
         values = list(memory.read_cells(key, paths))
 
     if any(type(value) not in (int, float) or dtype != 'REAL' and type(value) is not int
-           or not math.isfinite(value) for value in values):
-        raise ModelError('SRT requires known finite values of the declared numeric type')
-    return sorted(coerce(value, dtype) for value in values)
+           or math.isnan(value) for value in values):
+        raise ModelError('SRT requires orderable values of the declared numeric type')
+    return sorted(value if math.isinf(value) else coerce(value, dtype) for value in values)
 
 
 def execute(memory, op, power, scope):
@@ -87,7 +88,7 @@ def execute_st(memory, op, scope):
 
 def description():
     return dict(profile='v35-5580-whole-region-sort', instructions=['SRT'], languages=['RLL','ST'],
-                types=sorted(controls.NUMERIC), order='Ascending, integer values retain exact declared precision',
+                types=sorted(controls.NUMERIC), order='Ascending, including signed REAL infinities; NaN faults and integer values retain exact declared precision',
                 dimension_operand='Immediate 0..2 within source rank, including grouped unsuffixed DINT radix words',
                 ladder='Rising EN; held true retains array; false clears EN/DN and retains ER/POS',
                 structured_text='Three operands; each executed call performs false then true',
@@ -96,7 +97,7 @@ def description():
                 write_effects='Whole selected array member; enclosing parent arrays widened conservatively for FOR bounds/step; CONTROL EN/DN tracked separately',
                 position='Qualified POS zero retained; positive LEN, at most 4096 values in selected dimension/member',
                 singleton='LEN one can complete with an omitted element after checking the selected address.',
-                omitted_integer='A window with one omitted integer and only declared minimum/maximum values can be sorted without the missing value.',
+                omitted_integer='An integer window with omitted elements can sort when every known value equals the declared minimum or maximum.',
                 array_recovery='Reached subscripts or LEN beyond the selected dimension/member raise Type 4 Code 20 before sorting in whole-project ladder. A member overrun sets ER for the handler.',
                 cursor_recovery='In whole-project ladder, negative LEN/POS latches ER and raises Type 4 Code 21 before sorting',
                 prescan='No state initialization', native_math_status=False, native_fault_classification=False,

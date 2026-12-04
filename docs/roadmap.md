@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[SRT with omitted integers and signed REAL infinities](array-sort.md#supported-operation)
+orders omitted integers between known type extrema and places infinities at the ends of a REAL sort.
+
 [Direct integer FAL copies](file-arithmetic.md#direct-integer-copies)
 carry omitted values into destinations that cover the source type's entire range.
 
@@ -25,9 +28,6 @@ preserves exceptional bit patterns and fills complete elements from an omitted s
 
 [Integer AVE with omitted samples](array-statistics.md#integer-ave-with-omitted-samples)
 writes a mean when both ends of the omitted sample range round to the same valid result.
-
-[SRT with an omitted integer](array-sort.md#supported-operation)
-orders a window when all known values are the declared integer minimum or maximum.
 
 [Grouped DINT words in ladder FRD and TOD](numeric-conversions.md#grouped-dint-source-words)
 preserve the full pattern in FRD, use the signed numeric value in TOD and display the authored groups in the monitor.

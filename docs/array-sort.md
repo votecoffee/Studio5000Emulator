@@ -21,13 +21,18 @@ array and CONTROL must be writable. See [implementation](../source/logixlab/arra
 The qualified whole-region profile requires positive LEN and POS=0, with at
 most 4096 values inside the selected dimension/member. Sorting reads the
 resolved window before writing and journals its stores for rollback. Integer
-ordering uses the exact declared values. REAL values must be finite. With
-LEN=1, a valid selected element can stay unknown if its value was omitted
-from the export. With a longer SINT, INT or DINT window, one omitted element
-can be sorted when every known value is the declared type's minimum or
-maximum. For example, a SINT window of `[unknown, 127, -128]` sorts to
-`[-128, unknown, 127]`. All other longer windows require known values.
-The sort leaves guard elements and other rows, columns and members untouched.
+ordering uses the exact declared values. REAL ordering includes negative and
+positive infinity. A selected NaN faults because it has no numeric order,
+and equal values retain their order, including signed zeros.
+
+With LEN=1, a valid selected element can stay unknown if its value was
+omitted from the export. In a longer SINT, INT or DINT window, any number
+of omitted elements can remain unknown when every known value equals the
+type's minimum or maximum. For example, `[unknown, 127, -128, unknown]`
+sorts to `[-128, unknown, unknown, 127]`. A known value between the type's
+limits makes the positions of omitted values ambiguous and the scan faults.
+Longer REAL windows still require known values. The sort leaves guard
+elements and other rows, columns and members untouched.
 
 Prescan does not initialize state. Ladder executes on a rising EN condition;
 held true retains the array. A false rung clears EN/DN and retains ER/POS.
@@ -51,9 +56,9 @@ and clear ER to allow a retry. A reached negative
 LEN or POS raises [Type 4 Code 21](controller-handlers.md#recover-negative-sort-and-deviation-cursors)
 and sets ER before the handler runs. The array remains unchanged on a
 successful clear. Correct the cursor and clear ER to enable a later sort.
-Uncleared faults, other invalid cursors, required unknown values and nonfinite values
-use whole-advance rollback. Native partial writes and
-internal status/cursor behavior remain unqualified.
+Uncleared faults, other invalid cursors, required unknown values and NaNs
+use whole-advance rollback. Native exceptional-value ordering, partial writes
+and internal status/cursor behavior remain unqualified.
 [Alias/indirect and AOI array starts](sort-references.md) now execute. Wider/unsigned
 types and FBD forms remain unqualified. Numeric UDT array members and CONTROL
 aliases are supported; parent-array FOR effects are conservative.
