@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Matching REAL and LREAL FAL copies](file-arithmetic.md#matching-real-and-lreal-copies)
+preserve stored floating-point bits and omitted values across file modes.
+
 [Direct floating FSC comparisons](file-search.md#nan-and-infinity-in-direct-comparisons)
 evaluate NaN and signed infinity while preserving first-match order.
 

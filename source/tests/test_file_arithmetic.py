@@ -5,6 +5,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as E
 
 import test_array_statistics as fixtures
+from test_numeric_copy import tag
 from logixlab.model import ModelError
 
 
@@ -51,6 +52,98 @@ class FileArithmeticTests(unittest.TestCase):
                 self.assertEqual(memory.read('Queue'), [7, 7, 7, 99])
                 self.assertEqual(memory.read('Ctl.POS'), 2)
                 self.assertTrue(memory.read('Ctl.DN'))
+
+    def test_matching_float_copies_preserve_exact_images_in_each_mode(self):
+        for dtype, raw_type, width, patterns in (
+            ('REAL', 'DINT', 32, (0xff812345, 0x7fc12345, 0x7f800000, 0xff800000, 0x80000000)),
+            ('LREAL', 'LINT', 64, (0xfff0000000000123, 0x7ff8000000000009, 0x7ff0000000000000,
+                                 0xfff0000000000000, 0x8000000000000000)),
+        ):
+            images = [bits if bits < 1 << (width - 1) else bits - (1 << width) for bits in patterns]
+            count = len(images)
+
+            def add_views(root):
+                tags = root.find('./Controller/Tags')
+                tag(tags, 'Raw', raw_type, images, dims=(count,))
+                tag(tags, 'FloatValues', dtype, [0] * count, dims=(count,))
+                tag(tags, 'Observed', raw_type, [0] * count, dims=(count,))
+                E.SubElement(tags, 'Tag', Name='SourceView', TagType='Alias', AliasFor='FloatValues')
+
+            for mode in ('ALL', '2', 'INC'):
+                with self.subTest(dtype=dtype, mode=mode):
+                    e = self.checked([
+                        f'COP(Raw[0],FloatValues[0],{count});',
+                        f'XIC(StartPB)FAL(Ctl,?,?,{mode},Queue[Ctl.POS],SourceView[Ctl.POS]);',
+                        f'COP(Queue[0],Observed[0],{count});',
+                    ], dtype=dtype, length=count, queue=(0,) * count + (99,), mutate=add_views)
+                    m = e.memory
+                    e.step()
+                    m.write('StartPB', True)
+                    e.step()
+                    if mode == '2':
+                        self.assertEqual(m.read('Observed'), images[:2] + [0] * (count - 2))
+                        m.write('StartPB', False)
+                        e.step()
+                        e.step()
+                    elif mode == 'INC':
+                        for position in range(count - 1):
+                            e.step()
+                            self.assertEqual(m.read('Ctl.POS'), position)
+                            m.write('StartPB', False)
+                            e.step()
+                            m.write('StartPB', True)
+                            e.step()
+                    self.assertEqual(m.read('Observed'), images)
+                    self.assertEqual(m.read(f'Queue[{count}]'), 99.0)
+                    self.assertEqual(m.read('Ctl.POS'), count - 1)
+                    self.assertTrue(m.read('Ctl.DN'))
+
+    @staticmethod
+    def omit_float_sample(root):
+        tags = root.find('./Controller/Tags')
+        array = tag(tags, 'FloatValues', 'REAL', [0, 1.25, -3.5], dims=(3,)).find('Data/Array')
+        array.remove(array.find("Element[@Index='[0]']"))
+        tag(tags, 'Index', 'DINT', [0, 99, 2], dims=(3,))
+        E.SubElement(tags, 'Tag', Name='SourceView', TagType='Alias', AliasFor='FloatValues[Index[Ctl.POS]]')
+
+    def test_matching_float_copy_stores_omitted_values_after_address_validation(self):
+        e = self.checked([
+            'XIC(StartPB)FAL(Ctl,?,?,ALL,Queue[Ctl.POS],SourceView);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], dtype='REAL', length=3, queue=(17, 27, 37, 99), mutate=self.omit_float_sample)
+        m = e.memory
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        m.write('StartPB', True)
+        for failure in ('outside bounds', 'Unknown.*Index', 'zero'):
+            before = file_state(e)
+            with self.assertRaisesRegex(ModelError, failure):
+                e.step()
+            self.assertEqual(file_state(e), before)
+            if failure == 'outside bounds':
+                m.values['index'][1] = None
+            elif failure == 'Unknown.*Index':
+                m.write('Index[1]', 1)
+                m.write('SpeedSetpoint', 0)
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(m.read('Queue'), [None, 1.25, -3.5, 99.0])
+        self.assertTrue(m.read('Ctl.DN'))
+
+    def test_float_arithmetic_and_conversions_still_require_usable_values(self):
+        for dtype, source in (('REAL', 'FloatValues[Ctl.POS]+1'), ('LREAL', 'FloatValues[Ctl.POS]')):
+            with self.subTest(dtype=dtype, source=source):
+                e = self.checked([f'FAL(Ctl,?,?,ALL,Queue[Ctl.POS],{source});'],
+                                 dtype=dtype, length=3, mutate=self.omit_float_sample)
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*FloatValues'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
+                e.memory.values['floatvalues'][0] = float('inf')
+                before = file_state(e)
+                with self.assertRaisesRegex(ModelError, 'Nonfinite'):
+                    e.step()
+                self.assertEqual(file_state(e), before)
 
     def test_integer_fal_can_initialize_omitted_rows_with_an_all_ones_mask(self):
         e = self.checked(['FAL(Ctl,?,?,ALL,Queue[Ctl.POS],Queue[Ctl.POS] OR 65535);'],

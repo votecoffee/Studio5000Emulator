@@ -129,6 +129,27 @@ integration. Saved partial INC controls and ST/FBD FAL calls remain blocked.
 represented local operands with the same bounded expressions and modes.
 No private native edge state or target-specific fault behavior is fabricated.
 
+## Matching REAL and LREAL copies
+
+A FAL expression consisting of a single scalar tag reference copies its stored
+value when the source and destination are both REAL or both LREAL.
+
+```text
+FAL(Ctl,?,?,ALL,Output[Ctl.POS],Input[Ctl.POS]);
+```
+
+The copy preserves signed zero, infinities and NaN payloads. An omitted source
+element writes an unknown value to the destination. FAL still resolves both
+addresses on each reached iteration, and a bad or unknown subscript faults.
+ALL, numeric and INC retain sequential reads and writes and the existing
+scan rollback rules. Arithmetic and mixed-type conversions still require
+usable numeric inputs.
+
+The installed v35 help describes FAL array copies. Preservation of exceptional
+bit patterns and omitted values is documented here for the emulator.
+Native exceptional-value behavior remains unverified.
+[Rockwell FAL copy examples](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html)
+
 ## Binary64 expressions
 
 App `26.1105.172023` adds LREAL to ladder FAL in ALL, positive numeric

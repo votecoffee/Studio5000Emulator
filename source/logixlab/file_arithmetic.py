@@ -30,6 +30,17 @@ def destination(memory, op, scope):
 
 def calculate(engine,expression,scope,dtype,*,execute=False):
     memory = engine.memory
+    if dtype in ('REAL', 'LREAL') and expression.tree[0] == 'ref':
+        ref = expression.tree[1]
+        key, parts, source_type = memory.resolve(ref, scope)
+        if source_type == dtype:
+            value = memory.at(key, parts, mutable=False)
+            if value is not None and type(value) not in (int, float):
+                raise ModelError(f'FAL requires a numeric scalar source: {ref}')
+            if execute:
+                # Preserve stored bits, including signaling NaNs and omissions.
+                return coerce(value, dtype) if type(value) is int else value
+            return None
     temporal=time_values.expression_profile(expression,memory,scope,dtype,consumer='FAL')
     if temporal is not None:
         return time_values.evaluate_expression(expression,memory,scope,temporal) if execute else None
@@ -160,6 +171,7 @@ def description():
                     native_runtime_parity=False), expressions='Existing bounded CPT grammar including qualified integer FRD/TOD/SQR/power, destination-indexed per iteration',
                 wide_integer_result='A wide integer expression is evaluated in its existing source type, then range-checked against the integer destination for each reached iteration.',
                 narrow_integer_result='SINT/INT/DINT tag expressions still use DINT intermediates when the destination is LINT or an unsigned integer.',
+                direct_float_copy='A matching REAL or LREAL scalar reference copies the stored value as-is, including signed zero, infinity, NaN payloads and omitted values.',
                 omitted_integer_arithmetic='Direct omitted integer operands can resolve in subtraction, multiplication, modulo and power when the outcome is fixed.',
                 typed_integer_literals=dict(types=['LINT','UDINT','ULINT'],suffixes=['L/l','U/u','UL/ul/Ul/uL'],radix_bases=[2,8,16],
                     range='One matching numeric type or qualified mixed tags with literal type matching the common actual source type; check range with its unary sign before execution',
