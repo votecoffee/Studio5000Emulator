@@ -77,8 +77,47 @@ class RadixBCDTests(unittest.TestCase):
             self.assertEqual(e.memory.read('Results'), [None, expected, None])
             self.assertTrue(e.memory.read('RunLatch'))
 
+    def test_grouped_dint_words_feed_frd_as_bits_and_tod_as_signed_values(self):
+        for word in ('2#1111 1111 1111 1111 1111 1111 1111 1111',
+                     '8#37 777 777 777', '16#FFFF FFFF', '16#FFFFFFFF'):
+            with self.subTest(word=word):
+                e = self.checked([
+                    f'FRD({word},Decoded[1]);',
+                    f'TOD({word},Results[1])XIC(S:Z)XIC(S:V)OTE(RunLatch);',
+                    'TOD(16#FFFF FFFFU,Results[2]);',
+                ], dest='ULINT')
+                e.step()
+                self.assertEqual(e.memory.read('Decoded[1]'), 166666665)
+                self.assertEqual(e.memory.read('Results'), [None, 0, 0x4294967295])
+                self.assertTrue(e.memory.read('RunLatch'))
+
+        e = self.checked(['FRD(16#FF FF,Decoded[1]);', 'TOD(2#0110 0011,Results[1]);'])
+        e.step()
+        self.assertEqual(e.memory.read('Decoded[1]'), 16665)
+        self.assertEqual(e.memory.read('Results'), [None, 0x99, None])
+
+    def test_grouped_dint_words_keep_address_checks_and_rollback(self):
+        e = self.checked([
+            'XIC(StartPB)FRD(16#12 34,Results[Index]);',
+            'CPT(SpeedCommand,1/Mask);',
+        ])
+        m = e.memory
+        m.write('Mask', 1)
+        m.write('Index', 99)
+        e.step()
+        self.assertEqual(m.read('Results'), [None] * 3)
+        m.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        m.write('Index', 1)
+        m.write('Mask', 0)
+        self.fault(e, 'zero')
+        m.write('Mask', 1)
+        e.step()
+        self.assertEqual(m.read('Results'), [None, 1234, None])
+
     def test_invalid_digits_widths_grouping_and_suffixes_block_false_calls(self):
-        for token in ('16#100000000U','16#10000000000000000L','2#2UL','8#8L','16#FF U','16#FF_L','16#FFLU','-16#FFL'):
+        for token in ('16#100000000U','16#10000000000000000L','2#2UL','8#8L','16#FF U','16#FF_L','16#FFLU','-16#FFL',
+                      '16#1 0000 0000', '8#38 000', '2#1010 0112'):
             for op in ('FRD','TOD'):
                 self.assertTrue(self.engine([f'AFI(){op}({token},Results[1]);']).blockers,(op,token))
 

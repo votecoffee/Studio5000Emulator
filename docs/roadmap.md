@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Grouped DINT words in ladder FRD and TOD](numeric-conversions.md#grouped-dint-source-words)
+preserve the full pattern in FRD, use the signed numeric value in TOD and display the authored groups in the monitor.
+
 [DTR with a zero source and omitted mask](data-transition.md#values-faults-and-qualification)
 refreshes its reference during prescan and false scans and compares it normally on true rungs.
 

@@ -113,7 +113,8 @@ constants in CPT, CMP, FAL and FSC, with exact integer values and existing
 type checks. See [radix expressions](docs/ladder-wide-expressions.md#typed-radix-expressions).
 
 **Typed conversion constants** work in FRD, TOD and TRN. Ladder FRD/TOD also accept
-[binary/octal/hexadecimal L/U/UL sources](docs/numeric-conversions.md#typed-radix-bcd-sources). In **Conversion lab**,
+[binary/octal/hexadecimal L/U/UL sources](docs/numeric-conversions.md#typed-radix-bcd-sources)
+and [grouped DINT source words](docs/numeric-conversions.md#grouped-dint-source-words). In **Conversion lab**,
 enable `ImmediateConversions` and step to see a 16-digit BCD round trip and
 compare REAL and LREAL truncation. See [BCD conversions](docs/numeric-conversions.md#typed-source-immediates)
 and [LREAL truncation](docs/lreal-truncate.md).

@@ -1,6 +1,18 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs'),{join}=require('node:path');
 const {create}=require('../../web/logic-values.js');
+const {ladderWordRadix}=require('../../web/logic-view.js');
+
+test('v35 ladder BCD source words preserve grouping and display signed DINT values',()=>{
+  const reader=create([]);
+  for(const opcode of ['FRD','TOD']){
+    const source='16#FFFF FFFF';
+    const node={opcode,operands:[source,'Dest']};
+    const read=(ref,processor)=>reader.read(ref,{bcdRadix:ref===source,dintRadix:ladderWordRadix(node,ref,'35',processor)});
+    assert.deepEqual(read(source,'1756-L85E'),{name:source,type:'DINT radix literal',value:'-1'});
+    assert.equal(read(source,'1756-L75'),null);
+  }
+});
 
 test('typed radix BCD sources retain declared numeric values and signs',()=>{
   const reader=create([]);

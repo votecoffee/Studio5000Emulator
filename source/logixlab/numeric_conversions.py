@@ -1,6 +1,6 @@
 """Bounded 8/16/32/64-bit BCD conversions and INT/DINT byte order for v35 5580."""
 from .bit_transfer import unsigned
-from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, pattern, pattern_width, read_source
+from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, dint_radix, pattern_width, read_source
 from .model import INT_BITS, ModelError, UnknownValueError
 
 INSTRUCTIONS = frozenset(('FRD', 'TOD', 'SWPB'))
@@ -28,7 +28,7 @@ def validate(memory, op, scope):
         if op.args[1].upper() not in ORDERS:
             raise ModelError('SWPB order must be REVERSE, WORD or HIGHLOW')
         return 16 if stype == 'INT' else 32
-    width = pattern_width(memory, source, scope, radix=True)
+    width = 32 if dint_radix(source) is not None else pattern_width(memory, source, scope, radix=True)
     if op.name == 'FRD':
         if dtype not in INT_BITS:
             raise ModelError('FRD requires an integer packed source and integer destination')
@@ -71,18 +71,19 @@ def execute(memory, op, power, scope):
     width = validate(memory, op, scope)
     source, dest = op.args[0], op.args[-1]
     overflow = False
+    if op.name != 'SWPB':
+        value = read_source(memory, source, scope, radix=True, signed_dint=True)
+        if type(value) is not int:
+            raise ModelError(f'{op.name} source requires an integer value')
     if op.name == 'FRD':
         # v35 explicitly defines weighted hex nibbles, including A..F.
-        result = from_bcd(pattern(memory, source, scope, width, radix=True), width)
+        result = from_bcd(value, width)
         dtype = scalar(memory, dest, scope)
         if can_narrow_dint_result(dtype, result):
             stored = bit_value(result, dtype)
             overflow = stored != result
             result = stored
     elif op.name == 'TOD':
-        value = read_source(memory, source, scope, radix=True)
-        if type(value) is not int:
-            raise ModelError('TOD source requires an integer value')
         dtype = scalar(memory, dest, scope)
         maximum = BCD_MAXIMUM[dtype]
         # The v35 table lists 99,999,999 as the upper clamp threshold for
@@ -130,7 +131,7 @@ def description():
                 tod_range='Nonnegative integer input: 0..99 (8-bit), 0..9999 (16-bit), 0..99999999 (32-bit), 0..9999999999999999 (64-bit); exact packed destination bits',
                 tod_overflow='Ladder TOD clamps negative input to zero. Input above 99,999,999 clamps byte, word and DINT-width destinations to packed nines. LINT/ULINT clamp above 9,999,999,999,999,999.',
                 bcd_status='Ladder TOD and FRD set S:N and S:Z from the stored result. TOD clamping and FRD signed narrowing set S:V and can set the task S:MINOR with ReportMinorOverflow.',
-                immediates='FRD/TOD accept decimal and typed radix L/U/UL sources alongside bounded DINT and unsuffixed 32-bit patterns',
+                immediates='FRD/TOD accept grouped unsuffixed DINT words, bounded decimals and typed radix L/U/UL sources. FRD reads every bit of the declared pattern and TOD uses the signed or unsigned numeric value.',
                 typed_immediates='FRD decodes the declared 32/64-bit pattern; TOD packs the exact numeric value within destination capacity',
                 typed_radix=dict(bases=[2,8,16],types=['LINT','UDINT','ULINT'],
                     selection='Declared 32/64-bit source pattern for FRD; exact numeric source value for TOD',

@@ -192,6 +192,23 @@ decodes to ImmediateByteDecoded (99). Set ImmediateLateDivisor to zero for
 rollback after every conversion; restore one to retry. Existing indexed guards
 and REAL/LREAL truncation examples retain their behavior.
 
+### Grouped DINT source words
+
+In the v35 ControlLogix 5580 ladder profile, unsuffixed binary, octal and
+hexadecimal words in FRD and TOD accept spaces between digit groups. Short
+words zero-fill to 32 bits. An unsuffixed word with bit 31 set has a
+negative DINT value. [Rockwell immediate values](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-00/contents-ditamap/immediate-values.html)
+
+`FRD(16#FFFF FFFF,Result)` decodes the eight nibbles and yields 166666665.
+`TOD(16#FFFF FFFF,Packed)` uses the DINT value -1 and applies the
+negative-input clamp to zero. An attached `U` suffix makes the same word
+a UDINT value of 4294967295. The ladder monitor preserves the authored
+grouping and displays the immediate's numeric value.
+
+False and prescan paths skip live destination indices. Enabled calls still
+validate the selected destination and apply the existing result and status
+rules. Native instruction acceptance remains unverified.
+
 ## Byte orders
 
 SWPB sources require INT or DINT tags. INT destinations may be INT or DINT;
