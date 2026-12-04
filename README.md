@@ -819,8 +819,9 @@ The [FAL and FSC numeric mode](docs/file-incremental.md#mode-comparison) accepts
 grouped radix counts such as `16#0000 0002` for two elements per scan.
 
 [File sorting](docs/array-sort.md) adds SRT in ladder and Structured Text, with
-exact integer ordering and selected array dimensions. A one-element sort can
-complete when its saved element is omitted. **Stats lab** demonstrates
+exact integer ordering and selected array dimensions. SRT can sort around one
+omitted integer when the other values are the type's minimum or maximum.
+A one-element sort can also keep an omitted value. **Stats lab** demonstrates
 ladder enable edges and ST sorting on each executed call. [Sorting references
 and AOIs](docs/sort-references.md) add alias/indirect starts, one/two/three-dimensional
 InOut/local arrays and conservative ST FOR write protection. Choose **AOI sort lab**

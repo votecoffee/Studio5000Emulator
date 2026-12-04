@@ -23,7 +23,10 @@ most 4096 values inside the selected dimension/member. Sorting reads the
 resolved window before writing and journals its stores for rollback. Integer
 ordering uses the exact declared values. REAL values must be finite. With
 LEN=1, a valid selected element can stay unknown if its value was omitted
-from the export. With a longer window, every selected value must be known.
+from the export. With a longer SINT, INT or DINT window, one omitted element
+can be sorted when every known value is the declared type's minimum or
+maximum. For example, a SINT window of `[unknown, 127, -128]` sorts to
+`[-128, unknown, 127]`. All other longer windows require known values.
 The sort leaves guard elements and other rows, columns and members untouched.
 
 Prescan does not initialize state. Ladder executes on a rising EN condition;

@@ -2,8 +2,8 @@
 import math
 
 from . import array_statistics as geometry, control_operations as controls
-from .integer_math import CONTROLLERS
-from .model import ModelError, coerce
+from .integer_math import CONTROLLERS, integer_bounds
+from .model import INT_BITS, ModelError, coerce
 
 INSTRUCTIONS = frozenset(('SRT',))
 
@@ -30,6 +30,25 @@ def write_effects(memory, op, scope):
     return [(key, prefix), (ck, cp + ['EN']), (ck, cp + ['DN'])]
 
 
+def ordered_window(memory, key, paths, dtype):
+    values = [memory.at(key, path, mutable=False) for path in paths]
+    if None in values:
+        if dtype in INT_BITS and values.count(None) == 1:
+            minimum, maximum = integer_bounds(dtype)
+            lower = sum(type(value) is int and value == minimum for value in values)
+            upper = sum(type(value) is int and value == maximum for value in values)
+            if lower + upper == len(values) - 1:
+                # Any value of this type sorts between the same two groups.
+                return [minimum] * lower + [None] + [maximum] * upper
+        # Use the ordinary read path to report the required omitted address.
+        values = list(memory.read_cells(key, paths))
+
+    if any(type(value) not in (int, float) or dtype != 'REAL' and type(value) is not int
+           or not math.isfinite(value) for value in values):
+        raise ModelError('SRT requires known finite values of the declared numeric type')
+    return sorted(coerce(value, dtype) for value in values)
+
+
 def execute(memory, op, power, scope):
     validate(memory, op, scope)
     ck, cp, control_type = memory.check_writable(op.args[2], scope)
@@ -53,12 +72,7 @@ def execute(memory, op, power, scope):
         raise
     # A single omitted element is already in its only possible position.
     if length > 1 or memory.at(key, paths[0], mutable=False) is not None:
-        values = list(memory.read_cells(key, paths))
-        if any(type(value) not in (int, float) or dtype != 'REAL' and type(value) is not int
-               or not math.isfinite(value) for value in values):
-            raise ModelError('SRT requires known finite values of the declared numeric type')
-        values = sorted(coerce(value, dtype) for value in values)
-        for path, value in zip(paths, values):
+        for path, value in zip(paths, ordered_window(memory, key, paths, dtype)):
             memory.store(key, path, value)
     # The qualified whole-region profile retains POS=0; native internal sort
     # cursor/partial-position behavior is deliberately not inferred.
@@ -82,6 +96,7 @@ def description():
                 write_effects='Whole selected array member; enclosing parent arrays widened conservatively for FOR bounds/step; CONTROL EN/DN tracked separately',
                 position='Qualified POS zero retained; positive LEN, at most 4096 values in selected dimension/member',
                 singleton='LEN one can complete with an omitted element after checking the selected address.',
+                omitted_integer='A window with one omitted integer and only declared minimum/maximum values can be sorted without the missing value.',
                 array_recovery='Reached subscripts or LEN beyond the selected dimension/member raise Type 4 Code 20 before sorting in whole-project ladder. A member overrun sets ER for the handler.',
                 cursor_recovery='In whole-project ladder, negative LEN/POS latches ER and raises Type 4 Code 21 before sorting',
                 prescan='No state initialization', native_math_status=False, native_fault_classification=False,

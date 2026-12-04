@@ -99,6 +99,54 @@ class ArraySortTests(unittest.TestCase):
         e.step()
         self.assertEqual(m.read('Queue'), [8, 6, 10, 4, 999])
 
+    def test_integer_extremes_pin_one_omitted_sort_value_and_keep_guards(self):
+        for dtype, minimum, maximum in (('SINT', -128, 127), ('INT', -32768, 32767),
+                                       ('DINT', -(1 << 31), (1 << 31) - 1)):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'XIC(StartPB)SRT(SortView[SortIndex],0,Ctl,?,?)OTE(RunLatch);',
+                    'CPT(SpeedCommand,100/SpeedSetpoint);',
+                ], length=3, dtype=dtype, queue=(31, 0, maximum, minimum, 99), mutate=self.omitted_singleton)
+                m = e.memory
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                self.assertEqual(m.read('Queue'), [31, None, maximum, minimum, 99])
+                m.write('StartPB', True)
+                m.write('SortIndex', 1)
+                m.write('SpeedSetpoint', 0)
+                before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+                with self.assertRaisesRegex(ModelError, 'zero'):
+                    e.step()
+                self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+
+                m.write('SpeedSetpoint', 4)
+                e.step()
+                self.assertEqual(m.read('Queue'), [31, minimum, None, maximum, 99])
+                self.assertTrue(m.read('RunLatch'))
+                self.assertTrue(m.read('Ctl.EN'))
+                self.assertTrue(m.read('Ctl.DN'))
+                self.assertEqual(m.read('Ctl.POS'), 0)
+
+    def test_integer_sort_still_faults_for_ambiguous_omitted_windows(self):
+        for interior, second in ((0, 127), (-128, None)):
+            with self.subTest(interior=interior, second=second):
+                e = self.checked(['SRT(Queue[1],0,Ctl,?,?);'], length=3, dtype='SINT',
+                                 queue=(31, 0, interior, 127, 99), mutate=self.omitted_singleton)
+                e.memory.values['queue'][3] = second
+                before = copy.deepcopy((e.memory.values, e.scan_count, e.trace))
+                with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[1\]'):
+                    e.step()
+                self.assertEqual((e.memory.values, e.scan_count, e.trace), before)
+
+    def test_st_sort_can_move_one_omitted_integer_after_repeated_minima(self):
+        e = self.st('SRT(Queue[0],0,Ctl);', length=3, dtype='INT',
+                    queue=(0, -32768, -32768, 11, 99))
+        self.assertEqual(e.blockers, [])
+        e.memory.values['queue'][0] = None
+        e.step()
+        self.assertEqual(e.memory.read('Queue'), [-32768, -32768, None, 11, 99])
+        self.assertTrue(e.memory.read('Ctl.DN'))
+
     def test_st_singleton_keeps_omitted_real_and_still_checks_a_longer_window(self):
         e = self.st('SRT(Queue[1],0,Ctl);', length=1, dtype='REAL')
         self.assertEqual(e.blockers, [])
