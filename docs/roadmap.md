@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer AVE with omitted samples](array-statistics.md#integer-ave-with-omitted-samples)
+writes a mean when both ends of the omitted sample range round to the same valid result.
+
 [SRT with an omitted integer](array-sort.md#supported-operation)
 orders a window when all known values are the declared integer minimum or maximum.
 

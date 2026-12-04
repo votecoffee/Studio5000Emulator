@@ -2,8 +2,8 @@
 import math
 
 from . import control_operations as controls
-from .integer_math import CONTROLLERS, dint_radix
-from .model import ArrayBoundsError, ModelError, literal
+from .integer_math import CONTROLLERS, dint_radix, integer_bounds
+from .model import ArrayBoundsError, INT_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real
 
 INSTRUCTIONS = frozenset(('AVE', 'STD'))
@@ -97,6 +97,7 @@ def destination(memory, op, scope, key, prefix):
     ck, cp, _ = memory.resolve(op.args[3], scope)
     if dk == ck and dp[:len(cp)] == cp:
         raise ModelError('Statistics destination must not overlap its CONTROL record')
+    return dtype
 
 
 def prescan(memory, op, scope):
@@ -119,6 +120,23 @@ def average(values):
         return real(total / len(values)), None
     except ModelError:
         return None, position
+
+
+def average_with_omitted_integers(memory, key, paths, source_type, result_type):
+    values = [memory.at(key, path, mutable=False) for path in paths]
+    # Float32 accumulation in the same order and integer rounding are monotone.
+    # All missing samples can vary independently between these two completions.
+    bounds = []
+    try:
+        for limit in integer_bounds(source_type):
+            result, overflow_position = average([real(limit if value is None else value) for value in values])
+            if overflow_position is not None:
+                return None
+            bounds.append(coerce(result, result_type))
+    except ModelError:
+        return None
+    low, high = bounds
+    return low if low == high else None
 
 
 def standard_deviation(values):
@@ -158,16 +176,25 @@ def execute(memory, op, power, scope):
     if length < (2 if op.name == 'STD' else 1):
         raise ModelError('AVE requires at least one element; sample STD requires at least two')
     try:
-        key, paths, prefix, _ = region(memory, op, scope, length, references=True)
+        key, paths, prefix, source_type = region(memory, op, scope, length, references=True)
     except StatisticsExtentError as error:
         # Retain live result-address checks before changing the CONTROL record.
         destination(memory,op,scope,error.key,error.prefix)
         controls.store_fields(memory, ck, cp, obj, dict(EN=True, DN=False, ER=True, POS=error.position))
         return True
-    destination(memory,op,scope,key,prefix)
-    values = [real(value) for value in memory.read_cells(key, paths)]
-    calculate = standard_deviation if op.name == 'STD' else average
-    result, overflow_position = calculate(values)
+    result_type = destination(memory, op, scope, key, prefix)
+    try:
+        values = [real(value) for value in memory.read_cells(key, paths)]
+    except UnknownValueError:
+        if source_type not in INT_BITS or result_type not in INT_BITS:
+            raise
+        result = average_with_omitted_integers(memory, key, paths, source_type, result_type)
+        if result is None:
+            raise
+        overflow_position = None
+    else:
+        calculate = standard_deviation if op.name == 'STD' else average
+        result, overflow_position = calculate(values)
     if overflow_position is not None:
         controls.store_fields(memory, ck, cp, obj, dict(EN=True, DN=False, ER=True, POS=overflow_position))
         return True
@@ -181,6 +208,7 @@ def description():
                 source_types=sorted(controls.NUMERIC), destination='AVE: SINT/INT/DINT/REAL; STD: REAL',
                 destinations={'AVE':sorted(controls.NUMERIC),'STD':['REAL']}, max_elements=controls.MAX_ELEMENTS,
                 integer_ave='Float32 mean rounded to nearest integer, ties to even; rounded range errors roll back the advance',
+                omitted_integer_ave='An integer AVE can complete if the minimum and maximum completions of omitted integer samples give the same valid rounded result.',
                 ave_errors='Float32 calculation overflow or a selected-dimension range overrun latches EN/ER, clears DN, records the failing offset in POS and retains the result. False retains errors, CONTROL RES rearms.',
                 std_overflow='Finite-sample float32 calculation overflow latches EN/ER, clears DN, records the failing sample offset in POS and retains the result; false/RES rearms',
                 std_extent='LEN beyond the selected dimension latches EN/ER, clears DN and records the first unavailable offset in POS before reading samples. The result is preserved.',

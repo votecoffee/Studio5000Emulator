@@ -135,6 +135,65 @@ class StatisticsOperandTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(self.snapshot(e), before); e.memory.write('Queue[1]', 127); e.step(); self.assertEqual(e.memory.read('IntegerResults')[1], 127)
 
+    def test_integer_average_resolves_an_omitted_sample_at_the_rounding_boundary(self):
+        def omit_sample(root):
+            array = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            array.remove(array.find("Element[@Index='[137]']"))
+
+        e = self.checked([
+            'XIC(StartPB)AVE(Queue[1],0,IntegerResults[ResultIndex],Ctl,?,?);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], dtype='SINT', length=255, queue=(31,) + (0,) * 256 + (99,), mutate=omit_sample)
+        m = e.memory
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(m.read('IntegerResults'), [None] * 3)
+        m.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        m.write('ResultIndex', 1)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[137\]'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        m.write('Ctl.LEN', 256)
+        m.write('SpeedSetpoint', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(m.read('IntegerResults'), [None, 0, None])
+        self.assertEqual([m.read('Ctl.' + field) for field in ('EN', 'DN', 'ER', 'POS')],
+                         [True, True, False, 256])
+        self.assertEqual(m.read('Queue'), [31] + [0] * 136 + [None] + [0] * 119 + [99])
+
+    def test_integer_average_checks_independent_omissions_and_requires_integer_source(self):
+        def omit_samples(root):
+            array = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in (17, 301):
+                array.remove(array.find(f"Element[@Index='[{index}]']"))
+
+        call = 'AVE(Queue[0],0,IntegerResults[1],Ctl,?,?);'
+        for dtype in ('SINT', 'REAL'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([call], dtype=dtype, length=1024, queue=(1,) * 1024, mutate=omit_samples)
+                if dtype == 'REAL':
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, r'Unknown.*Queue\[17\]'):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                else:
+                    e.step()
+                    self.assertEqual(e.memory.read('IntegerResults'), [None, 1, None])
+                    self.assertIsNone(e.memory.read('Queue')[17])
+                    self.assertIsNone(e.memory.read('Queue')[301])
+
     def test_alias_results_and_constant_sources_keep_canonical_storage(self):
         def aliases(root):
             tags = root.find('./Controller/Tags'); tags.find('Tag[@Name="Queue"]').set('Constant', 'true')

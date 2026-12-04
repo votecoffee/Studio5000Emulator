@@ -33,7 +33,7 @@ consumption, dimension, binding and rollback rules.
 
 The emulator reads samples from the resolved array window without building a
 tag reference for each value. Shape checks do not snapshot the read-only
-source for rollback. A missing selected value still reports its address.
+source for rollback. A required omitted value reports its address.
 
 AVE requires at least one value and calculates the mean. STD requires at least
 two and calculates sample deviation: `sqrt(sum((x-mean)^2)/(N-1))`. This follows
@@ -53,6 +53,20 @@ mean of 0.5 and an integer result of 0; an exact integer sum would differ.
 A one-element DINT source of 2147483647 first rounds to 2147483648, so a DINT
 result fails its range check. Wider intermediates and native precision remain
 unqualified. STD is not widened by the integer AVE profile.
+
+### Integer AVE with omitted samples
+
+For a SINT, INT or DINT source and an integer destination, AVE can complete
+when the omitted samples cannot change the rounded mean. It evaluates two
+completions in the usual float32 accumulation order, using the source type's
+minimum for every omitted sample in one and its maximum in the other.
+Both must round to the same value and fit the destination.
+
+For a 256-element SINT window with 255 zeros and one omitted sample, the
+possible mean ranges from -0.5 to 127/256. Both endpoints round to zero.
+With 255 elements, the minimum mean rounds to -1 and the sample is required.
+AVE leaves source samples untouched. REAL sources or results and STD still
+require their selected samples.
 
 ## AVE error latches
 
