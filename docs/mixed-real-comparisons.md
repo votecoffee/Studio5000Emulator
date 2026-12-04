@@ -60,9 +60,9 @@ values/coils, task progress/timing and warm AOI local/external state and binding
 Native numerical, math-status, fault and lifecycle equivalence remain unverified.
 
 [Omitted integer operands](numeric-comparisons.md#mixed-floating-comparisons-with-omitted-integers)
-can be resolved in a direct relation when every allowed integer gives the same
-result after promotion. A known NaN can also determine the result of a direct
-relation or LIM with omitted operands.
+can be resolved in a direct relation or LIM when every allowed integer gives
+the same result after promotion. A known NaN can also determine the result
+with omitted operands.
 
 Open **Integer lab**, set RealCompareIndex to 1, enable RealCompareEnabled and
 Step. Eq/Le/Ge are true and Ne/Lt/Gt false after the DINT conversion above.

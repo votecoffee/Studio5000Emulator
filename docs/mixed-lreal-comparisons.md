@@ -53,8 +53,8 @@ lifecycle and bit-for-bit numerical equivalence remain unverified.
 Structural preflight checks declared types, scalar shapes, references and static
 bounds without saved values or dynamic indices. False rungs and prescan skip live
 comparison operands. Downstream OTEs still receive false rung power. True calls
-validate all addresses and consume required values. A direct relation can
-resolve an [omitted integer operand](numeric-comparisons.md#mixed-floating-comparisons-with-omitted-integers)
+validate all addresses and consume required values. A direct relation or LIM can
+resolve one [omitted integer operand](numeric-comparisons.md#mixed-floating-comparisons-with-omitted-integers)
 when every allowed integer gives the same result after promotion. A known NaN
 can determine a direct relation or LIM with omitted operands. Aliases, UDT
 members, selected elements and existing AOI bindings retain their rules.

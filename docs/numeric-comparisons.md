@@ -65,8 +65,18 @@ Ordering compares both ends of the declared range after promotion. For
 example, the ULINT maximum rounds to 2^64 in both precisions, so a strict
 comparison against that endpoint still needs the saved value. Equality and
 inequality also check whether the known operand is an integer-valued float
-within the promoted range. Floating LIM still requires all operand values
-unless a known NaN determines the result.
+within the promoted range.
+
+### Floating LIM with an omitted integer
+
+LIM can use the declared integer range with one omitted Low, Test, or High
+operand and two known operands. It checks the order of promoted values at
+both known boundaries, including equality, before deciding the result.
+For an omitted SINT Count, `LIM(0.25,Count,0.75)` is false and
+`LIM(0.75,Count,0.25)` is true because no SINT promotes into the gap.
+`LIM(0.75,Count,-0.5)` still needs the saved value because zero falls in the
+gap. Live indices must resolve, and the scan rolls back if the outcome
+depends on the omitted value.
 [Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
 
 ## Mixed integer ordering and limits
@@ -284,5 +294,6 @@ cell's range always returns false. Aliases and live indices follow the same
 rules. Unresolved addresses and comparisons that could change with the
 omitted values roll back the advance.
 
-Floating-point LIM has a separate [NaN rule](#nan-and-infinity).
+Floating-point LIM also handles [one omitted integer](#floating-lim-with-an-omitted-integer)
+or a [known NaN](#nan-and-infinity).
 The omitted-value behavior is part of the emulator's software model.

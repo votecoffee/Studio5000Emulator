@@ -354,8 +354,11 @@ def floating_comparison(memory, op, scope, dtype):
         return op.name == 'NEQ'
     if omitted is not None:
         index, source_type, error = omitted
-        if op.name in RELATIONS and source_type in INT_BITS and values[1 - index] is not None:
-            result = floating_relation_from_integer_bounds(RELATIONS[op.name], values, index, source_type, dtype)
+        if source_type in INT_BITS and values.count(None) == 1:
+            if op.name == 'LIM':
+                result = floating_limit_from_integer_bounds(values, index, source_type, dtype)
+            else:
+                result = floating_relation_from_integer_bounds(RELATIONS[op.name], values, index, source_type, dtype)
             if result is not None:
                 return result
         raise error
@@ -376,13 +379,44 @@ def floating_relation_from_integer_bounds(compare, values, index, source_type, d
     return ordering_from_endpoints(compare, values, index, low, high)
 
 
+def floating_limit_from_integer_bounds(values, index, source_type, dtype):
+    minimum, maximum = integer_bounds(source_type)
+    first, last = (convert(bound, source_type, dtype) for bound in (minimum, maximum))
+    candidate = values.copy()
+
+    def result_at(value):
+        candidate[index] = value
+        return within_limits(*candidate)
+
+    expected = result_at(first)
+    if result_at(last) != expected:
+        return None
+
+    # LIM is constant between the two known operands and may change at equality.
+    # Promotion is monotone. Check the first integer in each new ordering region.
+    for boundary in (value for value in values if value is not None):
+        for compare in (operator.ge, operator.gt):
+            if compare(first, boundary) or not compare(last, boundary):
+                continue
+            low, high = minimum + 1, maximum
+            while low < high:
+                mid = (low + high) // 2
+                if compare(convert(mid, source_type, dtype), boundary):
+                    high = mid
+                else:
+                    low = mid + 1
+            if result_at(convert(low, source_type, dtype)) != expected:
+                return None
+    return expected
+
+
 def description(project):
     return dict(available=available(project), profile='v35-5580-lazy-numeric-comparisons',
                 language='RLL', instructions=sorted(INSTRUCTIONS),
                 selection='Structural preflight; false/prescan skip saved values and dynamic indices; true calls check addresses and required operands',
                 floating_exceptions=dict(instructions=sorted((*RELATIONS, 'CMP', 'LIM', *FLOAT_PREDICATES)),
                     relations='NEQ is true with either operand NaN. Other relations and LIM are false with any NaN.',
-                    omitted_operands='A known NaN determines a direct relation or LIM. A direct relation can also use the promoted range of one omitted integer operand. Every operand address remains required.',
+                    omitted_operands='A known NaN determines a direct relation or LIM. Both can also use the promoted range of one omitted integer operand. Every operand address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
                     cmp_relations='REAL and LREAL tags can supply exceptional values as direct relation operands inside CMP.',

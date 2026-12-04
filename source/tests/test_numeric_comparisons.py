@@ -244,7 +244,7 @@ class NumericComparisonTests(unittest.TestCase):
         cases = (
             ('-1', '1', 0, True), ('1', '-1', 0, False),
             ('127', '127', 127, True), ('128', '-128', -128, True),
-            ('-128.0', '127.0', -128, True),
+            ('-127.0', '127.0', -128, False),
         )
         for low, high, value, expected in cases:
             with self.subTest(low=low, high=high):
@@ -511,6 +511,73 @@ class NumericComparisonTests(unittest.TestCase):
         memory.write('Mask', 1)
         with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
             e.step()
+        memory.write('Values[0]', 0)
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+
+    def test_floating_lim_decides_normal_and_reversed_bounds_for_one_omitted_integer(self):
+        cases = (
+            (('-128.0', 'Values[0]', '127.0'), True),
+            (('128.0', 'Values[0]', '-129.0'), False),
+            (('0.25', 'Values[0]', '0.75'), False),
+            (('0.75', 'Values[0]', '0.25'), True),
+            (('Values[0]', '128.0', '129.0'), True),
+            (('Values[0]', '128.0', '127.0'), False),
+            (('Values[0]', '0.25', '0.75'), True),
+            (('Values[0]', '0.75', '0.25'), False),
+            (('128.0', '129.0', 'Values[0]'), True),
+            (('128.0', '127.5', 'Values[0]'), False),
+            (('0.25', '0.75', 'Values[0]'), True),
+            (('0.75', '0.25', 'Values[0]'), False),
+        )
+        for suffix in ('', 'L'):
+            for args, expected in cases:
+                operands = ','.join(arg if arg.startswith('Values') else arg + suffix for arg in args)
+                with self.subTest(operands=operands):
+                    e = self.checked([f'LIM({operands})OTE(RunLatch);'], types=('SINT', 'DINT', 'DINT'))
+                    e.memory.write('RunLatch', not expected)
+                    e.step()
+                    self.assertIs(e.memory.read('RunLatch'), expected)
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_floating_lim_requires_value_at_a_rounded_wide_endpoint(self):
+        for suffix in ('', 'L'):
+            edge = '18446744073709551616.0' + suffix
+            with self.subTest(precision=suffix or 'REAL'):
+                e = self.checked([f'LIM({edge},Values[0],{edge})OTE(RunLatch);'],
+                                 types=('ULINT', 'DINT', 'DINT'))
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+                e.memory.write('Values[0]', (1 << 64) - 1)
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+
+    def test_floating_lim_checks_live_addresses_and_interior_values(self):
+        e = self.checked(['XIC(StartPB)LIM(0.75L,Values[Index],Mask)OTE(RunLatch);',
+                          'CPT(SpeedCommand,100/Dest);'],
+                         types=('SINT', 'LREAL', 'DINT'), values=(0, 0.5, 4))
+        memory = e.memory
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        for index, divisor, message in ((99, 4, 'outside bounds'), (0, 0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('Index', index)
+                memory.write('Dest', divisor)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Dest', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        memory.write('Mask', -0.5)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
         memory.write('Values[0]', 0)
         e.step()
         self.assertFalse(memory.read('RunLatch'))

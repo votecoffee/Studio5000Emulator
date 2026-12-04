@@ -927,8 +927,8 @@ uses declared ranges for omitted Test and limit operands when all possible
 values give the same result.
 Direct ladder comparisons and `CMP` relations handle NaN and infinity stored
 in REAL or LREAL tags. A known NaN also determines the six direct comparisons
-and LIM when other saved values are omitted. Direct mixed floating relations
-can also use the promoted range of an omitted integer. `ISNAN` and `ISINF`
+and LIM when other saved values are omitted. Mixed floating comparisons and LIM
+can also use the promoted range of one omitted integer. `ISNAN` and `ISINF`
 test a single floating tag.
 Enable `CompareEnable` in **Data lab** to try mask, range and equality tests.
 Enable `MixedCompare` for signed/unsigned MEQ examples, including adjacent
