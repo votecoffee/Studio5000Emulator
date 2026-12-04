@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Integer DIV with an omitted dividend](scalar-math.md#integer-div-with-an-omitted-dividend)
+uses the declared dividend range to identify a zero quotient in DIV, CPT, CMP, FAL and FSC.
+
 [Shared omitted values in floating-point comparisons](lreal-expressions.md#floating-cmp-with-omitted-operands)
 resolve promoted integers in CMP and FSC and strict REAL/LREAL ordering in LES, GRT and CMP.
 

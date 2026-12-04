@@ -91,6 +91,7 @@ outcome:
 | --- | --- |
 | `A-B` | A and B resolve to the same omitted integer cell. |
 | `A*B` | One factor is a known zero. |
+| `A/B` | The known divisor magnitude exceeds every possible magnitude of the omitted dividend. The quotient truncates to zero. |
 | `A MOD B` | The divisor is a known 1 or -1. |
 | `A**B` | The exponent is a known zero. |
 | `A AND B` | One operand is a known zero. |

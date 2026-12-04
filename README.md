@@ -882,6 +882,8 @@ for mixed tag/constant examples: signed DINT literals must fit the destination,
 while the destination covers every source tag type's full range.
 [Integer MUL](docs/scalar-math.md#integer-mul-with-an-omitted-factor)
 can write zero when one factor is zero and the other was omitted.
+[Integer DIV with an omitted dividend](docs/scalar-math.md#integer-div-with-an-omitted-dividend)
+can write zero when the divisor magnitude exceeds the dividend's declared range.
 [Integer SUB and MOD](docs/scalar-math.md#integer-sub-and-mod-with-omitted-values)
 can write zero for a shared omitted integer operand or a unit divisor.
 Ladder `MOD` supports mixed numeric sources and integer, REAL and LREAL results

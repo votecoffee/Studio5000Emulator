@@ -88,6 +88,27 @@ class CalculationSelectionTests(unittest.TestCase):
                     e.step()
                 self.assertEqual(self.snapshot(e), before)
 
+    def test_integer_cpt_and_cmp_division_use_declared_dividend_width(self):
+        for dtype in ('DINT', 'LINT'):
+            with self.subTest(dtype=dtype):
+                e = self.checked([
+                    'CPT(Results[0],Values[Index]/Mask+7);',
+                    'CMP((Values[Index]/Mask=0)||(Mask/Source>0))OTE(RunLatch);',
+                ], types=('SINT', dtype, dtype))
+                memory = e.memory
+                memory.write('Index', 0)
+                for divisor, fault in ((-128, 'Unknown'), (-129, 'zero')):
+                    memory.write('Mask', divisor)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, fault):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                memory.write('Source', 1)
+                e.step()
+                self.assertEqual(memory.read('Results'), [7, None, None])
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertEqual(memory.read('Values'), [None] * 3)
+
     def test_integer_cpt_fixes_omitted_bits_in_narrow_signed_and_wide_unsigned_expressions(self):
         for dtype, mask, all_ones in (('DINT', '-1', -1), ('ULINT', '18446744073709551615UL', (1 << 64) - 1)):
             with self.subTest(dtype=dtype):

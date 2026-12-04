@@ -17,8 +17,8 @@ WRAPPING_BINARY_INSTRUCTIONS = CARRY_INSTRUCTIONS | NARROWING_BINARY_INSTRUCTION
 SIGNED_UNARY_INSTRUCTIONS = frozenset(('ABS', 'NEG'))
 SIGNED_WRAP_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 NARROW_RESULT_TYPES = frozenset(('SINT', 'INT'))
-OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MUL', 'MOD'))
-OMITTED_SOURCE_OPERATORS = {'-': 'SUB', '*': 'MUL', 'MOD': 'MOD', '**': 'XPY',
+OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MUL', 'DIV', 'MOD'))
+OMITTED_SOURCE_OPERATORS = {'-': 'SUB', '*': 'MUL', '/': 'DIV', 'MOD': 'MOD', '**': 'XPY',
                             'AND': 'AND', 'OR': 'OR', 'XOR': 'XOR'}
 COMPARISONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
                'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
@@ -311,6 +311,11 @@ def _integer_operands(memory, name, refs, scope, read, *, dtype=None):
         # Expressions still validate their exponent bounds, even for a unit base.
         if type(second) is int and (name == 'XPY' and second == 0 or name == 'MOD' and abs(second) == 1):
             return 0, second
+        if name == 'DIV' and type(second) is int:
+            low, high = integer_bounds(address[2])
+            # Division truncates toward zero. The signed minimum counts too.
+            if abs(second) > max(abs(low), abs(high)):
+                return 0, second
         raise
     try:
         return first, read(1)

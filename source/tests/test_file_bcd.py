@@ -99,6 +99,35 @@ class FileBcdTests(unittest.TestCase):
         e=self.checked(['FAL(Ctl,?,?,ALL,Results[Ctl.POS],TOD(Queue[Ctl.POS]));','CPT(SpeedCommand,1/LateDivisor);'],values=(12,21,20,9,777));e.memory.write('LateDivisor',0);self.fault(e,'zero');e.memory.write('LateDivisor',1);e.step();self.assertEqual(e.memory.read('Results'),[18,33,32,9,101])
         e=self.checked(['FAL(Ctl,?,?,ALL,Results[Ctl.POS],TOD(Queue[Ctl.POS]));'],values=(99,1,1,1,77),dest_type='SINT');self.fault(e,'overflow')
 
+    def test_division_can_transform_and_search_rows_with_omitted_dividends(self):
+        def omit(root):
+            queue = root.find("./Controller/Tags/Tag[@Name='Queue']/Data/Array")
+            for index in range(3):
+                queue.remove(queue.find(f"Element[@Index='[{index}]']"))
+
+        e = self.checked([
+            'FAL(Ctl,?,?,ALL,Results[Ctl.POS],Queue[Ctl.POS]/Divisor);',
+            'FSC(FindCtl,?,?,ALL,(Queue[FindCtl.POS]/Divisor=0)&&(FindCtl.POS>=1));',
+            'CPT(SpeedCommand,100/LateDivisor);',
+        ], source_type='SINT', values=(0, 0, 0, 4, 99), length=3, mutate=omit)
+        memory = e.memory
+        memory.write('Divisor', 128)
+        self.fault(e, 'Unknown')
+        memory.write('Divisor', 129)
+        memory.write('LateDivisor', 0)
+        self.fault(e, 'zero')
+        memory.write('LateDivisor', 4)
+        e.step()
+        self.assertEqual(memory.read('Results'), [0, 0, 0, None, 101])
+        self.assertTrue(memory.read('Ctl.DN'))
+        self.assertEqual(memory.read('FindCtl.POS'), 1)
+        self.assertTrue(memory.read('FindCtl.FD'))
+        memory.write('FindCtl.IN', False)
+        e.step()
+        self.assertEqual(memory.read('FindCtl.POS'), 2)
+        self.assertTrue(memory.read('FindCtl.DN'))
+        self.assertEqual(memory.read('Queue')[:3], [None] * 3)
+
     @staticmethod
     def aliases(root):
         tags=root.find('./Controller/Tags')

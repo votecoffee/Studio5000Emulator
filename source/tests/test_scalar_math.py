@@ -80,6 +80,34 @@ class ScalarMathTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('Results'), [None, 0, None])
                 self.assertEqual(e.memory.read('Inputs'), [None] * 3)
 
+    def test_integer_division_resolves_zero_only_beyond_the_full_dividend_range(self):
+        for source, dtype, limit in (('SINT', 'DINT', 128), ('INT', 'LINT', 32768),
+                                     ('USINT', 'UDINT', 255)):
+            with self.subTest(source=source, dtype=dtype):
+                e = self.checked([
+                    'XIC(StartPB)ADD(-1,1,SpeedCommand)DIV(Inputs[Index],Mask,Results[1])'
+                    'XIC(S:Z)XIC(S:C)XIO(S:N)XIO(S:V)OTE(RunLatch);',
+                ], dtype=dtype, source=source)
+                memory = e.memory
+                memory.write('Index', 99)
+                e.step()
+                self.assertEqual(memory.read('Results'), [None] * 3)
+                memory.write('StartPB', True)
+                for index, mask, fault in ((99, limit + 1, 'outside bounds'),
+                                           (0, limit, 'Unknown'), (0, 0, 'Unknown')):
+                    memory.write('Index', index)
+                    memory.write('Mask', mask)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, fault):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                for divisor in ((limit + 1,) if source.startswith('U') else (limit + 1, -limit - 1)):
+                    memory.write('Mask', divisor)
+                    e.step()
+                    self.assertTrue(memory.read('RunLatch'))
+                    self.assertEqual(memory.read('Results'), [None, 0, None])
+                    self.assertEqual(memory.read('Inputs'), [None] * 3)
+
     def test_integer_zero_factor_from_live_tag_preserves_flags_and_fault_checks(self):
         e = self.checked([
             'XIC(StartPB)ADD(-1,1,SpeedCommand)MUL(Mask,Inputs[Index],Results[Index])'

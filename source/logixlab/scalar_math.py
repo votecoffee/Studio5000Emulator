@@ -296,7 +296,7 @@ def description(project):
                 validation='Declared scalar types, references, permissions and existing wide-profile rules; no saved values/live indices',
                 selection='False/prescan skip operands; true instructions require all values that can affect the result; full writes establish unknown destinations',
                 arithmetic='Exact integer quotient/remainder, qualified narrow signed result wrapping, and checked writes for other results',
-                omitted_integer_arithmetic='Integer SUB writes zero for the same omitted cell. Integer MUL writes zero with a known zero factor. Integer MOD writes zero with a divisor of 1 or -1. Checked input narrowing still requires values.',
+                omitted_integer_arithmetic='Integer SUB writes zero for the same omitted cell. Integer MUL writes zero with a known zero factor. Integer DIV writes zero when the divisor magnitude exceeds the omitted dividend range. Integer MOD writes zero with a divisor of 1 or -1. Checked input narrowing still requires values.',
                 signed_add_sub_overflow=dict(instructions=sorted(CARRY_INSTRUCTIONS),
                     destinations=sorted(SIGNED_WRAP_TYPES),
                     result='Signed destination-width wrap with continued rung execution',

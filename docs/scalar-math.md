@@ -229,6 +229,18 @@ The floating-point and checked integer input-conversion profiles still require
 both factor values. They can encounter nonfinite values or failing conversions
 even when one factor is zero.
 
+## Integer DIV with an omitted dividend
+
+For range-preserving integer operands in the v35 5580 ladder profile, DIV
+writes zero if the known divisor magnitude exceeds every possible dividend
+magnitude. For an omitted SINT, a divisor of 129 or -129 gives zero. A divisor
+of 128 still needs the dividend because -128 would give -1. DIV checks live
+addresses, sets `S:Z`, clears `S:N` and `S:V`, and preserves `S:C`.
+
+A divisor of zero or an omitted divisor still requires its normal operand
+checks. Checked input narrowing still requires the saved value. The same
+range rule is available in [integer ladder expressions](integer-expressions.md#integer-arithmetic-with-omitted-operands).
+
 ## Integer DIV with a zero divisor
 
 In the v35 5580 ladder profile, an enabled integer DIV with a zero divisor
