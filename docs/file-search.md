@@ -98,6 +98,13 @@ same omitted cell. A definite hit sets FD/IN at that row, and a definite miss
 lets the search continue. When the missing value could change the match, FSC
 rolls back the scan and keeps the cursor available for retry.
 
+[Integer arithmetic with omitted operands](integer-expressions.md#integer-arithmetic-with-omitted-operands)
+also works inside the search condition. For example,
+`FSC(Ctl,?,?,ALL,(Values[Ctl.POS]*0+Ctl.POS)=2)` can reach position 2
+when the earlier integer values were omitted. Each position validates its
+addresses and evaluates required arithmetic and Boolean operands before
+the search can advance or record a match.
+
 ## Binary64 searches
 
 App `26.1105.174720` adds LREAL comparisons to ladder FSC in ALL, positive

@@ -57,6 +57,45 @@ class FileSearchTests(unittest.TestCase):
         self.assertTrue(memory.read('Ctl.DN'))
         self.assertEqual(memory.read('Queue')[:2], [None, None])
 
+    def test_integer_search_with_fixed_arithmetic_finds_first_match_in_each_mode(self):
+        for mode, dtype in (('ALL', 'DINT'), ('1', 'LINT'), ('INC', 'LINT')):
+            with self.subTest(mode=mode, dtype=dtype):
+                e = self.checked([f'XIC(StartPB)FSC(Ctl,?,?,{mode},(Queue[Ctl.POS]*0+Ctl.POS)=2);'],
+                                 dtype=dtype, length=4, queue=(1, 1, 1, 1, 99))
+                memory = e.memory
+                memory.values['queue'][:4] = [None] * 4
+                memory.write('StartPB', True)
+                e.step()
+                if mode != 'ALL':
+                    for position in (0, 1):
+                        self.assertEqual(memory.read('Ctl.POS'), position)
+                        self.assertFalse(memory.read('Ctl.FD'))
+                        if mode == 'INC':
+                            memory.write('StartPB', False)
+                            e.step()
+                            memory.write('StartPB', True)
+                        e.step()
+                self.assertEqual(memory.read('Ctl.POS'), 2)
+                self.assertTrue(memory.read('Ctl.FD'))
+                self.assertTrue(memory.read('Ctl.IN'))
+                self.assertFalse(memory.read('Ctl.DN'))
+                self.assertEqual(memory.read('Queue'), [None, None, None, None, 99])
+
+    def test_integer_search_fixed_arithmetic_keeps_sibling_faults_and_retry(self):
+        e = self.checked(['FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]*0=0)||(1/Incoming=1));'])
+        memory = e.memory
+        memory.values['queue'][0] = None
+        memory.write('Incoming', 0)
+        before = copy.deepcopy((memory.values, e.scan_count, e.trace))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual((memory.values, e.scan_count, e.trace), before)
+        memory.write('Incoming', 1)
+        e.step()
+        self.assertEqual(memory.read('Ctl.POS'), 0)
+        self.assertTrue(memory.read('Ctl.FD'))
+        self.assertIsNone(memory.read('Queue')[0])
+
     def test_clearing_in_resumes_after_matching_element_and_marks_last_match_done(self):
         e=self.checked(['FSC(Ctl,?,?,ALL,Queue[Ctl.POS]>=Incoming);']);e.memory.write('Incoming',5);e.step()
         e.memory.write('Ctl.IN',False);e.step()

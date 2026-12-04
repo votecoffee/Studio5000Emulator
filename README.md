@@ -572,7 +572,7 @@ from partially exported strings when no match is possible. A reached ladder
 [DELETE](docs/string-operations.md#ladder-capacity-diagnostics) with zero quantity
 reports Type 4 Code 56 and rolls back the scan.
 
-[Integer CPT and FAL](docs/integer-expressions.md#integer-arithmetic-with-omitted-operands)
+[Integer CPT, CMP, FAL and FSC](docs/integer-expressions.md#integer-arithmetic-with-omitted-operands)
 can resolve selected arithmetic operations on omitted integer tags.
 [Integer XPY](docs/math-operations.md#integer-xpy-with-an-omitted-operand) writes one
 for an omitted base with exponent zero or an omitted exponent with base one.

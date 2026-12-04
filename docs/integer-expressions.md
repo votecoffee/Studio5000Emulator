@@ -83,8 +83,9 @@ back; provide the missing input and retry. These are software-model checks.
 
 ### Integer arithmetic with omitted operands
 
-Qualified integer ladder CPT and FAL can determine a result when a direct tag
-operand has no saved value and the operation still has a single outcome:
+Qualified integer ladder CPT, CMP, FAL and FSC can determine a result when a
+direct tag operand has no saved value and the operation still has a single
+outcome:
 
 | Expression | When the result is fixed |
 | --- | --- |
@@ -96,7 +97,9 @@ operand has no saved value and the operation still has a single outcome:
 The evaluator checks live addresses, nested arithmetic and intermediate ranges.
 For example, `0*(Value+1)` still requires Value, and `1**Exponent` still
 requires Exponent because its allowed range must be checked. The same rules
-apply at each FAL cursor position in ALL, numeric and INC modes.
+apply at each FAL or FSC cursor position in ALL, numeric and INC modes.
+CMP and FSC still evaluate every required Boolean operand. For example,
+`CMP((Count*0=0)||(1/Divisor>0))` still faults if Divisor is zero.
 
 ## Execution and failures
 

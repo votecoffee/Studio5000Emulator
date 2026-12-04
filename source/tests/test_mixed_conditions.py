@@ -108,6 +108,40 @@ class MixedConditionTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
             generic.evaluate(e.memory, 'mainprogram')
 
+    def test_integer_cmp_resolves_determinate_arithmetic_in_narrow_and_wide_conditions(self):
+        cases = ('(Values[0]*0)=0', '(0*Values[0])=0',
+                 '(Values[0]-Values[Index])=0',
+                 '((Values[0] MOD -1)=0)&&((Values[1]**0)=1)')
+        for dtype in ('DINT', 'LINT'):
+            for expression in cases:
+                with self.subTest(dtype=dtype, expression=expression):
+                    e = self.checked([f'CMP({expression})OTE(RunLatch);'], types=(dtype, dtype, 'DINT'))
+                    e.memory.write('Index', 0)
+                    e.step()
+                    self.assertTrue(e.memory.read('RunLatch'))
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_cmp_fixed_arithmetic_preserves_sibling_and_nested_faults(self):
+        cases = (
+            ('(Values[Index]*0=0)||(1=1)', 'outside bounds'),
+            ('(Values[0]*0=0)||(1/Source>0)', 'zero'),
+            ('(Values[0]*0=0)||(0*(Values[0]+1)>0)', 'Unknown'),
+            ('(Values[0]*0=0)||(1**Values[0]=1)', 'Unknown'),
+            ('(Values[0]*0=0)||(1**32=1)', 'exponent'),
+        )
+        for expression, message in cases:
+            with self.subTest(expression=expression):
+                e = self.checked(['MOV(99,SpeedCommand);', f'CMP({expression})OTE(RunLatch);'],
+                                 types=('DINT',) * 3, values=(0, 0, 0))
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+        e = self.checked(['CMP((Values[0]*0.0)=0.0)OTE(RunLatch);'], types=('REAL', 'DINT', 'DINT'))
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            e.step()
+
     def test_false_skips_indices_and_eager_logic_requires_unknown_right_side(self):
         for left,op in [('1=1','||'),('1=2','&&'),('1=1','^^'),('1=1','OR')]:
             e=self.checked(['ADD(SpeedCommand,1,SpeedCommand);',f'XIC(StartPB)CMP(({left}){op}(Values[Index]>Mask))OTE(RunLatch);'],types=('LINT','DINT','DINT'),values=(0,7,0))

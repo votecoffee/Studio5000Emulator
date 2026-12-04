@@ -1,6 +1,6 @@
 """Typed CMP expressions using the same bounded parser as CPT."""
 import math
-from .integer_math import CONTROLLERS, quotient, integer_power
+from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, quotient, integer_power
 import operator
 from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
 from .model import ModelError, UnknownValueError, coerce
@@ -129,8 +129,9 @@ class Condition(Expression):
         wide=self.wide_profile(memory,scope)
         if wide is not None:
             from . import wide_st
-            return bool(wide_st.evaluate(self, memory, scope, wide, partial_integer_relations=partial_numeric,
-                                         partial_string_relations=partial_string_relations))
+            return bool(wide_st.evaluate(
+                self, memory, scope, wide, partial_integer_arithmetic=partial_numeric,
+                partial_integer_relations=partial_numeric, partial_string_relations=partial_string_relations))
         samples = {}
         real,types=self._validate_plain(
             memory, scope, read_string_data=not partial_string_relations, samples=samples,
@@ -170,7 +171,10 @@ class Condition(Expression):
                     return comparisons.integer_condition_relation(memory, scope, RELATIONS[value], node[2:], visit)
                 return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
                                         visit(node[3], relation_operand=compare_nonfinite))
-            x,y=visit(node[2]),visit(node[3])
+            if partial_numeric and not real and value in OMITTED_SOURCE_OPERATORS:
+                x, y = integer_expression_sources(memory, value, node[2:], scope, visit)
+            else:
+                x, y = visit(node[2]), visit(node[3])
             if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y
             if value in ('/','MOD') and not y:raise ModelError('CMP divide by zero')
             if value=='**' and abs(y)>1024:raise ModelError('CMP exponent outside modeled range')
