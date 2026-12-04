@@ -4,7 +4,7 @@ from functools import partial
 from . import control_operations as controls
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, ModelError
+from .model import ArrayBoundsError, ModelError, UnknownValueError
 from .numeric_copy import prefix
 
 INSTRUCTIONS = frozenset(('FBC', 'DDT'))
@@ -63,8 +63,8 @@ def _validate_controls(memory, op, scope, *, preflight):
     addresses = []
     for ref in (op.args[3], op.args[6]):
         try:
-            controls.control(memory, ref, scope, mutable=False)
-        except ArrayBoundsError:
+            key, parts, dtype = memory.check_writable(ref, scope)
+        except (ArrayBoundsError, UnknownValueError):
             if not preflight:
                 raise
             # Check the declared writable CONTROL without treating the structural
@@ -76,7 +76,7 @@ def _validate_controls(memory, op, scope, *, preflight):
             finally:
                 memory.structural, memory.structural_constant_indices = previous
         else:
-            key, parts, _ = memory.resolve(ref, scope)
+            controls.control_at(memory, key, parts, dtype, mutable=False)
             addresses.append((key, parts))
     return addresses
 
@@ -93,15 +93,19 @@ def validate(memory, op, scope, *, preflight=False):
     check_control_roles(arrays, control_paths)
 
 
-def _selected_control(memory, ref, scope):
-    key, parts, dtype = memory.check_writable(ref, scope)
-    record = controls.control_at(memory, key, parts, dtype, mutable=False)
+def _control_writer(memory, key, parts, record):
     return record, partial(controls.store_fields, memory, key, parts, record)
 
 
-def prescan(memory, op, scope):
-    compare, update_compare = _selected_control(memory, op.args[3], scope)
-    result, update_result = _selected_control(memory, op.args[6], scope)
+def _selected_control(memory, ref, scope):
+    key, parts, dtype = memory.check_writable(ref, scope)
+    record = controls.control_at(memory, key, parts, dtype, mutable=False)
+    return _control_writer(memory, key, parts, record)
+
+
+def _reset_controls(compare_control, result_control):
+    compare, update_compare = compare_control
+    result, update_result = result_control
     if compare is result:
         raise ModelError('FBC/DDT controls require distinct storage disjoint from data arrays')
     update_compare(dict(EN=False, FD=False))
@@ -110,10 +114,22 @@ def prescan(memory, op, scope):
         update_result(dict(DN=False, POS=0))
 
 
+def prescan(memory, op, scope):
+    compare = controls.prescan_control(memory, op.args[3], scope)
+    if compare is None:
+        return
+    result = controls.prescan_control(memory, op.args[6], scope)
+    if result is None:
+        return
+    _reset_controls(_control_writer(memory, *compare), _control_writer(memory, *result))
+
+
 def execute(engine, op, power, scope):
     memory = engine.memory;validate(memory, op, scope)
     if not power:
-        prescan(memory, op, scope);return False
+        _reset_controls(_selected_control(memory, op.args[3], scope),
+                        _selected_control(memory, op.args[6], scope))
+        return False
     compare, update_compare = _selected_control(memory, op.args[3], scope)
     if controls.flag(compare, 'EN'):return True
     saved_controls = [(update_compare, compare.copy())]
@@ -231,6 +247,7 @@ def description():
                 ddt='Record offsets and update only mismatching reference bits',
                 result='Write at a physically valid POS even at or past LEN; increment POS, set DN at capacity, and wrap on the next mismatch',
                 false_prescan='Clear compare EN/FD; when compare DN was set, reset both positions and done bits',
+                control_selection='Prescan leaves both controls untouched if either index is omitted. Every reached normal call requires distinct writable CONTROL addresses.',
                 max_bits=MAX_BITS, max_result_entries=controls.MAX_ELEMENTS,
                 array_recovery='Type 4 Code 20 restores both CONTROL records and data writes. Input extent and result member extent faults set compare ER before the handler.',
                 invalid_state='Compare or reached result LEN<=0 or POS<0 sets compare ER and preserves data/cursors; unknowns and resource limits roll back the advance',

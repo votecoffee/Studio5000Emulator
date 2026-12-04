@@ -39,8 +39,9 @@ Unused result entries are retained rather than cleared automatically.
 
 Prescan and false execution clear compare EN/FD. If compare DN was set, they
 also clear both DN bits and reset both positions. ER, IN and unrelated CONTROL
-flags retain their values. Prescan never learns reference bits or writes result
-entries. A disabled MCR body follows the same false path; unlike DTR, FBC/DDT
+flags retain their values. If [either CONTROL index is omitted](controller-handlers.md#omitted-fbc-and-ddt-control-indices),
+prescan skips both CONTROL writes. Prescan never learns reference bits or
+writes result entries. A disabled MCR body follows the same false path; unlike DTR, FBC/DDT
 do not refresh reference data on that false scan.
 
 ## Supported storage and failure policy

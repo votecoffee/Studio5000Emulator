@@ -27,12 +27,13 @@ remain excluded in every role.
 ## When addresses are sampled
 
 Preflight checks data array structure, type and permissions without consuming
-their dynamic starts. It checks live CONTROL addresses when available. A saved
-out-of-bounds indirect CONTROL index can load after the declared writable
-record and the other operands pass validation. Constant out-of-bounds CONTROL
-subscripts are rejected during load.
-[Prescan skips the unresolved selection](controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
-and checks for distinct storage whenever both records are available.
+their dynamic starts. It checks live CONTROL addresses when available. An
+omitted or out-of-bounds indirect CONTROL index can load after the declared
+writable record and the other operands pass validation. A constant
+out-of-bounds CONTROL subscript still blocks load. Prescan leaves both
+records intact for an [omitted index](controller-handlers.md#omitted-fbc-and-ddt-control-indices)
+or an [out-of-bounds selection](controller-handlers.md#skip-out-of-bounds-control-records-during-prescan).
+It checks for distinct storage whenever it resolves both records.
 False, held-EN, saved-done and invalid compare-state paths skip live data
 array indices. Normal execution still selects both CONTROL records. A fresh
 comparison selects the source and reference starts once and checks each

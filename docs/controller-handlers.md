@@ -577,9 +577,9 @@ Load validation still checks writable CONTROL structure and known storage
 roles. Prescan resolves both actual records and checks that they are distinct
 before updating either one.
 
-Unknown indices and missing control fields still fail when required.
-Normal scans still resolve the live index and use the existing
-Type 4 Code 20 path. Native controller behavior remains unverified.
+A missing CONTROL field still fails when the instruction needs it.
+Normal scans resolve the live index and use the existing Type 4 Code 20 path
+for out-of-bounds indices. Native controller behavior remains unverified.
 
 [Rockwell prescan fault reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/controller-properties/major-fault-state.html)
 
@@ -603,6 +603,17 @@ When the record is known, SQO and SQL set EN, AVE reads ER and applies its
 history-dependent flag reset, and STD clears EN, DN and ER. Each instruction
 requires a valid CONTROL address when reached during a normal scan, including
 on a false rung. A missing live index rolls back that scan.
+
+### Omitted FBC and DDT CONTROL indices
+
+FBC and DDT can load when the L5X omits the indirect index for either the
+compare or result CONTROL. Load validation checks the declared type and
+write permissions. If prescan cannot resolve either address because an
+index is omitted, it leaves both saved records intact and continues.
+When prescan resolves both records, it checks that they are distinct before
+clearing any fields. A normal scan requires both addresses when it reaches
+the instruction, even on a false rung. Earlier ladder logic can write the
+missing index. A still-unknown index rolls back the scan.
 
 ## Recover file arithmetic and search array faults
 

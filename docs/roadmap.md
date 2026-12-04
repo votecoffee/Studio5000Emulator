@@ -7,7 +7,8 @@ implementations remain available; their presence does not complete these gates.
 [Omitted shift and queue CONTROL indices](controller-handlers.md#omitted-shift-and-queue-control-indices)
 defer prescan selection so earlier ladder logic can initialize the index.
 [Omitted sequencer and statistics CONTROL indices](controller-handlers.md#omitted-sequencer-and-statistics-control-indices)
-follow the same rule for SQO, SQL, AVE and STD.
+follow the same rule for SQO, SQL, AVE and STD. FBC and DDT keep both saved
+records when [either CONTROL index is omitted](controller-handlers.md#omitted-fbc-and-ddt-control-indices).
 
 [Indexed bit-shift sources](control-operations.md#source-bits-in-indexed-control-records)
 support disjoint CONTROL selections in BSL and BSR and check live source overlap.

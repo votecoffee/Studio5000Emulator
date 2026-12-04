@@ -129,6 +129,66 @@ class BitDiagnosticReferenceTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Packets[1].Output.POS'), 1)
         self.assertEqual(e.memory.at('packets', [0], mutable=False), other)
 
+    def omitted_control_indices(self, root, selectors=(0, 1)):
+        self.packet(root, array=True)
+        tags = root.find('./Controller/Tags')
+        fixtures.array(tags, 'ControlIndices', [0, 0])
+        array = tags.find('Tag[@Name="ControlIndices"]/Data/Array')
+        for index in selectors:
+            array.remove(array.find(f'Element[@Index="[{index}]"]'))
+        for name, target in (
+            ('CompareView', 'Packets[ControlIndices[0]].Compare'),
+            ('OutputView', 'Packets[ControlIndices[1]].Output'),
+        ):
+            E.SubElement(tags, 'Tag', Name=name, DataType='CONTROL', TagType='Alias', AliasFor=target)
+
+    def test_omitted_control_selectors_leave_both_controls_until_ladder_initializes_them(self):
+        fixed = 'Packets[1]'
+        for name in ('FBC', 'DDT'):
+            for compare, output, selectors in (
+                ('CompareView', fixed + '.Output', (0,)),
+                (fixed + '.Compare', 'OutputView', (1,)),
+                ('CompareView', 'OutputView', (0, 1)),
+            ):
+                with self.subTest(name=name, omitted=selectors):
+                    call = self.instruction(
+                        name, source=fixed + '.Source[0]', reference=fixed + '.Reference[0]',
+                        result=fixed + '.Result[0]', compare=compare, output=output,
+                    )
+                    known = self.instruction()
+                    engine = self.checked(
+                        ['XIC(BitOK)MOV(1,ControlIndices[0])MOV(1,ControlIndices[1]);',
+                         f'XIC(Enable){call};', f'AFI(){known};'],
+                        position=11, result_position=2, flags=dict(EN=True, DN=True, FD=True),
+                        result_flags=dict(DN=True),
+                        mutate=lambda root: self.omitted_control_indices(root, selectors),
+                    )
+                    memory = engine.memory
+                    self.assertEqual(memory.read('Packets'), engine.project.initial['packets'])
+                    self.assertFalse(memory.read('Compare.EN'))
+                    self.assertEqual(memory.read('Compare.POS'), 0)
+
+                    for enable in (True, False):
+                        memory.write('Enable', enable)
+                        before = self.snapshot(engine)
+                        with self.assertRaisesRegex(ModelError, 'Unknown.*ControlIndices'):
+                            engine.step()
+                        self.assertEqual(self.snapshot(engine), before)
+
+                    memory.write('BitOK', True)
+                    engine.step()
+                    self.assertEqual(memory.read('ControlIndices'), [1, 1])
+                    for record in ('Compare', 'Output'):
+                        self.assertFalse(memory.read(f'{fixed}.{record}.DN'))
+                        self.assertEqual(memory.read(f'{fixed}.{record}.POS'), 0)
+                    memory.write('Enable', True)
+                    engine.step()
+                    self.assertEqual(memory.read(f'{fixed}.Result'), [32, 39, 31, 999])
+                    self.assertEqual(memory.read(f'{fixed}.Compare.POS'), 40)
+                    reference = [-2147483615, 129, 888] if name == 'DDT' else [0, 0, 888]
+                    self.assertEqual(memory.read(f'{fixed}.Reference'), reference)
+                    self.assertEqual(memory.read('Packets[0]'), engine.project.initial['packets'][0])
+
     def test_out_of_bounds_control_alias_loads_but_prescan_rejects_actual_overlap(self):
         def setup(root):
             self.packet(root, array=True)
@@ -148,6 +208,36 @@ class BitDiagnosticReferenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModelError, 'Prescan rolled back.*distinct storage'):
                     engine.enter_run()
                 self.assertEqual(self.snapshot(engine), before)
+
+    def test_omitted_control_address_keeps_storage_and_type_checks(self):
+        def omitted_overlap(root):
+            self.omitted_control_indices(root)
+            output = root.find('./Controller/Tags/Tag[@Name="OutputView"]')
+            output.set('AliasFor', 'Packets[ControlIndices[1]].Compare')
+
+        call = self.instruction(compare='Packets[1].Compare', output='OutputView')
+        engine = self.checked([call + ';'], mutate=omitted_overlap, flags=dict(EN=True, DN=True))
+        engine.memory.write('ControlIndices[1]', 1)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back.*distinct storage'):
+            engine.enter_run()
+        self.assertEqual(self.snapshot(engine), before)
+        with self.assertRaisesRegex(ModelError, 'distinct storage'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        def read_only(root):
+            self.omitted_control_indices(root)
+            root.find('./Controller/Tags/Tag[@Name="Packets"]').set('Constant', 'true')
+
+        for ref, setup, message in (
+            ('Packets[ControlIndices[1]].Result[0]', self.omitted_control_indices, 'writable CONTROL'),
+            ('OutputView', read_only, 'Read-only destination'),
+        ):
+            with self.subTest(ref=ref):
+                call = self.instruction(output=ref)
+                engine = self.engine([call + ';'], mutate=setup)
+                self.assertTrue(any(message in blocker for blocker in engine.blockers), engine.blockers)
 
     def test_deferred_control_address_still_checks_shape_and_permissions(self):
         def setup(root):

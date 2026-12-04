@@ -634,8 +634,9 @@ can be initialized in ladder after loading a project.
 likewise defer record selection during prescan for SQO, SQL, AVE and STD.
 [CONTROL prescan recovery](docs/controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
 skips out-of-bounds selections in shifts, queues, sequencers, statistics, and
-bit diagnostics. FBC and DDT can load with a saved out-of-bounds indirect
-control index and skip that instruction in prescan. [DTR prescan](docs/data-transition.md#prescan-and-false-execution)
+bit diagnostics. FBC and DDT also skip both CONTROL writes during prescan if
+[either indirect index is omitted](docs/controller-handlers.md#omitted-fbc-and-ddt-control-indices).
+[DTR prescan](docs/data-transition.md#prescan-and-false-execution)
 also skips out-of-bounds source, mask and reference selections. [PID prescan](docs/ladder-pid.md)
 skips an out-of-bounds PID record.
 [CONTROL operand selection](docs/control-operands.md) defers shift and FIFO/LIFO
