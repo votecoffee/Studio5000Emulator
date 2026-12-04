@@ -82,7 +82,7 @@ def source_value(memory,ref,scope):
     return bit_value(bit_transfer.unsigned(memory, ref, scope, 32, radix=True), 'DINT')
 
 
-def sqi_matches(memory, key, path, ref, scope, mask):
+def row_matches(memory, key, path, ref, scope, mask):
     try:
         row = memory.read(memory.address(key, path))
     except UnknownValueError:
@@ -180,10 +180,23 @@ def _execute_powered(memory, op, scope, obj, set_control):
         memory.store(key, paths[0], value)
         return True
     width = bit_transfer.operand(memory, a[1], scope, radix=True)
-    mask = bit_transfer.unsigned(memory, a[1], scope, width, radix=True)
+    try:
+        mask = bit_transfer.unsigned(memory, a[1], scope, width, radix=True)
+    except UnknownValueError as error:
+        # Every bit in the declared mask width could be selected.
+        try:
+            if n == 'SQO':
+                memory.check_writable(a[2], scope)
+            matches = row_matches(memory, key, paths[0], a[2], scope, (1 << width) - 1)
+        except ModelError:
+            # A known zero mask would skip this operand altogether.
+            raise error from None
+        if matches:
+            return True
+        raise
     if not mask:return True
     if n == 'SQI':
-        return sqi_matches(memory, key, paths[0], a[2], scope, mask)
+        return row_matches(memory, key, paths[0], a[2], scope, mask)
     full_mask = mask == 0xffffffff
     try:
         source = memory.read(memory.address(key, paths[0]))
@@ -213,6 +226,7 @@ def description():
                 selection='Structural preflight for table, mask and payload references; false/invalid-state paths skip live mask/source/destination indices',
                 zero_mask='Row address checked first; zero mask skips row values and live compared-source/output references',
                 omitted_values='SQL can load an omitted source; SQO can propagate an omitted row with a full DINT mask.',
+                omitted_mask='SQI matches and SQO retains its output when the reached row agrees with every bit the omitted mask could select.',
                 sqi_omitted_comparison='Matching address yields equality. A known row with conflicting selected sign bits cannot match an omitted signed narrow source.',
                 control_selection='Actual CONTROL address still required at runtime; SQO/SQL prescan sets actual EN; held true calls consume live data without advancing again',
                 aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[SQI and SQO with an omitted mask](sequencer-sources.md#sqi-and-sqo-with-an-omitted-mask)
+match or retain outputs when all selectable bits agree, with normal CONTROL updates and rollback.
+
 [MVM and BTD moves that preserve the destination](bit-transfer.md#moves-that-preserve-the-destination)
 continue with omitted values when the transfer cannot change the selected bits.
 

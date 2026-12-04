@@ -73,6 +73,74 @@ class SequencerSourceTests(unittest.TestCase):
                 e.step()
                 self.assertTrue(m.read('RunLatch'))
 
+    def test_sqi_with_omitted_mask_matches_all_selectable_bits_after_signed_conversion(self):
+        def word_masks(root):
+            tag = root.find("./Controller/Tags/Tag[@Name='Masks']")
+            tag.set('DataType', 'INT')
+            tag.find('Data/Array').set('DataType', 'INT')
+
+        e = self.checked([
+            'SQI(Queue[0],Masks[0],Samples[PayloadIndex],Ctl,?,?)OTE(RunLatch);',
+        ], source_type='SINT', index=1, queue=(0x1234ffff, 0, 0, 999), mutate=word_masks)
+        self.fault(e, 'Unknown.*Masks')
+        m = e.memory
+        m.write('Samples[1]', -1)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertIsNone(m.read('Masks')[0])
+        self.assertEqual(m.read('Ctl.POS'), 0)
+
+        m.write('Queue[0]', 0x1234fffe)
+        self.fault(e, 'Unknown.*Masks')
+        m.write('Masks[0]', 1)
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+
+    def test_sqo_with_omitted_mask_keeps_output_and_advances_control_atomically(self):
+        def byte_masks(root):
+            tag = root.find("./Controller/Tags/Tag[@Name='Masks']")
+            tag.set('DataType', 'SINT')
+            tag.find('Data/Array').set('DataType', 'SINT')
+
+        e = self.checked([
+            'XIC(StartPB)SQO(Queue[0],Masks[Ctl.POS],Outputs[OutputIndex],Ctl,?,?)OTE(MotorRunning);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], queue=(0x11, 0xff, 0x7f, 999), mutate=byte_masks)
+        m = e.memory
+        m.write('OutputIndex', 0)
+        m.write('Outputs[0]', 0x123400ff)
+        m.write('SpeedSetpoint', 1)
+        e.step()
+        self.assertEqual(m.read('Ctl.POS'), 0)
+        m.write('StartPB', True)
+        m.write('SpeedSetpoint', 0)
+        self.fault(e, 'zero')
+        self.assertEqual(m.read('Ctl.POS'), 0)
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertEqual(m.read('Outputs[0]'), 0x123400ff)
+        self.assertTrue(m.read('MotorRunning'))
+        self.assertTrue(m.read('Ctl.EN'))
+        self.assertEqual(m.read('Ctl.POS'), 1)
+        self.assertFalse(m.read('Ctl.DN'))
+
+        m.write('Queue[1]', 0xfe)
+        self.fault(e, 'Unknown.*Masks')
+        m.write('Masks[1]', 1)
+        e.step()
+        self.assertEqual(m.read('Outputs[0]'), 0x123400fe)
+        self.assertEqual(m.read('Ctl.POS'), 1)
+
+        m.write('StartPB', False)
+        e.step()
+        m.write('StartPB', True)
+        m.write('Outputs[0]', 0x1234007f)
+        e.step()
+        self.assertEqual(m.read('Outputs[0]'), 0x1234007f)
+        self.assertEqual(m.read('Ctl.POS'), 2)
+        self.assertTrue(m.read('Ctl.DN'))
+        self.assertEqual(m.read('Masks'), [None, 1, None])
+
     def test_complete_radix_patterns_and_signed_literals_in_source_positions(self):
         for token,want in [('16#FFFF_FFFF',-1),('8#37777777777',-1),('2#'+'1'*32,-1),('16#8000_0000',-2147483648),('16#0000_FFFF',65535),('-2147483648',-2147483648)]:
             e=self.checked([f'SQL(Queue[0],{token},Ctl,?,?);']);e.step();self.assertEqual(e.memory.read('Queue[0]'),want)

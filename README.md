@@ -1028,6 +1028,8 @@ a stack plus [DINT SQO/SQI/SQL](docs/sequencer-operations.md) for masked pattern
 outputs, feedback comparison and teaching a table. SQL carries omitted source
 values into the table. Full-mask SQO carries omitted rows to the output.
 [SQI can resolve some comparisons with omitted values](docs/sequencer-sources.md#partially-exported-sqi-inputs).
+[SQI and SQO can proceed with an omitted mask](docs/sequencer-sources.md#sqi-and-sqo-with-an-omitted-mask)
+when every bit it could select already matches.
 [Sequencer references and AOIs](docs/sequencer-references.md)
 add alias/indirect starts, caller-scope indices and independent InOut/local tables.
 One-dimensional tables resolve the current row directly, including at large

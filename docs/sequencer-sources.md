@@ -56,6 +56,23 @@ example, with a SINT input and mask `16#80000080`, a row of `16#00000080` can
 never match. A row of zero could match a nonnegative input and still needs
 the actual input value. Indeterminate comparisons fault and roll back.
 
+## SQI and SQO with an omitted mask
+
+Each bit within the mask's declared width could be selected. When the
+reached row and the compared source agree in every one of those bits,
+SQI reports a match. This works when the source resolves to the same
+omitted DINT cell as the row. Narrow SQI sources still sign-extend before
+comparison.
+
+When the reached row and destination agree in every selectable bit, SQO
+leaves the destination unchanged and updates CONTROL on its normal scan
+schedule. For example, an omitted SINT mask can select only the low eight
+bits of a DINT output. Differences above bit 7 cannot affect the write.
+
+A missing mask remains required when a selectable bit could differ or its
+selection could reach an invalid live operand. Such a fault rolls back any
+position or flag changes from that scan.
+
 ## Sequence lab
 
 Open **Sequence lab** and Step once while NarrowEnabled is false. Set

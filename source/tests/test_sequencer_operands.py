@@ -109,6 +109,16 @@ class SequencerOperandTests(unittest.TestCase):
         self.assertFalse(m.read('RunLatch'))
 
         m.write('StartPB', True)
+        m.write('PayloadIndex', 1)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertIsNone(m.read('Masks')[0])
+        self.assertIsNone(m.read('Queue')[1])
+        m.write('StartPB', False)
+        m.write('PayloadIndex', 99)
+        e.step()
+
+        m.write('StartPB', True)
         m.write('Masks[0]', 0)
         e.step()
         self.assertTrue(m.read('RunLatch'))
