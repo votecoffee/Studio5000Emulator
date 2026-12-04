@@ -1048,6 +1048,9 @@ unknown prefix; `FindResult` starts at 5 and moves to 7 when `FindStart` is 6.
 SINT/INT/DINT values, including mixed widths, grouped DINT radix constants
 and scalar/member/array operands. [Full-width transfers](docs/bit-transfer.md#unknown-values-and-faults)
 can carry an omitted source value to the destination.
+[Moves that preserve the destination](docs/bit-transfer.md#moves-that-preserve-the-destination)
+allow MVM and same-offset BTD on a shared omitted cell. MVM can also skip an
+omitted mask when all selectable bits already match.
 Ladder MVM and [MEQ](docs/numeric-comparisons.md#mixed-integer-tag-widths) can
 use zero-filled bits when the mask selects no stored bits from an operand.
 Choose **Bit lab** to try packing and extracting data. In the v35 5580 profile,

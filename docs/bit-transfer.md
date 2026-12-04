@@ -69,9 +69,27 @@ In the v35 5580 model, an omitted source makes the entire destination unknown
 when every destination bit is copied from that source. For example,
 `BTD(Input,8,Result,0,16)` can copy an omitted DINT field to an INT result.
 An omitted source combined with preserved or zero-filled bits still causes a
-scan rollback. The same applies to required unknown masks and invalid indirect
-references. The rollback restores earlier changes, task scheduling and AOI
-bindings. These omitted-value rules describe emulator behavior.
+scan rollback whenever the result depends on those bits. The rollback restores
+earlier changes, task scheduling and AOI bindings. These omitted-value rules
+describe emulator behavior.
+
+### Moves that preserve the destination
+
+In the v35 5580 model, MVM preserves an omitted value when the source and
+destination resolve to the same cell, even with an omitted mask. BTD does
+the same when the source and destination bit offsets also match. For
+example, `BTD(FirstWord,4,Words[Index],4,8)` can continue if `FirstWord` and
+`Words[Index]` refer to the same omitted word.
+
+For distinct cells, an omitted MVM mask can still leave the destination
+intact if source and destination agree in every bit the mask could select.
+For example, a SINT mask can only select the low eight bits of a DINT
+destination. Known source bits are zero-extended for this check. If a
+selectable bit could change, the mask value is required.
+
+Enabled moves still validate live indices, scalar types and destination write
+permission. Shifting an omitted field to a different bit position still
+requires its value.
 
 ## Bit Lab
 

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[MVM and BTD moves that preserve the destination](bit-transfer.md#moves-that-preserve-the-destination)
+continue with omitted values when the transfer cannot change the selected bits.
+
 [Integer DIV with an omitted dividend](scalar-math.md#integer-div-with-an-omitted-dividend)
 uses the declared dividend range to identify a zero quotient in DIV, CPT, CMP, FAL and FSC.
 

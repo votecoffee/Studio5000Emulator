@@ -72,6 +72,78 @@ class BitTransferOperandTests(unittest.TestCase):
                 engine.step()
                 self.assertEqual(memory.read('Results'), [77, expected, 99])
 
+    def test_same_cell_masked_and_same_offset_moves_retain_omitted_value(self):
+        def alias(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='FirstInput',
+                         TagType='Alias', AliasFor='Inputs[0]')
+
+        for call in ('MVM(FirstInput,255,Inputs[Index])',
+                     'MVM(FirstInput,Masks[0],Inputs[Index])',
+                     'BTD(FirstInput,4,Inputs[Index],4,4)'):
+            with self.subTest(call=call):
+                e = self.checked(['MOV(77,SpeedCommand);', f'XIC(StartPB){call}OTE(RunLatch);'],
+                                 index=None, mutate=alias)
+                m = e.memory
+                e.step()
+                self.assertFalse(m.read('RunLatch'))
+                m.write('StartPB', True)
+                for index, error in ((None, 'Unknown.*Index'), (99, 'outside bounds'), (1, 'Unknown')):
+                    if index is not None:
+                        m.write('Index', index)
+                    m.write('SpeedCommand', 123)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, error):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                m.write('Index', 0)
+                e.step()
+                self.assertTrue(m.read('RunLatch'))
+                self.assertEqual(m.read('Inputs'), [None] * 3)
+                self.assertEqual(m.read('Masks'), [None] * 3)
+
+    def test_omitted_mvm_mask_requires_matching_selectable_bits_and_valid_mask_index(self):
+        def byte_masks(root):
+            mask = root.find("./Controller/Tags/Tag[@Name='Masks']")
+            mask.set('DataType', 'SINT')
+            mask.find('Data/Array').set('DataType', 'SINT')
+
+        for source_ref in ('Source', '16#00 FF'):
+            with self.subTest(source_ref=source_ref):
+                e = self.checked([f'MVM({source_ref},Masks[Index],Results[0])OTE(RunLatch);'],
+                                 source='SINT', value=-1, index=None, mutate=byte_masks)
+                m = e.memory
+                m.write('Results[0]', 0x123400ff)
+                for index, error in ((None, 'Unknown.*Index'), (99, 'outside bounds')):
+                    if index is not None:
+                        m.write('Index', index)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, error):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                m.write('Index', 0)
+                e.step()
+                self.assertTrue(m.read('RunLatch'))
+                self.assertEqual(m.read('Results[0]'), 0x123400ff)
+                self.assertEqual(m.read('Masks'), [None] * 3)
+                m.write('Results[0]', 0x123400fe)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Masks'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+                m.write('Masks[0]', 1)
+                e.step()
+                self.assertEqual(m.read('Results[0]'), 0x123400ff)
+
+    def test_shifted_btd_still_requires_value_of_shared_cell(self):
+        e = self.checked(['BTD(Inputs[0],0,Inputs[Index],4,4);'], index=0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Inputs'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Inputs[0]', 0x1234)
+        e.step()
+        self.assertEqual(e.memory.read('Inputs'), [0x1244, None, None])
+
     def test_full_writes_with_zero_fill_still_require_omitted_source_bits(self):
         for call, source in (('MVM(Inputs[Index],-1,Results[Index])', 'SINT'),
                              ('BTD(Inputs[Index],4,Results[Index],0,16)', 'INT')):

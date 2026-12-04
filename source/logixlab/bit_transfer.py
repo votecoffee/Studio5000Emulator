@@ -79,6 +79,30 @@ def unsigned(memory, ref, scope, width, *, radix=False):
     return value & ((1 << width) - 1)
 
 
+def same_transfer_cell(memory, source, dest, scope):
+    if dint_radix(source) is not None:
+        return False
+    try:
+        literal(source)
+    except ValueError:
+        return memory.resolve(source, scope) == memory.resolve(dest, scope)
+    return False
+
+
+def omitted_mask_preserves_destination(memory, refs, scope, widths):
+    source_ref, _, dest_ref = refs
+    if same_transfer_cell(memory, source_ref, dest_ref, scope):
+        return True
+    source_width, mask_width, dest_width = widths
+    try:
+        source = unsigned(memory, source_ref, scope, source_width, radix=True)
+        dest = unsigned(memory, dest_ref, scope, dest_width)
+    except UnknownValueError:
+        return False
+    selectable = (1 << min(mask_width, dest_width)) - 1
+    return ((source ^ dest) & selectable) == 0
+
+
 def execute(memory, op, power, scope):
     if not power:
         return False
@@ -86,7 +110,12 @@ def execute(memory, op, power, scope):
     radix = available(memory.project)
     if op.name == 'MVM':
         source_width, mask_width, dest_width = spec
-        mask = unsigned(memory, op.args[1], scope, mask_width, radix=radix) & ((1 << dest_width) - 1)
+        try:
+            mask = unsigned(memory, op.args[1], scope, mask_width, radix=radix) & ((1 << dest_width) - 1)
+        except UnknownValueError:
+            if radix and omitted_mask_preserves_destination(memory, op.args, scope, spec):
+                return True
+            raise
         source_bit = dest_bit = 0
     else:
         source_width, source_bit, dest_width, dest_bit, length = spec
@@ -102,7 +131,11 @@ def execute(memory, op, power, scope):
     try:
         source = unsigned(memory, op.args[0], scope, source_width, radix=radix) if source_mask else 0
     except UnknownValueError:
-        if not radix or mask != full or source_bit + dest_width > source_width:
+        if not radix:
+            raise
+        if source_bit == dest_bit and same_transfer_cell(memory, op.args[0], op.args[2], scope):
+            return True
+        if mask != full or source_bit + dest_width > source_width:
             raise
         # Every destination bit comes from omitted source data.
         key, parts, _ = memory.check_writable(op.args[2], scope)
@@ -123,7 +156,7 @@ def description():
                 mixed_widths='Zero-fill; preserve destination bits outside the selected mask/field',
                 preflight='v35 ControlLogix 5580 checks declared scalar types/shapes, index grammar, permissions and immediate bounds without saved dynamic indices',
                 selection='False/prescan skip values/indices; enabled calls check addresses first. A zero MVM mask skips values, and v35 5580 MVM can write zero-filled bits without reading the narrower source. Full writes establish unknowns; partial writes require old bits.',
-                omitted_sources='v35 5580 full-width writes propagate an omitted source when every destination bit comes from it.',
+                omitted_sources='v35 5580 full-width writes propagate omitted source bits. MVM and same-offset BTD can retain a shared omitted cell. An omitted MVM mask can be skipped when its selectable bits already match.',
                 btd_fields='Immediate source/destination bit within declared width; length 1..32',
                 btd_excess='Source high bits zero-filled; destination excess discarded without array wrap',
                 native_math_status=False, native_fault_classification=False)
