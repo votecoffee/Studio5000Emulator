@@ -149,7 +149,7 @@ class BitDiagnosticReferenceTests(unittest.TestCase):
                     engine.enter_run()
                 self.assertEqual(self.snapshot(engine), before)
 
-    def test_deferred_control_address_still_checks_shape_permissions_and_data_roles(self):
+    def test_deferred_control_address_still_checks_shape_and_permissions(self):
         def setup(root):
             self.packet(root, array=True)
             tags = root.find('./Controller/Tags')
@@ -160,7 +160,6 @@ class BitDiagnosticReferenceTests(unittest.TestCase):
             (dict(output='Packets[-1].Output'), 'outside bounds'),
             (dict(output='Packets[1 + 1].Output'), 'outside bounds'),
             (dict(output='Packets[ResultIndex].Source[0]'), 'writable CONTROL'),
-            (dict(output='Packets[ResultIndex].Output', result='Source[2]'), 'distinct array/member'),
         ):
             with self.subTest(arguments=arguments):
                 engine = self.engine([self.instruction(**arguments) + ';'], mutate=setup)
@@ -175,17 +174,61 @@ class BitDiagnosticReferenceTests(unittest.TestCase):
 
     def test_actual_source_reference_overlap_is_checked_after_parent_selection(self):
         e=self.checked([self.instruction('DDT',source='Packets[Index].Source[0]',reference='Packets[1].Source[0]')+';'],mutate=lambda root:self.packet(root,True));e.memory.write('Index',1);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'distinct array/member'):e.step()
+        with self.assertRaisesRegex(ModelError,'disjoint DINT windows'):e.step()
         self.assertEqual(self.snapshot(e),before)
 
     def test_actual_result_overlap_is_checked_when_first_mismatch_needs_it(self):
         e=self.checked([self.instruction(source='Packets[1].Source[0]',result='Packets[Index].Source[0]')+';'],mutate=lambda root:self.packet(root,True));e.memory.write('Index',1);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'distinct array/member'):e.step()
+        with self.assertRaisesRegex(ModelError,'disjoint DINT windows'):e.step()
         self.assertEqual(self.snapshot(e),before)
 
-    def test_same_array_writable_roles_remain_blocked_even_for_disjoint_starts(self):
-        for args in (dict(result='Source[2]'),dict(name='DDT',reference='Source[1]'),dict(output='ControlView')):
-            self.assertTrue(self.engine([self.instruction(**args)+';']).blockers)
+    def test_disjoint_source_reference_and_result_can_share_one_array(self):
+        original = (3, 0, 81, 0, 0, 82, -1, -1, 99)
+        for operation in ('FBC', 'DDT'):
+            with self.subTest(operation=operation):
+                rung = self.instruction(operation, source='SourceView[0]', reference='Source[3]',
+                                        result='SourceView[6]') + ';'
+                e = self.checked([rung], source=original, length=40, capacity=2)
+                e.step()
+                reference = 3 if operation == 'DDT' else 0
+                self.assertEqual(e.memory.read('Source'), [3, 0, 81, reference, 0, 82, 0, 1, 99])
+                self.assertEqual(e.memory.read('Compare.POS'), 40)
+                self.assertTrue(e.memory.read('Compare.DN'))
+
+    def test_same_array_overlap_is_checked_across_windows_and_can_retry(self):
+        original = (3, 0, 81, 0, 0, 82, -1, -1, 99)
+        rung = self.instruction('DDT', source='SourceView[0]', reference='Source[Index]',
+                                result='SourceView[ResultIndex]') + ';'
+        e = self.checked([rung], source=original, length=40, capacity=2)
+        m = e.memory
+        m.write('Index', 1)
+        m.write('ResultIndex', 6)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'disjoint DINT windows'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        m.write('Index', 3)
+        m.write('ResultIndex', 4)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'disjoint DINT windows'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        m.write('ResultIndex', 6)
+        e.step()
+        self.assertEqual(m.read('Source'), [3, 0, 81, 3, 0, 82, 0, 1, 99])
+
+    def test_aliased_result_is_skipped_when_no_mismatch_needs_it(self):
+        shared = (3, 0, 99)
+        rung = self.instruction(result='SourceView[ResultIndex]') + ';'
+        e = self.checked([rung], source=shared, reference=shared, length=40, capacity=2)
+        e.memory.write('ResultIndex', 1)
+        e.step()
+        self.assertTrue(e.memory.read('Compare.DN'))
+        self.assertFalse(e.memory.read('Compare.FD'))
+        self.assertEqual(e.memory.read('Source'), list(shared))
+
+    def test_compare_and_result_controls_must_still_be_distinct(self):
+        self.assertTrue(self.engine([self.instruction(output='ControlView')+';']).blockers)
 
     def test_control_pos_dependencies_in_all_array_roles_are_blocked(self):
         for args in (dict(source='Source[Cursor]'),dict(reference='Reference[Compare.POS]'),dict(result='Result[OutputCursor]')):

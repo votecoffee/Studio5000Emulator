@@ -48,10 +48,12 @@ do not refresh reference data on that false scan.
 The current profile accepts [alias/indirect starts and RLL AOI arrays](bit-diagnostic-references.md).
 Selected member arrays, offsets, program-local arrays and multidimensional
 regions flattened within the modeled boundary remain supported outside AOIs.
-AOI starts select elements of one-dimensional DINT arrays. Disjoint array members
-and distinct controls may share a base tag; writable roles cannot share an array
-member, even with disjoint windows. Read-only FBC input tables are allowed
-outside AOIs. ST/FBD and other controller profiles remain unavailable.
+AOI starts select elements of one-dimensional DINT arrays.
+[Disjoint windows](bit-diagnostic-references.md#storage-roles) may share
+one array. DDT checks its source and reference windows on a fresh comparison.
+Both instructions check the result window against the input windows when the
+first mismatch needs a write. Read-only FBC input tables are allowed outside AOIs.
+ST/FBD and other controller profiles remain unavailable.
 
 Each fresh comparison resolves the source and reference starts and reads
 each reached DINT word once. Each bit still consumes one budget unit.

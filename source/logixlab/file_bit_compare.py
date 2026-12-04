@@ -45,13 +45,18 @@ def control_addresses(memory, op, scope):
     return [(key,parts) for key,parts,_ in (memory.resolve(op.args[i],scope) for i in (3,6))]
 
 
-def check_roles(op, arrays, control_paths):
+def check_control_roles(arrays, control_paths):
     shared_controls = len(control_paths) == 2 and overlaps(*control_paths)
     if shared_controls or any(overlaps(control, array) for control in control_paths for array in arrays.values()):
         raise ModelError('FBC/DDT controls require distinct storage disjoint from data arrays')
-    if ('result' in arrays and any(overlaps(arrays['result'],arrays[name]) for name in ('source','reference')) or
-            op.name=='DDT' and overlaps(arrays['source'],arrays['reference'])):
-        raise ModelError('FBC/DDT writable array roles require distinct array/member storage')
+
+
+def require_disjoint_windows(left_key, left_paths, right_key, right_paths):
+    if left_key != right_key:
+        return
+    occupied = {tuple(path) for path in left_paths}
+    if any(tuple(path) in occupied for path in right_paths):
+        raise ModelError('FBC/DDT writable operands require disjoint DINT windows')
 
 
 def _validate_controls(memory, op, scope, *, preflight):
@@ -85,7 +90,7 @@ def validate(memory, op, scope, *, preflight=False):
     control_paths = _validate_controls(memory, op, scope, preflight=preflight)
     arrays={name:region(memory,a[i],0,scope,writable=writable,structural=True)[2]
             for name,i,writable in (('source',0,False),('reference',1,op.name=='DDT'),('result',2,True))}
-    check_roles(op, arrays, control_paths)
+    check_control_roles(arrays, control_paths)
 
 
 def _selected_control(memory, ref, scope):
@@ -145,10 +150,13 @@ def _compare_bits(engine, op, scope, compare, update_compare, saved_controls, st
     rk, references, reference_path = region(memory, a[1], words, scope, writable=op.name == 'DDT')
     arrays=dict(source=source_path,reference=reference_path)
     available_words = min(len(sources), len(references))
-    control_paths=control_addresses(memory,op,scope);check_roles(op,arrays,control_paths)
+    control_paths = control_addresses(memory, op, scope)
+    check_control_roles(arrays, control_paths)
     if position >= length:
         update_compare(dict(POS=length, DN=True))
         return True
+    if op.name == 'DDT':
+        require_disjoint_windows(sk, sources, rk, references)
     result, update_result = _selected_control(memory, a[6], scope)
     saved_controls.append((update_result, result.copy()))
     initial_compare_position, initial_result_position = position, result['POS']
@@ -190,7 +198,9 @@ def _compare_bits(engine, op, scope, compare, update_compare, saved_controls, st
                 # Freeze the result start before any writes. Include the first
                 # slot even past LEN, plus the slots needed after wrapping.
                 dk, destinations, result_path = region(memory, a[2], max(capacity, offset + 1), scope, writable=True)
-                check_roles(op, dict(arrays, result=result_path), control_paths)
+                check_control_roles(dict(arrays, result=result_path), control_paths)
+                require_disjoint_windows(sk, sources, dk, destinations)
+                require_disjoint_windows(rk, references, dk, destinations)
             if offset >= len(destinations):
                 member = any(isinstance(part, str) for part in result_path[1])
                 fault = CompareExtentError if member else ArrayBoundsError
@@ -226,7 +236,7 @@ def description():
                 invalid_state='Compare or reached result LEN<=0 or POS<0 sets compare ER and preserves data/cursors; unknowns and resource limits roll back the advance',
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/held/done/invalid compare calls skip live indices; no CONTROL.POS-dependent starts',
                 sampling='Read each reached DINT word once per comparison call. FBC matches identical word addresses without reading values. Charge each compared bit and sample the result start on the first mismatch before writes.',
-                storage='Disjoint logical array members and distinct CONTROL records may share a base tag; writable roles cannot share an array member, even disjoint windows',
+                storage='Live disjoint DINT windows may share an array member. DDT source and reference must be disjoint, and the reached result window must be disjoint from both inputs. CONTROL records must use distinct storage.',
                 aoi='RLL bodies with exact one-dimensional DINT InOut/local arrays and selected element starts; canonical role checks and existing lifecycle/binding rollback rules',
                 native_runtime_parity=False,
                 remaining=['Broader AOI shapes/lifecycle and additional languages', 'Overlapping writable roles and native address-sampling parity',

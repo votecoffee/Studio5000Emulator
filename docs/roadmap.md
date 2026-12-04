@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Disjoint FBC/DDT windows](bit-diagnostic-references.md#storage-roles)
+allow source, reference and result roles to share a DINT array with live overlap checks.
+
 [AVE with narrow integer destinations](array-statistics.md#narrow-integer-destinations)
 stores the low bits of a rounded DINT-range mean and reports conversion overflow.
 

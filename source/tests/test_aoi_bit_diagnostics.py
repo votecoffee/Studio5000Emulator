@@ -86,11 +86,31 @@ class AOIBitDiagnosticTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before)
 
-    def test_same_local_array_and_control_roles_remain_blocked(self):
-        for old,new in (('LocalResults[ResultIndex]','Scratch[ResultIndex]'),('LocalList,','LocalCompare,')):
-            def overlap(root):
-                for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace(old,new)
-            self.assertTrue(self.engine(overlap).blockers)
+    def test_local_result_and_reference_use_the_resolved_windows(self):
+        for destination in ('Scratch[ReferenceIndex]', 'Scratch[3]'):
+            with self.subTest(destination=destination):
+                def redirect(root):
+                    for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                        text.text=text.text.replace('LocalResults[ResultIndex]', destination)
+
+                e = self.checked(redirect)
+                self.write(e, DetectEnable=True)
+                if destination == 'Scratch[ReferenceIndex]':
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, 'disjoint DINT windows'):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                else:
+                    e.step()
+                    self.assertEqual(e.memory.read('DriverA.Scratch[3]'), 0)
+                    self.assertEqual(e.memory.read('DriverB.Scratch[3]'), 1)
+
+    def test_compare_and_result_controls_cannot_share_a_local(self):
+        def overlap(root):
+            for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                text.text=text.text.replace('LocalList,', 'LocalCompare,')
+
+        self.assertTrue(self.engine(overlap).blockers)
 
     def test_control_pos_index_and_wrong_actual_type_or_shape_block(self):
         def cursor(root):

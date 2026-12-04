@@ -12,19 +12,17 @@ FBC(Source[InputStart],Reference[ReferenceStart],Results[ResultStart],Compare,?,
 
 ## Storage roles
 
-Disjoint logical array members and CONTROL records may share a base tag,
-including a saved AOI instance. The two controls must resolve to distinct
-storage, disjoint from data arrays. Results cannot share an array member with
-source or reference; DDT source and writable reference also require distinct
-array members. Different windows within the same array remain excluded for
-these writable roles. FBC may read the same source/reference storage.
+Disjoint DINT windows may share an array, including a saved AOI local array.
+The two controls must resolve to distinct storage, disjoint from data arrays.
+DDT requires disjoint source and reference windows. FBC permits its read-only
+inputs to overlap. In both instructions, the result window must be disjoint
+from the two input windows when a mismatch needs a result.
 
-These checks follow canonical aliases/bindings. Structural overlap checks are
-conservative; ambiguous dynamic parents may remain blocked. Actual source and
-reference roles are checked again when a fresh comparison selects them, and
-actual result overlap is checked before the first write. Read-only input arrays
-are legal outside AOIs; existing InOut bindings require writable actuals even
-for FBC read-only use. CONTROL.POS-dependent starts are rejected in every role.
+The checks use the DINT locations resolved through live aliases and bindings.
+An overlap faults the advance before writing a result or changing the reference.
+Read-only input arrays are legal outside AOIs. Existing InOut bindings require
+writable actuals even for FBC read-only use. CONTROL.POS-dependent starts
+remain excluded in every role.
 
 ## When addresses are sampled
 

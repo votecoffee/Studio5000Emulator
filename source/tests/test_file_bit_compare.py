@@ -449,9 +449,16 @@ class FileBitCompareTests(unittest.TestCase):
             def wrong(root):root.find(f'./Controller/Tags/Tag[@Name="{role}"]').set('DataType','REAL')
             self.assertTrue(self.engine(mutate=wrong).blockers)
 
-    def test_controls_and_writable_array_roles_cannot_share_base_tags(self):
-        for logic in (self.instruction(output='Compare'),self.instruction(result='Source[0]'),self.instruction(result='Reference[0]'),self.instruction('DDT',reference='Source[1]')):
-            self.assertTrue(self.engine([logic+';']).blockers,logic)
+    def test_shared_control_is_rejected_at_load_and_overlapping_windows_fault_at_runtime(self):
+        self.assertTrue(self.engine([self.instruction(output='Compare')+';']).blockers)
+        for logic in (self.instruction(result='Source[0]'), self.instruction(result='Reference[0]'),
+                      self.instruction('DDT', reference='Source[1]')):
+            with self.subTest(logic=logic):
+                e = self.checked([logic+';'])
+                before = copy.deepcopy(e.memory.values)
+                with self.assertRaisesRegex(ModelError, 'disjoint DINT windows'):
+                    e.step()
+                self.assertEqual(e.memory.values, before)
         e=self.checked([self.instruction(reference='Source[0]')+';']);e.step();self.assertFalse(e.memory.read('Compare.FD'))
 
     def test_bad_arities_pseudooperands_other_profiles_and_st_are_blocked(self):
