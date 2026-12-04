@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Floating CMP with omitted operands](lreal-expressions.md#floating-cmp-with-omitted-operands)
+resolves direct relations from a known NaN or an omitted integer range and evaluates sibling expressions eagerly.
+
 [Floating LIM with a shared omitted integer](numeric-comparisons.md#floating-lim-with-a-shared-omitted-integer)
 recognizes inclusive endpoints and checks equality after promotion when both limits share a cell.
 

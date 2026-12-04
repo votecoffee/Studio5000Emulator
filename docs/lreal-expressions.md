@@ -60,6 +60,19 @@ relation. For example, `CMP(Result<>Result)` is true when Result is NaN.
 Math inside the condition and FSC require finite operands.
 See [NaN and infinity](numeric-comparisons.md#nan-and-infinity).
 
+### Floating CMP with omitted operands
+
+A known NaN determines a direct relation even when the other tag's saved
+value is omitted. In ordinary REAL, extended REAL and LREAL conditions,
+CMP can also use the declared range of an omitted integer tag.
+For example, `CMP(Count>=0.0)` is true for an omitted UINT Count, and
+`CMP(Count=0.5L)` is false. If rounding leaves more than one possible
+outcome, CMP still needs the value.
+
+CMP validates live indices and evaluates sibling relations and arithmetic
+operands eagerly. An omitted arithmetic input, an invalid index or a zero
+divisor still faults the advance.
+
 ## AOIs, selection and recovery
 
 Scalar LREAL AOI Input/Output parameters are supported in this controller

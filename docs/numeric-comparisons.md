@@ -52,6 +52,8 @@ relation. For example, `CMP(Quotient<>Quotient)OTE(QuotientIsNaN);` detects a
 NaN, and `CMP((Quotient>Limit)&&Ready)OTE(High);` can compare a stored infinity
 within a Boolean condition. Required operands are still evaluated eagerly.
 Arithmetic and math functions inside the condition require finite inputs.
+A [direct CMP relation](lreal-expressions.md#floating-cmp-with-omitted-operands)
+can use a known NaN or the declared range of an omitted integer tag.
 [Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
 
 ## Mixed floating comparisons with omitted integers

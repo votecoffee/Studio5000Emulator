@@ -61,6 +61,69 @@ class LrealExpressionTests(unittest.TestCase):
         self.assertFalse(e.memory.read('MotorRunning'))
         self.assertTrue(e.memory.read('PartPulse'))
 
+    def test_cmp_resolves_omitted_integer_operands_in_all_floating_profiles(self):
+        cases = (('Inputs[1] < 128.0', 'SINT', True),
+                 ('128.0 <= Inputs[1]', 'SINT', False),
+                 ('Inputs[1] >= 0.0', 'UINT', True),
+                 ('0.0 > Inputs[1]', 'ULINT', False),
+                 ('Inputs[1] = 0.5L', 'DINT', False),
+                 ('0.5L <> Inputs[1]', 'LINT', True))
+        for expr, dtype, expected in cases:
+            with self.subTest(expr=expr, dtype=dtype):
+                e = self.checked([f'CMP(({expr})&&Flag)OTE(RunLatch);'], source=dtype, other='DINT')
+                e.memory.write('RunLatch', not expected)
+                e.step()
+                self.assertIs(e.memory.read('RunLatch'), expected)
+                self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
+    def test_cmp_known_nan_resolves_omitted_direct_value_in_both_operand_orders(self):
+        for source, other in (('DINT', 'REAL'), ('ULINT', 'REAL'), ('DINT', 'LREAL'), ('LREAL', 'LREAL')):
+            with self.subTest(source=source, other=other):
+                e = self.checked([
+                    'DIV(0,0,Other);',
+                    'CMP(Other<>Inputs[1])OTE(RunLatch);',
+                    'CMP(Inputs[1]=Other)OTE(MotorRunning);',
+                ], source=source, other=other)
+                e.memory.write('MotorRunning', True)
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertFalse(e.memory.read('MotorRunning'))
+                self.assertEqual(e.memory.read('Inputs'), [None] * 3)
+
+    def test_determinate_cmp_leaves_preserve_eager_faults_and_rollback(self):
+        e = self.checked([
+            'XIC(StartPB)CMP((Inputs[Index]>=Other)||(1.0L/Divisor>0))OTE(RunLatch);',
+            'CPT(SpeedCommand,100/Mask);',
+        ], source='UINT', rhs=0)
+        memory = e.memory
+        memory.write('Index', 999)
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        self.fault(e, 'outside bounds')
+        memory.write('Index', 1)
+        memory.write('Divisor', 0)
+        self.fault(e, 'zero')
+        memory.write('Divisor', 1)
+        memory.write('Mask', 0)
+        self.fault(e, 'zero')
+        memory.write('Mask', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        memory.write('Other', 1)
+        self.fault(e, 'Unknown.*Inputs')
+        memory.write('Inputs[1]', 0)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+
+    def test_cmp_omissions_still_require_values_inside_arithmetic_and_other_consumers(self):
+        e = self.checked(['DIV(0,0,Other);', 'CMP(Other<>(Inputs[1]+1))OTE(RunLatch);'],
+                         source='DINT', other='LREAL')
+        self.fault(e, 'Unknown.*Inputs')
+        condition = Condition('Inputs[1]<2147483648.0L', allow_wide=True, lreal=True)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Inputs'):
+            condition.evaluate(e.memory, 'mainprogram')
+
     def test_cmp_keeps_eager_bounds_and_unknown_checks_after_nan_relation(self):
         for dtype in ('REAL', 'LREAL'):
             with self.subTest(dtype=dtype):

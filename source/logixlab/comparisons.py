@@ -376,6 +376,35 @@ def floating_relation_from_integer_bounds(compare, values, index, source_type, d
     return ordering_from_endpoints(compare, values, index, low, high)
 
 
+def floating_condition_relation(memory, scope, compare, operands, read, dtype):
+    values = []
+    omitted = {}
+    for index, node in enumerate(operands):
+        try:
+            value = read(node, relation_operand=True)
+        except UnknownValueError as error:
+            if node[0] != 'ref':
+                raise
+            # A missing tag value can be inferred only after its address resolves.
+            _, _, source_type = memory.resolve(node[1], scope)
+            if source_type not in INT_BITS and source_type not in ('REAL', 'LREAL'):
+                raise
+            omitted[index] = source_type, error
+            value = None
+        values.append(value)
+
+    if not omitted:
+        return compare(*values)
+    if any(isinstance(value, float) and math.isnan(value) for value in values):
+        return compare is operator.ne
+    index, (source_type, error) = next(iter(omitted.items()))
+    if len(omitted) == 1 and source_type in INT_BITS:
+        result = floating_relation_from_integer_bounds(compare, values, index, source_type, dtype)
+        if result is not None:
+            return result
+    raise error
+
+
 def integer_promotion_can_equal(known, low, high):
     # Every integer-valued float inside the promoted range has a source
     # integer, including a rounded endpoint.
@@ -439,7 +468,7 @@ def description(project):
                     omitted_operands='A known NaN determines a direct relation or LIM. Both can use one omitted integer range. LIM can also resolve two references to the same omitted integer cell. Every address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
-                    cmp_relations='REAL and LREAL tags can supply exceptional values as direct relation operands inside CMP.',
+                    cmp_relations='Direct relation operands in ladder CMP can use known NaN or the promoted range of an omitted integer. Other expression operands are still evaluated eagerly.',
                     scope='Ladder v35 5580; exceptional values are read from tags', native_runtime_parity=False),
                 time_date=dict(types=sorted(time_values.TYPES), instructions=sorted(RELATIONS),
                     operands='Same-family scalar tags or typed literals; exact ordering at nanosecond precision',

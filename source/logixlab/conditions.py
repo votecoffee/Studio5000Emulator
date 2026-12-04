@@ -3,8 +3,8 @@ import math
 from .integer_math import CONTROLLERS, quotient, integer_power
 import operator
 from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
-from .model import ModelError, coerce
-from . import string_operations, time_values
+from .model import ModelError, UnknownValueError, coerce
+from . import comparisons, string_operations, time_values
 
 RELATIONS={'=':operator.eq,'<>':operator.ne,'<':operator.lt,'<=':operator.le,'>':operator.gt,'>=':operator.ge}
 LOGICAL={'&&','^^','||'}
@@ -18,7 +18,7 @@ class Condition(Expression):
 
     def floating_profile(self,memory,scope):
         if not self.allow_lreal:return None
-        from . import lreal_expressions, comparisons
+        from . import lreal_expressions
         previous=memory.structural
         if comparisons.available(memory.project):memory.structural=True
         try:return (lreal_expressions.analyze(self,memory,scope,consumer='CMP') or
@@ -27,7 +27,7 @@ class Condition(Expression):
 
     def wide_profile(self,memory,scope):
         if not self.allow_wide:return None
-        from . import wide_st, comparisons
+        from . import wide_st
         previous=memory.structural
         if comparisons.available(memory.project):memory.structural=True
         try:profile=wide_st.analyze(self,memory,scope,consumer='CMP')
@@ -44,7 +44,7 @@ class Condition(Expression):
         if wide is not None:return False,wide[2]
         return self._validate_plain(memory, scope, read_string_data=read_string_data)
 
-    def _validate_plain(self, memory, scope, *, read_string_data, samples=None):
+    def _validate_plain(self, memory, scope, *, read_string_data, samples=None, defer_numeric_omissions=False):
         if self.typed_types:raise ModelError('Typed integer literals require the qualified integer expression profile')
         types={};real=False
         integer_root = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
@@ -56,7 +56,12 @@ class Condition(Expression):
                 types[ref]='bool'
                 value=memory.read(ref,scope)
             elif dtype in ('SINT','INT','DINT','REAL'):
-                value=memory.read(ref,scope)
+                try:
+                    value=memory.read(ref,scope)
+                except UnknownValueError as error:
+                    if not defer_numeric_omissions:
+                        raise
+                    value=error
                 if isinstance(value,(dict,list)):raise ModelError('CMP requires scalar numeric operands')
                 types[ref]='number';real|=dtype=='REAL'
             elif memory.project.string_capacity(dtype) is not None:
@@ -123,9 +128,15 @@ class Condition(Expression):
             from . import wide_st
             return bool(wide_st.evaluate(self,memory,scope,wide,partial_string_relations=partial_string_relations))
         samples = {}
-        real,types=self._validate_plain(memory,scope,read_string_data=not partial_string_relations,samples=samples)
-        compare_nonfinite = (allow_nonfinite_relations and real and memory.project.version == '35'
-                             and memory.project.processor.upper() in CONTROLLERS)
+        ladder_floating = allow_nonfinite_relations and comparisons.available(memory.project)
+        real,types=self._validate_plain(
+            memory, scope, read_string_data=not partial_string_relations, samples=samples,
+            defer_numeric_omissions=ladder_floating)
+        compare_nonfinite = ladder_floating and real
+        if ladder_floating and not real:
+            for sample in samples.values():
+                if isinstance(sample, UnknownValueError):
+                    raise sample
         def number(x):return coerce(x,'REAL' if real else 'DINT')
         def visit(node, *, relation_operand=False):
             kind,value=node[:2]
@@ -133,6 +144,8 @@ class Condition(Expression):
             if kind=='ref':
                 if types[value]=='string':return memory.string(value,scope)
                 x=samples[value]
+                if isinstance(x, UnknownValueError):
+                    raise x
                 if relation_operand and types[value]=='number' and isinstance(x, float) and not math.isfinite(x):
                     return x
                 return number(x) if types[value]=='number' else bool(x)
@@ -150,8 +163,9 @@ class Condition(Expression):
                     result = string_operations.compare_condition_relation(memory, scope, types, node, RELATIONS[value])
                     if result is not None:
                         return result
-                return RELATIONS[value](visit(node[2], relation_operand=compare_nonfinite),
-                                        visit(node[3], relation_operand=compare_nonfinite))
+                if compare_nonfinite:
+                    return comparisons.floating_condition_relation(memory, scope, RELATIONS[value], node[2:], visit, 'REAL')
+                return RELATIONS[value](visit(node[2]), visit(node[3]))
             x,y=visit(node[2]),visit(node[3])
             if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y
             if value in ('/','MOD') and not y:raise ModelError('CMP divide by zero')
