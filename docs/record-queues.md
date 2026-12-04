@@ -114,12 +114,23 @@ RES follow the [existing queue contract](control-operations.md). An initial or
 held true rung does not repeat transfers. A false scan rearms the corresponding
 edge. RES retains queue data while clearing CONTROL progress.
 
-Static starting indices and the selected array/member boundary are enforced,
-with the existing 4,096-element software limit. Aggregate arrays and CONTROL
-must have separate base tags; aggregate payload and CONTROL storage cannot
-overlap. FFU and LFU can unload to a
-[disjoint member of the same tag](queue-references.md#unload-destinations-in-shared-records).
-Scalar payload aliases and Program-local sources remain supported.
+The selected array or member boundary and the 4,096-element software limit
+apply to direct and indirect starts. Scalar payload aliases and Program-local
+sources are supported.
+
+### Queue and CONTROL in the same UDT
+
+The v35 5580 software profile can use disjoint members of one UDT for the
+queue array, its CONTROL record, and aggregate input and output. For example,
+`FFL(Station.Input,Station.Slots[0],Station.State,?,?)` can pair with
+`FFU(Station.Slots[0],Station.Output,Station.State,?,?)`.
+
+Preflight rejects overlap it can determine before execution. On a transfer
+edge, the selected array and aggregate payload must stay disjoint from the
+CONTROL record selected at entry. An indirect unload destination is checked
+after the queue moves. If it resolves into the active CONTROL or selected
+array, the advance rolls back. Native behavior for this layout remains unverified.
+[Array and destination overlap](queue-references.md#unload-destinations-in-shared-records)
 
 Unknown whole sources, bounds errors and later instruction faults roll back
 records, CONTROL flags/position, time, change history and task scheduling together.

@@ -45,8 +45,9 @@ Aliases, selected array/member windows and supported one-dimensional AOI InOut
 or local arrays use the existing resolver. AOI bindings remain exact declared
 types; aggregate Input/Output parameter support is unchanged. Queue CONTROL
 storage must stay separate from payload and array storage. A CONTROL used as
-payload cannot simultaneously control its own transfer. Existing conservative
-same-base and unload destination guards remain.
+payload cannot simultaneously control its own transfer. The queue array,
+payload and CONTROL can share a parent UDT through disjoint members.
+[Queue and CONTROL in the same UDT](record-queues.md#queue-and-control-in-the-same-udt)
 
 ## Record lab
 

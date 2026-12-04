@@ -78,36 +78,59 @@ class RecordQueueTests(unittest.TestCase):
                 e.memory.write('IncomingPart.Readings[0]', 999)
                 self.assertEqual(e.memory.read(slot), expected)
 
-    def test_record_queue_unloads_into_a_sibling_of_its_array(self):
-        def wrap(root):
-            controller = root.find('Controller')
-            dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='StationQueue',
-                                 Family='NoFamily', Class='User')
-            members = E.SubElement(dtype, 'Members')
-            E.SubElement(members, 'Member', Name='Slots', DataType='PartRecord', Dimension='4')
-            E.SubElement(members, 'Member', Name='Output', DataType='PartRecord', Dimension='0')
-            tags = controller.find('Tags')
-            station = E.SubElement(tags, 'Tag', Name='Station', TagType='Base', DataType='StationQueue')
-            record = E.SubElement(E.SubElement(station, 'Data', Format='Decorated'),
-                                  'Structure', DataType='StationQueue')
-            slots = copy.deepcopy(tags.find('Tag[@Name="PartQueue"]/Data/Array'))
-            slots.tag = 'ArrayMember'
-            slots.set('Name', 'Slots')
-            record.append(slots)
-            output = copy.deepcopy(tags.find('Tag[@Name="OutgoingPart"]/Data/Structure'))
-            output.tag = 'StructureMember'
-            output.set('Name', 'Output')
-            record.append(output)
+    @staticmethod
+    def shared_station(root):
+        controller = root.find('Controller')
+        dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='StationQueue',
+                             Family='NoFamily', Class='User')
+        members = E.SubElement(dtype, 'Members')
+        E.SubElement(members, 'Member', Name='Slots', DataType='PartRecord', Dimension='4')
+        tags = controller.find('Tags')
+        station = E.SubElement(tags, 'Tag', Name='Station', TagType='Base', DataType='StationQueue')
+        record = E.SubElement(E.SubElement(station, 'Data', Format='Decorated'),
+                              'Structure', DataType='StationQueue')
+        slots = copy.deepcopy(tags.find('Tag[@Name="PartQueue"]/Data/Array'))
+        slots.tag = 'ArrayMember'
+        slots.set('Name', 'Slots')
+        record.append(slots)
+        for name, source, kind in (
+                ('Input', 'IncomingPart', 'PartRecord'), ('Output', 'OutgoingPart', 'PartRecord'),
+                ('State', 'PartControl', 'CONTROL')):
+            E.SubElement(members, 'Member', Name=name, DataType=kind, Dimension='0')
+            value = copy.deepcopy(tags.find(f'Tag[@Name="{source}"]/Data/Structure'))
+            value.tag = 'StructureMember'
+            value.set('Name', name)
+            record.append(value)
+        E.SubElement(tags, 'Tag', Name='StationControl', TagType='Alias', AliasFor='Station.State')
 
+    def test_record_queue_unloads_into_a_sibling_of_its_array(self):
         for op in ('FFU', 'LFU'):
             with self.subTest(op=op):
                 e = self.checked([f'XIC(UnloadPart){op}(Station.Slots[0],Station.Output,PartControl,?,?);'],
-                                 mutate=wrap)
+                                 mutate=self.shared_station)
                 e.memory.write('Station.Slots[0].Id', 77)
                 e.memory.write('PartControl.POS', 1)
                 expected = copy.deepcopy(e.memory.read('Station.Slots[0]'))
                 self.pulse(e, 'UnloadPart')
                 self.assertEqual(e.memory.read('Station.Output'), expected)
+                self.assertEqual(e.memory.read('Station.Slots[3].Id'), 999)
+                self.assertEqual(e.memory.read('PartControl.POS'), 0)
+
+    def test_record_queue_pair_can_share_its_control_input_and_output_parent(self):
+        for load, unload, expected in (('FFL', 'FFU', 41), ('LFL', 'LFU', 58)):
+            with self.subTest(load=load, unload=unload):
+                e = self.checked([
+                    f'XIC(LoadPart){load}(Station.Input,Station.Slots[0],StationControl,?,?);',
+                    f'XIC(UnloadPart){unload}(Station.Slots[0],Station.Output,StationControl,?,?);',
+                ], mutate=self.shared_station)
+                for value in (41, 58):
+                    e.memory.write('Station.Input.Id', value)
+                    self.pulse(e, 'LoadPart')
+                self.assertEqual(e.memory.read('Station.State.POS'), 2)
+                e.memory.write('LoadPart', False)
+                self.pulse(e, 'UnloadPart')
+                self.assertEqual(e.memory.read('Station.Output.Id'), expected)
+                self.assertEqual(e.memory.read('Station.State.POS'), 1)
                 self.assertEqual(e.memory.read('Station.Slots[3].Id'), 999)
                 self.assertEqual(e.memory.read('PartControl.POS'), 0)
 
@@ -304,9 +327,18 @@ class RecordQueueTests(unittest.TestCase):
             e.step()
         self.assertEqual(e.memory.values, before)
 
-    def test_aggregate_array_control_cannot_share_base_tag(self):
-        e=self.engine(['FFL(IncomingPart,Holder.Queue[0],Holder.State,?,?);'],self.holder)
-        self.assertTrue(e.blockers);self.assertIn('cannot share a base tag',str(e.blockers))
+    def test_udt_array_member_with_sibling_control_respects_its_boundary(self):
+        e = self.checked(['XIC(LoadPart)FFL(IncomingPart,Holder.Queue[0],Holder.State,?,?);'],
+                         self.holder)
+        e.memory.write('Holder.State.LEN', 5)
+        e.memory.write('Holder.State.POS', 4)
+        e.step()
+        e.memory.write('LoadPart', True)
+        before = copy.deepcopy(e.memory.values)
+        with self.assertRaisesRegex(ModelError, 'load position exceeds the array boundary'):
+            e.step()
+        self.assertEqual(e.memory.values, before)
+        self.assertEqual(e.memory.read('Holder.Queue[3].Id'), 999)
 
     def test_control_storage_cannot_be_nested_inside_payload(self):
         for owner,logic in (('IncomingPart','FFL(IncomingPart,PartQueue[0],IncomingPart.State,?,?);'),

@@ -257,9 +257,9 @@ def _validate(memory, op, scope):
     array = a[1] if n in ('FFL', 'LFL') else a[0]
     key, parts, dtype = starting_array(memory, array, scope, structural=True)
     ck, cp, _ = memory.resolve(ctrl, scope)
-    if ck == key and (parts[:len(cp)] == cp or cp[:len(parts)] == parts):
-        raise ModelError('Array and CONTROL storage cannot overlap')
     if shift:
+        if ck == key and (parts[:len(cp)] == cp or cp[:len(parts)] == parts):
+            raise ModelError('Array and CONTROL storage cannot overlap')
         if dtype != 'DINT':raise ModelError('BSL/BSR requires a DINT array')
         bk, bp, bt = memory.resolve(a[2], scope)
         if bt != 'BOOL':raise ModelError('BSL/BSR source must be a BOOL tag or integer bit')
@@ -267,15 +267,15 @@ def _validate(memory, op, scope):
             raise ModelError('Shift source must not overlap its CONTROL record')
     else:
         if not fifo_values.supported(memory,dtype):raise ModelError('FIFO element type remains unqualified')
-        if fifo_values.aggregate(dtype) and ck==key and scope not in memory.frames:
-            raise ModelError('Aggregate FIFO array and CONTROL cannot share a base tag outside AOIs')
-        value = a[0] if n in ('FFL', 'LFL') else a[1]
-        scalar(memory, value, scope, dtype, destination=n in ('FFU', 'LFU'))
-        vk,vp,_=memory.resolve(value,scope) if fifo_values.aggregate(dtype) else (None,[],None)
-        if fifo_values.aggregate(dtype) and vk==ck and (vp[:len(cp)]==cp or cp[:len(vp)]==vp):
-            raise ModelError('Aggregate FIFO payload and CONTROL storage cannot overlap')
-        if n in ('FFU', 'LFU'):
-            check_unload_destination(memory, op, scope, key, parts)
+        array_address = key, array_member_path(parts)
+        control_address = ck, cp
+        check_control_overlap(memory, op, scope, array, array_address, control_address, 'Array')
+        unloading = n in ('FFU', 'LFU')
+        scalar(memory, a[1] if unloading else a[0], scope, dtype, destination=unloading)
+        if unloading:
+            check_unload_destination(memory, op, scope, dtype, array_address, control_address)
+        else:
+            check_load_source(memory, op, scope, dtype, control_address)
 
 
 def array_member_path(parts):
@@ -285,16 +285,38 @@ def array_member_path(parts):
     return parts[:end]
 
 
-def check_unload_destination(memory, op, scope, array_key, array_parts):
+def storage_overlaps(memory, scope, ref, address, other_ref, other_address):
+    key, parts = address
+    other_key, other_parts = other_address
+    return key == other_key and (
+        reference_inside_record(memory, scope, ref, parts, other_ref, other_parts)
+        or reference_inside_record(memory, scope, other_ref, other_parts, ref, parts)
+    )
+
+
+def check_control_overlap(memory, op, scope, ref, address, control_address, operand):
+    if storage_overlaps(memory, scope, ref, address, op.args[2], control_address):
+        raise ModelError(f'{operand} and CONTROL storage cannot overlap')
+
+
+def check_load_source(memory, op, scope, dtype, control_address):
+    if fifo_values.aggregate(dtype):
+        ref = op.args[0]
+        key, parts, _ = memory.resolve(ref, scope)
+        check_control_overlap(memory, op, scope, ref, (key, parts), control_address, 'Aggregate FIFO payload')
+
+
+def check_unload_destination(memory, op, scope, dtype, array_address, control_address):
     source, dest = op.args[:2]
     key, parts, _ = memory.check_writable(dest, scope)
-    if key != array_key:
+    address = key, parts
+    if fifo_values.aggregate(dtype):
+        check_control_overlap(memory, op, scope, dest, address, control_address, 'Aggregate FIFO payload')
+    if key != array_address[0]:
         return
-    member = array_member_path(array_parts)
     qualified = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
     if ((not qualified and scope not in memory.frames)
-            or reference_inside_record(memory, scope, dest, parts, source, member)
-            or reference_inside_record(memory, scope, source, member, dest, parts)):
+            or storage_overlaps(memory, scope, dest, address, source, array_address)):
         raise ModelError(f'{op.name} destination must not share the selected queue array storage')
 
 
@@ -416,7 +438,8 @@ def _shift_words(memory, op, scope, length):
     return unloaded
 
 
-def _unload(memory, op, scope, key, paths, dtype, array_parts):
+def _unload(memory, op, scope, paths, dtype, array_address, control_address):
+    key, _ = array_address
     # The destination index can read the queue after it moves. Retain the
     # original elements during validation so a bounds error can restore them.
     previous, values = fifo_values.capture_slots(memory, key, paths, dtype)
@@ -424,7 +447,7 @@ def _unload(memory, op, scope, key, paths, dtype, array_parts):
     for path,value in zip(paths,values[1:]+[fifo_values.zero(memory,dtype)]):
         memory.store(key,path,value)
     try:
-        check_unload_destination(memory, op, scope, key, array_parts)
+        check_unload_destination(memory, op, scope, dtype, array_address, control_address)
         fifo_values.write(memory, op.args[1], scope, dtype, values[0], omitted_source=omitted_source)
     except ArrayBoundsError:
         for path,value in zip(paths,previous):
@@ -458,7 +481,7 @@ def fifo(memory, op, power, scope):
     memory.store(key, parts, previous | status)
     current = memory.at(key, parts, mutable=False)
     try:
-        _fifo_transfer(memory, op, scope, current, length, position, loading)
+        _fifo_transfer(memory, op, scope, current, length, position, loading, (key, parts))
     except ArrayBoundsError as error:
         current.update(previous)
         if isinstance(error, QueueExtentError) and error.set_error:
@@ -467,19 +490,22 @@ def fifo(memory, op, power, scope):
     return True
 
 
-def _fifo_transfer(memory, op, scope, obj, length, position, loading):
+def _fifo_transfer(memory, op, scope, obj, length, position, loading, control_address):
     a = op.args
     array = a[1] if loading else a[0]
     key, paths, dtype, array_parts = _transfer_region(memory, op.name, array, length, scope, position=position)
+    array_address = key, array_member_path(array_parts)
+    check_control_overlap(memory, op, scope, array, array_address, control_address, 'Array')
     if loading:
+        check_load_source(memory, op, scope, dtype, control_address)
         source = fifo_values.read(memory,a[0],scope,dtype)
         memory.store(key, paths[0], source)
         obj['POS'] += 1
     elif position == 0:
-        check_unload_destination(memory, op, scope, key, array_parts)
+        check_unload_destination(memory, op, scope, dtype, array_address, control_address)
         fifo_values.write(memory,a[1],scope,dtype,fifo_values.zero(memory,dtype))
     else:
-        _unload(memory, op, scope, key, paths, dtype, array_parts)
+        _unload(memory, op, scope, paths, dtype, array_address, control_address)
         obj['POS'] -= 1
     obj.update(_fifo_status(*_fifo_cursor(obj)))
 
@@ -503,6 +529,7 @@ def description():
                 omitted_queue_payloads='Matching REAL loads and unloads preserve omitted values. Loads between integer and REAL types and REAL-to-integer unloads require known values. Integer unloads retain omitted values.',
                 real_queue_images='Matching REAL loads, shifts and unloads preserve signed zeros, infinities and NaN payloads.',
                 unload_storage='v35 5580 FFU/LFU can write a disjoint record member. Live overlap with the selected array faults.',
+                queue_control_storage='Queue array, aggregate payload and active CONTROL can share a parent tag through disjoint members. Reached addresses are checked against the selected CONTROL.',
                 fifo_empty='Empty unload checks the configured LEN without building slot paths and writes a typed zero element once per qualified rising edge',
                 load_position='v35 5580 FFL/LFL check start + POS on the load edge. A reached missing slot raises Type 4 Code 20 and sets ER if it exceeds a member boundary.',
                 aggregate_values='Whole logical basic records/strings/UDTs including backing bytes; unknown represented fields remain unknown; no private instruction histories or native byte-layout claim',

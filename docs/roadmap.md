@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Queue and CONTROL in the same UDT](record-queues.md#queue-and-control-in-the-same-udt)
+supports disjoint members for aggregate FIFO/LIFO while protecting the active CONTROL.
+
 [FFU and LFU destinations in shared records](queue-references.md#unload-destinations-in-shared-records)
 can use a disjoint member of the same tag and check for overlap after movement.
 

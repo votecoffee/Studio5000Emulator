@@ -121,6 +121,67 @@ class BasicRecordQueueTests(unittest.TestCase):
         for logic in (['FFL(Ctl,Queue[0],Ctl,?,?);'],['FFU(Queue[0],Ctl,Ctl,?,?);'],['FFU(Queue[0],Queue[3],Ctl,?,?);']):self.assertTrue(self.engine(logic,kind='CONTROL').blockers)
         self.assertTrue(self.engine(['FFL(Incoming,Queue[0],Queue[3],?,?);'],kind='CONTROL').blockers)
 
+    def test_indirect_queue_cannot_include_its_active_control_as_a_guard(self):
+        def queue_banks(root):
+            controller = root.find('Controller')
+            dtype = E.SubElement(controller.find('DataTypes'), 'DataType', Name='QueueBank', Class='User')
+            E.SubElement(E.SubElement(dtype, 'Members'), 'Member', Name='Slots',
+                         DataType='CONTROL', Dimension='4')
+            tags = controller.find('Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Banks', TagType='Base', DataType='QueueBank', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='QueueBank', Dimensions='2')
+            for index in range(2):
+                bank = E.SubElement(E.SubElement(array, 'Element', Index=f'[{index}]'),
+                                    'Structure', DataType='QueueBank')
+                slots = copy.deepcopy(tags.find('Tag[@Name="Queue"]/Data/Array'))
+                slots.tag = 'ArrayMember'
+                slots.set('Name', 'Slots')
+                bank.append(slots)
+
+        e = self.checked(['XIC(StartPB)FFL(Incoming,Banks[SpeedCommand].Slots[0],Banks[0].Slots[3],?,?);'],
+                         kind='CONTROL', mutate=queue_banks)
+        e.memory.write('SpeedCommand', 0)
+        e.memory.write('Banks[0].Slots[3].POS', 0)
+        e.memory.write('Banks[0].Slots[3].LEN', 2)
+        e.memory.write('Incoming.LEN', 31)
+        e.step()
+        e.memory.write('StartPB', True)
+        self.fault(e, 'Array and CONTROL storage cannot overlap')
+
+        e.memory.write('SpeedCommand', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Banks[1].Slots[0].LEN'), 31)
+        self.assertEqual(e.memory.read('Banks[0].Slots[0].LEN'), 11)
+        self.assertEqual(e.memory.read('Banks[0].Slots[3].POS'), 1)
+
+    def test_unload_cannot_resolve_its_aggregate_payload_to_the_control_after_shift(self):
+        def payload_controls(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='PayloadControls', DataType='CONTROL',
+                               TagType='Base', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='CONTROL', Dimensions='2')
+            base.control_data(E.SubElement(array, 'Element', Index='[0]'), 2, position=1)
+            base.control_data(E.SubElement(array, 'Element', Index='[1]'), 6)
+
+        e = self.checked([
+            'XIC(PartSensor)FFU(Queue[0],PayloadControls[Queue[0].POS+SpeedCommand],PayloadControls[0],?,?);',
+        ], kind='CONTROL', mutate=payload_controls)
+        e.memory.write('SpeedCommand', 0)
+        e.memory.write('Queue[0].POS', 1)
+        e.memory.write('Queue[1].POS', 0)
+        e.step()
+        e.memory.write('PartSensor', True)
+        self.fault(e, 'Aggregate FIFO payload and CONTROL storage cannot overlap')
+
+        e.memory.write('SpeedCommand', 1)
+        e.step()
+        self.assertEqual(e.memory.read('PayloadControls[0].LEN'), 2)
+        self.assertEqual(e.memory.read('PayloadControls[0].POS'), 0)
+        self.assertEqual(e.memory.read('PayloadControls[1].LEN'), 11)
+        self.assertEqual(e.memory.read('PayloadControls[1].POS'), 1)
+
     def test_exact_type_constant_and_profile_guards_remain(self):
         self.assertTrue(self.engine(['FFL(Incoming,Queue[0],Ctl,?,?);'],mutate=lambda root:root.find('./Controller/Tags/Tag[@Name="Incoming"]').set('DataType','COUNTER')).blockers)
         for tag in ('Queue','Outgoing'):

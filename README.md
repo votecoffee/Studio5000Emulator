@@ -1173,6 +1173,8 @@ GSV Program THIS.
 
 [String and UDT queues](docs/record-queues.md) extend FIFO/LIFO to complete
 matching records, including custom strings, arrays and exact 64-bit fields.
+[Queue and CONTROL in the same UDT](docs/record-queues.md#queue-and-control-in-the-same-udt)
+supports separate members for the array, CONTROL, input and output.
 Choose **Record lab** to try part tracking, a stack and a text FIFO, including
 [LREAL positions and exact time/date UDT fields](docs/record-queues.md#precise-positions-and-timestamps)
 and [PID snapshots](docs/record-queues.md#pid-payloads) within part records.
