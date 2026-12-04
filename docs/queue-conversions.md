@@ -49,9 +49,17 @@ window, and LFU reads the selected top slot.
 Integer queues and stacks can load an omitted SINT, INT or DINT payload
 and keep that slot unknown. FFU shifts omitted integer slots through the
 configured window, and FFU/LFU write an omitted integer payload as unknown
-to the selected numeric destination. Inactive REAL slots at or beyond POS
-can shift as unknown. Occupied REAL slots, and load conversions involving
-REAL, still require a known value.
+to the selected numeric destination.
+
+### Matching REAL values
+
+REAL-to-REAL loads and unloads preserve signed zeros, infinities and NaN
+payloads. An omitted REAL remains unknown when stored in the queue or unloaded
+to a REAL destination. FFU shifts remaining REAL slots within the configured
+window in their original type, including omitted values. Only the removed
+value is converted when the destination is an integer. That conversion requires
+a known, finite REAL. Load conversions between integer and REAL types still
+require a known source.
 
 Required unknowns, invalid selected indices, excluded REAL results and later
 instruction failures roll back values, CONTROL state, AOI bindings, trace,

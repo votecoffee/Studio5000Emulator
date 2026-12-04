@@ -1,5 +1,5 @@
 """Logical basic-record/STRING/UDT queue copies and qualified narrow numeric conversions."""
-from itertools import chain
+import math
 
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix
 from .model import INT_BITS, ModelError, UnknownValueError, coerce
@@ -40,6 +40,8 @@ def numeric_type(memory,ref,scope,*,destination=False):
 
 
 def convert_numeric(value, source, dest):
+    if source == dest == 'REAL' and type(value) is float and not math.isfinite(value):
+        return value
     if source == 'REAL' and dest in NARROW_RESULT_TYPES:
         result, _ = numeric_storage.round_real_to_narrow_signed(coerce(value, source), dest)
         return result
@@ -63,7 +65,7 @@ def read(memory,ref,scope,dtype):
             value = memory.read(ref, scope)
         except UnknownValueError:
             # numeric_type has already resolved the live source address.
-            if source == 'REAL' or dtype == 'REAL':
+            if source != dtype and 'REAL' in (source, dtype):
                 raise
             return None
         return convert_numeric(value, source, dtype)
@@ -71,7 +73,7 @@ def read(memory,ref,scope,dtype):
     return require_record(memory.read(ref,scope,mutable=False))
 
 
-def capture_slots(memory, key, paths, dtype, occupied):
+def capture_slots(memory, key, paths, dtype):
     """Return original slot values for undo and checked payloads for the move."""
     if aggregate(dtype):
         records = [require_record(value) for value in memory.read_cells(key, paths)]
@@ -80,11 +82,8 @@ def capture_slots(memory, key, paths, dtype, occupied):
     previous, payloads = [], []
     qualified = numeric_storage.available(memory.project)
     if qualified:
-        # Occupied REAL slots still need values for checked conversion.
-        required = occupied if dtype == 'REAL' else 0
-        known = memory.read_cells(key, paths[:required])
-        optional = (memory.at(key, path, mutable=False) for path in paths[required:])
-        cells = chain(known, optional)
+        # Shifting a queue preserves the type and omissions of its stored slots.
+        cells = (memory.at(key, path, mutable=False) for path in paths)
     else:
         cells = memory.read_cells(key, paths)
     for value in cells:
@@ -99,11 +98,13 @@ def capture_slots(memory, key, paths, dtype, occupied):
 def zero(memory,dtype):return memory.project.default(dtype) if aggregate(dtype) else coerce(0,dtype)
 
 
-def write(memory,ref,scope,dtype,value):
+def write(memory,ref,scope,dtype,value,*,omitted_source=None):
     if not aggregate(dtype) and numeric_storage.available(memory.project):
         target=numeric_type(memory,ref,scope,destination=True)
         key,parts,_=memory.check_writable(ref,scope)
-        if value is not None or dtype == 'REAL':
+        if value is None and dtype == 'REAL' and target != 'REAL':
+            raise UnknownValueError(f'Unknown REAL queue payload omitted by export: {omitted_source}')
+        if value is not None:
             value = convert_numeric(value, dtype, target)
         memory.store(key, parts, value)
         return

@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Matching REAL FIFO and LIFO](queue-conversions.md#matching-real-values)
+preserve exceptional bit patterns and carry omitted values through loads, shifts and unloads.
+
 [FLL with matching REAL operands](numeric-fill.md#matching-real-source-and-destination)
 preserves exceptional bit patterns and fills complete elements from an omitted source.
 

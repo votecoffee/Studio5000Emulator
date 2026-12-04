@@ -264,7 +264,95 @@ class NumericQueueTests(unittest.TestCase):
                 fixtures.ControlOperationTests.pulse(e, 'PartSensor')
                 self.assertEqual(m.read('Outputs'), [77.0, 0.0])
 
-    def test_omitted_real_queue_payload_still_requires_a_value(self):
+    def test_matching_real_queues_preserve_exact_payload_images(self):
+        patterns = (0xff812345, 0x7f800000, 0x80000000, 0x7fc12345, 0xff800000)
+        images = tuple(bits if bits < 1 << 31 else bits - (1 << 32) for bits in patterns)
+        pulse = fixtures.ControlOperationTests.pulse
+        for load, unload in (('FFL', 'FFU'), ('LFL', 'LFU')):
+            with self.subTest(load=load, unload=unload):
+                e = self.checked([
+                    'COP(Words[0],Incoming,1);',
+                    f'XIC(StartPB){load}(Incoming,Queue[0],Ctl,?,?);',
+                    f'XIC(PartSensor){unload}(Queue[0],Outgoing,Ctl,?,?);',
+                    'COP(Outgoing,Words[1],1);',
+                ], source_type='REAL', dest_type='REAL', dtype='REAL',
+                    length=len(images), queue=(0,) * len(images) + (99,))
+                m = e.memory
+                for position, bits in enumerate(images, 1):
+                    m.write('Words[0]', bits)
+                    pulse(e, 'StartPB')
+                    self.assertEqual(m.read('Ctl.POS'), position)
+                m.write('StartPB', False)
+                order = images if unload == 'FFU' else reversed(images)
+                for position, bits in enumerate(order, 1):
+                    pulse(e, 'PartSensor')
+                    self.assertEqual(m.read('Words[1]'), bits)
+                    self.assertEqual(m.read('Ctl.POS'), len(images) - position)
+                    self.assertEqual(m.read(f'Queue[{len(images)}]'), 99.0)
+
+    @staticmethod
+    def omit_real_source(root):
+        tags = root.find('Controller/Tags')
+        tag = E.SubElement(tags, 'Tag', Name='RealSamples', DataType='REAL', TagType='Base', Dimensions='2')
+        array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                             DataType='REAL', Dimensions='2')
+        E.SubElement(array, 'Element', Index='[1]', Value='-4.25')
+
+    def test_matching_real_queues_propagate_omitted_source_with_rollback(self):
+        pulse = fixtures.ControlOperationTests.pulse
+        for load, unload in (('FFL', 'FFU'), ('LFL', 'LFU')):
+            with self.subTest(load=load, unload=unload):
+                e = self.checked([
+                    f'XIC(StartPB){load}(RealSamples[Words[0]],Queue[0],Ctl,?,?);',
+                    f'XIC(PartSensor){unload}(Queue[0],Outgoing,Ctl,?,?);',
+                    'CPT(SpeedCommand,100/SpeedSetpoint);',
+                ], dest_type='REAL', dtype='REAL',
+                    length=2, queue=(0, 0, 99), mutate=self.omit_real_source)
+                m = e.memory
+                m.write('SpeedSetpoint', 1)
+                pulse(e, 'StartPB')
+                self.assertEqual(m.read('Queue'), [None, 0.0, 99.0])
+                m.write('Words[0]', 1)
+                pulse(e, 'StartPB')
+                self.assertEqual(m.read('Queue'), [None, -4.25, 99.0])
+
+                m.write('StartPB', False)
+                m.write('PartSensor', True)
+                m.write('SpeedSetpoint', 0)
+                self.fault(e, 'zero')
+                m.write('SpeedSetpoint', 1)
+                e.step()
+                self.assertEqual(m.values['outgoing'], None if unload == 'FFU' else -4.25)
+                self.assertEqual(m.read('Ctl.POS'), 1)
+                pulse(e, 'PartSensor')
+                self.assertEqual(m.values['outgoing'], -4.25 if unload == 'FFU' else None)
+                self.assertEqual(m.read('Ctl.POS'), 0)
+                self.assertEqual(m.read('Queue[2]'), 99.0)
+
+    def test_fifo_converts_the_head_and_shifts_an_omitted_real_tail(self):
+        def omit_tail(root):
+            array = root.find('Controller/Tags/Tag[@Name="Queue"]/Data/Array')
+            array.remove(array.find('Element[@Index="[1]"]'))
+
+        e = self.checked(['XIC(PartSensor)FFU(Queue[0],Outgoing,Ctl,?,?);'],
+                         dest_type='INT', dtype='REAL', length=3, position=2,
+                         queue=(3.5, 0, 9, 99), mutate=omit_tail)
+        m = e.memory
+        fixtures.ControlOperationTests.pulse(e, 'PartSensor')
+        self.assertEqual(m.read('Outgoing'), 4)
+        self.assertEqual(m.read('Queue'), [None, 9.0, 0.0, 99.0])
+        self.assertEqual(m.read('Ctl.POS'), 1)
+
+        m.write('PartSensor', False)
+        e.step()
+        m.write('PartSensor', True)
+        self.fault(e, r'Unknown.*Queue\[0\]')
+        m.write('Queue[0]', -2.5)
+        e.step()
+        self.assertEqual(m.read('Outgoing'), -2)
+        self.assertEqual(m.read('Ctl.POS'), 0)
+
+    def test_omitted_real_queue_payload_requires_a_value_for_integer_conversion(self):
         for op in ('FFU', 'LFU'):
             e = self.checked([f'XIC(StartPB){op}(Queue[0],Outgoing,Ctl,?,?);'],
                              dtype='REAL', length=2, position=1)
