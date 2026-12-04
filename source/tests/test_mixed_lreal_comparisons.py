@@ -64,7 +64,7 @@ class MixedLrealComparisonTests(unittest.TestCase):
         e.memory.write('StartPB',True);self.fault(e,'outside bounds');e.memory.write('Index',1);self.fault(e,'Unknown');e.memory.write('Inputs[1]',4.0);e.step();self.assertTrue(e.memory.read('RunLatch'))
         for text in ('LIM(Inputs[0],Mask,High);','LIM(Source,Inputs[0],High);','LIM(Source,Mask,Inputs[0]);'):
             e=self.checked([text]);self.fault(e,'Unknown')
-        e=self.checked(['EQU(Source,Mask);']);e.memory.values['mask']=None;self.fault(e,'Unknown')
+        e=self.checked(['EQU(Source,Mask);'],value=7.0);e.memory.values['mask']=None;self.fault(e,'Unknown')
 
     def test_late_fault_restores_coils_values_scheduler_and_timing_then_recovers(self):
         e=self.checked(['MOV(99,SpeedCommand);','GRT(Source,Mask)OTE(RunLatch);','CPT(SpeedCommand,1/Index);']);self.fault(e,'zero');e.memory.write('Index',1);e.step();self.assertTrue(e.memory.read('RunLatch'))

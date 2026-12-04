@@ -37,8 +37,7 @@ finite values and positive infinity above them.
 
 A known NaN also determines all six direct comparisons and LIM when the other
 operands have omitted saved values. An enabled instruction still validates
-every address, including live indices. Without a known NaN, these floating
-comparisons require the operand values.
+every address, including live indices.
 
 ISNAN goes true for NaN. ISINF goes true for positive or negative infinity.
 Each takes one scalar REAL or LREAL tag. False rungs skip reading the source.
@@ -53,6 +52,21 @@ relation. For example, `CMP(Quotient<>Quotient)OTE(QuotientIsNaN);` detects a
 NaN, and `CMP((Quotient>Limit)&&Ready)OTE(High);` can compare a stored infinity
 within a Boolean condition. Required operands are still evaluated eagerly.
 Arithmetic and math functions inside the condition require finite inputs.
+
+## Mixed floating comparisons with omitted integers
+
+The six direct ladder relations can use the declared range of one omitted
+integer operand when REAL or LREAL selects floating-point comparison. For
+example, `GEQ(Count,0.0)` is true for an omitted UINT Count, and
+`EQU(Count,0.5L)` is false. The emulator validates the selected address
+and leaves the tag value omitted.
+
+Ordering compares both ends of the declared range after promotion. For
+example, the ULINT maximum rounds to 2^64 in both precisions, so a strict
+comparison against that endpoint still needs the saved value. Equality and
+inequality also check whether the known operand is an integer-valued float
+within the promoted range. Floating LIM still requires all operand values
+unless a known NaN determines the result.
 [Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
 
 ## Mixed integer ordering and limits

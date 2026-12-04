@@ -134,9 +134,10 @@ class NumericComparisonTests(unittest.TestCase):
         cases = (
             ('EQU(Values[0],127)', 'SINT'),
             ('NEQ(-128,Values[0])', 'SINT'),
-            ('LES(Values[0],128.0)', 'SINT'),
+            ('LES(Values[0],127.0)', 'SINT'),
             ('LEQ(Values[0],Values[1])', 'SINT'),
             ('LES(128.0,Values[0])', 'REAL'),
+            ('LES(Values[0],Values[1])', 'LREAL'),
             ('EQU(Values[0],Values[0])', 'REAL'),
         )
         for call, dtype in cases:
@@ -446,6 +447,71 @@ class NumericComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
             e.step()
         memory.write_floating_exception('Values[0]', float('inf'))
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+
+    def test_floating_relations_decide_results_from_omitted_integer_ranges(self):
+        for suffix in ('', 'L'):
+            zero, half, beyond_sint = (value + suffix for value in ('0.0', '0.5', '127.5'))
+            for dtype, call, expected in (
+                ('USINT', f'GEQ(Values[0],{zero})', True),
+                ('UINT', f'LES(Values[0],{zero})', False),
+                ('UDINT', f'LEQ({zero},Values[0])', True),
+                ('ULINT', f'GRT({zero},Values[0])', False),
+                ('SINT', f'LES(Values[0],{beyond_sint})', True),
+                ('INT', f'NEQ({half},Values[0])', True),
+                ('DINT', f'EQU(Values[0],{half})', False),
+                ('LINT', f'NEQ({half},Values[0])', True),
+            ):
+                with self.subTest(precision=suffix or 'REAL', dtype=dtype, call=call):
+                    e = self.checked([f'{call}OTE(RunLatch);'], types=(dtype, 'DINT', 'DINT'))
+                    e.memory.write('RunLatch', not expected)
+                    e.step()
+                    self.assertIs(e.memory.read('RunLatch'), expected)
+                    self.assertEqual(e.memory.read('Values'), [None] * 3)
+
+    def test_floating_relations_use_rounded_integer_endpoints(self):
+        for suffix in ('', 'L'):
+            limit = '18446744073709551616.0' + suffix
+            for name, result_at_max in (('LES', False), ('EQU', True), ('NEQ', False)):
+                with self.subTest(precision=suffix or 'REAL', name=name):
+                    e = self.checked([f'LEQ(Values[0],{limit})OTE(BatchComplete);',
+                                      f'XIC(StartPB){name}(Values[0],{limit})OTE(RunLatch);'],
+                                     types=('ULINT', 'DINT', 'DINT'))
+                    e.step()
+                    self.assertTrue(e.memory.read('BatchComplete'))
+                    e.memory.write('StartPB', True)
+                    before = self.snapshot(e)
+                    with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+                        e.step()
+                    self.assertEqual(self.snapshot(e), before)
+                    e.memory.write('Values[0]', (1 << 64) - 1)
+                    e.step()
+                    self.assertIs(e.memory.read('RunLatch'), result_at_max)
+
+    def test_floating_integer_range_keeps_bounds_and_late_fault_rollback(self):
+        e = self.checked(['XIC(StartPB)GEQ(Values[Index],Mask)OTE(RunLatch);',
+                          'CPT(SpeedCommand,100/Dest);'],
+                         types=('UINT', 'LREAL', 'DINT'), values=(0, 0, 4))
+        memory = e.memory
+        e.step()
+        self.assertFalse(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        for index, divisor, message in ((99, 4, 'outside bounds'), (0, 0, 'zero')):
+            with self.subTest(index=index):
+                memory.write('Index', index)
+                memory.write('Dest', divisor)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, message):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+        memory.write('Dest', 4)
+        e.step()
+        self.assertTrue(memory.read('RunLatch'))
+        memory.write('Mask', 1)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Values'):
+            e.step()
+        memory.write('Values[0]', 0)
         e.step()
         self.assertFalse(memory.read('RunLatch'))
 

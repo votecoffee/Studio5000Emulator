@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Mixed floating comparisons with omitted integers](numeric-comparisons.md#mixed-floating-comparisons-with-omitted-integers)
+use the promoted integer range to decide the six direct ladder relations.
+
 [Floating ladder comparisons with NaN](numeric-comparisons.md#nan-and-infinity)
 resolve the six direct relations and LIM with omitted values after validating the operand addresses.
 

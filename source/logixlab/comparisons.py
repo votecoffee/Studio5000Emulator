@@ -6,7 +6,7 @@ from . import integer_math, time_values
 from .bit_transfer import operand
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real
-from .numeric_storage import lreal_math_source, real_math_source, typed_literal
+from .numeric_storage import convert, lreal_math_source, real_math_source, typed_literal
 
 RELATIONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
              'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
@@ -238,14 +238,18 @@ def exact_relation(memory, references, scope, compare, read, *, temporal):
             raise error
         return compare is operator.ne
 
-    # An ordering relation is monotone in either operand. If it agrees at
-    # both ends of the missing tag's range, every interior value agrees.
+    result = ordering_from_endpoints(compare, values, index, low, high)
+    if result is None:
+        raise error
+    return result
+
+
+def ordering_from_endpoints(compare, values, index, low, high):
+    # Ordering is monotone in either operand, so matching endpoints decide it.
     values[index] = low
     result = compare(*values)
     values[index] = high
-    if result != compare(*values):
-        raise error
-    return result
+    return result if result == compare(*values) else None
 
 
 def within_limits(low, value, high):
@@ -336,23 +340,40 @@ def floating_comparison(memory, op, scope, dtype):
     read_source = lreal_math_source if dtype == 'LREAL' else real_math_source
     values = []
     omitted = None
-    for ref in op.args:
+    for index, ref in enumerate(op.args):
         try:
             value = read_source(memory, ref, scope, execute=True, radix=True, allow_nonfinite_tag=True)
         except UnknownValueError as error:
             # An omitted subscript prevents identifying the operand's cell.
-            memory.resolve(ref, scope)
+            _, _, source_type = memory.resolve(ref, scope)
             if omitted is None:
-                omitted = error
-        else:
-            values.append(value)
-    if any(math.isnan(value) for value in values):
+                omitted = index, source_type, error
+            value = None
+        values.append(value)
+    if any(value is not None and math.isnan(value) for value in values):
         return op.name == 'NEQ'
     if omitted is not None:
-        raise omitted
+        index, source_type, error = omitted
+        if op.name in RELATIONS and source_type in INT_BITS and values[1 - index] is not None:
+            result = floating_relation_from_integer_bounds(RELATIONS[op.name], values, index, source_type, dtype)
+            if result is not None:
+                return result
+        raise error
     if op.name == 'LIM':
         return within_limits(*values)
     return RELATIONS[op.name](*values)
+
+
+def floating_relation_from_integer_bounds(compare, values, index, source_type, dtype):
+    low, high = (convert(bound, source_type, dtype) for bound in integer_bounds(source_type))
+    if compare in (operator.eq, operator.ne):
+        known = values[1 - index]
+        # Promotion yields integer-valued floats. Each such float within the
+        # promoted range has a source integer, including a rounded endpoint.
+        if known.is_integer() and low <= known <= high:
+            return None
+        return compare is operator.ne
+    return ordering_from_endpoints(compare, values, index, low, high)
 
 
 def description(project):
@@ -361,7 +382,7 @@ def description(project):
                 selection='Structural preflight; false/prescan skip saved values and dynamic indices; true calls check addresses and required operands',
                 floating_exceptions=dict(instructions=sorted((*RELATIONS, 'CMP', 'LIM', *FLOAT_PREDICATES)),
                     relations='NEQ is true with either operand NaN. Other relations and LIM are false with any NaN.',
-                    omitted_operands='A known NaN determines a direct relation or LIM even if other values are omitted. Every operand address remains required.',
+                    omitted_operands='A known NaN determines a direct relation or LIM. A direct relation can also use the promoted range of one omitted integer operand. Every operand address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
                     cmp_relations='REAL and LREAL tags can supply exceptional values as direct relation operands inside CMP.',

@@ -53,11 +53,16 @@ MEQ, CMP/ST expressions and new FBD/SFC forms are outside this extension.
 
 Structural preflight checks types, shapes, references, static bounds and literal
 limits without saved values or dynamic indices. False/prescan paths skip live
-operands; downstream OTEs receive false power. True calls consume every required
-source, including all three LIM inputs. Aliases, UDT members and existing AOI
+operands; downstream OTEs receive false power. True calls validate every
+address and consume required values. Aliases, UDT members and existing AOI
 bindings retain their rules. Unknowns, bad indices and later faults restore
 values/coils, task progress/timing and warm AOI local/external state and bindings.
 Native numerical, math-status, fault and lifecycle equivalence remain unverified.
+
+[Omitted integer operands](numeric-comparisons.md#mixed-floating-comparisons-with-omitted-integers)
+can be resolved in a direct relation when every allowed integer gives the same
+result after promotion. A known NaN can also determine the result of a direct
+relation or LIM with omitted operands.
 
 Open **Integer lab**, set RealCompareIndex to 1, enable RealCompareEnabled and
 Step. Eq/Le/Ge are true and Ne/Lt/Gt false after the DINT conversion above.
