@@ -42,8 +42,9 @@ new enable edge. A changed indirect payload or mask index therefore matters
 on a held true call; these are not queue load/unload latches.
 
 Actual CONTROL addresses remain required at runtime, including false calls.
-SQO/SQL prescan selects the actual control and sets EN. An out-of-bounds
-selection [skips that prescan write](controller-handlers.md#skip-out-of-bounds-control-records-during-prescan).
+When SQO or SQL prescan can select the CONTROL, it sets EN. Prescan skips that
+write for an [out-of-bounds selection](controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
+or an [omitted index](controller-handlers.md#omitted-sequencer-and-statistics-control-indices).
 SQI has no prescan write. Runtime LEN/POS/EN reads and row and edge rules
 still apply. SQO and SQL prescan and all three sequencers journal their changed
 CONTROL fields at the selected address. Indirect payload references see field

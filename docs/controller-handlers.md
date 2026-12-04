@@ -594,6 +594,16 @@ resolve the record. During a normal scan the instruction needs a valid
 CONTROL address, including on a false rung. A missing live index rolls back
 that scan.
 
+### Omitted sequencer and statistics CONTROL indices
+
+In the v35 ControlLogix 5580 emulator, SQO, SQL, AVE and STD also skip
+their prescan writes when an omitted index prevents them from selecting
+a CONTROL record. Prescan continues on the following instructions.
+When the record is known, SQO and SQL set EN, AVE reads ER and applies its
+history-dependent flag reset, and STD clears EN, DN and ER. Each instruction
+requires a valid CONTROL address when reached during a normal scan, including
+on a false rung. A missing live index rolls back that scan.
+
 ## Recover file arithmetic and search array faults
 
 A reached out-of-bounds array subscript in FAL or FSC can raise Type 4

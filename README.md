@@ -630,6 +630,8 @@ SQL sets ER for the fault handler when the row overruns an array member.
 
 [Omitted shift and queue CONTROL indices](docs/controller-handlers.md#omitted-shift-and-queue-control-indices)
 can be initialized in ladder after loading a project.
+[Omitted sequencer and statistics CONTROL indices](docs/controller-handlers.md#omitted-sequencer-and-statistics-control-indices)
+likewise defer record selection during prescan for SQO, SQL, AVE and STD.
 [CONTROL prescan recovery](docs/controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
 skips out-of-bounds selections in shifts, queues, sequencers, statistics, and
 bit diagnostics. FBC and DDT can load with a saved out-of-bounds indirect

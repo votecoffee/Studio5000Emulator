@@ -44,11 +44,12 @@ record, the advance rolls back before changing its samples or CONTROL state.
 AVE can also write a DINT member of a separately selected CONTROL record.
 The CONTROL record that belongs to the instruction is always protected.
 
-Actual CONTROL addresses remain required during prescan and runtime. AVE keeps
-its existing ER-history read during prescan, and both instructions retain their
-runtime flag and LEN/POS requirements. These changes do not make every false
-CONTROL index or state field dormant. [CONTROL transitions](array-statistics.md#control-transitions)
-retain their distinct AVE and STD behavior.
+Prescan skips the CONTROL writes when an
+[omitted index](controller-handlers.md#omitted-sequencer-and-statistics-control-indices)
+prevents selection. AVE still reads ER during prescan when it can select the
+record. Every reached AVE or STD call needs a valid CONTROL address, even on
+a false rung. Both instructions retain their runtime flag and LEN/POS
+requirements and distinct [CONTROL transitions](array-statistics.md#control-transitions).
 
 Unknown consumed samples, invalid addresses/regions, result range failures or
 later faults restore result values, flags, time, scheduling and AOI bindings

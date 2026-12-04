@@ -285,20 +285,24 @@ class ControlOperandTests(unittest.TestCase):
 
     def test_omitted_control_selector_can_be_initialized_in_ladder(self):
         cases = (
-            ('BSL(Words[0],LateControl,BitIn,?);', 'Words[0]', 3, 2),
-            ('BSR(Words[0],LateControl,BitIn,?);', 'Words[0]', 2, 2),
-            ('FFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2),
-            ('LFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2),
-            ('FFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0),
-            ('LFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0),
+            ('BSL(Words[0],LateControl,BitIn,?);', 'Words[0]', 3, 2, 'DINT'),
+            ('BSR(Words[0],LateControl,BitIn,?);', 'Words[0]', 2, 2, 'DINT'),
+            ('FFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2, 'DINT'),
+            ('LFL(Incoming,Queue[0],LateControl,?,?);', 'Queue[1]', 11, 2, 'DINT'),
+            ('FFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0, 'DINT'),
+            ('LFU(Queue[0],Outgoing,LateControl,?,?);', 'Outgoing', 10, 0, 'DINT'),
+            ('SQO(Queue[0],-1,Outgoing,LateControl,?,?);', 'Outgoing', 77, 2, 'DINT'),
+            ('SQL(Queue[0],Incoming,LateControl,?,?);', 'Queue[2]', 11, 2, 'DINT'),
+            ('AVE(Words[0],0,Outgoing,LateControl,?,?);', 'Outgoing', 3.0, 2, 'REAL'),
+            ('STD(Words[0],0,Outgoing,LateControl,?,?);', 'Outgoing', 2.828427, 2, 'REAL'),
         )
-        for call, output, expected, position in cases:
+        for call, output, expected, position, dtype in cases:
             with self.subTest(call=call):
                 e = self.checked([
                     'XIC(RunLatch)MOV(1,Inputs[0]);',
                     'XIC(StartPB)' + call,
                     'AFI()BSL(Words[1],Ctl,BitIn,?);',
-                ], words=(1, 5, 99), queue=(10, 20, 77), mutate=self.omitted_control_selector)
+                ], words=(1, 5, 99), queue=(10, 20, 77), dtype=dtype, mutate=self.omitted_control_selector)
                 m = e.memory
                 self.assertEqual(m.read('Controls', mutable=False), e.project.initial['controls'])
                 self.assertIsNone(m.read('Inputs', mutable=False)[0])
@@ -316,7 +320,7 @@ class ControlOperandTests(unittest.TestCase):
                 self.assertEqual(m.read('Inputs[0]'), 1)
                 m.write('StartPB', True)
                 e.step()
-                self.assertEqual(m.read(output), expected)
+                self.assertAlmostEqual(m.read(output), expected, places=6)
                 self.assertEqual(m.read('Controls[1].POS'), position)
                 for guard in (0, 2):
                     self.assertEqual(m.read(f'Controls[{guard}]'), e.project.initial['controls'][guard])

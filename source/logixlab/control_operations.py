@@ -343,16 +343,24 @@ def store_fields(memory, key, parts, obj, updates):
             memory.store(key, parts + [field], value)
 
 
-def prescan(memory, op, scope):
-    is_shift = op.name in ('BSL', 'BSR')
+def prescan_control(memory, ref, scope):
+    """Select a CONTROL for prescan if its address is available."""
     try:
-        key, parts, dtype = memory.check_writable(op.args[1 if is_shift else 2], scope)
+        key, parts, dtype = memory.check_writable(ref, scope)
     except UnknownValueError:
         if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
             raise
         # An omitted selector cannot identify a record to initialize.
+        return None
+    return key, parts, control_at(memory, key, parts, dtype, mutable=False)
+
+
+def prescan(memory, op, scope):
+    is_shift = op.name in ('BSL', 'BSR')
+    selected = prescan_control(memory, op.args[1 if is_shift else 2], scope)
+    if selected is None:
         return
-    obj = control_at(memory, key, parts, dtype, mutable=False)
+    key, parts, obj = selected
     if is_shift:
         store_fields(memory, key, parts, obj, _SHIFT_RESET)
     else:

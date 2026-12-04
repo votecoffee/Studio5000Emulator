@@ -71,17 +71,19 @@ def output_address(memory, ref, scope, table_key, table_parts):
     return key, parts
 
 
-def _selected_control(memory, op, scope):
-    ref = op.args[2 if op.name == 'SQL' else 3]
-    key, parts, dtype = memory.check_writable(ref, scope)
-    return key, parts, controls.control_at(memory, key, parts, dtype, mutable=False)
+def _control_ref(op):
+    return op.args[2 if op.name == 'SQL' else 3]
 
 
 def prescan(memory, op, scope):
-    if op.name != 'SQI':
-        key, parts, obj = _selected_control(memory, op, scope)
-        if obj['EN'] is not True:
-            memory.store(key, parts + ['EN'], True)
+    if op.name == 'SQI':
+        return
+    selected = controls.prescan_control(memory, _control_ref(op), scope)
+    if selected is None:
+        return
+    key, parts, obj = selected
+    if obj['EN'] is not True:
+        memory.store(key, parts + ['EN'], True)
 
 
 def source_value(memory,ref,scope):
@@ -117,7 +119,8 @@ def row_matches(memory, key, path, ref, scope, mask):
 
 def execute(memory, op, power, scope):
     validate(memory, op, scope)
-    key, parts, obj = _selected_control(memory, op, scope)
+    key, parts, dtype = memory.check_writable(_control_ref(op), scope)
+    obj = controls.control_at(memory, key, parts, dtype, mutable=False)
     if not power:
         if op.name != 'SQI' and obj['EN'] is not False:
             memory.store(key, parts + ['EN'], False)
@@ -239,7 +242,7 @@ def description():
                 omitted_values='SQL can load an omitted source; SQO can propagate an omitted row with a full DINT mask.',
                 omitted_mask='SQI matches and SQO retains its output when the reached row agrees with every bit the omitted mask could select.',
                 sqi_omitted_comparison='Matching address yields equality. A known row with conflicting selected sign bits cannot match an omitted signed narrow source.',
-                control_selection='Actual CONTROL address still required at runtime; SQO/SQL prescan sets actual EN; held true calls consume live data without advancing again',
+                control_selection='Runtime requires the actual CONTROL address. SQO/SQL set EN during prescan when the index is available. Held true calls consume live data without advancing again.',
                 aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',
                 array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20. Original CONTROL fields are restored, with ER set for SQL member row overruns.',
                 invalid_state='ER with data retained for modeled invalid CONTROL states and SQI/SQO row overruns',
