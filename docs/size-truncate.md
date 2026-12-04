@@ -13,8 +13,17 @@ SIZE reads the dimensions of the closest logical array, including member arrays
 and string DATA storage. Selected elements retain that array's declared rank and
 dimensions; leaf values and string LEN are not consumed. One to three dimensions,
 aliases and existing AOI InOut/local bindings are supported. Results can be
-SINT/INT/DINT/REAL, provided the size fits the destination. SIZE is also callable
-from ST. It returns logical element counts.
+SINT, INT, DINT or REAL in ladder and ST. SIZE returns logical element counts.
+
+## Narrow SIZE destinations
+
+SIZE converts its DINT count to the destination type. SINT and INT keep the low
+8 or 16 bits and interpret them as signed. A dimension of 128 stores -128 in
+SINT, and a dimension of 32769 stores -32767 in INT. DINT and REAL use the full
+count, with the usual float32 rounding for REAL. SIZE preserves existing math
+status flags, including `S:V` and `S:MINOR`.
+[Rockwell SIZE reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/size-in-elements-size.html)
+[Rockwell data conversion rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/37-00/contents-ditamap/data-conversions.html)
 
 ## Direct string capacity
 

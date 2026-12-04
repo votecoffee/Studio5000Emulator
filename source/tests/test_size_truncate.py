@@ -49,6 +49,54 @@ class SizeTruncateTests(unittest.TestCase):
             e.step();self.assertEqual(e.memory.read('Dest'), 3)
             self.assertEqual(type(e.memory.read('Dest')), float if dtype == 'REAL' else int)
 
+    @staticmethod
+    def wide_array(root, length):
+        dims = f'2,{length}'
+        tag = E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='WideGrid',
+                           DataType='DINT', Dimensions=dims, TagType='Base')
+        E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                     DataType='DINT', Dimensions=dims)
+
+    def test_size_narrows_dint_count_without_setting_math_status(self):
+        for dtype, length, expected in (
+                ('SINT', 127, 127), ('SINT', 128, -128), ('SINT', 256, 0),
+                ('INT', 32769, -32767), ('DINT', 32769, 32769), ('REAL', 32769, 32769.0)):
+            with self.subTest(dtype=dtype, length=length):
+                def configure(root):
+                    self.wide_array(root, length)
+                    root.find('Controller').set('ReportMinorOverflow', 'true')
+
+                e = self.checked([
+                    'MOV(-1,SpeedCommand)SIZE(WideGrid[1,0],1,Dest)XIO(S:V)XIC(S:N)XIO(S:Z)OTE(RunLatch);',
+                    'XIC(S:MINOR)OTE(StopPB);',
+                    'OTE(S:V)SIZE(WideGrid,1,Dest)XIC(S:V)OTE(MotorRunning);',
+                ], dest=dtype, mutate=configure)
+                e.step()
+                self.assertEqual(e.memory.read('Dest'), expected)
+                self.assertIs(type(e.memory.read('Dest')), type(expected))
+                self.assertIsNone(e.memory.values['widegrid'][1][0])
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertFalse(e.memory.read('StopPB'))
+                self.assertTrue(e.memory.read('MotorRunning'))
+
+    def test_size_st_narrowing_rolls_back_on_later_fault(self):
+        def configure(root):
+            self.wide_array(root, 128)
+            routine = root.find('.//Program/Routines/Routine')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('RLLContent'))
+            E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = (
+                'SIZE(WideGrid,1,Dest); SpeedCommand := 1 / Mask;')
+
+        e = self.checked(dest='SINT', mutate=configure)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Mask', 1)
+        e.step()
+        self.assertEqual(e.memory.read('Dest'), -128)
+
     def test_size_partial_subscript_keeps_declared_dimensions(self):
         e = self.checked(['SIZE(Grid[1],0,Dest);']);e.step()
         self.assertEqual(e.memory.read('Dest'), 2)

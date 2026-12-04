@@ -986,6 +986,8 @@ adds CPT/CMP calculations with explicit intermediate checks. Enable
 
 [Array size and truncation](docs/size-truncate.md) support selected arrays,
 string capacity reads, lazy unknown-value handling and signed/unsigned TRN results.
+[Narrow SIZE destinations](docs/size-truncate.md#narrow-size-destinations)
+store the low bits of the array count in SINT or INT and preserve math status.
 [REAL and LREAL TRN into SINT or INT](docs/size-truncate.md#real-and-lreal-trn-into-sint-or-int)
 discard the fraction before narrowing DINT-range results and report destination
 overflow. [OTU(S:V)](docs/scalar-math.md#overflow-status) clears the current

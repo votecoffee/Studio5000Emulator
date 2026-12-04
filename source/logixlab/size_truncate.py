@@ -3,7 +3,7 @@ import math
 
 from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, dint_radix
 from .model import INT_BITS, ModelError, coerce, literal
-from .numeric_storage import typed_literal, write_exceptional_result
+from .numeric_storage import convert, typed_literal, write_exceptional_result
 from .real_math import real
 
 NARROW = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
@@ -98,7 +98,7 @@ def handle(engine, op, scope, *, execute=False):
             raise ModelError('SIZE dimension must be 0..2')
         if dimension >= len(dimensions):raise ModelError('SIZE dimension exceeds array rank')
         key, parts, dtype = scalar(memory, op.args[2], scope, NARROW, destination=True)
-        result = coerce(dimensions[dimension], dtype)
+        result = convert(dimensions[dimension], 'DINT', dtype)
     else:
         value = typed_source[1] if typed_source is not None else memory.read(op.args[0], scope)
         if type(value) is float and not math.isfinite(value):
@@ -125,6 +125,7 @@ def description(project):
     return dict(available=project.version == '35' and project.processor.upper() in CONTROLLERS,
                 profile='v35-5580-SIZE-TRN', size_languages=['RLL', 'ST'], trn_languages=['RLL'],
                 size='Whole arrays or selected elements, closest logical member array, or capacity of scalar strings; no leaf-value reads',
+                size_result_conversion='SIZE stores the low bits of its DINT count in SINT/INT destinations and preserves the existing math status.',
                 size_destinations=sorted(NARROW), trn_source='REAL/LREAL tag, bounded DINT/finite REAL immediate or finite floating L/l LREAL immediate',
                 trn_destinations=sorted(TRN_DESTINATIONS), truncation='Preserve tagged REAL float32 or LREAL binary64 source precision; truncate toward zero before destination conversion',
                 real_to_narrow_signed=dict(sources=['REAL', 'LREAL'], destinations=['SINT', 'INT'],

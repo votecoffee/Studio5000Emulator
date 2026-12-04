@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Narrow SIZE destinations](size-truncate.md#narrow-size-destinations)
+store DINT count bits in SINT or INT and preserve math status in ladder and ST.
+
 [Disjoint FBC/DDT windows](bit-diagnostic-references.md#storage-roles)
 allow source, reference and result roles to share a DINT array with live overlap checks.
 
