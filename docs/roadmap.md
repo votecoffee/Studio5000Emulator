@@ -4,6 +4,9 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[DTR with a zero source and omitted mask](data-transition.md#values-faults-and-qualification)
+refreshes its reference during prescan and false scans and compares it normally on true rungs.
+
 [SQI and SQO with an omitted mask](sequencer-sources.md#sqi-and-sqo-with-an-omitted-mask)
 match or retain outputs when all selectable bits agree, with normal CONTROL updates and rollback.
 
@@ -2029,6 +2032,12 @@ Use the [complete remaining-work checklist](emulation-coverage.md) and
 [instruction inventory](emulation-instructions.md) as the maintained baseline.
 Add supported forms with focused tests, keep unknown/unsupported data explicit
 and run broader integration checks at milestone gates.
+
+The app `26.1204.125421` regression checkpoint covered 7,520 Python cases through
+full discovery and a rerun of the corrected floating-point LIM test module.
+7,518 passed on Windows, and two Linux-only listener cases were skipped.
+All 109 web tests passed. The Windows executable matched source behavior
+for DTR reference updates, pulses and rollback.
 
 The app `26.1203.154228` regression checkpoint covered 7,455 Python cases on
 Windows. 7,453 passed and two Linux-only listener cases were skipped. All

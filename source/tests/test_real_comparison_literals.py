@@ -66,9 +66,19 @@ class RealComparisonLiteralTests(unittest.TestCase):
         e.memory.write('StartPB',True);self.fault(e,'outside bounds');e.memory.write('Index',1);self.fault(e,'Unknown')
         e.memory.write('Values[1]',1);e.step();self.assertTrue(e.memory.read('RunLatch'))
 
-    def test_every_required_limit_source_is_consumed_when_reached(self):
-        for call in ('EQU(Values[0],1.0)','LIM(1L,Values[0],0.0)','LIM(Values[0],0.0,0UL)'):
-            e=self.checked([call+'OTE(RunLatch);'],source='DINT');self.fault(e,'Unknown')
+    def test_comparisons_read_omitted_integers_when_either_result_is_possible(self):
+        for call in ('EQU(Values[0],1.0)', 'LIM(2L,Values[0],0.0)', 'LIM(Values[0],0.0,1UL)'):
+            with self.subTest(call=call):
+                e = self.checked([call + 'OTE(RunLatch);'], source='DINT')
+                self.fault(e, 'Unknown')
+
+    def test_lim_resolves_omitted_integers_when_literal_bounds_guarantee_a_match(self):
+        for call in ('LIM(1L,Values[0],0.0)', 'LIM(Values[0],0.0,0UL)'):
+            with self.subTest(call=call):
+                e = self.checked([call + 'OTE(RunLatch);'], source='DINT')
+                e.step()
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertIsNone(e.memory.read('Values')[0])
 
     def test_literal_ranges_types_shapes_profiles_and_permissions_are_structural(self):
         for token in ('TRUE','2147483648','1e39','1e999','4294967296U','16#100000000U','-16#1L','(1L)','1L+1L','Values'):

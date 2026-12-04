@@ -55,8 +55,15 @@ if Reference was nonzero. With a full 32-bit mask, false execution and prescan
 copy an omitted Source to Reference as unknown. A true rung with a full mask
 reports no change if Source and Reference resolve to the same omitted DINT,
 including through aliases and live indices. Partial masks require a known
-source, and true comparisons between distinct locations require both values.
-An omitted Mask still faults. In a whole-project scan, a handler can
+source, and true comparisons between distinct locations require both values
+unless the masked source is already known.
+
+With a known zero Source and an omitted Mask, the masked source is zero.
+Prescan and false rungs refresh Reference to zero. A true rung still reads
+Reference and pulses only when it changes. A nonzero Source still requires
+the mask, and all operand addresses must resolve.
+
+In a whole-project scan, a handler can
 [clear a reached array subscript fault](controller-handlers.md#recover-bit-diagnostic-and-data-transition-array-faults)
 and skip the reference write. A later fault rolls back reference changes,
 downstream outputs and other writes with the existing whole-advance

@@ -254,11 +254,68 @@ class DataTransitionTests(unittest.TestCase):
     def test_required_unknown_source_or_mask_faults_on_either_rung_state(self):
         for prefix in ('','AFI()'):
             for unknown in ('source','mask'):
-                e=self.checked([prefix+'DTR(Source,Mask,Dest);'], values=(0, 255, 0))
+                e=self.checked([prefix+'DTR(Source,Mask,Dest);'], values=(1, 255, 0))
                 e.memory.values[unknown]=None
                 before=copy.deepcopy(e.memory.values)
                 with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
                 self.assertEqual(e.memory.values,before);self.assertEqual((e.scan_count,e.time_ms),(0,0))
+
+    def test_zero_source_with_omitted_mask_refreshes_reference_and_pulses_only_when_changed(self):
+        e = self.checked(['XIC(StartPB)DTR(Source,Words[Index],Dest)OTE(RunLatch);'],
+                         values=(0, 255, 99), mutate=self.omit_first_word)
+        m = e.memory
+        self.assertEqual(m.read('Dest'), 0)
+        m.write('Dest', 5)
+        e.enter_run()
+        self.assertEqual(m.read('Dest'), 0)
+
+        m.write('Dest', 5)
+        e.step()
+        self.assertEqual(m.read('Dest'), 0)
+        self.assertFalse(m.read('RunLatch'))
+
+        m.write('Dest', -1)
+        m.write('StartPB', True)
+        e.step()
+        self.assertEqual(m.read('Dest'), 0)
+        self.assertTrue(m.read('RunLatch'))
+        e.step()
+        self.assertFalse(m.read('RunLatch'))
+        self.assertEqual(m.read('Words'), [None, 88, 999])
+
+        m.values['dest'] = None
+        before = copy.deepcopy(m.values)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Dest'):
+            e.step()
+        self.assertEqual(m.values, before)
+        m.write('StartPB', False)
+        e.step()
+        self.assertEqual(m.read('Dest'), 0)
+
+    def test_zero_source_with_omitted_mask_still_checks_live_addresses_and_rolls_back(self):
+        e = self.checked([
+            'XIC(StartPB)DTR(Source,Words[Index],Dest)OTE(RunLatch);',
+            'CPT(SpeedCommand,100/SpeedSetpoint);',
+        ], values=(0, 255, 99), mutate=self.omit_first_word)
+        m = e.memory
+        m.write('StartPB', True)
+        m.write('Dest', 5)
+        for index, source, divisor, error in (
+                (99, 0, 4, 'outside bounds'), (0, 3, 4, 'Unknown.*Words'), (0, 0, 0, 'zero')):
+            m.write('Index', index)
+            m.write('Source', source)
+            m.write('SpeedSetpoint', divisor)
+            before = copy.deepcopy((m.values, e.scan_count, e.time_ms, e.trace))
+            with self.assertRaisesRegex(ModelError, error):
+                e.step()
+            self.assertEqual((m.values, e.scan_count, e.time_ms, e.trace), before)
+
+        m.write('SpeedSetpoint', 4)
+        e.step()
+        self.assertTrue(m.read('RunLatch'))
+        self.assertEqual(m.read('Dest'), 0)
+        self.assertEqual(m.read('SpeedCommand'), 25)
+        self.assertIsNone(m.read('Words')[0])
 
     def test_zero_mask_prescan_and_false_scan_establish_reference_with_unknown_source(self):
         def omitted(root):

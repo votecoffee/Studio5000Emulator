@@ -1063,6 +1063,8 @@ for selected full writes into unknown result arrays.
 including reference updates during prescan and false scans. A full mask can
 copy an omitted source during those phases. On a true rung, that mask reports
 no change when both operands select the same omitted DINT.
+A known zero source lets DTR refresh the reference even when the mask value
+was omitted.
 DTR and [ladder sequencers](docs/sequencer-operations.md) support grouped DINT
 radix immediates in their source and mask operands.
 [FBC/DDT references and AOIs](docs/bit-diagnostic-references.md) add alias/indirect
