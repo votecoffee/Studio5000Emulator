@@ -6,8 +6,8 @@ Length/position pseudo-operands use saved LEN/POS, never per-scan initialization
 import re
 from struct import iter_unpack
 
-from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownValueError,
-                    coerce, literal, split_indices)
+from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownArrayIndexError,
+                    UnknownBitIndexError, UnknownValueError, coerce, literal, split_indices)
 from .integer_math import CONTROLLERS, dint_radix
 from .numeric_copy import reference_inside_record
 from . import fifo_values
@@ -17,6 +17,7 @@ INSTRUCTIONS = frozenset(('BSL', 'BSR', 'FFL', 'FFU', 'LFL', 'LFU'))
 NUMERIC = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 MAX_ELEMENTS = 4096
 _SHIFT_RESET = dict(EN=False, DN=False, ER=False, POS=0)
+_ADDRESS_ERRORS = (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError)
 
 
 def default():
@@ -423,7 +424,7 @@ def shift(memory, op, power, scope):
         return True
     try:
         unloaded = _shift_words(memory, op, scope, length, (key, parts))
-    except ArrayBoundsError as error:
+    except _ADDRESS_ERRORS as error:
         if isinstance(error, ShiftExtentError):
             previous['ER'] = True
         store_fields(memory, key, parts, obj, previous)
@@ -463,7 +464,7 @@ def _shift_words(memory, op, scope, length, control_address):
 def _unload(memory, op, scope, paths, dtype, array_address, control_address):
     key, _ = array_address
     # The destination index can read the queue after it moves. Retain the
-    # original elements during validation so a bounds error can restore them.
+    # original elements during validation so an address error can restore them.
     previous, values = fifo_values.capture_slots(memory, key, paths, dtype)
     omitted_source = memory.address(key, paths[0]) if dtype == 'REAL' and values[0] is None else None
     for path,value in zip(paths,values[1:]+[fifo_values.zero(memory,dtype)]):
@@ -471,7 +472,7 @@ def _unload(memory, op, scope, paths, dtype, array_address, control_address):
     try:
         check_unload_destination(memory, op, scope, dtype, array_address, control_address)
         fifo_values.write(memory, op.args[1], scope, dtype, values[0], omitted_source=omitted_source)
-    except ArrayBoundsError:
+    except _ADDRESS_ERRORS:
         for path,value in zip(paths,previous):
             memory.store(key,path,value)
         raise
@@ -504,7 +505,7 @@ def fifo(memory, op, power, scope):
     current = memory.at(key, parts, mutable=False)
     try:
         _fifo_transfer(memory, op, scope, current, length, position, loading, (key, parts))
-    except ArrayBoundsError as error:
+    except _ADDRESS_ERRORS as error:
         current.update(previous)
         if isinstance(error, QueueExtentError) and error.set_error:
             current['ER'] = True

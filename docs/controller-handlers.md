@@ -264,7 +264,8 @@ GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math
 [FRD, TOD, SWPB](numeric-conversions.md), [SIZE and TRN](size-truncate.md),
 [string operations](string-operations.md#operand-selection),
 [string conversions](string-conversions.md), and
-[TON, TOF, RTO, CTU, CTD and RES](#skip-timer-and-counter-array-faults-during-prescan)
+[TON, TOF, RTO, CTU, CTD and RES](#skip-timer-and-counter-array-faults-during-prescan),
+and [shifts and queues](#recover-shift-and-queue-array-faults)
 also interrupt the AOI invocation if an omitted array or packed-bit index
 prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
@@ -543,6 +544,12 @@ load or shift source, and an unload destination, including the write
 on an empty unload. Valid unloads still resolve their destination
 after moving the queue. False, held and full-load paths retain their
 existing rules for when to read an address.
+
+In an authored ladder AOI Prescan routine, an omitted index encountered by
+these instructions skips the rest of the AOI invocation. The emulator restores
+any changes the instruction made to CONTROL. An unload also reverses its queue
+movement if that movement exposed an omitted destination index. Earlier
+writes survive.
 
 For v35 ControlLogix 5580 BSL and BSR, a positive LEN that exceeds the bits
 remaining in the selected DINT array or array member raises Type 4 Code 20.

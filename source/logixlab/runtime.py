@@ -64,6 +64,7 @@ _AOI_PRESCAN_OMITTED_INDEX_OPS = (
                'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES', *comparisons.RELATIONS))
     | bit_transfer.INSTRUCTIONS | bit_logic.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
     | numeric_conversions.INSTRUCTIONS | string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
+    | control_operations.INSTRUCTIONS
 )
 _CONTROL_PRESCAN = {
     instruction: family.prescan

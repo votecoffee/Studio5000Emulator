@@ -384,6 +384,18 @@ def omitted_authored_prescan_record_fixture(root, instruction, dtype, **initial)
                                'LabSelectors,LabRecords)')
 
 
+def omitted_authored_prescan_queue_fixture(root, instruction, **control):
+    from logixlab.control_operations import default
+
+    omitted_authored_prescan_record_fixture(root, instruction, 'CONTROL', **(default() | control))
+    add_fault_dint_array(root.find('./Controller/Tags'), 'LabQueue', [99, 6, 2, 4, 77])
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='Window', TagType='Base', DataType='DINT',
+                  Usage='InOut', Dimensions='5', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabRecords,LabQueue)')
+
+
 def bind_nested_aoi_inouts(root, *arrays, scalars=()):
     controller = root.find('Controller')
     bindings = (*arrays, *scalars)
@@ -3331,6 +3343,103 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(engine.prescan_count, count)
                 self.assertEqual(engine.last_timer, {})
                 self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_authored_prescan_shifts_restore_control_on_an_omitted_operand_index(self):
+        for instruction, shifted in (
+            ('BSL(Window[1],Records[0],Samples[1].[Selectors[Index]-1],?)', 13),
+            ('BSR(Window[Selectors[Index]],Records[0],Samples[1].0,?)', 11),
+        ):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+                    root, instruction, LEN=4, POS=2, DN=True, ER=True, UL=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabQueue'), [99, shifted, 2, 4, 77])
+                expected = initial[0] | dict(EN=True, DN=True, ER=False, UL=False, POS=4)
+                self.assertEqual(memory.read('LabRecords', mutable=False), [expected, initial[1]])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_loads_restore_control_on_an_omitted_operand_index(self):
+        for instruction, queue in (
+            ('FFL(Samples[Selectors[Index]],Window[0],Records[0],?,?)', [99, 13, 2, 4, 77]),
+            ('LFL(Samples[1],Window[Selectors[Index]],Records[0],?,?)', [99, 6, 13, 4, 77]),
+        ):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+                    root, instruction, LEN=3, POS=1, DN=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabQueue'), queue)
+                expected = initial[0] | dict(EN=True, DN=False, EM=False, POS=2)
+                self.assertEqual(memory.read('LabRecords', mutable=False), [expected, initial[1]])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_unloads_restore_queue_and_control_after_late_omission(self):
+        for name, selector, result, queue in (
+            ('FFU', 'Window[0]-5', 5, [6, 0, 2, 4, 77]),
+            ('LFU', '(6-Window[1])/6', 6, [5, 0, 2, 4, 77]),
+        ):
+            with self.subTest(instruction=name):
+                self.setUp()
+                # Both destinations select a known index until the unload moves a queue element.
+                instruction = (f'MOV(5,Window[0])OTL(Records[0].ER){name}('
+                               f'Window[0],Samples[Selectors[{selector}]],Records[0],?,?)')
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+                    root, instruction, LEN=2, POS=2, DN=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0] | dict(ER=True), initial[1]])
+                self.assertEqual(memory.read('LabQueue'), [5, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabQueue'), queue)
+                self.assertEqual(memory.read('LabValues'), [89, result])
+                expected = initial[0] | dict(EU=True, DN=False, EM=False, POS=1, ER=True)
+                self.assertEqual(memory.read('LabRecords', mutable=False), [expected, initial[1]])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_shift_requires_a_known_word_at_a_resolved_source_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+            root, 'BSL(Window[1],Records[0],Samples[Selectors[Index]].0,?)', LEN=4))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.values['labvalues'][1] = None
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*Unknown.*Samples'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

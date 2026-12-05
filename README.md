@@ -269,8 +269,9 @@ or interrupts a later Input or Output copy, including AOIs called from an
 authored ladder Prescan routine. Moves, copies, fills, bit transfers,
 comparisons, contacts, coils, one-shots, scalar arithmetic, bitwise operations,
 CPT, standalone math, numeric conversions, SIZE, TRN, supported ASCII string
-instructions, timers, counters and RES can also skip the rest of the AOI
-invocation when an omitted array or packed-bit index prevents selection.
+instructions, timers, counters, RES, bit shifts and FIFO/LIFO operations can
+also skip the rest of the AOI invocation when an omitted array or packed-bit
+index prevents selection.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

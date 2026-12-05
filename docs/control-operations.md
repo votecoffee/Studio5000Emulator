@@ -152,6 +152,11 @@ The fourth array element is a guard and stays 999.
 
 ## Operand selection
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-shift-and-queue-array-faults),
+a reached missing index in BSL, BSR, FFL, FFU, LFL or LFU skips the rest of
+the AOI invocation. The instruction's CONTROL changes are undone. FFU and
+LFU also undo their queue movement if it exposes a missing destination index.
+
 [CONTROL operand selection](control-operands.md) adds structural v35 5580
 preflight for payload references and CONTROL RES. Shift/queue operands are
 consumed only on paths that need them; ordinary prescan/runtime CONTROL state

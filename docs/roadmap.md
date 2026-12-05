@@ -18,8 +18,9 @@ ladder Prescan routine. Moves, copies, fills, bit transfers, comparisons,
 contacts, coils, one-shots, scalar arithmetic, bitwise operations, CPT and
 standalone math preserve earlier initialization and skip the AOI tail if
 an omitted array or packed-bit index prevents selection. Numeric conversions,
-SIZE, TRN, supported ASCII string instructions, timers, counters and RES
-follow the same rule.
+SIZE, TRN, supported ASCII string instructions, timers, counters, RES,
+shifts and queues follow the same rule. A skipped unload undoes any queue
+movement that exposed an omitted destination index.
 OSR and OSF also restore storage if the initial write exposes an omitted
 pulse index.
 
