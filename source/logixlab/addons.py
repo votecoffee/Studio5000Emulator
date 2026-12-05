@@ -222,7 +222,7 @@ class AddOns:
             recover_operands = qualified and recover_prescan
         else:
             recover_operands = qualified and (not self.prescanning or self.prescan_recovery)
-        defer_prescan_indices = prescan and recover_operands
+        defer_prescan_indices = recover_prescan and recover_operands
         # In v35, a false ladder call without EnableInFalse only copies Inputs.
         resolve_outputs_and_inouts = copy_outputs or not qualified
         try:
@@ -329,7 +329,7 @@ class AddOns:
                 'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_OUTPUT_TYPES),
                     contract='Scalar copied Outputs between classic numeric types; binary32 REAL and checked nearest-even integer results',
                     native_math_status=False,native_runtime_parity=False),
-                'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding or a later copy. Required values at known addresses still follow normal copy rules.',
+                'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding or a later copy, including calls from an authored ladder Prescan routine. Required values at known addresses still follow normal copy rules.',
                 'local_state_policy':'Hidden saved local values remain unknown; Prescan or normal writes must establish them before reads',
                 'inout_arrays':dict(larger_one_dimension=numeric_available(project),
                     contract='Exact element type; one-dimensional actual length may exceed formal length',

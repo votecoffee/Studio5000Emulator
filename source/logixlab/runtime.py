@@ -1315,7 +1315,10 @@ class Engine:
 
     def _op(self, op, p, scope, depth, *, event=None):
         n, a = op.name, op.args
-        if n in self.project.aois:return self.addons.call(op,p,scope,depth+1)
+        if n in self.project.aois:
+            routine = self._executing_routine
+            recover_prescan = self.addons.prescan_recovery and routine is not None and routine.kind == 'RLL'
+            return self.addons.call(op, p, scope, depth+1, recover_prescan=recover_prescan)
         if n=='MCR':return p
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
         if n=='ALMD':return ladder_alarm.execute(self,op,p,scope)
