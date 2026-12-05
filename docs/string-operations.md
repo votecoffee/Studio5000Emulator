@@ -48,6 +48,13 @@ The ladder viewer shows the authored operand and its decoded value.
 
 ## Operand selection
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+CONCAT, MID, FIND, INSERT and DELETE skip the rest of the AOI invocation if
+an omitted index prevents operand selection. Earlier initialization survives.
+The interrupted operation preserves its destination, including LEN and DATA
+for string results. Required values at resolved addresses and invalid string
+positions still fault.
+
 For v35 ControlLogix 5580 (1756-L81E through L85E), ladder CONCAT, MID, DTOS,
 STOD, FIND, INSERT, DELETE, LOWER, UPPER, STOR and RTOS validate declared
 operand shapes, index grammar and destination permissions without consuming

@@ -557,6 +557,18 @@ def nested_aoi_string_fault_fixture(root, work):
                            ('RealValues', 'REAL', 'LabReals'))
 
 
+def omitted_authored_prescan_string_fixture(root, instruction):
+    omitted_authored_prescan_instruction_fixture(root, instruction)
+    add_string_recovery_tags(root)
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    for name, dtype in (('TextSource', 'STRING'), ('TextResult', 'STRING'),
+                        ('Positions', 'DINT'), ('RealValues', 'REAL')):
+        ET.SubElement(wrapper, 'Parameter', Name=name, TagType='Base', DataType=dtype,
+                      Usage='InOut', Dimensions='2', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabText,LabTextResults,LabPositions,LabReals)')
+
+
 def add_system_value_recovery_tags(root):
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LabClockWords',[77]*9)
@@ -3138,6 +3150,75 @@ class ProgramFaultTests(unittest.TestCase):
         before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
         count = engine.prescan_count
         with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*SIZE dimension must be 0\.\.2'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_string_instructions_skip_omitted_indices_during_authored_prescan(self):
+        sel = 'Selectors[Index]'
+        cases = (
+            (f'CONCAT(TextSource[0],TextSource[1],TextResult[{sel}])', 'LabTextResults[1]', 'AbC123AbCXY'),
+            (f'MID(TextSource[0],3,Positions[{sel}],TextResult[1])', 'LabTextResults[1]', 'AbC'),
+            (f'DTOS(Samples[{sel}],TextResult[1])', 'LabTextResults[1]', '13'),
+            (f'STOD(TextSource[0],Samples[{sel}])', 'LabValues[1]', 123),
+            (f'FIND(TextSource[{sel}],TextSource[1],1,Samples[0])', 'LabValues[0]', 1),
+            (f'INSERT(TextSource[0],TextSource[{sel}],1,TextResult[1])', 'LabTextResults[1]', 'XYAbC123AbC'),
+            (f'DELETE(TextSource[0],Positions[{sel}],1,TextResult[1])', 'LabTextResults[1]', 'bC123AbC'),
+            (f'LOWER(TextSource[0],TextResult[{sel}])', 'LabTextResults[1]', 'abc123abc'),
+            (f'UPPER(TextSource[{sel}-1],TextResult[1])', 'LabTextResults[1]', 'ABC123ABC'),
+            (f'STOR(TextSource[0],RealValues[{sel}])', 'LabReals[1]', 123.0),
+            (f'RTOS(RealValues[{sel}],TextResult[1])', 'LabTextResults[1]', '6.25'),
+        )
+        for instruction, target, expected in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_string_fixture(root, instruction))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                saved_strings = engine.project.initial['labtextresults']
+                self.assertEqual(memory.read('LabTextResults', mutable=False), saved_strings)
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('LabReals'), [2.5, 6.25])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                if isinstance(expected, str):
+                    self.assertEqual(memory.string(target), expected)
+                    data = memory.read(target, mutable=False)['DATA']
+                    self.assertEqual(data[len(expected):], saved_strings[1]['DATA'][len(expected):])
+                else:
+                    self.assertEqual(memory.read(target), expected)
+                    self.assertEqual(memory.read('LabTextResults', mutable=False), saved_strings)
+                self.assertEqual(memory.read('LabTextResults[0]', mutable=False), saved_strings[0])
+                self.assertEqual(memory.read('LabText', mutable=False), engine.project.initial['labtext'])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_string_operations_require_a_needed_value_at_a_resolved_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_string_fixture(
+            root, 'MID(TextSource[0],3,Selectors[Index],TextResult[1])'))
+        self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                            and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                        engine.blockers)
+        self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+        self.assertEqual(engine.memory.read('LabTextResults', mutable=False), engine.project.initial['labtextresults'])
+        self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_string_operations_still_roll_back_for_invalid_position(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_string_fixture(
+            root, 'DELETE(TextSource[0],Positions[Selectors[Index]],1,TextResult[1])'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.write('LabPositions[1]', 0)
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*DELETE: Type 4 Code 56'):
             engine.enter_run()
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)

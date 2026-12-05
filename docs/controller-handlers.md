@@ -261,9 +261,10 @@ index during AOI binding or parameter transfer in those ladder calls uses the
 same interruption path. MOV, CLR, COP, CPS, FLL, MVM, BTD, EQU, NEQ, LES, LEQ,
 GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math.md),
 [standalone math](math-operations.md), [ladder bit instructions](bit-logic.md),
-[FRD, TOD, SWPB](numeric-conversions.md) and [SIZE and TRN](size-truncate.md)
-also interrupt the AOI invocation if an omitted array or packed-bit index
-prevents operand selection.
+[FRD, TOD, SWPB](numeric-conversions.md), [SIZE and TRN](size-truncate.md),
+[string operations](string-operations.md#operand-selection) and
+[string conversions](string-conversions.md) also interrupt the AOI invocation
+if an omitted array or packed-bit index prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
 invocation, including Output copies. OSR and OSF undo their storage write
 if it exposes an omitted index for the pulse output.

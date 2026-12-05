@@ -16,6 +16,11 @@ one-dimensional SINT DATA array. Numeric operands must be REAL tags. Immediate
 and general ST expression operands, wider numeric types and FBD calls remain
 unfinished. See [implementation](../source/logixlab/string_conversions.py).
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+DTOS, STOD, LOWER, UPPER, STOR and RTOS skip the rest of the AOI invocation
+before writing a result if an omitted index prevents operand selection.
+Earlier initialization survives.
+
 ## Case and storage
 
 LOWER maps ASCII A-Z to a-z; UPPER maps a-z to A-Z. Other bytes, including NUL,
