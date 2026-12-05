@@ -502,8 +502,9 @@ Available in `26.1107.122729` [coil and one-shot prescan recovery](controller-ha
 skips out-of-bounds OTE, ONS, OSR and OSF destinations. OSR and OSF restore
 their storage when the pulse destination is out of bounds.
 
-Available in `26.1107.121903` [timer and counter prescan recovery](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan)
-skips an out-of-bounds selection in ladder TON, TOF, RTO, CTU or CTD.
+[Timer and counter prescan](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan)
+leaves the saved record intact for an omitted index in TON, TOF, RTO, CTU or
+CTD. It has skipped out-of-bounds selections since `26.1107.121903`.
 Prescan continues initializing subsequent instructions.
 
 Available in `26.1107.121030` [ladder TOF prescan](ladder-timers.md#consumed-values)

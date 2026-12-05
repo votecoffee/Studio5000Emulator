@@ -16,7 +16,7 @@ from .wall_clock import CoordinatedClock, ClockAdjustment, adjusted_microseconds
 from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
 from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
-from .model import ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError, operations, unknown_shape
+from .model import ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError, UnknownValueError, operations, unknown_shape
 from .extended import Extensions
 from .function_blocks import FunctionBlocks,description as fbd_description
 from .addons import AddOns
@@ -740,8 +740,8 @@ class Engine:
         is_timer = name in ('TON', 'TOF', 'RTO')
         try:
             key, parts, record = self._counter_record(ref, scope, 'TIMER' if is_timer else 'COUNTER')
-        except ArrayBoundsError:
-            # Prescan skips this instruction before any member writes.
+        except (ArrayBoundsError, UnknownValueError):
+            # An unavailable record address prevents prescan member writes.
             return
         if is_timer:
             updates = dict(EN=False, TT=False)
@@ -1560,7 +1560,7 @@ class Engine:
                     selection='True TON/RTO and false TOF check nonnegative DINT PRE/ACC and known DN; EN is consumed only on an active timing interval. Other paths establish or retain fields without reading PRE/ACC.',
                     clock='Deterministic millisecond elapsed-time recurrence and canonical record identity; the first timing call starts the clock without comparing ACC to PRE',
                     overflow='Elapsed accumulation saturates ACC at the positive DINT limit and completes the timing interval',
-                    lifecycle='Prescan skips out-of-bounds selections; TON clears ACC/DN, TOF copies PRE to ACC and clears DN, RTO retains ACC/DN',
+                    lifecycle='Prescan skips omitted or out-of-bounds indices; TON clears ACC/DN, TOF copies PRE to ACC and clears DN, RTO retains ACC/DN',
                     array_recovery='A cleared Type 4 Code 20 skips a whole-project timer call and preserves its last execution time',
                     value_recovery='A cleared Type 4 Code 34 skips true TON/RTO or false TOF with a negative PRE/ACC and preserves its last execution time',
                     faults='Unknown fields, unrecovered faults, out-of-range values and later faults roll back values and timer history',
@@ -1569,7 +1569,7 @@ class Engine:
                     counting='A count edge requires DINT ACC; updating DN requires DINT PRE and ACC; retain DN during OV/UN and clear both on opposite wrap',
                     unknowns='False CTU/CTD establish their edge flag without old history; omitted OV/UN are retained and only a known true flag inhibits DN',
                     reset='TIMER/COUNTER RES preserves PRE, establishes zero ACC and false status bits without old field values',
-                    selection='Structural preflight; false RES skips live indices; CTU/CTD prescan skips out-of-bounds selections; normal execution resolves live addresses',
+                    selection='Structural preflight; false RES skips live indices; CTU/CTD prescan skips omitted or out-of-bounds indices; normal execution resolves live addresses',
                     array_recovery='A cleared Type 4 Code 20 skips a whole-project count or reset and preserves the addressed records',
                     boundaries='Completed prescan separate from runtime rollback; existing timer recurrence and reset rules apply',
                     native_runtime_parity=False),

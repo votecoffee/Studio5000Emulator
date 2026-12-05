@@ -266,6 +266,23 @@ def add_fault_record_array(root, dtype, name='LabRecords', **initial):
             ET.SubElement(obj,'DataValueMember',Name=member,DataType=data_type,Value=str(int(value)))
 
 
+def omitted_timer_counter_index(root, name):
+    ladder_fault_fixture(root, main_tail='OTE(FaultWitness);')
+    is_timer = name in ('TON', 'TOF', 'RTO')
+    dtype = 'TIMER' if is_timer else 'COUNTER'
+    add_fault_record_array(root, dtype, **(dict(EN=True, TT=True) if is_timer else {}))
+    controller = root.find('Controller')
+    tags = controller.find('Tags')
+    add_fault_dint_array(tags, 'LabSelectors', [0, 0])
+    selectors = tags.find('Tag[@Name="LabSelectors"]/Data/Array')
+    selectors.remove(selectors.find('Element[@Index="[0]"]'))
+    ET.SubElement(tags, 'Tag', Name='SelectedRecord', DataType=dtype, TagType='Alias',
+                  AliasFor='LabRecords[LabSelectors[0]]')
+    rungs = controller.find('./Programs/Program/Routines/Routine/RLLContent')
+    rungs.find('Rung[@Number="0"]/Text').text = 'XIC(PartSensor)MOV(1,LabSelectors[0]);'
+    rungs.find('Rung[@Number="1"]/Text').text = f'XIC(StartPB){name}(SelectedRecord,?,?);'
+
+
 def bind_nested_aoi_inouts(root, *arrays, scalars=()):
     controller = root.find('Controller')
     bindings = (*arrays, *scalars)
@@ -3177,6 +3194,47 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 20, name))
                 self.assertEqual(engine.memory.read('LabIndex'), 0)
                 self.assertEqual(engine.memory.read('LabRecords')[0], initial[0])
+
+    def test_omitted_timer_and_counter_indices_skip_prescan_and_resolve_on_scan(self):
+        for name, accumulators in (
+            ('TON', (0, 0, 10)),
+            ('TOF', (4, 0, 0)),
+            ('RTO', (4, 4, 14)),
+            ('CTU', (7, 8, 8)),
+            ('CTD', (7, 6, 6)),
+        ):
+            with self.subTest(instruction=name):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_timer_counter_index(root, name))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('LabSelectors', mutable=False), [None, 0])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertEqual(engine.prescan_count, 1)
+                self.assertEqual(engine.last_timer, {})
+
+                for power in (True, False):
+                    memory.write('StartPB', power)
+                    before = copy.deepcopy(memory.values)
+                    with self.assertRaisesRegex(ModelError, 'Unknown.*LabSelectors'):
+                        engine.step()
+                    self.assertEqual(memory.values, before)
+                    self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+                    self.assertEqual(engine.last_timer, {})
+                    self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('PartSensor', True)
+                engine.step()
+                self.assertEqual(memory.read('LabSelectors[0]'), 1)
+                self.assertEqual(memory.read('LabRecords[1].ACC'), accumulators[0])
+                self.assertTrue(memory.read('FaultWitness'))
+                memory.write('StartPB', True)
+                for expected in accumulators[1:]:
+                    engine.step()
+                    self.assertEqual(memory.read('LabRecords[1].ACC'), expected)
+                self.assertEqual(memory.read('LabRecords[0]', mutable=False), initial[0])
 
     def test_timer_array_fault_preserves_records_and_last_execution_time(self):
         for name in ('TON','TOF','RTO'):

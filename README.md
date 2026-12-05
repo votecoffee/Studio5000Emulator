@@ -694,7 +694,8 @@ A latched counter can preserve unknown values on paths that skip the preset
 comparison. **Counter lab** adds ladder counting and resets
 that initialize unknown timer/counter fields while preserving PRE. v35 5580
 [ladder prescan](docs/controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan)
-skips out-of-bounds timer and counter selections and continues initialization.
+skips omitted or out-of-bounds timer and counter indices and continues
+initialization.
 
 [Numeric COP/CPS selection](docs/numeric-copies.md#operand-selection) defers saved
 lengths and indices until reached. **Byte copy lab** includes an indexed ladder

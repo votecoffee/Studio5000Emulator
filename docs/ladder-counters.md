@@ -41,12 +41,11 @@ Untouched fields retain their saved values, including unknowns.
 
 Structural preflight checks record shape, declared type, reference grammar,
 permissions and neutral operands without requiring saved field values. Counter
-prescan resolves actual addresses and establishes CU/CD true to suppress
-startup edges. An out-of-bounds selection
-[skips that instruction during prescan](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan).
-Unknown indices and errors caught by structural validation still block
-initialization. Reached counter operations need a valid address and their
-consumed values.
+prescan establishes CU/CD true to suppress startup edges when the record
+address resolves. Prescan
+[leaves the record intact](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan)
+if the index is omitted or out of bounds. Every reached CTU or CTD call
+requires a valid address, including on a false rung.
 
 ## Reset selection
 

@@ -381,15 +381,15 @@ the accumulator and completes the interval.
 ### Skip timer and counter array faults during prescan
 
 In the v35 ControlLogix 5580 ladder profile, prescan skips TON, TOF, RTO,
-CTU or CTD when resolving the record raises an out-of-bounds array fault.
-No record is written for that instruction, and prescan continues with the
-next instruction without invoking a Program or Controller fault routine.
-The loaded index keeps its value. Unknown indices and errors rejected
-during structural validation still block initialization.
+CTU or CTD when an omitted or out-of-bounds index prevents record selection.
+The saved records and index stay as loaded. Prescan continues with the next
+instruction without invoking a Program or Controller fault routine.
+Structural validation still checks record type, shape and write permissions.
 
-Normal execution evaluates the actual index again and can raise Type 4
-Code 20 as described above. Native controller behavior remains
-unverified.
+Earlier ladder logic can supply a missing index. Every reached normal call
+requires the live address, including on a false rung. An unknown index rolls
+back the scan. An out-of-bounds index can raise Type 4 Code 20 as described
+above. Native controller behavior remains unverified.
 
 [Rockwell prescan fault reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/access-remote-i-o/clearing-a-major-fault-during-prescan.html)
 
