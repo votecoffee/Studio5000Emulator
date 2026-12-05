@@ -15,7 +15,7 @@ NUMERIC_OUTPUT_TYPES = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 
 
 class OmittedPrescanAddress(UnknownValueError):
-    """An omitted selector prevents ladder AOI binding or transfer during prescan."""
+    """An omitted address interrupts an eligible ladder AOI prescan operation."""
 
 
 def _check_prescan_copy_address(resolve, ref, scope, stage):

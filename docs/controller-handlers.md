@@ -258,8 +258,10 @@ still rolls back prescan.
 The out-of-bounds recovery rule also applies to eligible instructions in an
 authored ladder Prescan routine and in the ladder AOIs it calls. An omitted
 index during AOI binding or parameter transfer in those ladder calls uses the
-same interruption path. The emulator retains initialization completed before
-the fault and skips the interrupted routine tails and Output copies.
+same interruption path. MOV and CLR also interrupt the AOI invocation if an
+omitted array index prevents selection. The emulator retains initialization
+completed before the fault and skips the interrupted routine tails and Output
+copies. A required MOV value missing at a resolved address still faults.
 Other errors such as division by zero still roll back startup. Structured
 Text prescan remains outside this profile. Native v35 behavior remains
 unverified.

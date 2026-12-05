@@ -297,6 +297,21 @@ def omitted_authored_prescan_call_fixture(root, stage):
     authored.text = f'MOV(89,Samples[0]){call}MOV(61,Result);'
 
 
+def omitted_authored_prescan_instruction_fixture(root, case):
+    omitted_authored_prescan_call_fixture(root, 'binding')
+    instruction = {
+        'source': 'MOV(Samples[Selectors[Index]],Samples[0])',
+        'destination': 'MOV(42,Samples[Selectors[Index]])',
+        'clear': 'CLR(Samples[Selectors[Index]])',
+    }[case]
+    authored = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/'
+                         'Routines/Routine[@Name="Prescan"]/RLLContent/Rung/Text')
+    authored.text = f'MOV(89,Samples[0]){instruction}MOV(61,Result);'
+    main = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
+    rung = ET.SubElement(main, 'Rung', Number='3', Type='N')
+    ET.SubElement(rung, 'Text').text = 'XIC(PartSensor)MOV(LabValues[LabSelectors[1]],SpeedCommand);'
+
+
 def omitted_aoi_copy_index_fixture(root, stage):
     aoi_prescan_operand_fault_fixture(root, stage)
     tags = root.find('./Controller/Tags')
@@ -2595,6 +2610,49 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(memory.read('SpeedCommand'), 61)
                 self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
                 self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_mov_and_clr_skip_the_interrupted_authored_prescan_tail(self):
+        for case, samples in (('source', [13, 13]), ('destination', [89, 42]), ('clear', [89, 0])):
+            with self.subTest(case=case):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, case))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertIsNone(memory.values['labselectors'][1])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+                self.assertFalse(engine.addons.prescan_recovery)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), samples)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+                memory.values['labselectors'][1] = None
+                memory.write('PartSensor', True)
+                before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*LabSelectors'):
+                    engine.step()
+                self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_authored_prescan_mov_still_needs_the_value_at_a_known_index(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, 'source'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.write('LabValues[0]', 12)
+        memory.values['labvalues'][1] = None
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*Unknown.*Samples'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

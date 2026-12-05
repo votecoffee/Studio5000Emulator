@@ -40,6 +40,10 @@ class UnknownValueError(ModelError):
     """The project export omitted a required initial value."""
 
 
+class UnknownArrayIndexError(UnknownValueError):
+    """An omitted value prevents an array subscript from selecting storage."""
+
+
 class ArrayBoundsError(ModelError):
     """An array subscript overflowed or selected outside existing storage."""
 
@@ -1162,6 +1166,10 @@ class Memory:
             return self.index(expr,scope)
         except SubscriptOverflowError as error:
             raise SubscriptOverflowBoundsError(str(error)) from error
+        except UnknownArrayIndexError:
+            raise
+        except UnknownValueError as error:
+            raise UnknownArrayIndexError(str(error)) from error
 
     def bound_suffix(self,suffix,scope):
         """Evaluate caller subscripts before following alias or AOI bindings."""
