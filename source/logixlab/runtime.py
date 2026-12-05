@@ -19,7 +19,7 @@ from . import event_status, system_values, integer_math, scalar_math, numeric_st
 from .model import ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError, UnknownValueError, operations, unknown_shape
 from .extended import Extensions
 from .function_blocks import FunctionBlocks,description as fbd_description
-from .addons import AddOns, OmittedPrescanBinding
+from .addons import AddOns, OmittedPrescanAddress
 from .calls import CallOperandBoundsError, Calls, BreakLoop, MAX_NESTING
 from .structured import Structured
 from . import __version__
@@ -777,7 +777,7 @@ class Engine:
                     try:
                         self.addons.call(op, False, scope, depth+1, prescan=True,
                                          recover_prescan=recover_prescan)
-                    except (CallOperandBoundsError, AddOnBodyFault, OmittedPrescanBinding):
+                    except (CallOperandBoundsError, AddOnBodyFault, OmittedPrescanAddress):
                         # Unwind to the outermost AOI and skip it without a user fault handler.
                         if not recover_prescan or scope in self.memory.frames:
                             raise

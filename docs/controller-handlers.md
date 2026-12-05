@@ -247,9 +247,12 @@ copies.
 
 An omitted Input, Output or InOut index can also prevent binding during
 ladder prescan. Load validation checks the declared parameter type, shape
-and permissions. If a needed index is still missing during binding, prescan
-skips the outermost AOI invocation. Earlier ladder logic can supply the index
-for normal execution. An omitted Input value at an address that resolves
+and permissions. If an index is missing during binding, prescan skips the
+outermost AOI invocation. An earlier copy can also change the address a later
+copy selects. If that change reaches an omitted index, prescan undoes the
+interrupted Input or Output transfer as described above. The Output case
+retains completed AOI initialization. Earlier ladder logic can supply the
+index for normal execution. A missing copied value at a resolved address
 still rolls back prescan.
 
 The out-of-bounds recovery rule also applies to eligible instructions in an

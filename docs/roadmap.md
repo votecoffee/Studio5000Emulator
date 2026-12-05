@@ -10,9 +10,10 @@ defer prescan selection so earlier ladder logic can initialize the index.
 follow the same rule for SQO, SQL, AVE and STD. FBC and DDT keep both saved
 records when [either CONTROL index is omitted](controller-handlers.md#omitted-fbc-and-ddt-control-indices).
 
-[Ladder AOI parameter binding](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault)
-can defer an omitted parameter index during load and skip the affected
-invocation in prescan.
+[Ladder AOI parameter binding and copies](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault)
+can defer an omitted index during load and skip the affected invocation in
+prescan. If an earlier copy exposes the omitted index, prescan restores the
+interrupted transfer's writes.
 
 [Indexed bit-shift sources](control-operations.md#source-bits-in-indexed-control-records)
 support disjoint CONTROL selections in BSL and BSR and check live source overlap.

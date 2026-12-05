@@ -14,8 +14,15 @@ from .numeric_storage import available as numeric_available, typed_literal
 NUMERIC_OUTPUT_TYPES = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 
 
-class OmittedPrescanBinding(UnknownValueError):
-    """An omitted selector prevents a ladder AOI from binding during prescan."""
+class OmittedPrescanAddress(UnknownValueError):
+    """An omitted selector prevents ladder AOI binding or transfer during prescan."""
+
+
+def _check_prescan_copy_address(resolve, ref, scope, stage):
+    try:
+        resolve(ref, scope)
+    except UnknownValueError as error:
+        raise OmittedPrescanAddress(f'AOI {stage} transfer: {error}') from error
 
 
 def input_immediate(project, argument):
@@ -215,6 +222,7 @@ class AddOns:
             recover_operands = qualified and recover_prescan
         else:
             recover_operands = qualified and (not self.prescanning or self.prescan_recovery)
+        defer_prescan_indices = prescan and recover_operands
         # In v35, a false ladder call without EnableInFalse only copies Inputs.
         resolve_outputs_and_inouts = copy_outputs or not qualified
         try:
@@ -226,8 +234,8 @@ class AddOns:
                 raise CallOperandBoundsError(op, f'AOI call binding: {error}') from error
             raise
         except UnknownValueError as error:
-            if prescan and recover_operands:
-                raise OmittedPrescanBinding(f'AOI call binding: {error}') from error
+            if defer_prescan_indices:
+                raise OmittedPrescanAddress(f'AOI call binding: {error}') from error
             raise
         previous = self.memory.frames.get(frame)
         self._set_frame(frame, bindings)
@@ -236,8 +244,8 @@ class AddOns:
             with self._transfer(op, 'input', recover_operands):
                 self.memory.write(address+'.EnableIn', enabled)
                 self.memory.write('EnableOut', enabled, frame)
-                self._copy_inputs(definition, op, scope, frame)
-        except CallOperandBoundsError:
+                self._copy_inputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
+        except (CallOperandBoundsError, OmittedPrescanAddress):
             self._set_frame(frame, previous)
             raise
         self._register_instance(address, definition, frame)
@@ -252,7 +260,7 @@ class AddOns:
                         mode = 'logic' if power else 'enableinfalse'
                         self.engine._execute_routine(definition.routines[mode],frame,depth+1,address)
                 with self._transfer(op, 'output', recover_operands):
-                    self._copy_outputs(definition, op, scope, frame)
+                    self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
             finally:
                 if not enabled:
                     self.memory.write('EnableOut', False, frame)
@@ -269,7 +277,7 @@ class AddOns:
                 raise CallOperandBoundsError(op, f'AOI {stage} transfer: {error}') from error
             raise
 
-    def _copy_inputs(self, definition, op, scope, frame):
+    def _copy_inputs(self, definition, op, scope, frame, *, defer_indices=False):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') != 'Input':
                 continue
@@ -278,6 +286,11 @@ class AddOns:
                 value = immediate[1]
             else:
                 temporal = parameter.get('DataType', '').upper() in time_values.TYPES
+                if defer_indices:
+                    try:
+                        literal(argument)
+                    except ValueError:
+                        _check_prescan_copy_address(self.memory.resolve, argument, scope, 'input')
                 value = self.memory.read(argument, scope, allow_time=temporal, mutable=False)
                 if isinstance(value, float):
                     try:
@@ -289,11 +302,13 @@ class AddOns:
                     value = coerce(value, source_type)
             self.memory.write(parameter.get('Name'), value, frame)
 
-    def _copy_outputs(self, definition, op, scope, frame):
+    def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') == 'Output':
                 temporal = parameter.get('DataType', '').upper() in time_values.TYPES
                 value = self.memory.read(parameter.get('Name'), frame, allow_time=temporal, mutable=False)
+                if defer_indices:
+                    _check_prescan_copy_address(self.memory.check_writable, argument, scope, 'output')
                 self.memory.write(argument, value, scope)
 
     def report(self):
@@ -314,7 +329,7 @@ class AddOns:
                 'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_OUTPUT_TYPES),
                     contract='Scalar copied Outputs between classic numeric types; binary32 REAL and checked nearest-even integer results',
                     native_math_status=False,native_runtime_parity=False),
-                'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding. Required values at known addresses still follow normal copy rules.',
+                'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding or a later copy. Required values at known addresses still follow normal copy rules.',
                 'local_state_policy':'Hidden saved local values remain unknown; Prescan or normal writes must establish them before reads',
                 'inout_arrays':dict(larger_one_dimension=numeric_available(project),
                     contract='Exact element type; one-dimensional actual length may exceed formal length',
