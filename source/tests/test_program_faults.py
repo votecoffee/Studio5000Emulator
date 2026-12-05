@@ -2918,6 +2918,67 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
         self.assertIsNone(engine.last_cleared_program_fault)
 
+    def test_scalar_math_skips_omitted_indices_during_authored_prescan(self):
+        sample = 'Samples[Selectors[Index]]'
+        cases = (
+            (f'ADD(Samples[0],1,{sample})', [89, 90]),
+            (f'ADD(2147483647,1,{sample})', [89, -2147483648]),
+            (f'SUB({sample},1,Samples[0])', [12, 13]),
+            (f'MUL(2.0,{sample},Samples[0])', [26, 13]),
+            (f'DIV(65,{sample},Samples[0])', [5, 13]),
+            (f'MOD(20,{sample},Samples[0])', [7, 13]),
+            (f'NEG({sample},Samples[0])', [-13, 13]),
+            (f'ABS({sample},Samples[0])', [13, 13]),
+            (f'AND({sample},0,Samples[0])', [0, 13]),
+            (f'OR({sample},16,Samples[0])', [29, 13]),
+            (f'XOR({sample},5,Samples[0])', [8, 13]),
+            (f'NOT({sample},Samples[0])', [-14, 13]),
+            (f'CPT(Samples[0],{sample}+1)', [14, 13]),
+            (f'CPT({sample},Samples[0]+1)', [89, 90]),
+        )
+        for instruction, expected in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+
+                def fixture(root):
+                    omitted_authored_prescan_instruction_fixture(root, instruction)
+                    root.find('Controller').set('ReportMinorOverflow', 'true')
+
+                engine = self.engine(mutate=fixture)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertFalse(memory.minor_fault)
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), expected)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_arithmetic_still_needs_required_values_at_resolved_addresses(self):
+        for instruction in ('ADD(Selectors[Index],1,Samples[0])',
+                            'CPT(Samples[0],Selectors[Index]+1)', 'AND(Selectors[Index],1,Samples[0])'):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                                    and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                                engine.blockers)
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_determines_zero_result_for_an_omitted_value_at_a_known_index(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+            root, 'AND(Selectors[Index],0,Samples[0])'))
+        self.assertEqual(engine.blockers, [])
+        self.assertIsNone(engine.memory.values['labselectors'][1])
+        self.assertEqual(engine.memory.read('LabValues'), [0, 13])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])

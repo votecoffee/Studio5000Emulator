@@ -33,6 +33,13 @@ divisors in floating DIV into an unsigned integer, excluded ranges and later
 faults roll back the complete advance,
 including values, task/time state and existing AOI bindings.
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+the operations above and CPT can skip the rest of the invocation when a
+missing array index prevents operand selection. Earlier initialization survives.
+The interrupted instruction leaves its result and arithmetic flags untouched.
+A required value at a resolved address and a divide-by-zero during this
+routine still roll back prescan.
+
 Structural validation and operand selection apply to all eleven operations.
 Integer division into integer destinations truncates toward zero; integer remainder retains the
 dividend's sign. Wide homogeneous and qualified widening-tag arithmetic stay exact.
