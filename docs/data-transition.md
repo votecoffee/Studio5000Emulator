@@ -26,9 +26,11 @@ Run entry primes the reference again without advancing simulated time.
 The model's deferred import preview preserves the saved values until Run entry.
 
 Load checks operand declarations and constant indices without reading saved
-indirect indices. If a live source, mask or reference subscript is out of
-bounds during prescan, DTR keeps the reference and prescan continues. A later
-prescan with a valid index primes the selected reference normally.
+indirect indices. If an omitted or out-of-bounds source, mask or reference
+subscript prevents address selection, DTR keeps the saved reference and
+prescan continues. Earlier ladder logic can supply a missing index. Every
+reached normal call still requires all three addresses, including on a false
+rung. A later prescan with valid indices primes the selected reference normally.
 
 A disabled MCR body still calls DTR with false power, so its reference refresh
 still occurs. Skipping the instruction with JMP or an uncalled subroutine has

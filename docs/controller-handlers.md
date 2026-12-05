@@ -666,9 +666,11 @@ a false scan refreshes it. In each instruction, a cleared fault passes
 the incoming rung power to the next instruction. A repaired FBC or DDT call
 retries from the restored position and clears compare ER when it starts.
 
-During prescan, DTR skips an out-of-bounds source, mask or reference
-selection before writing anything. Prescan continues without invoking a user
-fault handler. False and true runtime scans still use the recovery above.
+During prescan, DTR skips the reference write when an omitted or
+out-of-bounds subscript prevents selection of the source, mask or reference.
+Prescan continues without invoking a user fault handler. A reached unknown
+subscript rolls back a normal scan. False and true runtime scans still use
+the recovery above for out-of-bounds subscripts.
 
 [Rockwell FBC reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/special-instructions/file-bit-comparison--fbc-.html)
 [Rockwell DDT reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/special-instructions/diagnostic-detect--ddt-.html)

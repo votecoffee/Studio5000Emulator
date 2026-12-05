@@ -637,7 +637,8 @@ skips out-of-bounds selections in shifts, queues, sequencers, statistics, and
 bit diagnostics. FBC and DDT also skip both CONTROL writes during prescan if
 [either indirect index is omitted](docs/controller-handlers.md#omitted-fbc-and-ddt-control-indices).
 [DTR prescan](docs/data-transition.md#prescan-and-false-execution)
-also skips out-of-bounds source, mask and reference selections. [PID prescan](docs/ladder-pid.md)
+also skips the reference write for omitted or out-of-bounds source, mask and
+reference indices. [PID prescan](docs/ladder-pid.md)
 skips an out-of-bounds PID record.
 [CONTROL operand selection](docs/control-operands.md) defers shift and FIFO/LIFO
 payload indices until needed and lets false CONTROL resets skip live addresses.

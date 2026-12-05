@@ -218,6 +218,57 @@ class DataTransitionTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('Dest'), dest)
                 self.assertEqual(e.memory.read('Words'), [77, second_word, 999])
 
+    def omitted_index_tags(self, root):
+        self.array_tags(root)
+        tags = root.find('./Controller/Tags')
+        tag = E.SubElement(tags, 'Tag', Name='Selectors', DataType='DINT', Dimensions='2', TagType='Base')
+        data = E.SubElement(tag, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='DINT', Dimensions='2')
+        E.SubElement(array, 'Element', Index='[1]', Value='2')
+        tags.find('Tag[@Name="ReferenceAlias"]').set('AliasFor', 'Words[Selectors[0]]')
+        tags.find('Tag[@Name="RunLatch"]/Data/DataValue').set('Value', '1')
+
+    def test_omitted_subscript_skips_prescan_but_normal_scans_require_each_address(self):
+        for operands, reference, refreshed, words in (
+            ('Words[Selectors[0]],Mask,Dest', 'Dest', 0, [77, 88, 999]),
+            ('Source,Words[Selectors[0]],Dest', 'Dest', 8, [77, 88, 999]),
+            ('Source,Mask,ReferenceAlias', 'ReferenceAlias', 7, [77, 7, 999]),
+        ):
+            with self.subTest(operands=operands):
+                engine = self.checked([
+                    'XIC(PartSensor)MOV(1,Selectors[0]);',
+                    f'XIC(StartPB)DTR({operands})OTE(RunLatch);',
+                ], values=(15, 7, 37), mutate=self.omitted_index_tags)
+                memory = engine.memory
+                self.assertEqual(memory.read('Selectors', mutable=False), [None, 2])
+                self.assertEqual(memory.read('Words', mutable=False), [77, 88, 999])
+                self.assertEqual(memory.read('Dest'), 37)
+                self.assertFalse(memory.read('RunLatch'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                for power in (True, False):
+                    memory.write('StartPB', power)
+                    before = copy.deepcopy(memory.values)
+                    with self.assertRaisesRegex(ModelError, 'Unknown.*Selectors'):
+                        engine.step()
+                    self.assertEqual(memory.values, before)
+                    self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+                memory.write('PartSensor', True)
+                engine.step()
+                self.assertEqual(memory.read('Selectors', mutable=False), [1, 2])
+                self.assertEqual(memory.read(reference), refreshed)
+                self.assertEqual(memory.read('Words', mutable=False), words)
+                self.assertFalse(memory.read('RunLatch'))
+
+                memory.write('StartPB', True)
+                memory.write(reference, 123)
+                engine.step()
+                self.assertTrue(memory.read('RunLatch'))
+                self.assertEqual(memory.read(reference), refreshed)
+                engine.step()
+                self.assertFalse(memory.read('RunLatch'))
+
     def test_structural_preflight_rejects_constant_bounds_and_read_only_indexed_reference(self):
         for subscript in ('3', '-1', '2 + 1'):
             with self.subTest(subscript=subscript):
