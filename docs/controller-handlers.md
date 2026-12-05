@@ -704,6 +704,12 @@ unverified.
 
 ## Recover bit diagnostic and data transition array faults
 
+If an authored ladder AOI Prescan routine reaches an omitted index in
+FBC or DDT, it skips the rest of that AOI invocation. The interrupted
+call restores both CONTROL records, including a result cursor reset
+before an omitted result index was reached. Earlier AOI initialization
+survives. A matching comparison never selects the result array.
+
 A reached out-of-bounds subscript in FBC, DDT or DTR can raise Type 4
 Code 20 during a whole-project ladder scan. FBC and DDT also raise this
 fault when a reached source or reference bit or a reached result position

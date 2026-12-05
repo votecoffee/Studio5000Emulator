@@ -396,6 +396,22 @@ def omitted_authored_prescan_queue_fixture(root, instruction, **control):
                                'LabSelectors,LabRecords,LabQueue)')
 
 
+def omitted_authored_prescan_bit_diagnostic_fixture(root, instruction):
+    omitted_authored_prescan_queue_fixture(root, instruction)
+    tags = root.find('./Controller/Tags')
+    records = tags.find('Tag[@Name="LabRecords"]/Data/Array')
+    for index, settings in enumerate((dict(LEN=4, ER=1, FD=1), dict(LEN=3, POS=1, DN=1))):
+        record = records.find(f'Element[@Index="[{index}]"]/Structure')
+        for member, value in settings.items():
+            record.find(f'DataValueMember[@Name="{member}"]').set('Value', str(value))
+    add_fault_dint_array(tags, 'LabOffsets', [-1, -1, 88])
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='Offsets', TagType='Base', DataType='DINT',
+                  Usage='InOut', Dimensions='3', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabRecords,LabQueue,LabOffsets)')
+
+
 def omitted_authored_prescan_statistics_fixture(root, instruction):
     omitted_authored_prescan_queue_fixture(root, instruction, LEN=3)
     tags = root.find('./Controller/Tags')
@@ -3697,6 +3713,67 @@ class ProgramFaultTests(unittest.TestCase):
             engine.enter_run()
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)
+
+    def test_authored_prescan_bit_diagnostic_restores_both_controls_for_omitted_indices(self):
+        for name in ('FBC', 'DDT'):
+            for operand, source, reference, result, control, selected in (
+                ('source', 'Samples[Selectors[Index]]', 'Window[0]', 'Offsets[0]', 'Records[1]', 0),
+                ('reference', 'Samples[0]', 'Window[Selectors[Index]]', 'Offsets[0]', 'Records[1]', 0),
+                ('result', 'Samples[0]', 'Window[0]', 'Offsets[Selectors[Index]]', 'Records[1]', 0),
+                ('result control', 'Samples[0]', 'Window[0]', 'Offsets[0]', 'Records[Selectors[Index]+1]', 0),
+            ):
+                with self.subTest(name=name, operand=operand):
+                    self.setUp()
+                    call = f'{name}({source},{reference},{result},Records[0],?,?,{control},?,?)'
+                    instruction = 'MOV(77,Window[4])MOV(-5,Offsets[2])' + call
+                    engine = self.engine(mutate=lambda root: omitted_authored_prescan_bit_diagnostic_fixture(
+                        root, instruction))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    initial = engine.project.initial['labrecords']
+                    self.assertEqual(memory.read('LabRecords'), initial)
+                    self.assertEqual(memory.read('LabOffsets'), [-1, -1, -5])
+                    self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+                    self.assertEqual(memory.read('LabValues'), [89, 13])
+                    self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                    self.assertFalse(memory.read('FaultWitness'))
+                    self.assertIsNone(engine.last_cleared_program_fault)
+
+                    memory.write('LabSelectors[1]', selected)
+                    engine.enter_run()
+                    self.assertEqual(memory.read('LabRecords'), [
+                        initial[0] | dict(POS=4, EN=True, DN=True, FD=True, ER=False),
+                        initial[1] | dict(POS=2, DN=False),
+                    ])
+                    self.assertEqual(memory.read('LabOffsets'), [1, 3, -5])
+                    self.assertEqual(memory.read('LabQueue'), [105 if name == 'DDT' else 99, 6, 2, 4, 77])
+                    self.assertEqual(memory.read('SpeedCommand'), 61)
+                    self.assertEqual(engine.scan_count, 0)
+
+    def test_authored_prescan_bit_diagnostic_only_defers_a_reached_missing_address(self):
+        for name in ('FBC', 'DDT'):
+            with self.subTest(name=name):
+                self.setUp()
+                call = f'{name}(Samples[1],Window[0],Offsets[Selectors[Index]],Records[0],?,?,Records[1],?,?)'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_bit_diagnostic_fixture(
+                    root, 'MOV(13,Window[0])' + call))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertIsNone(memory.at('labselectors', [1], mutable=False))
+                self.assertEqual(memory.read('LabOffsets'), [-1, -1, 88])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+
+                memory.values['labvalues'][1] = None
+                memory.write('LabValues[0]', 12)
+                memory.write('LabRecords[0].EN', False)
+                memory.write('LabRecords[0].DN', False)
+                memory.write('LabRecords[0].POS', 0)
+                before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+                count = engine.prescan_count
+                with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*Unknown.*LabValues'):
+                    engine.enter_run()
+                self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+                self.assertEqual(engine.prescan_count, count)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

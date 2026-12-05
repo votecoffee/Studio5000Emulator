@@ -40,9 +40,12 @@ Unused result entries are retained rather than cleared automatically.
 Prescan and false execution clear compare EN/FD. If compare DN was set, they
 also clear both DN bits and reset both positions. ER, IN and unrelated CONTROL
 flags retain their values. If [either CONTROL index is omitted](controller-handlers.md#omitted-fbc-and-ddt-control-indices),
-prescan skips both CONTROL writes. Prescan never learns reference bits or
-writes result entries. A disabled MCR body follows the same false path; unlike DTR, FBC/DDT
-do not refresh reference data on that false scan.
+the built-in prescan skips both CONTROL writes. The built-in prescan only
+updates the CONTROL records. In an authored ladder AOI Prescan routine,
+an executing comparison can write result offsets and learn DDT reference
+bits. If it reaches an omitted index, it restores both CONTROL records
+and skips the rest of the AOI invocation. A disabled MCR body follows the
+same false path and preserves the reference array.
 
 ## Supported storage and failure policy
 

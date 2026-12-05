@@ -4,7 +4,7 @@ from functools import partial
 from . import control_operations as controls
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, ModelError, UnknownValueError
+from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError
 from .numeric_copy import prefix
 
 INSTRUCTIONS = frozenset(('FBC', 'DDT'))
@@ -141,7 +141,7 @@ def execute(engine, op, power, scope):
 
     try:
         return _compare_bits(engine, op, scope, compare, update_compare, saved_controls, store)
-    except ArrayBoundsError as error:
+    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError) as error:
         for (key, path), value in writes.items():
             memory.store(key, path, value)
         for update, previous in saved_controls:
@@ -254,7 +254,7 @@ def description():
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/held/done/invalid compare calls skip live indices; no CONTROL.POS-dependent starts',
                 sampling='Read each reached DINT word once per comparison call. FBC matches identical word addresses without reading values. Charge each compared bit and sample the result start on the first mismatch before writes.',
                 storage='Live disjoint DINT windows may share an array member. DDT source and reference must be disjoint, and the reached result window must be disjoint from both inputs. CONTROL records must use distinct storage.',
-                aoi='RLL bodies with exact one-dimensional DINT InOut/local arrays and selected element starts; canonical role checks and existing lifecycle/binding rollback rules',
+                aoi='RLL bodies with exact one-dimensional DINT InOut/local arrays and selected element starts; authored Prescan restores both controls on a reached omitted index and skips the invocation tail',
                 native_runtime_parity=False,
                 remaining=['Broader AOI shapes/lifecycle and additional languages', 'Overlapping writable roles and native address-sampling parity',
                            'Other controller profiles and complete native cursor/status/fault/partial-write parity'])

@@ -23,7 +23,8 @@ shifts, queues, sequencers, AVE, STD, SRT, FAL and FSC follow the same rule. A s
 unload undoes any queue movement that exposed an omitted destination index.
 A skipped sequencer restores the CONTROL state, including POS.
 FAL and FSC restore the interrupted call while retaining work and INC
-progress from earlier calls.
+progress from earlier calls. FBC and DDT restore both CONTROL records
+if an omitted index interrupts the call.
 OSR and OSF also restore storage if the initial write exposes an omitted
 pulse index.
 
