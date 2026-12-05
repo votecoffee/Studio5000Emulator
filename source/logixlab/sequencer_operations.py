@@ -1,7 +1,8 @@
 """Bounded DINT ladder sequencers with canonical table references and CONTROL."""
 from . import bit_transfer, control_operations as controls
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, BlockExtentError, ModelError, UnknownValueError
+from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownArrayIndexError,
+                    UnknownBitIndexError, UnknownValueError)
 
 INSTRUCTIONS = frozenset(('SQI', 'SQO', 'SQL'))
 
@@ -138,7 +139,7 @@ def execute(memory, op, power, scope):
 
     try:
         return _execute_powered(memory, op, scope, obj, set_control)
-    except ArrayBoundsError as error:
+    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError) as error:
         for field, value in previous.items():
             memory.store(key, parts + [field], value)
         if isinstance(error, MemberRowExtentError):

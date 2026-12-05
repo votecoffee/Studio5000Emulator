@@ -3441,6 +3441,74 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)
 
+    def test_authored_prescan_sequencers_restore_control_on_omitted_indices(self):
+        cases = (
+            ('SQI(Window[0],255,Samples[Selectors[Index]],Records[0],?,?)MOV(7,Samples[0])',
+             dict(POS=1), dict(ER=False), [99, 13, 2, 4, 77], [7, 13]),
+            ('SQO(Window[0],255,Samples[Selectors[Records[0].POS]-1],Records[0],?,?)',
+             {}, dict(POS=1, EN=True, DN=False, ER=False), [99, 13, 2, 4, 77], [13, 13]),
+            ('SQO(Window[0],255,Samples[Selectors[Index]],Records[0],?,?)',
+             dict(EN=True, POS=2, DN=False), dict(DN=True), [99, 13, 2, 4, 77], [89, 2]),
+            ('SQO(Window[0],Samples[Selectors[Index]],Samples[0],Records[0],?,?)',
+             {}, dict(POS=1, EN=True, DN=False, ER=False), [99, 13, 2, 4, 77], [93, 13]),
+            ('SQL(Window[Selectors[Index]],Samples[1],Records[0],?,?)',
+             {}, dict(POS=1, EN=True, DN=False, ER=False), [99, 13, 13, 4, 77], [89, 13]),
+            ('SQL(Window[0],Samples[Selectors[Records[0].POS]-1],Records[0],?,?)',
+             {}, dict(POS=1, EN=True, DN=False, ER=False), [99, 89, 2, 4, 77], [89, 13]),
+        )
+        for instruction, fields, updates, table, samples in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+                    root, 'MOV(13,Window[1])' + instruction, **(dict(LEN=2, DN=True, ER=True) | fields)))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('LabQueue'), [99, 13, 2, 4, 77])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0] | updates, initial[1]])
+                self.assertEqual(memory.read('LabQueue'), table)
+                self.assertEqual(memory.read('LabValues'), samples)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_sqo_zero_mask_skips_the_unavailable_output_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+            root, 'SQO(Window[0],0,Samples[Selectors[Index]],Records[0],?,?)', LEN=2))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertIsNone(memory.values['labselectors'][1])
+        self.assertEqual(memory.read('LabValues'), [89, 13])
+        self.assertEqual(memory.read('LabRecords[0].POS'), 1)
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_sqo_still_needs_an_indeterminate_mask_at_a_resolved_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+            root, 'SQO(Window[0],Selectors[Index],Samples[0],Records[0],?,?)', LEN=2))
+        self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                            and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                        engine.blockers)
+        self.assertEqual(engine.memory.read('LabRecords', mutable=False), engine.project.initial['labrecords'])
+        self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+        self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_sql_can_load_omitted_data_from_a_resolved_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(
+            root, 'SQL(Window[0],Selectors[Index],Records[0],?,?)', LEN=2))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertIsNone(memory.values['labselectors'][1])
+        self.assertEqual(memory.read('LabQueue', mutable=False), [99, None, 2, 4, 77])
+        self.assertEqual(memory.read('LabRecords[0].POS'), 1)
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])

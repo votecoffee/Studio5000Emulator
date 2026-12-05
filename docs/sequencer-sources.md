@@ -47,6 +47,12 @@ warm AOI state/bindings. Sources and neighboring guards remain unchanged.
 
 ## Partially exported SQI inputs
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-sequencer-array-faults),
+an omitted index reached by SQI, SQO or SQL restores the sequencer's CONTROL
+fields and skips the rest of the AOI invocation. Operand selection still uses
+the position reached by the instruction, and a zero mask can skip live output
+selection. Required data at a resolved address retains the existing fault rules.
+
 For a nonzero mask, SQI reports a match if both compared operands select the
 same DINT cell, even if the export omitted its value. With a known table row
 and an omitted SINT or INT input, SQI can report a mismatch when the mask

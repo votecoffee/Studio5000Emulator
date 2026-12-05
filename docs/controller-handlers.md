@@ -265,7 +265,8 @@ GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math
 [string operations](string-operations.md#operand-selection),
 [string conversions](string-conversions.md), and
 [TON, TOF, RTO, CTU, CTD and RES](#skip-timer-and-counter-array-faults-during-prescan),
-and [shifts and queues](#recover-shift-and-queue-array-faults)
+[shifts and queues](#recover-shift-and-queue-array-faults) and
+[sequencers](#recover-sequencer-array-faults)
 also interrupt the AOI invocation if an omitted array or packed-bit index
 prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
@@ -578,6 +579,11 @@ Emulator work limits and unknown consumed values use scan rollback.
 [Rockwell LFL reference](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/array--file--shift-instructions/lifo-load--lfl-.html)
 
 ## Recover sequencer array faults
+
+An omitted index reached by SQI, SQO or SQL in an authored ladder AOI Prescan
+routine skips the rest of the AOI invocation. The interrupted instruction
+undoes its CONTROL changes, including any advance of POS that exposed an
+omitted input or output index. Earlier initialization survives.
 
 A reached out-of-bounds subscript in SQI, SQO or SQL can raise Type 4
 Code 20 in a whole-project ladder scan. This includes subscripts that
