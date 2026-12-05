@@ -297,11 +297,17 @@ def omitted_authored_prescan_call_fixture(root, stage):
     authored.text = f'MOV(89,Samples[0]){call}MOV(61,Result);'
 
 
-def omitted_authored_prescan_instruction_fixture(root, instruction):
+def omitted_authored_prescan_instruction_fixture(root, instruction, *, separate_tail=False):
     omitted_authored_prescan_call_fixture(root, 'binding')
     authored = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/'
-                         'Routines/Routine[@Name="Prescan"]/RLLContent/Rung/Text')
-    authored.text = f'MOV(89,Samples[0]){instruction}MOV(61,Result);'
+                         'Routines/Routine[@Name="Prescan"]/RLLContent')
+    first = authored.find('Rung/Text')
+    if separate_tail:
+        first.text = f'MOV(89,Samples[0]){instruction};'
+        rung = ET.SubElement(authored, 'Rung', Number='1', Type='N')
+        ET.SubElement(rung, 'Text').text = 'MOV(61,Result);'
+    else:
+        first.text = f'MOV(89,Samples[0]){instruction}MOV(61,Result);'
     main = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
     rung = ET.SubElement(main, 'Rung', Number='3', Type='N')
     ET.SubElement(rung, 'Text').text = 'XIC(PartSensor)MOV(LabValues[LabSelectors[1]],SpeedCommand);'
@@ -2796,6 +2802,81 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(engine.blockers, [])
         self.assertIsNone(engine.memory.values['labselectors'][1])
         self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
+    def test_bit_instructions_skip_omitted_indices_during_authored_prescan(self):
+        sample = 'Samples[Selectors[Index]]'
+        cases = (
+            (f'XIC({sample}.0)MOV(7,Samples[0])', [7, 13]),
+            (f'XIO({sample}.1)MOV(7,Samples[0])', [7, 13]),
+            (f'OTE({sample}.1)', [89, 15]),
+            (f'AFI()OTE({sample}.0)', [89, 12]),
+            (f'OTL({sample}.1)', [89, 15]),
+            (f'OTU({sample}.0)', [89, 12]),
+            (f'ONS({sample}.1)MOV(7,Samples[0])', [7, 15]),
+            (f'OSR({sample}.1,Samples[0].1)', [91, 15]),
+            (f'OSF({sample}.1,Samples[0].0)', [88, 15]),
+        )
+        for instruction, expected in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+                    root, instruction, separate_tail=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), expected)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_restores_packed_one_shot_storage_after_late_index_omission(self):
+        cases = (
+            ('OTU(Samples[0].0)OSR(Samples[0].0,Samples[Selectors[Samples[0]-88]].1)', 88, 89),
+            ('AFI()OSF(Samples[0].0,Samples[Selectors[89-Samples[0]]].1)', 89, 88),
+        )
+        for instruction, original, stored in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+                    root, instruction, separate_tail=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [original, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), [stored, 15])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_false_contacts_and_latches_skip_live_addresses(self):
+        instruction = 'AFI()XIC(Samples[Selectors[Index]].0)OTL(Samples[Selectors[Index]].0)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+            root, instruction, separate_tail=True))
+        self.assertEqual(engine.blockers, [])
+        self.assertIsNone(engine.memory.values['labselectors'][1])
+        self.assertEqual(engine.memory.read('LabValues'), [89, 13])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_bit_instructions_still_fault_on_required_data_at_known_addresses(self):
+        for instruction in ('XIC(Selectors[Index].0)', 'ONS(Selectors[Index].0)',
+                            'OSR(Samples[0].1,Selectors[Index].0)'):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                                    and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                                engine.blockers)
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

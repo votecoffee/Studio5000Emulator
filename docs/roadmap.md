@@ -15,8 +15,9 @@ can defer an omitted index during load and skip the affected invocation in
 prescan. If an earlier copy exposes the omitted index, prescan restores the
 interrupted transfer's writes. This also covers calls made in an authored
 ladder Prescan routine. Moves, copies, fills, bit transfers, direct relations,
-LIM, MEQ and CMP preserve earlier initialization and skip the AOI tail in
-that path if an omitted array index prevents selection.
+LIM, MEQ, CMP, contacts, coils and one-shots preserve earlier initialization
+and skip the AOI tail if an omitted array index prevents selection. OSR and
+OSF also restore storage if the initial write exposes an omitted pulse index.
 
 [Indexed bit-shift sources](control-operations.md#source-bits-in-indexed-control-records)
 support disjoint CONTROL selections in BSL and BSR and check live source overlap.

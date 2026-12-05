@@ -59,21 +59,15 @@ def _prescan_address(memory, ref, scope):
 
 
 def write_pulse(memory, args, storage, pulse, scope, *, prescan=False):
-    # The output index can depend on the storage write. Save the original
-    # scalar or packed word at its resolved address so it can be restored.
-    address = _prescan_address(memory, args[0], scope) if prescan else memory.check_writable(args[0], scope)
-    key, parts, _ = address
-    if parts and isinstance(parts[-1], tuple):
-        parts = parts[:-1]
-    previous = memory.at(key, parts)
-    memory.write(args[0], storage, scope)
-    try:
+    # The pulse address can depend on the storage write. Undo that write if
+    # the output fails, including when it selects an omitted index.
+    with memory.atomic_stores():
+        if prescan:
+            _prescan_address(memory, args[0], scope)
+        memory.write(args[0], storage, scope)
         if prescan:
             _prescan_address(memory, args[1], scope)
         memory.write(args[1], pulse, scope)
-    except (ArrayBoundsError, _OmittedPrescanAddress):
-        memory.store(key, parts, previous)
-        raise
 
 
 def prescan(memory, op, scope):

@@ -14,7 +14,7 @@ bit references are supported. Other controller profiles keep their legacy path.
 | ONS / OSR | False clears storage without reading its previous value. A true rung requires known storage to determine the rising edge. |
 | OSF | True establishes storage and clears the pulse without reading history. A false rung requires known storage to determine the falling edge. |
 
-Prescan clears OTE outputs, initializes ONS/OSR storage true and OSF
+Ordinary prescan clears OTE outputs, initializes ONS/OSR storage true and OSF
 storage false, and clears OSR/OSF pulse outputs. OTL/OTU values are retained.
 Import preview preserves saved values. Run applies the actual initialization.
 [Prescan skips the instruction](controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
@@ -23,6 +23,11 @@ condition affects the pulse output after the storage write, the emulator
 restores the original storage before continuing.
 One-shot storage still has to be known whenever its prior state determines a
 pulse. Unknown history is not inferred from a desired output.
+
+An [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault)
+evaluates these instructions with normal rung conditions. An omitted array
+index encountered there skips the rest of the AOI invocation. OSR and OSF
+restore their storage if its write exposes an omitted pulse array index.
 
 Individual integer-bit writes require a known backing integer to preserve
 neighboring bits. They do not establish an entire unknown packed integer.
