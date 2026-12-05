@@ -17,9 +17,10 @@ bit references are supported. Other controller profiles keep their legacy path.
 Prescan clears OTE outputs, initializes ONS/OSR storage true and OSF
 storage false, and clears OSR/OSF pulse outputs. OTL/OTU values are retained.
 Import preview preserves saved values. Run applies the actual initialization.
-[Out-of-bounds array selections](controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
-skip the affected instruction. If the pulse output faults after the storage
-write, the emulator restores the original storage before continuing.
+[Prescan skips the instruction](controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
+when an omitted or out-of-bounds index prevents selection. If either
+condition affects the pulse output after the storage write, the emulator
+restores the original storage before continuing.
 One-shot storage still has to be known whenever its prior state determines a
 pulse. Unknown history is not inferred from a desired output.
 

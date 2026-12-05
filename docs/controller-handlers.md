@@ -344,17 +344,18 @@ write. During prescan, an out-of-bounds destination uses the rule below.
 ### Skip coil and one-shot array faults during prescan
 
 The v35 ControlLogix 5580 ladder profile skips OTE, ONS, OSR or OSF
-when a prescan write encounters an out-of-bounds array selection.
+when an omitted or out-of-bounds index prevents a prescan write.
 Prescan continues with the next instruction without invoking a Program
 or Controller fault handler. For OSR and OSF, the pulse destination
-is evaluated after the storage write. If that destination is out of bounds,
-the emulator restores the original storage, including unknown scalar
-values and adjacent bits in packed integers.
+is evaluated after the storage write. If its index is omitted or out of
+bounds, the emulator restores the original storage, including unknown
+scalar values and adjacent bits in packed integers.
 
-Unknown indices, unknown packed backing values and errors caught by
-structural validation still block initialization. If normal execution
-reaches the same bad index, the existing Type 4 Code 20 path applies.
-Native partial-write behavior remains unverified.
+A selected packed bit still requires a known backing integer. Structural
+validation still checks type, shape and permissions. If normal execution
+reaches an unknown index, the scan rolls back. An out-of-bounds array index
+still uses the Type 4 Code 20 path. Native partial-write behavior remains
+unverified.
 
 [Rockwell prescan fault reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm014_-en-p.pdf)
 

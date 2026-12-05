@@ -498,9 +498,10 @@ Available in `26.1107.125224` [CONTROL prescan recovery](controller-handlers.md#
 skips out-of-bounds control records in ladder shifts, queues, sequencers,
 statistics and bit diagnostics. Later instructions still initialize.
 
-Available in `26.1107.122729` [coil and one-shot prescan recovery](controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
-skips out-of-bounds OTE, ONS, OSR and OSF destinations. OSR and OSF restore
-their storage when the pulse destination is out of bounds.
+[Coil and one-shot prescan](controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
+skips OTE, ONS, OSR and OSF writes when a destination index is omitted.
+It has skipped out-of-bounds selections since `26.1107.122729`. OSR and OSF
+restore storage if either condition prevents the pulse write.
 
 [Timer and counter prescan](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan)
 leaves the saved record intact for an omitted index in TON, TOF, RTO, CTU or

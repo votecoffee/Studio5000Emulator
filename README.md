@@ -964,7 +964,7 @@ converts them to zero or a signed integer limit. Enable `MoveNumeric` in
 [Ladder contacts and coils](docs/bit-logic.md) allow unknown BOOL values during
 validation, establish complete coil values and read one-shot history only when
 needed. [Bit-instruction prescan](docs/controller-handlers.md#skip-coil-and-one-shot-array-faults-during-prescan)
-can skip an out-of-bounds destination and continue initialization.
+skips unresolved destinations with omitted or out-of-bounds indices and continues initialization.
 **Bit lab** adds contact, latch and rising/falling pulse examples.
 
 [Numeric ladder comparisons](docs/numeric-comparisons.md) validate unknown values

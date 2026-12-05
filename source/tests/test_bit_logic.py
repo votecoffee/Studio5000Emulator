@@ -106,8 +106,82 @@ class BitLogicTests(unittest.TestCase):
                     engine.step()
                 self.assertEqual(self.snapshot(engine), before)
 
-        unknown = self.engine(['OTE(Flags[Words[0]]);'])
-        self.assertTrue(any('Prescan' in b and 'Unknown' in b for b in unknown.blockers))
+    @staticmethod
+    def omitted_bit_index(root, source=0):
+        tags = root.find('./Controller/Tags')
+        tags.find('Tag[@Name="Source"]/Data/DataValue').set('Value', str(source))
+        array = tags.find('Tag[@Name="Flags"]/Data/Array')
+        for index, value in ((0, '1'), (1, '1'), (2, '0')):
+            E.SubElement(array, 'Element', Index=f'[{index}]', Value=value)
+        state = tags.find('Tag[@Name="State"]/Data/Structure')
+        for field in ('Output', 'Pulse'):
+            E.SubElement(state, 'DataValueMember', Name=field, DataType='BOOL', Value='1')
+        E.SubElement(tags, 'Tag', Name='SelectedFlag', TagType='Alias', DataType='BOOL',
+                     AliasFor='Flags[Words[0]]')
+
+    def test_omitted_coil_and_storage_indices_defer_prescan_writes(self):
+        for name, args in (('OTE', 'SelectedFlag'), ('ONS', 'SelectedFlag'),
+                           ('OSR', 'SelectedFlag,State.Pulse'), ('OSF', 'SelectedFlag,State.Pulse')):
+            with self.subTest(instruction=name):
+                engine = self.checked([
+                    'XIC(PartSensor)MOV(1,Words[0]);',
+                    f'XIC(StartPB){name}({args});',
+                    'OTE(State.Output);',
+                ], mutate=self.omitted_bit_index)
+                memory = engine.memory
+                self.assertEqual(memory.read('Flags', mutable=False), engine.project.initial['flags'])
+                self.assertTrue(memory.read('State.Pulse'))
+                self.assertFalse(memory.read('State.Output'))
+
+                for power in (True, False):
+                    memory.write('StartPB', power)
+                    before = self.snapshot(engine)
+                    with self.assertRaisesRegex(ModelError, 'Unknown.*Words'):
+                        engine.step()
+                    self.assertEqual(self.snapshot(engine), before)
+
+                memory.write('PartSensor', True)
+                engine.step()
+                self.assertEqual(memory.read('Words[0]'), 1)
+                self.assertFalse(memory.read('Flags[1]'))
+                if name in ('OSR', 'OSF'):
+                    self.assertEqual(memory.read('State.Pulse'), name == 'OSF')
+
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertTrue(memory.read('Flags[1]'))
+                if name == 'ONS':
+                    event = next(x for x in engine.trace[1]['events'] if x['instruction'] == name)
+                    self.assertTrue(event['out'])
+                elif name in ('OSR', 'OSF'):
+                    self.assertEqual(memory.read('State.Pulse'), name == 'OSR')
+                self.assertTrue(memory.read('Flags[0]'))
+                self.assertFalse(memory.read('Flags[2]'))
+
+    def test_prescan_restores_packed_storage_if_the_pulse_index_was_omitted(self):
+        for name, word, power, expected in (('OSR', 4, True, 5), ('OSF', 5, False, 4)):
+            with self.subTest(instruction=name):
+                engine = self.checked([
+                    'XIC(PartSensor)MOV(1,Words[0]);',
+                    f'XIC(StartPB){name}(Source.0,SelectedFlag);',
+                    'OTE(State.Output);',
+                ], mutate=lambda root: self.omitted_bit_index(root, source=word))
+                memory = engine.memory
+                self.assertEqual(memory.read('Source'), word)
+                self.assertEqual(memory.read('Flags', mutable=False), engine.project.initial['flags'])
+                self.assertFalse(memory.read('State.Output'))
+                memory.write('StartPB', power)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'Unknown.*Words'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+                memory.write('PartSensor', True)
+                engine.step()
+                self.assertEqual(memory.read('Source'), expected)
+                self.assertTrue(memory.read('Flags[1]'))
+                engine.step()
+                self.assertFalse(memory.read('Flags[1]'))
 
     def test_prescan_restores_scalar_and_packed_storage_when_pulse_address_faults(self):
         scalar = self.checked(['OSR(State.Storage,Flags[Index]);', 'OTE(State.Output);'], deferred=True)
@@ -167,8 +241,12 @@ class BitLogicTests(unittest.TestCase):
             e.memory.write('StartPB', True);e.step();self.assertEqual(e.memory.read('Source'), value | 2)
 
     def test_unknown_packed_backing_is_not_filled_by_partial_writes(self):
-        e = self.engine(['OTE(Words[0].3);']);self.assertTrue(any('Prescan:' in b and 'Unknown' in b for b in e.blockers))
-        self.assertEqual(e.memory.values['words'], [None, None])
+        for text in ('OTE(Words[0].3);', 'OSR(Words[0].3,State.Pulse);', 'OSR(State.Storage,Words[Index].3);'):
+            with self.subTest(instruction=text):
+                e = self.engine([text])
+                self.assertTrue(any('Prescan:' in b and 'Unknown' in b for b in e.blockers))
+                self.assertEqual(e.memory.values['words'], [None, None])
+                self.assertIsNone(e.memory.values['state']['Storage'])
         e = self.checked(['OTL(Source.3);']);e.memory.values['source'] = None;before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError, 'Unknown'):e.step()
         self.assertEqual(self.snapshot(e), before)

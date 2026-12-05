@@ -1,6 +1,6 @@
 """Structural contacts/coils and state-dependent one-shot reads for v35 5580."""
 from .integer_math import CONTROLLERS
-from .model import ArrayBoundsError, ModelError
+from .model import ArrayBoundsError, ModelError, UnknownValueError
 
 INSTRUCTIONS = frozenset(('XIC', 'XIO', 'OTE', 'OTL', 'OTU', 'ONS', 'OSR', 'OSF'))
 WRITES = {'OTE': (0,), 'OTL': (0,), 'OTU': (0,), 'ONS': (0,), 'OSR': (0, 1), 'OSF': (0, 1)}
@@ -47,17 +47,31 @@ def validate(engine, op, scope, *, kind='RLL'):
     return True
 
 
-def write_pulse(memory, args, storage, pulse, scope):
+class _OmittedPrescanAddress(Exception):
+    """An omitted index prevents prescan from selecting a bit destination."""
+
+
+def _prescan_address(memory, ref, scope):
+    try:
+        return memory.check_writable(ref, scope)
+    except UnknownValueError as error:
+        raise _OmittedPrescanAddress from error
+
+
+def write_pulse(memory, args, storage, pulse, scope, *, prescan=False):
     # The output index can depend on the storage write. Save the original
-    # scalar or packed word at its resolved address for bounds recovery.
-    key, parts, _ = memory.check_writable(args[0], scope)
+    # scalar or packed word at its resolved address so it can be restored.
+    address = _prescan_address(memory, args[0], scope) if prescan else memory.check_writable(args[0], scope)
+    key, parts, _ = address
     if parts and isinstance(parts[-1], tuple):
         parts = parts[:-1]
     previous = memory.at(key, parts)
     memory.write(args[0], storage, scope)
     try:
+        if prescan:
+            _prescan_address(memory, args[1], scope)
         memory.write(args[1], pulse, scope)
-    except ArrayBoundsError:
+    except (ArrayBoundsError, _OmittedPrescanAddress):
         memory.store(key, parts, previous)
         raise
 
@@ -69,10 +83,11 @@ def prescan(memory, op, scope):
         return
     try:
         if name in ('OSR', 'OSF'):
-            write_pulse(memory, args, name == 'OSR', False, scope)
+            write_pulse(memory, args, name == 'OSR', False, scope, prescan=True)
         else:
+            _prescan_address(memory, args[0], scope)
             memory.write(args[0], name == 'ONS', scope)
-    except ArrayBoundsError:
+    except (ArrayBoundsError, _OmittedPrescanAddress):
         # Prescan continues after the instruction, with any storage write undone.
         pass
 
@@ -125,7 +140,7 @@ def description(project):
                 contacts='False rung skips XIC/XIO values and indices; true rung requires a known value',
                 coils='OTE establishes full BOOL values; false OTL/OTU retain values and skip live references',
                 one_shots='ONS/OSR false and OSF true skip prior storage reads; other transitions require known history',
-                prescan='OTE clears; ONS/OSR set storage; OSF clears storage; OSR/OSF clear pulse output; out-of-bounds selections skip the instruction',
+                prescan='OTE clears; ONS/OSR set storage; OSF clears storage; OSR/OSF clear pulse output; omitted or out-of-bounds indices skip the instruction',
                 packed_bits='Partial writes require known backing integers to preserve neighboring bits',
                 array_recovery='Whole-project handlers can clear Type 4 Code 20 and skip the faulting instruction or its outer ladder AOI call',
                 pulse_recovery='OSR/OSF restore the original storage value before handling an out-of-bounds output index',
