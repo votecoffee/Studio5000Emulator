@@ -138,6 +138,11 @@ integration. Saved partial INC controls and ST/FBD FAL calls remain blocked.
 represented local operands with the same bounded expressions and modes.
 No private native edge state or target-specific fault behavior is fabricated.
 
+An omitted index in an authored ladder AOI Prescan routine
+[skips the rest of that invocation](controller-handlers.md#recover-file-arithmetic-and-search-array-faults).
+FAL restores any destinations it wrote during the interrupted call and
+preserves previously completed calls.
+
 ## Matching REAL and LREAL copies
 
 A FAL expression consisting of a single scalar tag reference copies its stored

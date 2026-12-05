@@ -3608,6 +3608,96 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)
 
+    def test_authored_prescan_file_instructions_restore_the_interrupted_all_or_numeric_call(self):
+        fal = 'FAL(Records[0],?,?,'
+        fsc = 'FSC(Records[0],?,?,'
+        position = 'Records[0].POS'
+        cases = (
+            ('FAL ALL', 2, f'{fal}ALL,Window[0],Window[0]+Samples[Selectors[{position}]])',
+             20, {}, 122, dict(EN=True, DN=True, POS=1)),
+            ('FAL numeric', 3, f'RES(Records[0]){fal}1,Window[0],Window[0]+1)'
+             f'{fal}2,Window[0],Window[0]+Samples[Selectors[{position}-1]])',
+             21, dict(EN=True), 123, dict(EN=True, DN=True, POS=2)),
+            ('FSC ALL', 2, f'{fsc}ALL,Samples[Selectors[{position}]]=13)',
+             20, {}, 20, dict(EN=True, DN=True, FD=True, IN=True, POS=1)),
+            ('FSC packed-bit', 2, f'{fsc}ALL,Samples[1].[Selectors[{position}]+1]=Samples[0].0)',
+             20, {}, 20, dict(EN=True, DN=True, FD=True, IN=True, POS=1)),
+            ('FSC numeric', 3, f'RES(Records[0]){fsc}1,Samples[0]=13)'
+             f'{fsc}2,Samples[Selectors[{position}-1]]=13)',
+             20, dict(EN=True), 20, dict(EN=True, DN=True, FD=True, IN=True, POS=2)),
+        )
+        for name, length, work, saved, before, result, after in cases:
+            with self.subTest(instruction=name):
+                self.setUp()
+                text = 'MOV(20,Window[0])' + work
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(root, text, LEN=length))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabQueue'), [saved, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0] | before, initial[1]])
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                if name == 'FAL ALL':
+                    retry = ('labrecords', (0,))
+                    engine._file_arithmetic_retry.add(retry)
+                    engine.enter_run()
+                    self.assertEqual(engine._file_arithmetic_retry, {retry})
+                    self.assertEqual(memory.read('LabQueue[0]'), saved)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabQueue'), [result, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0] | after, initial[1]])
+                self.assertFalse(engine._file_arithmetic_retry)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_file_inc_keeps_prior_progress_on_omitted_row(self):
+        for name, first, next_row, saved, result, flags in (
+            ('FAL', 'Window[0],21', 'Window[1],Samples[Selectors[Records[0].POS]]', 21, 13, {}),
+            ('FSC', 'Samples[0]=13', 'Samples[Selectors[Records[0].POS]]=13', 99, 6, dict(FD=True, IN=True)),
+        ):
+            with self.subTest(instruction=name):
+                self.setUp()
+                prefix = f'{name}(Records[0],?,?,INC,'
+                text = f'RES(Records[0]){prefix}{first})[AFI(){prefix}{first}),NOP()]{prefix}{next_row})'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(root, text, LEN=2))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                progress = {('labrecords', (0,))}
+                self.assertEqual(engine._file_incremental, progress)
+                self.assertEqual(memory.read('LabQueue'), [saved, 6, 2, 4, 77])
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                expected = initial[0] | dict(EN=True, DN=True, POS=1) | flags
+                self.assertEqual(memory.read('LabRecords', mutable=False), [expected, initial[1]])
+                self.assertEqual(memory.read('LabQueue'), [saved, result, 2, 4, 77])
+                self.assertEqual(engine._file_incremental, progress)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_file_arithmetic_still_rolls_back_for_required_data_at_a_resolved_address(self):
+        text = 'FAL(Records[0],?,?,ALL,Window[0],Window[0]+Samples[Selectors[Records[0].POS]])'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(root, text, LEN=2))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.values['labvalues'][1] = None
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*Unknown.*Samples'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])

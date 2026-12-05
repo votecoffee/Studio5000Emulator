@@ -5,7 +5,7 @@ from . import control_operations as controls
 from . import file_incremental as incremental
 from . import string_operations
 from .integer_math import CONTROLLERS
-from .model import ArrayBoundsError, ModelError
+from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError
 
 INSTRUCTIONS = frozenset(('FSC',))
 
@@ -50,7 +50,7 @@ def execute(engine, op, power, scope):
             control_id = key, tuple(parts)
             return incremental.execute(engine, op.name, power, obj, control_id, update_control, compare)
         return _execute(engine, power, obj, count, compare, update_control)
-    except ArrayBoundsError:
+    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError):
         update_control(previous)
         raise
 

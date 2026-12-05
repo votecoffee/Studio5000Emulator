@@ -48,6 +48,10 @@ Unrecovered faults and other errors roll back the advance, including other
 writes and scheduler state. Native major/minor fault records and partial
 effects remain unqualified.
 
+An omitted index in an authored ladder AOI Prescan routine
+[skips the rest of that invocation](controller-handlers.md#recover-file-arithmetic-and-search-array-faults).
+FSC restores its CONTROL record to the start of the interrupted call.
+
 ## Expressions and limits
 
 FSC reuses the bounded CMP grammar: SINT/INT/DINT/REAL arithmetic/comparisons,

@@ -664,6 +664,13 @@ missing index. A still-unknown index rolls back the scan.
 
 ## Recover file arithmetic and search array faults
 
+In an authored ladder AOI Prescan routine, an omitted array or packed-bit
+index reached by FAL or FSC skips the rest of that AOI invocation. The
+interrupted call restores its CONTROL state and any FAL destination writes,
+including a destination written on several rows. Earlier calls keep their
+writes and INC progress. A pending FAL arithmetic retry survives the skip.
+If a required value is missing at a resolved address, prescan rolls back.
+
 A reached out-of-bounds array subscript in FAL or FSC can raise Type 4
 Code 20 in a whole-project ladder scan. This covers ALL, numeric and
 INC modes. Before either fault handler runs, the emulator restores the

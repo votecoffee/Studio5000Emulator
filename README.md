@@ -270,7 +270,7 @@ authored ladder Prescan routine. Moves, copies, fills, bit transfers,
 comparisons, contacts, coils, one-shots, scalar arithmetic, bitwise operations,
 CPT, standalone math, numeric conversions, SIZE, TRN, supported ASCII string
 instructions, timers, counters, RES, bit shifts, FIFO/LIFO operations,
-sequencers, array statistics and SRT can also skip the rest of the AOI
+sequencers, array statistics, SRT, FAL and FSC can also skip the rest of the AOI
 invocation when an omitted array or packed-bit index prevents selection.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.

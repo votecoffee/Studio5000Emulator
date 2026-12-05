@@ -6,7 +6,9 @@ from . import file_incremental as incremental
 from .integer_math import CONTROLLERS, WIDE_TYPES, integer_bounds
 from .comparisons import INTEGER_RANK
 from . import lreal_expressions, wide_st, time_values
-from .model import INT_BITS, ArrayBoundsError, ModelError, coerce
+from .model import (
+    INT_BITS, ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, coerce,
+)
 from .numeric_copy import reference_inside_record
 
 INSTRUCTIONS = frozenset(('FAL',))
@@ -135,7 +137,7 @@ def execute(engine, op, power, scope):
         update_control(dict(ER=True, DN=False))
         engine.set_instruction_flag(engine._file_arithmetic_retry, control_id, True)
         return power
-    except ArrayBoundsError:
+    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError):
         for (key, parts), value in writes.items():
             memory.store(key, parts, value)
         update_control(previous)
