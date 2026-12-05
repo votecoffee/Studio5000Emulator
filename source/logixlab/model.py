@@ -44,6 +44,10 @@ class UnknownArrayIndexError(UnknownValueError):
     """An omitted value prevents an array subscript from selecting storage."""
 
 
+class UnknownBitIndexError(UnknownValueError):
+    """An omitted value prevents an indirect bit index from selecting a bit."""
+
+
 class ArrayBoundsError(ModelError):
     """An array subscript overflowed or selected outside existing storage."""
 
@@ -1171,6 +1175,14 @@ class Memory:
         except UnknownValueError as error:
             raise UnknownArrayIndexError(str(error)) from error
 
+    def _bit_index(self, expr, scope):
+        try:
+            return self.index(expr, scope)
+        except (UnknownArrayIndexError, UnknownBitIndexError):
+            raise
+        except UnknownValueError as error:
+            raise UnknownBitIndexError(str(error)) from error
+
     def bound_suffix(self,suffix,scope):
         """Evaluate caller subscripts before following alias or AOI bindings."""
         out=[];pos=0
@@ -1183,7 +1195,7 @@ class Memory:
                 elif suffix[end]==']':depth-=1
                 end+=1
             if depth:raise ModelError('Unclosed AOI array subscript')
-            index=self.index if suffix[start-1:start]=='.' else self._array_index
+            index=self._bit_index if suffix[start-1:start]=='.' else self._array_index
             values=[index(expr,scope) for expr in split_indices(suffix[start+1:end-1])]
             if any(type(value) is not int for value in values):raise ModelError('AOI array subscript must be an integer')
             out.append('['+','.join(map(str,values))+']');pos=end
@@ -1250,7 +1262,7 @@ class Memory:
                         elif tail[end]==']':depth-=1
                         if depth:end+=1
                     if depth:raise ModelError('Unclosed indirect bit index')
-                    bit=self.index(tail[2:end],scope);tail=tail[end+1:]
+                    bit=self._bit_index(tail[2:end],scope);tail=tail[end+1:]
                     if dtype.upper() not in INT_BITS or isinstance(bit,bool) or not isinstance(bit,int) or not 0<=bit<INT_BITS[dtype.upper()] or tail:
                         raise ModelError('Invalid indirect integer bit selection')
                     parts.append(('bit',bit,INT_BITS[dtype.upper()],dtype.upper() not in UNSIGNED_BITS))

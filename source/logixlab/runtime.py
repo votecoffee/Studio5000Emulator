@@ -16,7 +16,10 @@ from .wall_clock import CoordinatedClock, ClockAdjustment, adjusted_microseconds
 from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
 from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
-from .model import ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError, UnknownArrayIndexError, UnknownValueError, operations, unknown_shape
+from .model import (
+    ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError,
+    UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError, operations, unknown_shape,
+)
 from .extended import Extensions
 from .function_blocks import FunctionBlocks,description as fbd_description
 from .addons import AddOns, OmittedPrescanAddress
@@ -1306,8 +1309,9 @@ class Engine:
                     power = incoming
                     event['recovered_fault'] = {'type':4,'code':code}
                 except ModelError as error:
-                    if (isinstance(error, UnknownArrayIndexError) and self.addons.prescan_recovery
-                            and scope in self.memory.frames and node.name in _AOI_PRESCAN_OMITTED_INDEX_OPS):
+                    if (isinstance(error, (UnknownArrayIndexError, UnknownBitIndexError))
+                            and self.addons.prescan_recovery and scope in self.memory.frames
+                            and node.name in _AOI_PRESCAN_OMITTED_INDEX_OPS):
                         raise OmittedPrescanAddress(f'{self._executing_routine.key}, {node.name}: {error}') from error
                     code = string_operations.fault_code(node.name, error)
                     if code is not None and comparisons.available(self.project):

@@ -26,8 +26,11 @@ pulse. Unknown history is not inferred from a desired output.
 
 An [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault)
 evaluates these instructions with normal rung conditions. An omitted array
-index encountered there skips the rest of the AOI invocation. OSR and OSF
-restore their storage if its write exposes an omitted pulse array index.
+index or packed-bit selector such as `Word.[BitIndex]` skips the rest of
+the AOI invocation when reached. OSR and OSF restore their storage if its
+write exposes an omitted selector for the pulse output. A missing backing
+word needed at a resolved address and a bit index outside the word width still
+follow the existing fault rules.
 
 Individual integer-bit writes require a known backing integer to preserve
 neighboring bits. They do not establish an entire unknown packed integer.

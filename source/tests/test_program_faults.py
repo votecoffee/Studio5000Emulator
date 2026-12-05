@@ -2815,6 +2815,9 @@ class ProgramFaultTests(unittest.TestCase):
             (f'ONS({sample}.1)MOV(7,Samples[0])', [7, 15]),
             (f'OSR({sample}.1,Samples[0].1)', [91, 15]),
             (f'OSF({sample}.1,Samples[0].0)', [88, 15]),
+            ('XIC(Samples[0].[Selectors[Index]+2])MOV(7,Samples[0])', [7, 13]),
+            ('AFI()OTE(Samples[0].[Selectors[Index]+2])', [81, 13]),
+            ('ONS(Samples[1].[Selectors[Index]])MOV(7,Samples[0])', [7, 15]),
         )
         for instruction, expected in cases:
             with self.subTest(instruction=instruction):
@@ -2838,6 +2841,8 @@ class ProgramFaultTests(unittest.TestCase):
         cases = (
             ('OTU(Samples[0].0)OSR(Samples[0].0,Samples[Selectors[Samples[0]-88]].1)', 88, 89),
             ('AFI()OSF(Samples[0].0,Samples[Selectors[89-Samples[0]]].1)', 89, 88),
+            ('OTU(Samples[0].0)OSR(Samples[0].0,Samples[1].[Selectors[Samples[0]-88]])', 88, 89),
+            ('AFI()OSF(Samples[0].0,Samples[1].[Selectors[89-Samples[0]]])', 89, 88),
         )
         for instruction, original, stored in cases:
             with self.subTest(instruction=instruction):
@@ -2858,7 +2863,7 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
 
     def test_authored_prescan_false_contacts_and_latches_skip_live_addresses(self):
-        instruction = 'AFI()XIC(Samples[Selectors[Index]].0)OTL(Samples[Selectors[Index]].0)'
+        instruction = 'AFI()XIC(Samples[Selectors[Index]].0)OTL(Samples[0].[Selectors[Index]])'
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
             root, instruction, separate_tail=True))
         self.assertEqual(engine.blockers, [])
@@ -2867,7 +2872,7 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SpeedCommand'), 61)
 
     def test_authored_prescan_bit_instructions_still_fault_on_required_data_at_known_addresses(self):
-        for instruction in ('XIC(Selectors[Index].0)', 'ONS(Selectors[Index].0)',
+        for instruction in ('XIC(Selectors[Index].0)', 'ONS(Selectors[Index].0)', 'OTE(Selectors[Index].[0])',
                             'OSR(Samples[0].1,Selectors[Index].0)'):
             with self.subTest(instruction=instruction):
                 self.setUp()
@@ -2877,6 +2882,41 @@ class ProgramFaultTests(unittest.TestCase):
                                 engine.blockers)
                 self.assertEqual(engine.memory.read('LabValues'), [12, 13])
                 self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_indirect_bit_selector_still_faults_for_an_invalid_bit(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+            root, 'OTE(Samples[0].[Selectors[Index]])'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 32)
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*Invalid indirect integer bit selection'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_omitted_indirect_bit_selector_still_faults_during_scan(self):
+        def fixture(root):
+            omitted_authored_prescan_instruction_fixture(root, 'OTE(Samples[0].[Selectors[Index]])')
+            tail = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung[@Number="3"]/Text')
+            tail.text = 'XIC(PartSensor)OTE(LabValues[0].[LabSelectors[1]]);'
+
+        engine = self.engine(mutate=fixture)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        memory.values['labselectors'][1] = None
+        memory.write('PartSensor', True)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        with self.assertRaisesRegex(ModelError, 'Unknown.*LabSelectors'):
+            engine.step()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+        self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
