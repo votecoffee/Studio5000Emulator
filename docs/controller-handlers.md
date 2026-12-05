@@ -258,15 +258,15 @@ still rolls back prescan.
 The out-of-bounds recovery rule also applies to eligible instructions in an
 authored ladder Prescan routine and in the ladder AOIs it calls. An omitted
 index during AOI binding or parameter transfer in those ladder calls uses the
-same interruption path. MOV, CLR, COP, CPS and FLL also interrupt the AOI
-invocation if an omitted array index prevents selection. The emulator retains
-initialization completed before the fault and skips the interrupted routine
-tails and Output copies. A required value at a resolved address, such as a
-block length, still faults when omitted. COP and CPS can still copy omitted
-values in their supported layouts. Other errors such as division by zero
-still roll back startup. Structured
-Text prescan remains outside this profile. Native v35 behavior remains
-unverified.
+same interruption path. MOV, CLR, COP, CPS, FLL, MVM and BTD also interrupt
+the AOI invocation if an omitted array index prevents selection. The emulator
+retains initialization completed before the fault and skips the interrupted
+routine tails and Output copies. Required values at resolved addresses still
+fault when omitted, including a block length, an MVM mask that can affect the
+result, or the destination bits preserved by a partial BTD. COP and CPS can
+copy omitted values in their supported layouts. Other errors such as division
+by zero still roll back startup. Structured Text prescan remains outside this
+profile. Native v35 behavior remains unverified.
 [Rockwell AOI parameter and scan mode reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf)
 [Rockwell major fault and AOI reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm014_-en-p.pdf)
 

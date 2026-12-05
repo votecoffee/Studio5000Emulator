@@ -2704,6 +2704,53 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabValues', mutable=False), [None, None])
         self.assertEqual(memory.read('SpeedCommand'), 61)
 
+    def test_bit_transfers_skip_omitted_array_indices_during_authored_prescan(self):
+        for instruction, samples in (
+            ('MVM(Samples[Selectors[Index]],15,Samples[0])', [93, 13]),
+            ('MVM(42,Samples[Selectors[Index]],Samples[0])', [88, 13]),
+            ('MVM(42,15,Samples[Selectors[Index]])', [89, 10]),
+            ('BTD(Samples[Selectors[Index]],0,Samples[0],4,4)', [217, 13]),
+            ('BTD(3,0,Samples[Selectors[Index]],1,2)', [89, 15]),
+        ):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), samples)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_mvm_still_needs_a_required_mask_at_a_known_address(self):
+        instruction = 'MVM(42,Selectors[Index],Samples[1])'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+        self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                            and 'Selectors[Index]' in blocker for blocker in engine.blockers), engine.blockers)
+        self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+        self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_partial_btd_still_needs_preserved_bits_at_a_known_address(self):
+        instruction = 'BTD(3,0,Samples[Selectors[Index]],1,2)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.write('LabValues[0]', 12)
+        memory.values['labvalues'][1] = None
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*Unknown.*Samples'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])

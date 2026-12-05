@@ -54,6 +54,8 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
     | file_bit_compare.INSTRUCTIONS | ladder_pid.INSTRUCTIONS
 )
+# These instructions resolve their array operands before writing.
+_AOI_PRESCAN_OMITTED_INDEX_OPS = frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL')) | bit_transfer.INSTRUCTIONS
 _CONTROL_PRESCAN = {
     instruction: family.prescan
     for family in (control_operations, sequencer_operations, array_statistics, file_bit_compare)
@@ -1301,9 +1303,8 @@ class Engine:
                     power = incoming
                     event['recovered_fault'] = {'type':4,'code':code}
                 except ModelError as error:
-                    # These instructions resolve their array operands before writing.
                     if (isinstance(error, UnknownArrayIndexError) and self.addons.prescan_recovery
-                            and scope in self.memory.frames and node.name in ('MOV', 'CLR', 'COP', 'CPS', 'FLL')):
+                            and scope in self.memory.frames and node.name in _AOI_PRESCAN_OMITTED_INDEX_OPS):
                         raise OmittedPrescanAddress(f'{self._executing_routine.key}, {node.name}: {error}') from error
                     code = string_operations.fault_code(node.name, error)
                     if code is not None and comparisons.available(self.project):

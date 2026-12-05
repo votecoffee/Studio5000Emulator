@@ -14,7 +14,7 @@ records when [either CONTROL index is omitted](controller-handlers.md#omitted-fb
 can defer an omitted index during load and skip the affected invocation in
 prescan. If an earlier copy exposes the omitted index, prescan restores the
 interrupted transfer's writes. This also covers calls made in an authored
-ladder Prescan routine. MOV, CLR, COP, CPS and FLL preserve earlier
+ladder Prescan routine. MOV, CLR, COP, CPS, FLL, MVM and BTD preserve earlier
 initialization and skip the AOI tail in that path if an omitted array index
 prevents selection.
 

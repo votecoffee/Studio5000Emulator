@@ -2,7 +2,8 @@
 
 LogixLab models the v35 ladder forms `MVM(Source,Mask,Dest)` and
 `BTD(Source,SourceBit,Dest,DestBit,Length)` for SINT, INT and DINT scalar operands.
-They execute on true rungs and retain destinations on false rungs and prescan.
+They execute on true rungs and retain destinations on false rungs and during
+ordinary controller prescan.
 The implementation is in [bit_transfer.py](../source/logixlab/bit_transfer.py).
 
 ## Supported forms
@@ -43,10 +44,14 @@ separate bounded support and operand/lifecycle contracts.
 For the v35 ControlLogix 5580 (L81E–L85E) profile, preflight checks declared
 scalar types/shapes, index grammar, destination permissions, immediates and BTD
 field bounds without evaluating saved dynamic indices or reading operand values.
-False rungs and prescan skip live operands. Unknown or out-of-range saved dynamic
+False rungs and ordinary prescan skip live operands. Unknown or out-of-range saved dynamic
 indices can remain until an enabled transfer reaches them. Nonnegative literal
 indices still undergo bounds checks. Invalid declarations, references, grammar,
 field specifications and read-only targets remain blocked, including while false.
+
+On a true rung in an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+an omitted source, mask or destination index skips the rest of the AOI invocation
+before the transfer writes its destination. Earlier initialization is retained.
 
 Enabled transfers retain their existing runtime address checks for source, mask
 and destination, before any zero-mask value optimization. A zero MVM mask skips
