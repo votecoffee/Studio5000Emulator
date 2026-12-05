@@ -245,8 +245,15 @@ copy reverses the copies from that call. If a nested binding fails during
 Logic prescan, the outer AOI skips its authored Prescan routine and Output
 copies.
 
-This rule also applies to eligible instructions in an authored ladder
-Prescan routine and in the ladder AOIs it calls. The emulator retains
+An omitted Input, Output or InOut index can also prevent binding during
+ladder prescan. Load validation checks the declared parameter type, shape
+and permissions. If a needed index is still missing during binding, prescan
+skips the outermost AOI invocation. Earlier ladder logic can supply the index
+for normal execution. An omitted Input value at an address that resolves
+still rolls back prescan.
+
+The out-of-bounds recovery rule also applies to eligible instructions in an
+authored ladder Prescan routine and in the ladder AOIs it calls. The emulator retains
 initialization completed before the fault and skips the interrupted
 routine tails and Output copies. Non-array errors such as division by
 zero still roll back startup. Structured Text prescan remains outside

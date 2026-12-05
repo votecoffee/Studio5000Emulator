@@ -7,11 +7,15 @@ from contextlib import contextmanager, nullcontext
 
 from . import time_values
 from .calls import CallOperandBoundsError
-from .model import ArrayBoundsError, ModelError, coerce, dimensions, literal, operations
+from .model import ArrayBoundsError, ModelError, UnknownValueError, coerce, dimensions, literal, operations
 from .numeric_storage import available as numeric_available, typed_literal
 
 
 NUMERIC_OUTPUT_TYPES = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
+
+
+class OmittedPrescanBinding(UnknownValueError):
+    """An omitted selector prevents a ladder AOI from binding during prescan."""
 
 
 def input_immediate(project, argument):
@@ -74,7 +78,20 @@ class AddOns:
         finally:
             self.caller_program, self.prescanning, self.prescan_recovery = previous
 
-    def _prepare_binding(self,op,scope,*,resolve_outputs_and_inouts=True):
+    def _prepare_binding(self, op, scope, *, resolve_outputs_and_inouts=True, defer_parameter_indices=False):
+        def parameter_address(resolve, argument):
+            try:
+                return resolve(argument, scope)
+            except UnknownValueError:
+                if not defer_parameter_indices:
+                    raise
+                previous = self.memory.structural, self.memory.structural_constant_indices
+                try:
+                    self.memory.structural = self.memory.structural_constant_indices = True
+                    return resolve(argument, scope)
+                finally:
+                    self.memory.structural, self.memory.structural_constant_indices = previous
+
         definition=self.engine.project.aois[op.name]
         if definition.problems:raise ModelError('; '.join(definition.problems))
         if len(op.args)!=len(definition.required)+1:
@@ -93,7 +110,7 @@ class AddOns:
             if usage=='InOut':
                 parameter_name = parameter.get('Name').lower()
                 resolve = self.memory.resolve if parameter_name in definition.constant_inouts else self.memory.check_writable
-                k,p,t=resolve(argument,scope)
+                k, p, t = parameter_address(resolve, argument)
                 if k is None:raise ModelError('InOut requires a tag reference')
                 if any(isinstance(x,tuple) for x in p):raise ModelError('InOut bit selections are unsupported')
                 if t != expected:
@@ -106,7 +123,7 @@ class AddOns:
                     raise ModelError(f"{parameter.get('Name')}: InOut dimensions {actual} do not meet {declared}")
                 bindings[parameter_name]=(self.memory.address(k,p),'')
             elif usage=='Output':
-                key, parts, dtype = self.memory.check_writable(argument, scope)
+                key, parts, dtype = parameter_address(self.memory.check_writable, argument)
                 if dtype != expected and not (
                     numeric_available(self.engine.project)
                     and expected in NUMERIC_OUTPUT_TYPES
@@ -128,7 +145,7 @@ class AddOns:
                 else:
                     try:value=literal(argument);source_type='BOOL' if isinstance(value,bool) else 'REAL' if isinstance(value,float) else 'DINT'
                     except ValueError:
-                        k,p,source_type=self.memory.resolve(argument,scope)
+                        k, p, source_type = parameter_address(self.memory.resolve, argument)
                         value = self.memory.at(k, p, mutable=False) if not any(isinstance(x, tuple) for x in p) else False
                 if isinstance(value,(dict,list)):raise ModelError('Input requires a scalar value')
                 if expected in time_values.TYPES and source_type != expected:
@@ -155,7 +172,8 @@ class AddOns:
                 self._new_instances.append(address)
 
     def validate(self,op,scope,stack=()):
-        definition,frame,address,bindings=self._prepare_binding(op,scope)
+        defer_indices = self.engine.mode == 'project' and numeric_available(self.engine.project)
+        definition, frame, address, bindings = self._prepare_binding(op, scope, defer_parameter_indices=defer_indices)
         self._set_frame(frame, bindings)
         self._register_instance(address, definition, frame)
         if definition.name.upper() in stack:raise ModelError('Recursive AOI call: '+definition.name)
@@ -206,6 +224,10 @@ class AddOns:
         except ArrayBoundsError as error:
             if recover_operands:
                 raise CallOperandBoundsError(op, f'AOI call binding: {error}') from error
+            raise
+        except UnknownValueError as error:
+            if prescan and recover_operands:
+                raise OmittedPrescanBinding(f'AOI call binding: {error}') from error
             raise
         previous = self.memory.frames.get(frame)
         self._set_frame(frame, bindings)
@@ -292,6 +314,7 @@ class AddOns:
                 'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_OUTPUT_TYPES),
                     contract='Scalar copied Outputs between classic numeric types; binary32 REAL and checked nearest-even integer results',
                     native_math_status=False,native_runtime_parity=False),
+                'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding. Required values at known addresses still follow normal copy rules.',
                 'local_state_policy':'Hidden saved local values remain unknown; Prescan or normal writes must establish them before reads',
                 'inout_arrays':dict(larger_one_dimension=numeric_available(project),
                     contract='Exact element type; one-dimensional actual length may exceed formal length',

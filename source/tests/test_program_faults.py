@@ -250,6 +250,26 @@ def aoi_prescan_operand_fault_fixture(root, stage):
     ET.SubElement(ET.SubElement(main, 'Rung', Number='2', Type='N'), 'Text').text = 'OTE(FaultWitness);'
 
 
+def omitted_aoi_binding_fixture(root, stage):
+    aoi_prescan_operand_fault_fixture(root, 'input')
+    tags = root.find('./Controller/Tags')
+    add_fault_dint_array(tags, 'LabSelectors', [0, 0])
+    selectors = tags.find('Tag[@Name="LabSelectors"]/Data/Array')
+    selectors.remove(selectors.find('Element[@Index="[0]"]'))
+    add_fault_dint_array(tags, 'LabOutputs', [91, 92])
+    raw = 'LabValues[LabSelectors[0]]' if stage == 'input' else '2.5'
+    result = 'LabOutputs[LabSelectors[0]]' if stage == 'output' else 'SpeedCommand'
+    selected = 'LabValues[LabSelectors[0]]' if stage == 'inout' else 'LabValues[LabSelect]'
+    set_fault_instruction(root, f'LabWrapper(NestedScale,{raw},{result},LabIndex,LabValues,'
+                               f'{selected},LabValues[NestedScale.Index])')
+    main = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
+    for index, rung in enumerate(main, 1):
+        rung.set('Number', str(index))
+    initializer = ET.Element('Rung', Number='0', Type='N')
+    ET.SubElement(initializer, 'Text').text = 'XIC(PartSensor)MOV(1,LabSelectors[0]);'
+    main.insert(0, initializer)
+
+
 def add_fault_record_array(root, dtype, name='LabRecords', **initial):
     members = {
         'TIMER':dict(PRE=100,ACC=4,EN=False,TT=False,DN=False),
@@ -2327,6 +2347,88 @@ class ProgramFaultTests(unittest.TestCase):
                     memory.write('LabIndex', 0)
                     engine.enter_run()
                     self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_omitted_aoi_binding_index_defers_prescan_until_ladder_can_supply_it(self):
+        for stage in ('input', 'output', 'inout'):
+            with self.subTest(stage=stage):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_aoi_binding_fixture(root, stage))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(memory.values['labselectors'][0])
+                self.assertEqual(memory.values['nestedscale'], engine.project.initial['nestedscale'])
+                self.assertEqual(memory.read('LabValues'), [12, 13])
+                self.assertEqual(memory.read('LabOutputs'), [91, 92])
+
+                memory.write('SpeedCommand', 50)
+                memory.write('StartPB', True)
+                before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+                with self.assertRaisesRegex(ModelError, 'Unknown.*LabSelectors'):
+                    engine.step()
+                self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+                self.assertIsNone(engine.last_cleared_program_fault)
+                if stage != 'input':
+                    memory.write('StartPB', False)
+                    engine.step()
+                    self.assertIsNone(memory.values['labselectors'][0])
+                    memory.write('StartPB', True)
+
+                memory.write('PartSensor', True)
+                engine.step()
+                self.assertEqual(memory.read('LabSelectors[0]'), 1)
+                self.assertEqual(memory.read('NestedScale.Result'), 124)
+                self.assertEqual(memory.read('SpeedCommand'), 51 if stage == 'output' else 125)
+                self.assertEqual(memory.read('LabOutputs'), [91, 124 if stage == 'output' else 92])
+                if stage == 'inout':
+                    self.assertEqual(memory.frames['@AOI:nestedscale']['selected'], ('LabValues[1]', ''))
+
+    def test_omitted_aoi_output_index_keeps_write_permission_validation(self):
+        def configure(root):
+            omitted_aoi_binding_fixture(root, 'output')
+            root.find('./Controller/Tags/Tag[@Name="LabOutputs"]').set('Constant', 'true')
+
+        engine = self.engine(mutate=configure)
+        self.assertTrue(any('Read-only destination LabOutputs' in blocker for blocker in engine.blockers),
+                        engine.blockers)
+
+    def test_nested_omitted_aoi_binding_skips_the_outer_prescan_tail(self):
+        def configure(root):
+            aoi_prescan_operand_fault_fixture(root, 'nested')
+            samples = root.find('./Controller/Tags/Tag[@Name="LabValues"]/Data/Array')
+            samples.remove(samples.find('Element[@Index="[0]"]'))
+            logic = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/'
+                              'Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
+            logic.text = logic.text.replace('Samples[Index+1]', 'Samples[Samples[Index]]')
+
+        engine = self.engine(mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertIsNone(memory.values['labvalues'][0])
+        self.assertFalse(memory.read('FaultWitness'))
+        self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+        self.assertIsNone(engine.last_cleared_program_fault)
+        self.assertFalse(engine.addons.prescanning)
+
+        memory.write('LabValues[0]', 1)
+        engine.enter_run()
+        self.assertEqual(memory.read('NestedScale.Result'), 61)
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_aoi_prescan_still_faults_on_omitted_input_at_a_known_address(self):
+        engine = self.engine(mutate=lambda root: omitted_aoi_binding_fixture(root, 'input'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[0]', 1)
+        memory.values['labvalues'][1] = None
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*Unknown.*LabValues'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_authored_aoi_prescan_array_fault_skips_outputs_and_retains_prior_writes(self):
         for stage, retained in (('authored', 89), ('authored_nested', 88)):

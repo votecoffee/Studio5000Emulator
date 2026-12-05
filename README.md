@@ -263,6 +263,8 @@ Nested FAL, FSC, SRT and STD support Type 4 Code 21 recovery for
 negative CONTROL.LEN or CONTROL.POS.
 Ladder prescan skips the rest of an AOI after an eligible array fault
 during parameter transfer or an authored Prescan routine.
+[AOI prescan](docs/controller-handlers.md#recover-a-nested-ladder-aoi-array-fault)
+also skips an invocation if an omitted parameter index prevents binding.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact
