@@ -2751,6 +2751,52 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)
 
+    def test_comparisons_skip_omitted_array_indices_during_authored_prescan(self):
+        sample = 'Samples[Selectors[Index]]'
+        instructions = (
+            f'EQU({sample},13)', f'NEQ(12,{sample})',
+            f'LES({sample},14)', f'LEQ(13,{sample})',
+            f'GRT({sample},12)', f'GEQ(13,{sample})',
+            f'LIM({sample},13,14)', f'LIM(12,{sample},14)', f'LIM(12,13,{sample})',
+            f'MEQ({sample},7,5)', f'MEQ(29,{sample},31)', f'MEQ(5,7,{sample})',
+            f'MEQ({sample},0,57)', f'CMP({sample} + 1 = 14)',
+        )
+        for instruction in instructions:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_comparisons_still_fault_on_required_data_at_known_addresses(self):
+        for instruction in ('EQU(Selectors[Index],13)', 'LIM(12,Selectors[Index],14)',
+                            'MEQ(29,Selectors[Index],21)', 'CMP(Selectors[Index] + 1 = 14)'):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                                    and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                                engine.blockers)
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_equ_can_compare_the_same_omitted_cell_at_a_known_address(self):
+        instruction = 'EQU(Selectors[Index],Selectors[Index])'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+        self.assertEqual(engine.blockers, [])
+        self.assertIsNone(engine.memory.values['labselectors'][1])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])

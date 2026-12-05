@@ -54,8 +54,11 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
     | file_bit_compare.INSTRUCTIONS | ladder_pid.INSTRUCTIONS
 )
-# These instructions resolve their array operands before writing.
-_AOI_PRESCAN_OMITTED_INDEX_OPS = frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL')) | bit_transfer.INSTRUCTIONS
+# These instructions leave no partial writes when an omitted index prevents selection.
+_AOI_PRESCAN_OMITTED_INDEX_OPS = (
+    frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL', 'LIM', 'MEQ', 'CMP', *comparisons.RELATIONS))
+    | bit_transfer.INSTRUCTIONS
+)
 _CONTROL_PRESCAN = {
     instruction: family.prescan
     for family in (control_operations, sequencer_operations, array_statistics, file_bit_compare)
