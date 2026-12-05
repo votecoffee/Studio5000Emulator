@@ -39,13 +39,19 @@ static guards remain: an invalid declared type, missing reference, malformed
 index expression, read-only target or excluded literal still blocks execution,
 even on a false rung. Nonnegative literal indices outside an array's bounds remain blocked.
 
-Prescan and false rungs skip live source values and indices, retaining unknown
+Ordinary prescan and false rungs skip live source values and indices, retaining unknown
 results and existing data. For example, a saved out-of-range or unknown `Index`
 does not block `XIC(Enable)SQR(Inputs[Index],Results[Index])` when disabled. On a
 true rung, actual source and destination indices must be valid and all required
 source values must be known. The same rules apply through aliases, UDT members
 and existing AOI local/InOut bindings. The preflight context is restored after
 both success and validation failure; runtime checks retain their normal context.
+
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+an omitted index in any of these instructions can skip the rest of the AOI
+invocation. Earlier initialization survives, and the interrupted instruction
+leaves its destination and arithmetic status untouched. Required values at
+resolved addresses, domain errors and result overflows still roll back startup.
 
 A full result write can establish the selected unknown numeric element/member.
 Unwritten siblings remain unknown. During a whole-project ladder scan, a handler

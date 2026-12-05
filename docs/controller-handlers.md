@@ -259,9 +259,10 @@ The out-of-bounds recovery rule also applies to eligible instructions in an
 authored ladder Prescan routine and in the ladder AOIs it calls. An omitted
 index during AOI binding or parameter transfer in those ladder calls uses the
 same interruption path. MOV, CLR, COP, CPS, FLL, MVM, BTD, EQU, NEQ, LES, LEQ,
-GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math.md)
-and [ladder bit instructions](bit-logic.md) also interrupt the AOI invocation
-if an omitted array or packed-bit index prevents operand selection.
+GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math.md),
+[standalone math](math-operations.md), and [ladder bit instructions](bit-logic.md)
+also interrupt the AOI invocation if an omitted array or packed-bit index
+prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
 invocation, including Output copies. OSR and OSF undo their storage write
 if it exposes an omitted index for the pulse output.

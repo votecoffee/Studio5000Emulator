@@ -2979,6 +2979,71 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('LabValues'), [0, 13])
         self.assertEqual(engine.memory.read('SpeedCommand'), 61)
 
+    def test_standalone_math_skips_omitted_indices_during_authored_prescan(self):
+        from test_math_operands import CASES, instruction
+
+        sample = 'Samples[Selectors[Index]]'
+        cases = [(instruction(name, source=sample, dest='Samples[0]'), value, [result, value])
+                 for name, (value, result) in CASES.items()]
+        cases.extend((
+            (f'SQR(-16,{sample})', 13, [89, 4]),
+            (f'XPY(2,{sample},Samples[0])', 3, [8, 3]),
+            (f'XPY({sample},0,Samples[0])', 13, [1, 13]),
+        ))
+        for text, source, expected in cases:
+            with self.subTest(instruction=text):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, text))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertFalse(memory.minor_fault)
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                memory.write('LabValues[1]', source)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabValues'), expected)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_standalone_math_requires_needed_values_at_resolved_addresses(self):
+        for instruction in ('SQR(Selectors[Index],Samples[0])', 'XPY(2,Selectors[Index],Samples[0])'):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))
+                self.assertTrue(any('Prescan rolled back:' in blocker and 'Unknown' in blocker
+                                    and 'Selectors[Index]' in blocker for blocker in engine.blockers),
+                                engine.blockers)
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_authored_prescan_xpy_can_evaluate_an_omitted_base_at_a_resolved_address(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+            root, 'XPY(Selectors[Index],0,Samples[0])'))
+        self.assertEqual(engine.blockers, [])
+        self.assertIsNone(engine.memory.values['labselectors'][1])
+        self.assertEqual(engine.memory.read('LabValues'), [1, 13])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_standalone_math_still_rolls_back_for_domain_errors(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+            root, 'LN(Samples[Selectors[Index]],Samples[0])'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.write('LabValues[1]', 0)
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*LN outside the finite REAL math profile'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine.last_cleared_program_fault)
+
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))
         self.assertEqual(engine.blockers, [])
