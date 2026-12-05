@@ -262,9 +262,11 @@ same interruption path. MOV, CLR, COP, CPS, FLL, MVM, BTD, EQU, NEQ, LES, LEQ,
 GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math.md),
 [standalone math](math-operations.md), [ladder bit instructions](bit-logic.md),
 [FRD, TOD, SWPB](numeric-conversions.md), [SIZE and TRN](size-truncate.md),
-[string operations](string-operations.md#operand-selection) and
-[string conversions](string-conversions.md) also interrupt the AOI invocation
-if an omitted array or packed-bit index prevents operand selection.
+[string operations](string-operations.md#operand-selection),
+[string conversions](string-conversions.md), and
+[TON, TOF, RTO, CTU, CTD and RES](#skip-timer-and-counter-array-faults-during-prescan)
+also interrupt the AOI invocation if an omitted array or packed-bit index
+prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
 invocation, including Output copies. OSR and OSF undo their storage write
 if it exposes an omitted index for the pulse output.
@@ -404,16 +406,23 @@ the accumulator and completes the interval.
 
 ### Skip timer and counter array faults during prescan
 
-In the v35 ControlLogix 5580 ladder profile, prescan skips TON, TOF, RTO,
+In the v35 ControlLogix 5580 ladder profile, ordinary prescan skips TON, TOF, RTO,
 CTU or CTD when an omitted or out-of-bounds index prevents record selection.
 The saved records and index stay as loaded. Prescan continues with the next
 instruction without invoking a Program or Controller fault routine.
 Structural validation still checks record type, shape and write permissions.
 
+In an authored ladder AOI Prescan routine, a missing index for a reached
+TON, TOF, RTO, CTU, CTD or powered RES skips the rest of the AOI invocation.
+Earlier initialization survives. The skipped instruction leaves the record
+and any associated timing or file-operation state intact. RES on a false rung
+still skips its live address. Required fields at a resolved address retain
+their existing checks.
+
 Earlier ladder logic can supply a missing index. Every reached normal call
-requires the live address, including on a false rung. An unknown index rolls
-back the scan. An out-of-bounds index can raise Type 4 Code 20 as described
-above. Native controller behavior remains unverified.
+to TON, TOF, RTO, CTU or CTD requires the live address, including on a false rung.
+An unknown index rolls back the scan. An out-of-bounds index can raise
+Type 4 Code 20 as described above. Native controller behavior remains unverified.
 
 [Rockwell prescan fault reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/access-remote-i-o/clearing-a-major-fault-during-prescan.html)
 

@@ -78,6 +78,10 @@ timer address, including on a false rung.
 
 ## Existing clock policy
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan),
+an omitted record index skips the rest of the AOI invocation. The interrupted
+timer instruction leaves its record and execution timestamp intact.
+
 State validation retains the existing deterministic millisecond recurrence.
 The first true TON/RTO call starts the clock without accumulating time or
 comparing ACC with PRE. The first false TOF call after a true call does the

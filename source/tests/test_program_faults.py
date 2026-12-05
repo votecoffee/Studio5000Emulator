@@ -374,6 +374,16 @@ def omitted_timer_counter_index(root, name):
     rungs.find('Rung[@Number="1"]/Text').text = f'XIC(StartPB){name}(SelectedRecord,?,?);'
 
 
+def omitted_authored_prescan_record_fixture(root, instruction, dtype, **initial):
+    omitted_authored_prescan_instruction_fixture(root, instruction, separate_tail=True)
+    add_fault_record_array(root, dtype, **initial)
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='Records', TagType='Base', DataType=dtype,
+                  Usage='InOut', Dimensions='2', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabRecords)')
+
+
 def bind_nested_aoi_inouts(root, *arrays, scalars=()):
     controller = root.find('Controller')
     bindings = (*arrays, *scalars)
@@ -3223,6 +3233,104 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
         self.assertEqual(engine.prescan_count, count)
         self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_timers_and_counters_skip_omitted_records_during_authored_prescan(self):
+        record = 'Records[Selectors[Index]]'
+        cases = (
+            (f'TON({record},?,?)', 'TIMER', {}, dict(EN=True, TT=True)),
+            (f'AFI()TON({record},?,?)', 'TIMER', dict(EN=True, TT=True, DN=True),
+             dict(EN=False, TT=False, DN=False, ACC=0)),
+            (f'AFI()TOF({record},?,?)', 'TIMER', dict(EN=True, DN=True), dict(EN=False, TT=True)),
+            (f'RTO({record},?,?)', 'TIMER', {}, dict(EN=True, TT=True)),
+            (f'CTU({record},?,?)', 'COUNTER', {}, dict(CU=True, ACC=8)),
+            (f'CTD({record},?,?)', 'COUNTER', {}, dict(CD=True, ACC=6)),
+            (f'AFI()CTU({record},?,?)', 'COUNTER', dict(CU=True), dict(CU=False)),
+            (f'RES({record})', 'TIMER', dict(EN=True, TT=True, DN=True),
+             dict(ACC=0, EN=False, TT=False, DN=False)),
+            (f'RES({record})', 'COUNTER', dict(CU=True, OV=True),
+             dict(ACC=0, CU=False, CD=False, DN=False, OV=False, UN=False)),
+        )
+        for instruction, dtype, members, updates in cases:
+            with self.subTest(instruction=instruction, dtype=dtype):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_record_fixture(
+                    root, instruction, dtype, **members))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertFalse(memory.read('FaultWitness'))
+                self.assertEqual(engine.last_timer, {})
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0], initial[1] | updates])
+                history = {('labrecords', (1,)): 0} if dtype == 'TIMER' and not instruction.startswith('RES(') else {}
+                self.assertEqual(engine.last_timer, history)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_res_keeps_control_progress_until_the_index_resolves(self):
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_record_fixture(
+            root, 'RES(Records[Selectors[Index]])', 'CONTROL'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        initial = engine.project.initial['labrecords']
+        sibling, selected = ('labrecords', (0,)), ('labrecords', (1,))
+        progress = {sibling, selected}
+        engine._file_incremental.update(progress)
+        engine._file_arithmetic_retry.update(progress)
+        engine.enter_run()
+        self.assertEqual(engine._file_incremental, progress)
+        self.assertEqual(engine._file_arithmetic_retry, progress)
+        self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+        self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        reset = {member: 0 if member == 'POS' else False for member in initial[1] if member != 'LEN'}
+        self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0], initial[1] | reset])
+        self.assertEqual(engine._file_incremental, {sibling})
+        self.assertEqual(engine._file_arithmetic_retry, {sibling})
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_false_res_skips_its_unavailable_record_address(self):
+        for dtype in ('TIMER', 'COUNTER', 'CONTROL'):
+            with self.subTest(dtype=dtype):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_record_fixture(
+                    root, 'AFI()RES(Records[Selectors[Index]])', dtype))
+                self.assertEqual(engine.blockers, [])
+                self.assertIsNone(engine.memory.values['labselectors'][1])
+                self.assertEqual(engine.memory.read('LabRecords', mutable=False), engine.project.initial['labrecords'])
+                self.assertEqual(engine.memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_timer_and_counter_faults_still_roll_back_at_resolved_addresses(self):
+        for name, dtype, member, value, diagnostic in (
+            ('TON', 'TIMER', 'PRE', None, r'TIMER\.PRE is unknown'),
+            ('TON', 'TIMER', 'PRE', -1, r'TIMER\.PRE is negative'),
+            ('CTU', 'COUNTER', 'ACC', None, r'COUNTER\.ACC is unknown'),
+        ):
+            with self.subTest(instruction=name, member=member, value=value):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_record_fixture(
+                    root, f'{name}(Records[Selectors[Index]],?,?)', dtype))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('LabSelectors[1]', 1)
+                memory.values['labrecords'][1][member] = value
+                memory.write('LabValues[0]', 12)
+                before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+                count = engine.prescan_count
+                with self.assertRaisesRegex(ModelError, f'Prescan rolled back:.*{diagnostic}'):
+                    engine.enter_run()
+                self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+                self.assertEqual(engine.prescan_count, count)
+                self.assertEqual(engine.last_timer, {})
+                self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

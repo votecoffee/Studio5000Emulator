@@ -49,6 +49,10 @@ requires a valid address, including on a false rung.
 
 ## Reset selection
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#skip-timer-and-counter-array-faults-during-prescan),
+CTU, CTD and powered RES defer an omitted record index by skipping the rest of
+the AOI invocation. The skipped instruction leaves the record intact.
+
 RES preserves PRE and establishes ACC=0 and all timer/counter status bits false.
 It does not need old ACC/status values or a known preset. An unknown or negative
 PRE remains unchanged. False RES and ordinary RES prescan do not consume live
