@@ -140,6 +140,10 @@ STD help 14501 and the [Rockwell STD reference](https://www.rockwellautomation.c
 
 ## Operand selection
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-sort-and-statistics-array-faults),
+an omitted source, result or CONTROL index can skip the rest of the AOI
+invocation. The skipped instruction leaves its result and CONTROL fields intact.
+
 [Statistics operand selection](statistics-operands.md) adds structural preflight
 for result references. False and EN/DN/ER-inhibited calls skip live result
 indices; fresh calculations resolve actual results before reading samples and

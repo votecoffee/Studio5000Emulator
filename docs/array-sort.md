@@ -41,11 +41,15 @@ and a nonzero POS still falls outside the whole-region profile. Native
 zero-length status behavior remains unverified.
 [Rockwell SRT reference](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-sort-srt.html)
 
-Prescan does not initialize state. Ladder executes on a rising EN condition;
-held true retains the array. A false rung clears EN/DN and retains ER/POS.
+Ordinary prescan does not initialize state. Ladder executes on a rising EN
+condition. Held true retains the array. A false rung clears EN/DN and retains ER/POS.
 ER inhibits sorting until cleared. Success sets EN/DN and retains POS=0 in this
 software profile. The installed reference does not establish the native final
 internal sort cursor; native POS/partial-state parity remains unqualified.
+
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-sort-and-statistics-array-faults),
+an omitted window or CONTROL index skips the rest of the AOI invocation.
+The skipped sort leaves the array and CONTROL fields intact.
 
 Each executed ST call performs false then true, so repeated calls sort again
 without an explicit rearm. An unexecuted IF branch leaves the instruction state

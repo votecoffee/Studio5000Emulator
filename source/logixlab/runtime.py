@@ -65,6 +65,7 @@ _AOI_PRESCAN_OMITTED_INDEX_OPS = (
     | bit_transfer.INSTRUCTIONS | bit_logic.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
     | numeric_conversions.INSTRUCTIONS | string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
+    | array_statistics.INSTRUCTIONS | array_sort.INSTRUCTIONS
 )
 _CONTROL_PRESCAN = {
     instruction: family.prescan

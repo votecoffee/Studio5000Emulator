@@ -396,6 +396,21 @@ def omitted_authored_prescan_queue_fixture(root, instruction, **control):
                                'LabSelectors,LabRecords,LabQueue)')
 
 
+def omitted_authored_prescan_statistics_fixture(root, instruction):
+    omitted_authored_prescan_queue_fixture(root, instruction, LEN=3)
+    tags = root.find('./Controller/Tags')
+    tag = ET.SubElement(tags, 'Tag', Name='LabStats', TagType='Base', DataType='REAL', Dimensions='2')
+    data = ET.SubElement(tag, 'Data', Format='Decorated')
+    array = ET.SubElement(data, 'Array', DataType='REAL', Dimensions='2')
+    ET.SubElement(array, 'Element', Index='[0]', Value='11')
+    ET.SubElement(array, 'Element', Index='[1]', Value='22')
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='Results', TagType='Base', DataType='REAL',
+                  Usage='InOut', Dimensions='2', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabRecords,LabQueue,LabStats)')
+
+
 def bind_nested_aoi_inouts(root, *arrays, scalars=()):
     controller = root.find('Controller')
     bindings = (*arrays, *scalars)
@@ -3508,6 +3523,90 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabQueue', mutable=False), [99, None, 2, 4, 77])
         self.assertEqual(memory.read('LabRecords[0].POS'), 1)
         self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_statistics_skip_omitted_operand_indices(self):
+        operands = (
+            ('Window[Selectors[Index]]', 'Results[0]', 'Records[0]', 0, 0),
+            ('Window[1]', 'Results[Selectors[Index]]', 'Records[0]', 1, 0),
+            ('Window[1]', 'Results[0]', 'Records[Selectors[Index]]', 0, 1),
+        )
+        for name, result in (('AVE', 4.0), ('STD', 2.0)):
+            for source, destination, control, result_index, control_index in operands:
+                text = f'{name}({source},0,{destination},{control},?,?)'
+                with self.subTest(instruction=text):
+                    self.setUp()
+                    engine = self.engine(mutate=lambda root: omitted_authored_prescan_statistics_fixture(root, text))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    initial = engine.project.initial['labrecords']
+                    self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                    self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
+                    self.assertEqual(memory.read('LabValues'), [89, 13])
+                    self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                    self.assertFalse(memory.read('FaultWitness'))
+                    self.assertIsNone(engine.last_cleared_program_fault)
+
+                    memory.write('LabSelectors[1]', 1)
+                    engine.enter_run()
+                    results = [11.0, 22.0]
+                    results[result_index] = result
+                    records = initial.copy()
+                    records[control_index] = records[control_index] | dict(EN=True, DN=True, ER=False, POS=3)
+                    self.assertEqual(memory.read('LabStats'), results)
+                    self.assertEqual(memory.read('LabRecords', mutable=False), records)
+                    self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+                    self.assertEqual(memory.read('SpeedCommand'), 61)
+                    self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_statistics_validate_destination_before_latching_extent_error(self):
+        for name in ('AVE', 'STD'):
+            with self.subTest(instruction=name):
+                self.setUp()
+                text = f'{name}(Window[4],0,Results[Selectors[Index]],Records[0],?,?)'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_statistics_fixture(root, text))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                initial = engine.project.initial['labrecords']
+                self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                expected = initial[0] | dict(EN=True, DN=False, ER=True, POS=1)
+                self.assertEqual(memory.read('LabRecords', mutable=False), [expected, initial[1]])
+                self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_sort_skips_omitted_window_until_the_index_is_available(self):
+        text = 'SRT(Window[Selectors[Index]],0,Records[0],?,?)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(root, text, LEN=3))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        initial = engine.project.initial['labrecords']
+        self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+        self.assertEqual(memory.read('LabRecords', mutable=False), initial)
+        self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        self.assertEqual(memory.read('LabQueue'), [99, 2, 4, 6, 77])
+        self.assertEqual(memory.read('LabRecords', mutable=False), [initial[0] | dict(EN=True, DN=True), initial[1]])
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_sort_still_requires_orderable_values_at_resolved_addresses(self):
+        text = 'SRT(Window[Selectors[Index]],0,Records[0],?,?)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_queue_fixture(root, text, LEN=3))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.values['labqueue'][2] = None
+        memory.write('LabValues[0]', 12)
+        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        count = engine.prescan_count
+        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*Unknown.*LabQueue\[2\]'):
+            engine.enter_run()
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+        self.assertEqual(engine.prescan_count, count)
 
     def test_nested_aoi_at_a_known_address_still_needs_its_prescan_input_value(self):
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_call_fixture(root, 'binding'))

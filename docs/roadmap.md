@@ -19,9 +19,9 @@ contacts, coils, one-shots, scalar arithmetic, bitwise operations, CPT and
 standalone math preserve earlier initialization and skip the AOI tail if
 an omitted array or packed-bit index prevents selection. Numeric conversions,
 SIZE, TRN, supported ASCII string instructions, timers, counters, RES,
-shifts, queues and sequencers follow the same rule. A skipped unload undoes
-any queue movement that exposed an omitted destination index. A skipped
-sequencer restores the CONTROL state, including POS.
+shifts, queues, sequencers, AVE, STD and SRT follow the same rule. A skipped
+unload undoes any queue movement that exposed an omitted destination index.
+A skipped sequencer restores the CONTROL state, including POS.
 OSR and OSF also restore storage if the initial write exposes an omitted
 pulse index.
 

@@ -265,8 +265,9 @@ GRT, GEQ, LIM, MEQ, CMP, CPT, [scalar math and bitwise instructions](scalar-math
 [string operations](string-operations.md#operand-selection),
 [string conversions](string-conversions.md), and
 [TON, TOF, RTO, CTU, CTD and RES](#skip-timer-and-counter-array-faults-during-prescan),
-[shifts and queues](#recover-shift-and-queue-array-faults) and
-[sequencers](#recover-sequencer-array-faults)
+[shifts and queues](#recover-shift-and-queue-array-faults),
+[sequencers](#recover-sequencer-array-faults) and
+[sort and array statistics](#recover-sort-and-statistics-array-faults)
 also interrupt the AOI invocation if an omitted array or packed-bit index
 prevents operand selection.
 The emulator retains earlier initialization and skips the rest of that
@@ -723,6 +724,12 @@ the recovery above for out-of-bounds subscripts.
 [Rockwell DTR reference](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/special-instructions/data-transition--dtr-.html)
 
 ## Recover sort and statistics array faults
+
+In an authored ladder AOI Prescan routine, an omitted index reached by
+AVE, STD or SRT skips the rest of the AOI invocation. Earlier initialization
+survives, and the skipped instruction leaves the result, array and CONTROL
+fields intact. AVE and STD still check the result address before latching
+a selected window's extent error.
 
 A reached out-of-bounds subscript in SRT, AVE or STD can raise Type 4
 Code 20 during a whole-project ladder scan. This includes an indexed
