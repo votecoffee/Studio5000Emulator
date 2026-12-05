@@ -639,7 +639,7 @@ bit diagnostics. FBC and DDT also skip both CONTROL writes during prescan if
 [DTR prescan](docs/data-transition.md#prescan-and-false-execution)
 also skips the reference write for omitted or out-of-bounds source, mask and
 reference indices. [PID prescan](docs/ladder-pid.md)
-skips an out-of-bounds PID record.
+leaves the saved PID records intact when their index is omitted or out of bounds.
 [CONTROL operand selection](docs/control-operands.md) defers shift and FIFO/LIFO
 payload indices until needed and lets false CONTROL resets skip live addresses.
 [Indexed bit-shift sources](docs/control-operations.md#source-bits-in-indexed-control-records)

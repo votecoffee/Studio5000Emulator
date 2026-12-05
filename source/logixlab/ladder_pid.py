@@ -1,6 +1,6 @@
 """Bounded ladder PID solver; native coefficients and layout unqualified."""
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, ModelError, coerce, literal
+from .model import ArrayBoundsError, ModelError, UnknownValueError, coerce, literal
 from .numeric_copy import static_reference
 from .real_math import real
 
@@ -110,16 +110,18 @@ def _operands(engine, op, scope):
     return key, parts, obj, ctype, master
 
 
-def _clear_enable(memory, ref, scope):
-    _record(memory, ref, scope)
+def _clear_enable(memory, ref, scope, *, prescan=False):
+    try:
+        _record(memory, ref, scope)
+    except (ArrayBoundsError, UnknownValueError):
+        if prescan:
+            return
+        raise
     memory.write(ref + '.EN', False, scope)
 
 
 def prescan(engine, op, scope):
-    try:
-        _clear_enable(engine.memory, op.args[0], scope)
-    except ArrayBoundsError:
-        return
+    _clear_enable(engine.memory, op.args[0], scope, prescan=True)
 
 
 def execute(engine, op, power, scope):
@@ -332,7 +334,7 @@ def description():
         inhold='True BOOL overrides manual/deadband; readback copied into CV after conversion, must fit MINCV..MAXCV; inverse OUT seeds I or BIAS regardless NOBC; release primes auto; external module/acknowledgement/timing not modeled',
         cascade='CL/CT master uses own SP; CL/non-CT automatic slave samples a distinct CL/CT master OUT into MINS..MAXS; manual/inhold skip sampling; one-way, sampled in authored order, no upstream feedback',
         aoi='RLL bodies with exact InOut PID/atomic bindings or represented saved locals; canonical record history; existing copied-parameter/Prescan/EnableInFalse/rollback rules apply',
-        lifecycle='Prescan/false address only the PID record and clear EN; prescan skips an out-of-bounds record; first call or INI=false starts zero I; Run resets hidden state; whole-advance rollback',
+        lifecycle='Prescan/false address only the PID record and clear EN; prescan skips the write for an omitted or out-of-bounds record index; first call or INI=false starts zero I; Run resets hidden state; whole-advance rollback',
         array_recovery='A cleared Type 4 Code 20 skips CV, record and solver history updates in a whole-project ladder scan',
         data='DATA[0,2,3,4,14] mirror I,PV,error,SP,CV; other entries retained, not interpreted as native coefficients',
         native_runtime_parity=False, packed_layout=False,

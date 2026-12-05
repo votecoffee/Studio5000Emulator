@@ -794,8 +794,10 @@ incoming rung power. On a later scan, the instruction uses the current
 operands with its last committed history.
 
 PID prescan and false rungs select only the PID record to clear .EN.
-Prescan skips an out-of-bounds record without invoking a user fault handler.
-A reached false or true runtime call still uses the recovery above.
+Prescan leaves the record intact if an omitted or out-of-bounds index prevents
+selection. It continues without invoking a user fault handler. A reached
+unknown index rolls back a normal scan. False and true runtime calls retain
+the recovery above for out-of-bounds indices.
 ALMD still processes command operands on a false rung. ALMA skips live input and
 command operands there. Invalid gains, invalid alarm configuration that
 raises a model error, and other failures keep the existing scan rollback

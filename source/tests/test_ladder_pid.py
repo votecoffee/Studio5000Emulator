@@ -202,18 +202,69 @@ class LadderPIDTests(unittest.TestCase):
         self.assertEqual(self.run_step(e),45);self.assertTrue(e.memory.read('AliasLoop.EN'))
         self.assertEqual(len(e.last_timer),1)
 
+    @staticmethod
+    def array_loop(root):
+        tag = root.find('./Controller/Tags/Tag[@Name="Loop"]')
+        tag.set('Dimensions', '2')
+        data = tag.find('Data')
+        obj = data.find('Structure')
+        data.remove(obj)
+        array = E.SubElement(data, 'Array', DataType='PID', Dimensions='2')
+        for index in range(2):
+            E.SubElement(array, 'Element', Index=f'[{index}]').append(copy.deepcopy(obj))
+
     def test_array_pid_records_keep_separate_histories(self):
-        def array(root):
-            tag=root.find('./Controller/Tags/Tag[@Name="Loop"]');tag.set('Dimensions','2')
-            data=tag.find('Data');obj=data.find('Structure');data.remove(obj)
-            arr=E.SubElement(data,'Array',DataType='PID',Dimensions='2')
-            for i in range(2):E.SubElement(arr,'Element',Index=f'[{i}]').append(copy.deepcopy(obj))
-        e=self.checked(lines=['PID(Loop[0],PV,0,CV,0,0,0);','PID(Loop[1],PV,0,CV,0,0,0);'],mutate=array)
+        e=self.checked(lines=['PID(Loop[0],PV,0,CV,0,0,0);','PID(Loop[1],PV,0,CV,0,0,0);'],mutate=self.array_loop)
         e.memory.write('Loop[1].KI',1)
         self.assertEqual(self.run_step(e),60);self.assertEqual(e.memory.read('Loop[0].DATA[0]'),15)
         self.assertEqual(e.memory.read('Loop[1].DATA[0]'),30);self.assertEqual(len(e.last_timer),2)
         self.assertTrue(e.memory.read('Loop[1].EN'));self.assertEqual(self.run_step(e),90)
         self.assertEqual(e.memory.read('Loop[0].DATA[0]'),30)
+
+    def omitted_loop_index(self, root):
+        self.array_loop(root)
+        tags = root.find('./Controller/Tags')
+        tags.find('Tag[@Name="IntLoop"]/Data/Structure/DataValueMember[@Name="CTL"]').set('Value', '-2147483648')
+        tag = E.SubElement(tags, 'Tag', Name='LoopIndices', DataType='DINT', Dimensions='2', TagType='Base')
+        data = E.SubElement(tag, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='DINT', Dimensions='2')
+        E.SubElement(array, 'Element', Index='[1]', Value='0')
+        E.SubElement(tags, 'Tag', Name='LoopView', DataType='PID', TagType='Alias', AliasFor='Loop[LoopIndices[0]]')
+
+    def test_omitted_pid_index_can_be_initialized_after_prescan(self):
+        engine = self.checked(
+            values={'CTL': -2147483648}, mutate=self.omitted_loop_index,
+            lines=['XIC(CaptureLoop)MOV(1,LoopIndices[0]);',
+                   'XIC(Execute)PID(LoopView,PV,0,CV,0,0,0);',
+                   'AFI()PID(IntLoop,RawPV,0,RawCV,0,0,0);'],
+        )
+        memory = engine.memory
+        saved = engine.project.initial['loop']
+        self.assertEqual(memory.read('Loop', mutable=False), saved)
+        self.assertEqual(memory.read('LoopIndices', mutable=False), [None, 0])
+        self.assertFalse(memory.read('IntLoop.EN'))
+        self.assertEqual(engine.last_timer, {})
+        self.assertIsNone(engine.last_cleared_program_fault)
+
+        for power in (True, False):
+            memory.write('Execute', power)
+            before = self.snapshot(engine)
+            with self.assertRaisesRegex(ModelError, 'Unknown.*LoopIndices'):
+                engine.step()
+            self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('CaptureLoop', True)
+        self.assertEqual(self.run_step(engine), engine.project.initial['cv'])
+        self.assertEqual(memory.read('LoopIndices[0]'), 1)
+        self.assertEqual(memory.read('Loop[1].CTL'), 0)
+        self.assertEqual(memory.read('Loop[0]', mutable=False), saved[0])
+        self.assertEqual(engine.last_timer, {})
+        self.assertEqual(self.run_step(engine, Execute=True), 45)
+        self.assertEqual(self.run_step(engine), 60)
+        self.assertTrue(memory.read('Loop[1].EN'))
+        self.assertEqual(memory.read('Loop[1].DATA[0]'), 30)
+        self.assertEqual(memory.read('Loop[0]', mutable=False), saved[0])
+        self.assertEqual(len(engine.last_timer), 1)
 
     def test_skipped_routine_retains_enable_and_resumes_without_elapsed_catchup(self):
         def subroutine(root):

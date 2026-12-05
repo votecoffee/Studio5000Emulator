@@ -93,9 +93,11 @@ integral increment at transfer with unchanged inputs. Full native bumpless and
 manual-limit behavior remains unqualified.
 
 Prescan and reached false calls select only the PID record to clear EN.
-A saved out-of-bounds indirect record can load. Prescan skips the call if
-the record index is out of bounds and continues initializing later instructions.
-The control output and PID record remain intact. A cleared runtime array fault
+If an omitted or out-of-bounds index prevents record selection, prescan leaves
+the saved PID records and control output intact and continues. Earlier ladder
+logic can supply a missing index. A reached normal call still needs the record
+address, including on a false rung. The EN update still requires a known CTL
+word when the record resolves. A cleared runtime array fault
 [skips the entire PID call](controller-handlers.md#recover-pid-and-alarm-array-faults).
 Skipped routines retain everything. A first
 true call, or clearing INI, establishes zero I before the update; saved DATA

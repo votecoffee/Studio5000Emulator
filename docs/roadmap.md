@@ -481,8 +481,9 @@ counter can retain DN without reading unused preset or accumulator values.
 DN while OV or UN is set as of `26.1107.133343`. A wrap in the opposite
 direction clears both flags and resumes the preset comparison.
 
-[PID prescan](ladder-pid.md) skips an out-of-bounds PID record as of
-`26.1107.132214`. Normal false and true ladder calls still check the live record.
+[PID prescan](ladder-pid.md) skips the EN update when an omitted index prevents
+record selection. It has skipped out-of-bounds record indices since
+`26.1107.132214`. Normal false and true calls still require the live record address.
 
 [DTR prescan](data-transition.md#prescan-and-false-execution) leaves the saved
 reference intact for an omitted source, mask or reference index. It has also
