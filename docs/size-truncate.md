@@ -15,6 +15,12 @@ dimensions; leaf values and string LEN are not consumed. One to three dimensions
 aliases and existing AOI InOut/local bindings are supported. Results can be
 SINT, INT, DINT or REAL in ladder and ST. SIZE returns logical element counts.
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+an omitted source, dimension or destination index in SIZE, or an omitted
+source or destination index in TRN, skips the rest of the AOI invocation.
+Earlier initialization survives. A required value at a resolved address and
+an invalid SIZE dimension still roll back prescan.
+
 ## Narrow SIZE destinations
 
 SIZE converts its DINT count to the destination type. SINT and INT keep the low

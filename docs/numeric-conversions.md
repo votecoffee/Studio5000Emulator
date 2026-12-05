@@ -10,6 +10,12 @@ SWPB(Source,WORD,Dest);
 SWPB(Source,HIGHLOW,Dest);
 ```
 
+In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
+an omitted index in FRD, TOD or SWPB skips the rest of the AOI invocation
+before the instruction writes its result. Earlier initialization survives.
+At a resolved address FRD and TOD still require a source value, and SWPB can
+pass an omitted source value through to the entire destination.
+
 ## BCD conversions
 
 FRD reads an 8/16/32/64-bit bit pattern and weights its 2/4/8/16 nibbles by decimal

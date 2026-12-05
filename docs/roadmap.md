@@ -17,8 +17,9 @@ interrupted transfer's writes. This also covers calls made in an authored
 ladder Prescan routine. Moves, copies, fills, bit transfers, comparisons,
 contacts, coils, one-shots, scalar arithmetic, bitwise operations, CPT and
 standalone math preserve earlier initialization and skip the AOI tail if
-an omitted array or packed-bit index prevents selection. OSR and OSF also
-restore storage if the initial write exposes an omitted pulse index.
+an omitted array or packed-bit index prevents selection. FRD, TOD, SWPB,
+SIZE and TRN follow the same rule. OSR and OSF also restore storage if the
+initial write exposes an omitted pulse index.
 
 [Indexed bit-shift sources](control-operations.md#source-bits-in-indexed-control-records)
 support disjoint CONTROL selections in BSL and BSR and check live source overlap.
