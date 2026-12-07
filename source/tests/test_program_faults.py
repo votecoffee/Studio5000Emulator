@@ -3716,15 +3716,17 @@ class ProgramFaultTests(unittest.TestCase):
 
     def test_authored_prescan_bit_diagnostic_restores_both_controls_for_omitted_indices(self):
         for name in ('FBC', 'DDT'):
-            for operand, source, reference, result, control, selected in (
-                ('source', 'Samples[Selectors[Index]]', 'Window[0]', 'Offsets[0]', 'Records[1]', 0),
-                ('reference', 'Samples[0]', 'Window[Selectors[Index]]', 'Offsets[0]', 'Records[1]', 0),
-                ('result', 'Samples[0]', 'Window[0]', 'Offsets[Selectors[Index]]', 'Records[1]', 0),
-                ('result control', 'Samples[0]', 'Window[0]', 'Offsets[0]', 'Records[Selectors[Index]+1]', 0),
+            start = 'Selectors[Index]'
+            for operand, source, reference, result, compare, control, selected in (
+                ('source', f'Samples[{start}]', 'Window[0]', 'Offsets[0]', 'Records[0]', 'Records[1]', 0),
+                ('reference', 'Samples[0]', f'Window[{start}]', 'Offsets[0]', 'Records[0]', 'Records[1]', 0),
+                ('result', 'Samples[0]', 'Window[0]', f'Offsets[{start}]', 'Records[0]', 'Records[1]', 0),
+                ('compare control', 'Samples[0]', 'Window[0]', 'Offsets[0]', f'Records[{start}]', 'Records[1]', 0),
+                ('result control', 'Samples[0]', 'Window[0]', 'Offsets[0]', 'Records[0]', f'Records[{start}]', 1),
             ):
                 with self.subTest(name=name, operand=operand):
                     self.setUp()
-                    call = f'{name}({source},{reference},{result},Records[0],?,?,{control},?,?)'
+                    call = f'{name}({source},{reference},{result},{compare},?,?,{control},?,?)'
                     instruction = 'MOV(77,Window[4])MOV(-5,Offsets[2])' + call
                     engine = self.engine(mutate=lambda root: omitted_authored_prescan_bit_diagnostic_fixture(
                         root, instruction))
@@ -3749,6 +3751,26 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertEqual(memory.read('LabQueue'), [105 if name == 'DDT' else 99, 6, 2, 4, 77])
                     self.assertEqual(memory.read('SpeedCommand'), 61)
                     self.assertEqual(engine.scan_count, 0)
+
+                    if operand.endswith(' control'):
+                        memory.write('LabSelectors[1]', 1 - selected)
+                        before = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+                        count = engine.prescan_count
+                        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*distinct storage'):
+                            engine.enter_run()
+                        self.assertEqual((memory.values, memory.frames, engine.addons.instances), before)
+                        self.assertEqual(engine.prescan_count, count)
+
+    def test_authored_prescan_bit_diagnostic_rejects_fixed_control_overlap_at_load(self):
+        for name in ('FBC', 'DDT'):
+            with self.subTest(name=name):
+                self.setUp()
+                call = f'{name}(Samples[0],Window[0],Offsets[0],Records[0],?,?,Records[0],?,?)'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_bit_diagnostic_fixture(root, call))
+                self.assertEqual(len(engine.blockers), 1)
+                self.assertIn(f'AOI:LabWrapper/Prescan, rung 0: {name}:', engine.blockers[0])
+                self.assertIn('controls require distinct storage', engine.blockers[0])
+                self.assertEqual(engine.prescan_count, 0)
 
     def test_authored_prescan_bit_diagnostic_only_defers_a_reached_missing_address(self):
         for name in ('FBC', 'DDT'):

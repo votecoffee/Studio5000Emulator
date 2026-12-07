@@ -5,7 +5,7 @@ from . import control_operations as controls
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value
 from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError
-from .numeric_copy import prefix
+from .numeric_copy import prefix, static_reference
 
 INSTRUCTIONS = frozenset(('FBC', 'DDT'))
 MAX_BITS = 4096
@@ -61,23 +61,27 @@ def require_disjoint_windows(left_key, left_paths, right_key, right_paths):
 
 def _validate_controls(memory, op, scope, *, preflight):
     addresses = []
+    in_aoi_preflight = preflight and scope in memory.frames
     for ref in (op.args[3], op.args[6]):
-        try:
-            key, parts, dtype = memory.check_writable(ref, scope)
-        except (ArrayBoundsError, UnknownValueError):
-            if not preflight:
-                raise
-            # Check the declared writable CONTROL without treating the structural
-            # index placeholder as its real address for the overlap checks.
-            previous = memory.structural, memory.structural_constant_indices
+        # An indirect AOI operand can depend on an Input copied only at call time.
+        if not in_aoi_preflight or static_reference(memory, ref, scope, follow_bindings=True):
             try:
-                memory.structural = memory.structural_constant_indices = True
-                controls.control(memory, ref, scope, mutable=False)
-            finally:
-                memory.structural, memory.structural_constant_indices = previous
-        else:
-            controls.control_at(memory, key, parts, dtype, mutable=False)
-            addresses.append((key, parts))
+                key, parts, dtype = memory.check_writable(ref, scope)
+            except (ArrayBoundsError, UnknownValueError):
+                if not preflight:
+                    raise
+            else:
+                controls.control_at(memory, key, parts, dtype, mutable=False)
+                addresses.append((key, parts))
+                continue
+
+        # Check writable storage without using a placeholder address for overlap.
+        previous = memory.structural, memory.structural_constant_indices
+        try:
+            memory.structural = memory.structural_constant_indices = True
+            controls.control(memory, ref, scope, mutable=False)
+        finally:
+            memory.structural, memory.structural_constant_indices = previous
     return addresses
 
 
@@ -247,7 +251,7 @@ def description():
                 ddt='Record offsets and update only mismatching reference bits',
                 result='Write at a physically valid POS even at or past LEN; increment POS, set DN at capacity, and wrap on the next mismatch',
                 false_prescan='Clear compare EN/FD; when compare DN was set, reset both positions and done bits',
-                control_selection='Prescan leaves both controls untouched if either index is omitted. Every reached normal call requires distinct writable CONTROL addresses.',
+                control_selection='AOI preflight checks indirect CONTROL storage and defers address overlap checks to execution. Built-in prescan leaves both controls untouched if either index is omitted.',
                 max_bits=MAX_BITS, max_result_entries=controls.MAX_ELEMENTS,
                 array_recovery='Type 4 Code 20 restores both CONTROL records and data writes. Input extent and result member extent faults set compare ER before the handler.',
                 invalid_state='Compare or reached result LEN<=0 or POS<0 sets compare ER and preserves data/cursors; unknowns and resource limits roll back the advance',
