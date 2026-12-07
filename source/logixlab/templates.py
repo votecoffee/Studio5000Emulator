@@ -80,9 +80,10 @@ class RecordCatalog:
 
     atom_codes = {}
 
-    def __init__(self, project, atom_sizes):
+    def __init__(self, project, atom_sizes, *, atom_alignments=None):
         self.project = project
         self.atom_sizes = atom_sizes
+        self.atom_alignments = atom_alignments or {}
         self.types = {}
         self.unsupported = {}
         # Reserve the documented user-type instance range. Unsupported types do
@@ -157,7 +158,7 @@ class RecordCatalog:
                 dtype = dtype.upper()
                 code = self.atom_codes.get(dtype)
                 size = self.atom_sizes[dtype]
-                member_alignment = size
+                member_alignment = self.atom_alignments.get(dtype, size)
             else:
                 nested = self.build(dtype, stack + (key,))
                 code = 0x8000 | nested.instance; size = nested.size

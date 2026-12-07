@@ -2376,6 +2376,64 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
 
+    def test_complete_record_string_members_preserve_capacity_bytes_and_modeled_alignment(self):
+        def configure(root):
+            types = root.find('Controller/DataTypes')
+            unused = copy.deepcopy(types.find('DataType[@Name="MessageCode"]'))
+            unused.set('Name', 'UnusedInvalidString')
+            unused.find('Members/Member[@Name="DATA"]').set('Dimension', 'invalid')
+            types.append(unused)
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendLabelledRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'LabelledRecordControl', EW=True, REQ_LEN=58)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('LabelledRecordReply'), memory.read('LabelledRecordSource'))
+        self.assertEqual(memory.read('LabelledRecordReply.Batch'), 42)
+        self.assertEqual(memory.string('LabelledRecordReply.Details.Title'), 'LOT-42')
+        self.assertEqual(memory.string('LabelledRecordReply.Details.Codes[0]'), 'OK')
+        self.assertEqual(memory.string('LabelledRecordReply.Details.Codes[1]'), 'PASS')
+        self.assertEqual(memory.read('LabelledRecordReply.Details.Codes[0].DATA'), [79, 75, None, None, -1])
+        self.assert_flags(engine, 'LabelledRecordControl', DN=True, ER=False, DN_LEN=58)
+        self.assertIsNone(Catalog(engine.project).for_type('LabelledMessageRecord'))
+
+    def test_record_string_validation_and_access_apply_to_the_whole_transfer(self):
+        for case, error in (('invalid_length', 0x03), ('unknown_active_byte', 0x03),
+                            ('read_only_write', 0x0F), ('read_only_read', 0)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case in ('invalid_length', 'unknown_active_byte'):
+                        code = root.find('.//Tag[@Name="LabelledRecordSource"]//ArrayMember[@Name="Codes"]')
+                        first = code.find('Element[@Index="[0]"]/Structure')
+                        if case == 'invalid_length':
+                            first.find('DataValueMember[@Name="LEN"]').set('Value', '6')
+                        else:
+                            data = first.find('ArrayMember[@Name="DATA"]')
+                            data.remove(data.find('Element[@Index="[1]"]'))
+                    else:
+                        schema = root.find('.//DataType[@Name="MessageCode"]/Members/Member[@Name="DATA"]')
+                        schema.set('ExternalAccess', 'Read Only')
+                    if case == 'read_only_read':
+                        control = root.find('.//Tag[@Name="LabelledRecordControl"]//MessageParameters')
+                        control.attrib.update(MessageType='CIP Data Table Read', LocalElement='LabelledRecordReply',
+                                              RemoteElement='LabelledRecordSource')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                saved = copy.deepcopy(memory.read('LabelledRecordReply'))
+                expected = saved if error else memory.read('LabelledRecordSource')
+                memory.write('SendLabelledRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('LabelledRecordReply'), expected)
+                self.assert_flags(engine, 'LabelledRecordControl', DN=not error, ER=bool(error),
+                                  ERR=error, REQ_LEN=58, DN_LEN=0 if error else 58)
+
     def test_complete_record_with_lreal_and_nested_time_members_uses_padded_size(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])

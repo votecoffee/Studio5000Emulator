@@ -146,6 +146,11 @@ TimedRecordReply. The complete UDT includes an LREAL measurement, an LDT
 timestamp, a TIME32 duration, and a nested TIME array. TimedRecordControl
 reports 24 words for the 48-byte modeled record, including alignment padding.
 
+Set SendLabelledRecord to 1 and step three scans to copy LabelledRecordSource
+to LabelledRecordReply. The record contains a standard STRING title and a
+nested array of five-character custom strings. LabelledRecordControl reports
+58 words for the 116-byte modeled record.
+
 Set SendText to 1 and step three scans. TextSource starts at READY.
 The two messages copy it to the program-local TextInbox and to TextEcho.
 Each control reports 44 words for the full standard STRING record.
@@ -485,8 +490,8 @@ for native Audit Value and Changes to Detect behavior.
   chains longer than eight aliases, and wildcard targets in AliasFor
   report an invalid path.
 - Data Table endpoints can also use the same explicit UDT type. The
-  in-process layout sizes complete records with nested numeric and time/date
-  members, member arrays, and explicitly packed BOOLs. It aligns 64-bit
+  in-process layout sizes complete records with nested numeric, time/date,
+  and string members, member arrays, and explicitly packed BOOLs. It aligns 64-bit
   members on eight-byte boundaries and includes record padding in the transfer
   size. The same element and byte limits apply to complete records. See
   [Rockwell's 5580 alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22).
@@ -502,7 +507,9 @@ for native Audit Value and Changes to Detect behavior.
   ERR 16#0003 before any write. The modeled size includes the four-byte
   LEN, declared DATA capacity and padding to a four-byte boundary.
   Standard STRING uses 88 bytes. Custom capacities are bounded to
-  4,096 bytes and must match by declared type. Scalar L5X tags can use
+  4,096 bytes and must match by declared type. The same size, active-byte
+  validation, and remote access rules apply to string fields in a complete
+  UDT, including string arrays. Scalar L5X tags can use
   the `Data Format="String"` form with a decimal Length and quoted data.
   This form supplies zero padding when only the active bytes are present.
 - A complete STRING or UDT endpoint can be a tag or a member of an
@@ -619,6 +626,7 @@ saved data. The native Message object inventory is separate.
 - [Rockwell ControlLogix 5580 elementary data types](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/elementary-data-types.html)
 - [Rockwell 5580 storage widths for time and date types](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22)
 - [Rockwell CIP data table types](https://literature.rockwellautomation.com/idc/groups/literature/documents/um/2080-um002_-en-e.pdf)
+- [Rockwell Logix string types](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm013_-en-p.pdf#page=13)
 - [Rockwell CIP Read Tag and Write Tag services](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm020_-en-p.pdf)
 - [Rockwell array index configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm012_-en-p.pdf)
 - [Rockwell L5X import/export reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf)

@@ -35,6 +35,24 @@
           <Member Name="Timing" DataType="MessageTiming" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageCode" Family="StringFamily" Class="User">
+        <Members>
+          <Member Name="LEN" DataType="DINT" Dimension="0" />
+          <Member Name="DATA" DataType="SINT" Dimension="5" />
+        </Members>
+      </DataType>
+      <DataType Name="MessageTextFields" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Title" DataType="STRING" Dimension="0" />
+          <Member Name="Codes" DataType="MessageCode" Dimension="2" />
+        </Members>
+      </DataType>
+      <DataType Name="LabelledMessageRecord" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Batch" DataType="DINT" Dimension="0" />
+          <Member Name="Details" DataType="MessageTextFields" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -243,6 +261,45 @@
       <Tag Name="TimedRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="TimedRecordSource" RemoteElement="TimedRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendLabelledRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="LabelledRecordSource" DataType="LabelledMessageRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="LabelledMessageRecord">
+          <DataValueMember Name="Batch" DataType="DINT" Value="42" />
+          <StructureMember Name="Details" DataType="MessageTextFields">
+            <StructureMember Name="Title" DataType="STRING">
+              <DataValueMember Name="LEN" DataType="DINT" Value="6" />
+              <DataValueMember Name="DATA" DataType="SINT" Radix="ASCII" Value="'LOT-42'" />
+            </StructureMember>
+            <ArrayMember Name="Codes" DataType="MessageCode" Dimensions="2">
+              <Element Index="[0]"><Structure DataType="MessageCode">
+                <DataValueMember Name="LEN" DataType="DINT" Value="2" />
+                <ArrayMember Name="DATA" DataType="SINT" Dimensions="5">
+                  <Element Index="[0]" Value="79" /><Element Index="[1]" Value="75" /><Element Index="[4]" Value="-1" />
+                </ArrayMember>
+              </Structure></Element>
+              <Element Index="[1]"><Structure DataType="MessageCode">
+                <DataValueMember Name="LEN" DataType="DINT" Value="4" />
+                <DataValueMember Name="DATA" DataType="SINT" Radix="ASCII" Value="'PASS'" />
+              </Structure></Element>
+            </ArrayMember>
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="LabelledRecordReply" DataType="LabelledMessageRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="LabelledMessageRecord">
+          <DataValueMember Name="Batch" DataType="DINT" Value="0" />
+          <StructureMember Name="Details" DataType="MessageTextFields">
+            <StructureMember Name="Title" DataType="STRING"><DataValueMember Name="LEN" DataType="DINT" Value="0" /></StructureMember>
+            <ArrayMember Name="Codes" DataType="MessageCode" Dimensions="2">
+              <Element Index="[0]"><Structure DataType="MessageCode"><DataValueMember Name="LEN" DataType="DINT" Value="0" /></Structure></Element>
+              <Element Index="[1]"><Structure DataType="MessageCode"><DataValueMember Name="LEN" DataType="DINT" Value="0" /></Structure></Element>
+            </ArrayMember>
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="LabelledRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="LabelledRecordSource" RemoteElement="LabelledRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -424,6 +481,7 @@
               <Rung Number="38" Type="N"><Text>XIC(SendTimeData)MSG(TimestampReadControl);</Text></Rung>
               <Rung Number="39" Type="N"><Text>XIC(SendTimeData)MSG(DurationWriteControl);</Text></Rung>
               <Rung Number="40" Type="N"><Text>XIC(SendTimedRecord)MSG(TimedRecordControl);</Text></Rung>
+              <Rung Number="41" Type="N"><Text>XIC(SendLabelledRecord)MSG(LabelledRecordControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

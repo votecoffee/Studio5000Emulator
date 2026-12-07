@@ -99,7 +99,7 @@ class RecordLayout:
     dtype: str
     size: int
     writable: bool
-    leaves: tuple[tuple[tuple[str | int, ...], str], ...]
+    leaves: tuple[tuple[tuple[str | int, ...], str, int | None], ...]
     string_capacity: int | None = None
 
 
@@ -319,7 +319,7 @@ def _bind_local(project, configuration, scope):
     return replace(configuration, local=_scope_endpoint(project, configuration.local, scope))
 
 
-def _record_layout(catalog, dtype):
+def _record_layout(catalog, dtype, strings):
     template = catalog.for_type(dtype)
     if template is None:
         return None
@@ -327,9 +327,14 @@ def _record_layout(catalog, dtype):
                    for item in catalog.closure((template.instance,)).values()
                    for member in catalog.project.udts[item.name.casefold()].findall('./Members/Member')
                    if member.get('Hidden', 'false').casefold() != 'true')
-    leaves = tuple((tuple(int(part) if part.isdigit() else part for part in re.findall(r'\w+', ref, re.ASCII)), kind)
-                   for _, kind, ref, _ in catalog.leaves(template, ''))
-    return RecordLayout(dtype, template.size, writable, leaves)
+    leaves = []
+    for _, kind, ref, _ in catalog.leaves(template, ''):
+        path = tuple(int(part) if part.isdigit() else part for part in re.findall(r'\w+', ref, re.ASCII))
+        string = strings.get(kind)
+        if string is not None:
+            writable = writable and string.writable
+        leaves.append((path, kind, string.string_capacity if string is not None else None))
+    return RecordLayout(dtype, template.size, writable, tuple(leaves))
 
 
 def _string_layout(project, dtype):
@@ -354,6 +359,20 @@ def _string_layout(project, dtype):
     return RecordLayout(dtype, aligned(4 + capacity, 4), all(item == 'Read/Write' for item in access), (), capacity)
 
 
+def _string_layouts(project):
+    strings = {'STRING': _string_layout(project, 'STRING')}
+    for name, schema in project.udts.items():
+        if schema.get('Family') == 'StringFamily':
+            dtype = name.upper()
+            try:
+                layout = _string_layout(project, dtype)
+            except ModelError:
+                continue
+            if layout is not None:
+                strings[dtype] = layout
+    return strings
+
+
 def _local_type(project, configuration):
     endpoint = configuration.local
     tag, endpoint, _ = _follow_aliases(project, endpoint, endpoint.start(0), configuration.count)
@@ -363,6 +382,7 @@ def _local_type(project, configuration):
 
 def initialize(project):
     catalog = None
+    strings = None
     records = {}
     for key, configuration in project.message_configs.items():
         tag = project.tags[key]
@@ -374,11 +394,15 @@ def initialize(project):
                 dtype = ''
             if dtype == 'STRING' or dtype.casefold() in project.udts:
                 if dtype not in records:
-                    layout = _string_layout(project, dtype)
+                    if strings is None:
+                        strings = _string_layouts(project)
+                    layout = strings.get(dtype)
                     if layout is None:
                         if catalog is None:
-                            catalog = RecordCatalog(project, ELEMENT_BYTES)
-                        layout = _record_layout(catalog, dtype)
+                            sizes = dict(ELEMENT_BYTES)
+                            sizes.update((kind, string.size) for kind, string in strings.items())
+                            catalog = RecordCatalog(project, sizes, atom_alignments=dict.fromkeys(strings, 4))
+                        layout = _record_layout(catalog, dtype, strings)
                     records[dtype] = layout
                 configuration = replace(configuration, record=records[dtype])
         project.message_configs[key] = configuration
@@ -933,11 +957,13 @@ def _check_record(value, record):
         _check_string(value, record.string_capacity)
         return
     try:
-        for path, dtype in record.leaves:
+        for path, dtype, capacity in record.leaves:
             member = value
             for part in path:
                 member = member[part]
-            if not _known_scalar(member, dtype) or coerce(member, dtype) != member:
+            if capacity is not None:
+                _check_string(member, capacity)
+            elif not _known_scalar(member, dtype) or coerce(member, dtype) != member:
                 raise TransferError(0x03)
     except (ModelError, IndexError, KeyError, TypeError, OverflowError) as error:
         raise TransferError(0x03) from error
