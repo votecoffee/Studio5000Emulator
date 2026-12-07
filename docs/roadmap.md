@@ -4,6 +4,11 @@ Language order: **ladder → Structured Text → FBD → SFC**. Complete and qua
 ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
+[Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
+can transfer matching STRING or UDT members through direct addresses and
+aliases. Array spans stay inside the selected member and remote access checks
+include the aliases and ancestors.
+
 [Omitted shift and queue CONTROL indices](controller-handlers.md#omitted-shift-and-queue-control-indices)
 defer prescan selection so earlier ladder logic can initialize the index.
 [Omitted sequencer and statistics CONTROL indices](controller-handlers.md#omitted-sequencer-and-statistics-control-indices)

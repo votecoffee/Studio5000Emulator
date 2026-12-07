@@ -144,6 +144,21 @@ def local_message_aliases(root):
     controller_tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').set('LocalElement', 'RecordSendChain')
 
 
+def nested_message_records(root, access='Read/Write'):
+    tags = root.find('Controller/Tags')
+    ET.SubElement(tags, 'Tag', Name='QualityEcho', TagType='Alias', DataType='MessageQuality',
+                  AliasFor='RecordEcho.Quality', ExternalAccess=access)
+    ET.SubElement(tags, 'Tag', Name='QualityReadSource', TagType='Alias', DataType='MessageQuality',
+                  AliasFor='RecordSource.Quality', ExternalAccess=access)
+    tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').attrib.update(
+        LocalElement='RecordSource.Quality', RemoteElement='QualityEcho')
+    local_tags = root.find('Controller/Programs/Program[@Name="MainProgram"]/Tags')
+    ET.SubElement(local_tags, 'Tag', Name='QualityInbox', TagType='Alias', DataType='MessageQuality',
+                  AliasFor='RecordInbox.Quality', ExternalAccess='None')
+    local_tags.find('Tag[@Name="RecordReadControl"]//MessageParameters').attrib.update(
+        LocalElement='QualityInbox', RemoteElement='QualityReadSource')
+
+
 def large_message_arrays(root, *, dtype='DINT', count=100, size=102, saved=True):
     tags = root.find('Controller/Tags')
     for name in ('LongMessageSource', 'LongMessageReply'):
@@ -2265,6 +2280,72 @@ class MessageTests(unittest.TestCase):
         for control, destination, source, words in controls:
             self.assertEqual(memory.read(destination), memory.read(source))
             self.assert_flags(engine, control, DN=True, ER=False, DN_LEN=words)
+
+    def test_nested_records_use_member_layout_and_preserve_neighbors_and_alias_access(self):
+        for access in ('Read/Write', 'Read Only', 'None'):
+            with self.subTest(access=access):
+                engine = self.engine(lambda root: nested_message_records(root, access))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                expected = memory.read('RecordSource.Quality')
+                destinations = (
+                    ('RecordWriteControl', 'RecordEcho', access == 'Read/Write'),
+                    ('Program:MainProgram.RecordReadControl', 'Program:MainProgram.RecordInbox', access != 'None'),
+                )
+                before = {tag: copy.deepcopy(memory.read(tag)) for _, tag, _ in destinations}
+                memory.write('SendRecord', True)
+                for _ in range(3):
+                    engine.step()
+                for control, destination, accepted in destinations:
+                    record = before[destination]
+                    if accepted:
+                        record['Quality'] = expected
+                    self.assertEqual(memory.read(destination), record)
+                    self.assert_flags(engine, control, REQ_LEN=4, DN=accepted, ER=not accepted,
+                                      ERR=0 if accepted else 0x0F, DN_LEN=4 if accepted else 0)
+
+    def test_overlapping_nested_string_array_transfer_stays_in_member(self):
+        def configure(root):
+            controller = root.find('Controller')
+            dtype = ET.SubElement(controller.find('DataTypes'), 'DataType',
+                                  Name='MessageLabels', Class='User', Family='NoFamily')
+            members = ET.SubElement(dtype, 'Members')
+            ET.SubElement(members, 'Member', Name='Labels', DataType='STRING', Dimension='3')
+            ET.SubElement(members, 'Member', Name='Marker', DataType='DINT', Dimension='0')
+            tags = controller.find('Tags')
+            batch = ET.SubElement(tags, 'Tag', Name='TextBatch', TagType='Base', DataType='MessageLabels')
+            structure = ET.SubElement(ET.SubElement(batch, 'Data', Format='Decorated'),
+                                      'Structure', DataType='MessageLabels')
+            ET.SubElement(structure, 'DataValueMember', Name='Marker', DataType='DINT', Value='42')
+            ET.SubElement(tags, 'Tag', Name='TextBatchLabels', TagType='Alias', DataType='STRING',
+                          AliasFor='TextBatch.Labels')
+            tags.find('Tag[@Name="TextWriteControl"]//MessageParameters').attrib.update(
+                LocalElement='TextBatch.Labels[0]', RemoteElement='TextBatchLabels[*]',
+                RemoteIndex='1', RequestedLength='2')
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for index, label in enumerate(('A\x00ÿ', 'B', 'C')):
+            memory.write_string(f'TextBatch.Labels[{index}]', label)
+        before = copy.deepcopy(memory.read('TextBatch'))
+        memory.write('SendText', True)
+        engine.step()
+        memory.write('TextWriteControl.RemoteIndex', 2)
+        engine.step()
+        engine.step()
+        first, second, _ = before['Labels']
+        self.assertEqual(memory.read('TextBatch'), {'Labels': [first, first, second], 'Marker': 42})
+        self.assert_flags(engine, 'TextWriteControl', REQ_LEN=88, DN=True, DN_LEN=88)
+
+        memory.write('SendText', False)
+        engine.step()
+        before = copy.deepcopy(memory.read('TextBatch'))
+        memory.write('SendText', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('TextBatch'), before)
+        self.assert_flags(engine, 'TextWriteControl', DN=False, ER=True, ERR=0x05, DN_LEN=0)
 
     def test_fixed_local_record_alias_selects_one_element(self):
         def configure(root, count):

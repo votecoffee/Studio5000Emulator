@@ -353,21 +353,25 @@ def _string_layout(project, dtype):
     return RecordLayout(dtype, aligned(4 + capacity, 4), all(item == 'Read/Write' for item in access), (), capacity)
 
 
+def _local_type(project, configuration):
+    endpoint = configuration.local
+    tag, endpoint, _ = _follow_aliases(project, endpoint, endpoint.start(0), configuration.count)
+    dtype, _, _ = _member_base(project, tag.dtype.upper(), tag.value, endpoint.member_path)
+    return dtype
+
+
 def initialize(project):
     catalog = None
     records = {}
     for key, configuration in project.message_configs.items():
         tag = project.tags[key]
         configuration = _bind_local(project, configuration, tag.scope)
-        if isinstance(configuration, Configuration) and not configuration.local.member_path:
-            endpoint = configuration.local
+        if isinstance(configuration, Configuration):
             try:
-                local, endpoint, _ = _follow_aliases(project, endpoint, endpoint.start(0), configuration.count)
+                dtype = _local_type(project, configuration)
             except TransferError:
-                local = None
-            if (local is not None and not endpoint.member_path
-                    and (local.dtype.upper() == 'STRING' or local.dtype.casefold() in project.udts)):
-                dtype = local.dtype.upper()
+                dtype = ''
+            if dtype == 'STRING' or dtype.casefold() in project.udts:
                 if dtype not in records:
                     layout = _string_layout(project, dtype)
                     if layout is None:
@@ -415,9 +419,7 @@ def initial(project, configuration):
         return record
     requested = 0
     try:
-        endpoint = configuration.local
-        local, endpoint, _ = _follow_aliases(project, endpoint, endpoint.start(0), configuration.count)
-        dtype, _, _ = _member_base(project, local.dtype.upper(), local.value, endpoint.member_path)
+        dtype = _local_type(project, configuration)
     except TransferError:
         pass
     else:
@@ -526,17 +528,12 @@ def _follow_aliases(project, endpoint, start, count, *, remote=False, write=Fals
 
 def _region(memory, endpoint, start, count, *, remote, write, record=None, scope=None, compact=False):
     project = memory.project
-    original = endpoint.name
     tag, endpoint, start = _follow_aliases(project, endpoint, start, count, remote=remote,
                                           write=write, scope=scope)
-    dtype = tag.dtype.upper()
-    if not endpoint.member_path and dtype not in ELEMENT_BYTES and (
-            record is None or dtype != record.dtype or (remote and endpoint.name != original)):
-        raise TransferError(0xFC)
     _check_tag_access(tag, remote, write)
-    dtype, base, value = _member_base(project, dtype, memory.values[endpoint.name], endpoint.member_path,
+    dtype, base, value = _member_base(project, tag.dtype.upper(), memory.values[endpoint.name], endpoint.member_path,
                                      remote=remote, write=write)
-    if base and dtype not in ELEMENT_BYTES:
+    if dtype not in ELEMENT_BYTES and (record is None or dtype != record.dtype):
         raise TransferError(0xFC)
     if isinstance(value, list):
         paths = _array_paths(value, start, count, compact=compact and not base and record is None)
