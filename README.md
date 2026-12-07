@@ -1332,6 +1332,9 @@ along with [explicit BIT host mappings](docs/numeric-copies.md#explicit-bit-host
 can participate in byte copies of supported UDTs. When overlapping spans
 cover matching complete packed fields, a forward copy can initialize
 successive records from the first record.
+[Ladder TIMER and COUNTER byte copies](docs/numeric-copies.md#ladder-timer-and-counter-byte-copies)
+transfer PRE, ACC and modeled status bits between numeric buffers and
+12-byte records, including records inside UDTs.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

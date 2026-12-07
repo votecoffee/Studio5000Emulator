@@ -400,6 +400,11 @@ class LocalAlias:
 
 
 LADDER_RECORD_TYPES = ('TIMER', 'COUNTER', 'CONTROL')
+# Visible flags from bit 31 downward in the predefined status word.
+TIMER_COUNTER_STATUS_FLAGS = {
+    'TIMER': ('EN', 'TT', 'DN'),
+    'COUNTER': ('CU', 'CD', 'DN', 'OV', 'UN'),
+}
 
 
 def validate_local_bit_alias(schema, member):
@@ -862,8 +867,8 @@ class Project:
         if upper == "FBD_TIMER":
             from .st_timers import default
             return default()
-        if upper == "TIMER": return {"PRE": 0, "ACC": 0, "EN": False, "TT": False, "DN": False}
-        if upper == "COUNTER": return {"PRE": 0, "ACC": 0, "CU": False, "CD": False, "DN": False, "OV": False, "UN": False}
+        if upper in TIMER_COUNTER_STATUS_FLAGS:
+            return {'PRE': 0, 'ACC': 0, **dict.fromkeys(TIMER_COUNTER_STATUS_FLAGS[upper], False)}
         if upper == "CONTROL":
             from .control_operations import default
             return default()

@@ -6,7 +6,7 @@ import re
 import struct
 from typing import NamedTuple
 from .integer_math import CONTROLLERS, dint_radix
-from .model import ModelError,coerce,dimensions,literal
+from .model import ModelError, TIMER_COUNTER_STATUS_FLAGS, coerce, dimensions, literal
 from .real_math import real
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
@@ -22,10 +22,12 @@ class RecordLayout(NamedTuple):
     size: int
     alignment: int
     padded: bool
+    zero_prefix: int = 0
 
 
 class PackedBoolByte(NamedTuple):
     bits: tuple[tuple[int, tuple[str | int, ...]], ...]
+    record_path: tuple[str | int, ...] = ()
 
 
 class PackedBoolBit(NamedTuple):
@@ -168,6 +170,13 @@ def location(memory,ref,scope,*,writable=False):
 def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
     if dtype in FORMATS:
         return dtype
+    if byte_copy and dtype.upper() in TIMER_COUNTER_STATUS_FLAGS:
+        flags = TIMER_COUNTER_STATUS_FLAGS[dtype.upper()]
+        # The model exposes the high status bits and two signed DINT fields.
+        # Lower status bits are zero on read and have no writable tag storage.
+        fields = {flag: (3, PackedBoolBit(7 - index)) for index, flag in enumerate(flags)}
+        fields.update(PRE=(4, 'DINT'), ACC=(8, 'DINT'))
+        return RecordLayout(fields, 12, 4, False, zero_prefix=3)
     if dtype.upper() == 'STRING' and byte_copy:
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
@@ -323,6 +332,9 @@ def record_slots(value, schema, start, path=(), offset=0):
     if not isinstance(value, dict) or value.keys() != fields.keys():
         raise ModelError('Numeric record storage differs from its declared fields')
 
+    if not start:
+        for index in range(schema.zero_prefix):
+            yield PackedBoolByte((), record_path=path), 'BOOL', offset + index
     names = list(fields)
     first = names.index(start[0]) if start else 0
     for index in range(first, len(names)):
@@ -360,7 +372,7 @@ def record_window(memory, key, parts, dtype, length, *, byte_copy=False):
             break
     first_path = selected[0][0] if selected else []
     if isinstance(first_path, PackedBoolByte):
-        first_path = list(first_path.bits[0][1])
+        first_path = list(first_path.bits[0][1] if first_path.bits else first_path.record_path)
     if (not selected or first_path[:len(parts)] != parts
             or (dtype in FORMATS and selected[0][1] != dtype)):
         raise ModelError('Numeric window start does not match a declared record slot')
@@ -641,6 +653,7 @@ def description(project):
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
                 packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',
+                timer_counter_operands='Ladder byte copies span 12-byte TIMER and COUNTER records, including modeled status bits, PRE and ACC. Internal timer history is independent.',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

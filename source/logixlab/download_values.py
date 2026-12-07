@@ -10,7 +10,7 @@ import struct
 from xml.etree import ElementTree as ET
 
 from .download_image import ImageError
-from .model import ModelError
+from .model import ModelError, TIMER_COUNTER_STATUS_FLAGS
 from .runtime import Engine
 from .templates import ATOMS
 from .object_staging import MAX_ELEMENTS,MAX_STORAGE_BYTES,table_order
@@ -28,7 +28,7 @@ def encode_value(dtype,value,native_types):
                 or dtype!='REAL' and type(value) is not int):raise ImageError('download_initial_scalar_required')
         try:return code,struct.pack('<'+fmt,value)
         except (OverflowError,struct.error):raise ImageError('download_initial_scalar_range') from None
-    flags={'TIMER':('EN','TT','DN'),'COUNTER':('CU','CD','DN','OV','UN')}.get(dtype)
+    flags=TIMER_COUNTER_STATUS_FLAGS.get(dtype)
     if flags is None:return download_structures.encode(dtype,value,native_types,encode_value)
     expected=[('Control','DINT',0,None,(),True),('PRE','DINT',4,None,(),False),('ACC','DINT',8,None,(),False)]
     expected += [(name,'BOOL',0,31-i,(),False) for i,name in enumerate(flags)]

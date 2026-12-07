@@ -10,6 +10,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
 from logixlab.runtime import Engine
 import test_clipped_fills as clipped
+from test_basic_record_queues import record as basic_record
 from test_st_timers import logic
 
 mixed_word_record = clipped.ClippedFillTests.mixed_word_record
@@ -602,6 +603,95 @@ class NumericCopyTests(unittest.TestCase):
 
         engine = self.engine(['CPS(Src[0],HostRows[0],1);'], mutate=invalid)
         self.assertTrue(any('identical declared element types' in blocker for blocker in engine.blockers), engine.blockers)
+
+    @staticmethod
+    def timer_counter_records(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        timers = E.SubElement(tags, 'Tag', Name='TimerRows', TagType='Base', DataType='TIMER', Dimensions='3')
+        data = E.SubElement(timers, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='TIMER', Dimensions='3')
+        for index in range(3):
+            E.SubElement(array, 'Element', Index=f'[{index}]').append(basic_record('TIMER', 11 + index))
+        E.SubElement(tags, 'Tag', Name='TimerView', TagType='Alias', AliasFor='TimerRows[1]')
+
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='StatusPacket', Class='User')
+        members = E.SubElement(schema, 'Members')
+        packet = E.SubElement(tags, 'Tag', Name='Packet', TagType='Base', DataType='StatusPacket')
+        storage = E.SubElement(E.SubElement(packet, 'Data', Format='Decorated'), 'Structure', DataType='StatusPacket')
+        fields = (('Header', 'DINT'), ('Delay', 'TIMER'), ('Count', 'COUNTER'), ('Guard', 'INT'))
+        for field, dtype in fields:
+            E.SubElement(members, 'Member', Name=field, DataType=dtype, Dimension='0')
+            if dtype in ('TIMER', 'COUNTER'):
+                storage.append(basic_record(dtype, 0, member=field))
+            else:
+                E.SubElement(storage, 'DataValueMember', Name=field, DataType=dtype, Value='99')
+
+    def test_ladder_timer_byte_image_roundtrips_through_selected_alias(self):
+        engine = self.checked(['CPS(Src[0],TimerView,1);', 'COP(TimerView,Dst[0],3);'],
+                              source_type='UDINT', source=[0xabcd1234, 500, 123],
+                              dest_type='UDINT', dest=[99] * 4, dest_dims=(4,),
+                              mutate=self.timer_counter_records)
+        memory = engine.memory
+        guards = [copy.deepcopy(memory.read(f'TimerRows[{index}]')) for index in (0, 2)]
+        engine.last_timer.update({('timerrows', (0,)): 2, ('timerrows', (1,)): 5})
+        before_clock = engine.last_timer.copy()
+        engine.step()
+        self.assertEqual(memory.read('TimerRows'), [
+            guards[0], dict(PRE=500, ACC=123, EN=True, TT=False, DN=True), guards[1],
+        ])
+        self.assertEqual(memory.read('Dst'), [0xa0000000, 500, 123, 99])
+        self.assertEqual(engine.last_timer, before_clock)
+
+    def test_ladder_copy_spans_nested_timer_counter_words_and_numeric_fields(self):
+        payload = [42, 0x60000003, 1000, 17, 0xdfffffff, 20, 0xffffffff]
+        engine = self.checked(['CPS(Src[0],Packet.Header,7);', 'COP(Packet.Header,Dst[0],7);'],
+                              source_type='UDINT', source=payload, source_dims=(7,),
+                              dest_type='UDINT', dest=[99] * 8, dest_dims=(8,),
+                              mutate=self.timer_counter_records)
+        engine.step()
+        self.assertEqual(engine.memory.read('Packet'), {
+            'Header': 42, 'Delay': dict(PRE=1000, ACC=17, EN=False, TT=True, DN=True),
+            'Count': dict(PRE=20, ACC=-1, CU=True, CD=True, DN=False, OV=True, UN=True), 'Guard': 99,
+        })
+        self.assertEqual(engine.memory.read('Dst'), [42, 0x60000000, 1000, 17, 0xd8000000, 20, 0xffffffff, 99])
+
+    def test_ladder_timer_member_span_propagates_through_next_record(self):
+        engine = self.checked(['CPS(TimerRows[0].PRE,TimerView.PRE,4);'], mutate=self.timer_counter_records)
+        memory = engine.memory
+        memory.write('TimerRows[0].PRE', 222)
+        memory.values['timerrows'][1]['TT'] = None
+        memory.write('TimerRows[2].ACC', 23)
+        engine.step()
+        self.assertEqual(memory.read('TimerRows[1]'), dict(PRE=222, ACC=11, EN=True, TT=None, DN=False))
+        self.assertEqual(memory.read('TimerRows[2]'), dict(PRE=222, ACC=23, EN=True, TT=None, DN=False))
+
+    def test_ladder_timer_to_nested_counter_transfers_only_mapped_bits(self):
+        engine = self.checked(['COP(TimerView,Packet.Count,1);'], mutate=self.timer_counter_records)
+        memory = engine.memory
+        memory.values['timerrows'][1]['TT'] = None
+        memory.write('TimerView.DN', True)
+        memory.write('Packet.Count.OV', True)
+        engine.step()
+        self.assertEqual(memory.read('Packet.Count'),
+                         dict(PRE=500, ACC=12, CU=True, CD=None, DN=True, OV=False, UN=False))
+        self.assertEqual(memory.read('Packet.Delay.ACC'), 0)
+
+    def test_ladder_timer_short_prefix_preserves_flags_and_omitted_readback_rolls_back(self):
+        engine = self.checked(['CPS(Src[0],TimerView,1);', 'MOV(431,TimerView.PRE);',
+                               'COP(TimerView,Dst[0],3);'],
+                              source_type='SINT', source=[-1, -1, -1],
+                              dest_type='UDINT', dest=[99] * 3, mutate=self.timer_counter_records)
+        memory = engine.memory
+        memory.values['timerrows'][1]['TT'] = None
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('TimerView.TT', False)
+        engine.step()
+        self.assertEqual(memory.read('TimerRows[1]'), dict(PRE=431, ACC=12, EN=True, TT=False, DN=False))
+        self.assertEqual(memory.read('Dst'), [0x80000000, 431, 12])
 
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):

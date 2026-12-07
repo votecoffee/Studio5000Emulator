@@ -251,6 +251,26 @@ positions, and omitted flags carry through copies between packed records.
 Partly unknown numeric results use the same rollback rules as other packed
 fields.
 
+## Ladder TIMER and COUNTER byte copies
+
+TIMER and COUNTER can participate in ladder byte copies as whole operands,
+selected array elements or members of a qualified UDT. The model uses
+12 bytes per record. PRE and ACC are signed DINTs at offsets 4 and 8.
+In the leading status word, TIMER uses bits 31 through 29 for EN, TT and
+DN. COUNTER uses bits 31 through 27 for CU, CD, DN, OV and UN.
+[Rockwell documents the TIMER copy size and array stride](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
+
+The emulator reads unrepresented status bits as zero and discards writes
+to them. A short copy ending before the visible status bits preserves the
+flags. A copy starting at PRE or ACC can continue through the rest of the
+base tag. When source and destination represent the same status bit, an
+omitted flag carries through the copy. Combining an omitted flag with known
+bits in a numeric destination faults and rolls back the advance.
+
+Matching whole records still follow [logical record copy rules](aggregate-copies.md).
+Timer execution history stays with the destination timer. Native private
+status bits and timer-clock transfer remain unverified.
+
 ## Operand selection
 
 Numeric COP/CPS preflight validates declared types, reference shapes, destination
