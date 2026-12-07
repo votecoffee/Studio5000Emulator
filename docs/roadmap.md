@@ -2176,7 +2176,8 @@ support decoding raw buffers and reinterpreting different numeric UDT types
 with a destination-record element count.
 [Whole string operands](numeric-copies.md#whole-string-operands-in-ladder)
 support raw-buffer transfers with built-in and custom string records,
-including DATA backing bytes and aligned array strides.
+including DATA backing bytes and aligned array strides. Whole-record copies
+include both string layouts in nested UDTs and member arrays.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

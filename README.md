@@ -1320,7 +1320,8 @@ and can reach adjacent fields in the base tag.
 [Whole numeric UDT operands](docs/numeric-copies.md#whole-numeric-udt-operands-in-ladder)
 can receive a raw byte buffer or the byte image of a different numeric UDT.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)
-can copy LEN and all backing DATA bytes between strings and numeric buffers.
+can copy LEN and all backing DATA bytes between strings and numeric buffers,
+including strings inside supported UDTs.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

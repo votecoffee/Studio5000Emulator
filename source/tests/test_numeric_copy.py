@@ -198,6 +198,90 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.string('Compact'), 'MMM')
         self.assertEqual(memory.read('Compact.DATA'), [77] * 5)
 
+    @classmethod
+    def nested_string_packets(cls, root):
+        cls.string_packets(root)
+        controller = root.find('Controller')
+        types = controller.find('DataTypes')
+        records = (
+            ('TextRow', [('Code', 'DINT', '0'), ('Label', 'FiveChars', '0'), ('Result', 'DINT', '0')]),
+            ('TextEnvelope', [('Sequence', 'DINT', '0'), ('Rows', 'TextRow', '2'),
+                              ('Caption', 'STRING', '0'), ('Tail', 'DINT', '0')]),
+        )
+        for name, fields in records:
+            schema = E.SubElement(types, 'DataType', Name=name, Class='User')
+            members = E.SubElement(schema, 'Members')
+            for field, dtype, dimension in fields:
+                E.SubElement(members, 'Member', Name=field, DataType=dtype, Dimension=dimension)
+
+        tags = controller.find('Tags')
+        tag(tags, 'RowIndex', 'DINT', 1)
+        catalog = E.SubElement(tags, 'Tag', Name='Catalog', TagType='Base', DataType='TextEnvelope')
+        value = E.SubElement(E.SubElement(catalog, 'Data', Format='Decorated'), 'Structure',
+                             DataType='TextEnvelope')
+        E.SubElement(value, 'DataValueMember', Name='Sequence', DataType='DINT', Value='99')
+        E.SubElement(value, 'DataValueMember', Name='Tail', DataType='DINT', Value='777')
+        E.SubElement(tags, 'Tag', Name='RowLabel', TagType='Alias', AliasFor='Catalog.Rows[1].Label')
+
+    def test_ladder_copies_a_selected_record_with_string_and_reads_an_aliased_nested_string_span(self):
+        row = struct.pack('<ii5s3si', 0x1122, 3, b'ABCxy', b'pad', 0x12345678)
+        payload = list(struct.unpack('<24b', row + b'extr'))
+        engine = self.checked(['CPS(Src[0],Catalog.Rows[RowIndex],Length);',
+                               'COP(RowLabel,Dst[0],16);'],
+                              source_type='SINT', source=payload, source_dims=(24,),
+                              dest_type='SINT', dest=[99] * 17, dest_dims=(17,), mutate=self.nested_string_packets)
+        memory = engine.memory
+        memory.write('Length', 1)
+        memory.write('Catalog.Rows[0].Label', 'hold')
+        memory.write('Catalog.Caption', 'stay')
+        engine.step()
+        self.assertEqual(memory.read('Catalog.Rows[1].Code'), 0x1122)
+        self.assertEqual(memory.string('Catalog.Rows[1].Label'), 'ABC')
+        self.assertEqual(memory.read('Catalog.Rows[1].Result'), 0x12345678)
+        self.assertEqual(memory.read('Dst'), [*payload[4:13], None, None, None, *payload[16:20], 99])
+        self.assertEqual(memory.string('Catalog.Rows[0].Label'), 'hold')
+        self.assertEqual(memory.string('Catalog.Caption'), 'stay')
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
+    def test_ladder_whole_record_with_built_in_and_custom_strings_preserves_aligned_offsets(self):
+        first = struct.pack('<ii5s3si', 11, 3, b'OneXY', b'pad', 111)
+        second = struct.pack('<ii5s3si', 22, 3, b'TwoYZ', b'pad', 222)
+        caption = struct.pack('<i', 4) + b'Line'.ljust(82, b'Z') + b'GC'
+        image = struct.pack('<i', 123) + first + second + caption + struct.pack('<i', 456)
+        payload = list(struct.unpack('<136b', image))
+        engine = self.checked(['COP(Src[0],Catalog,1);', 'CPS(Catalog,Dst[0],137);'],
+                              source_type='SINT', source=payload, source_dims=(136,),
+                              dest_type='SINT', dest=[99] * 137, dest_dims=(137,), mutate=self.nested_string_packets)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Catalog.Sequence'), 123)
+        self.assertEqual(memory.string('Catalog.Rows[0].Label'), 'One')
+        self.assertEqual(memory.string('Catalog.Rows[1].Label'), 'Two')
+        self.assertEqual(memory.string('Catalog.Caption'), 'Line')
+        self.assertEqual(memory.read('Catalog.Caption.DATA[81]'), 90)
+        self.assertEqual(memory.read('Catalog.Tail'), 456)
+        padding = {17, 18, 19, 37, 38, 39, 130, 131}
+        self.assertEqual(memory.read('Dst'),
+                         [None if index in padding else value for index, value in enumerate(payload)] + [99])
+
+    def test_ladder_short_copy_into_nested_string_rolls_back_and_keeps_len_member_bounds(self):
+        engine = self.checked(['MOV(41,Catalog.Sequence);', 'CPS(Src[0],RowLabel,1);',
+                               'COP(RowLabel.LEN,Dst[0],2);'],
+                              source_type='SINT', source=[3, 0], source_dims=(2,),
+                              dest_type='DINT', dest=[99] * 3, mutate=self.nested_string_packets)
+        memory = engine.memory
+        memory.write('RowLabel', 'HELLO')
+        memory.values['catalog']['Rows'][1]['Label']['LEN'] = None
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'Partial numeric-copy destination'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('RowLabel.LEN', 5)
+        engine.step()
+        self.assertEqual(memory.string('RowLabel'), 'HEL')
+        self.assertEqual(memory.read('RowLabel.DATA'), list(b'HELLO'))
+        self.assertEqual(memory.read('Dst'), [3, 99, 99])
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

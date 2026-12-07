@@ -151,9 +151,9 @@ The same call can target selected elements in a UDT array. The shorter
 remaining base-tag span clips the request, so a short input can leave
 later fields or bytes in the final field unchanged.
 
-The backing layout must consist entirely of supported numeric fields and
-nested numeric UDTs. The alignment, unknown-byte and rollback rules above
-apply. [Matching whole-record copies](aggregate-copies.md) use the logical
+The backing layout can contain supported numeric fields, nested UDTs and
+[supported string members](#whole-string-operands-in-ladder). The alignment,
+unknown-byte and rollback rules above apply. [Matching whole-record copies](aggregate-copies.md) use the logical
 record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ## Whole string operands in ladder
@@ -174,9 +174,15 @@ Copies from a whole string include the backing bytes beyond LEN, and source
 padding supplies unknown bytes. A raw copy preserves the LEN bytes it receives.
 String operations check that value against their existing capacity rules.
 
-This profile covers standalone strings and elements of top-level string arrays
-in ladder routines outside AOIs. Direct LEN and DATA operands use their own
-logical bounds. Copies between matching string types use
+This profile covers standalone strings, string arrays, and whole string
+members inside explicit UDTs with supported numeric and string layouts.
+A whole-record copy counts each string at its aligned size. For example,
+a five-character custom string occupies 12 bytes. A following DINT starts
+after the string's three padding bytes. A copy starting at the whole
+nested string can reach that DINT if the requested byte span extends to it.
+
+The byte-copy profile applies to ladder routines outside AOIs. Direct LEN
+and DATA operands use logical member bounds. Copies between matching string types use
 [logical record selection](aggregate-copies.md).
 
 ## Operand selection
