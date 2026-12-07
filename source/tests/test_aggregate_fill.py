@@ -418,6 +418,60 @@ class AggregateFillTests(unittest.TestCase):
                 self.assertEqual(memory.read('Packet.Cells[1]'), second)
                 self.assertEqual(memory.read('Packet.Tail'), 999)
 
+    def test_whole_packed_records_fill_sparse_bit_hosts_and_rollback(self):
+        from test_numeric_copy import NumericCopyTests, tag
+
+        def fixture(root):
+            NumericCopyTests.hidden_bit_records(root, count=3)
+            tag(root.find('Controller/Tags'), 'FillImage', 'SINT', [99] * 17, dims=(17,))
+
+        engine = self.checked(['FLL(16#0400_0085,HostView,2);',
+                               'COP(HostRows[2].Header,FillImage[0],16);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'], fixture)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('HostRows[0]'))
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        filled = dict(Header=0x04000085, Count=0x0400, High=True, Ready=True, AuxActive=True, Tail=0x04000085)
+        self.assertEqual(memory.read('HostRows'), [guard, filled, filled])
+        self.assertEqual(memory.read('FillImage'),
+                         [-123, 0, 0, 4, -127, None, 0, 4, 4, None, None, None, -123, 0, 0, 4, 99])
+        memory.write('HostRows[1].Ready', False)
+        self.assertIs(memory.read('HostRows[2].Ready'), True)
+
+    def test_whole_packed_pattern_uses_offsets_for_scalar_flags_and_nested_flag_arrays(self):
+        from test_numeric_copy import NumericCopyTests
+
+        def fixture(root):
+            NumericCopyTests.packed_array_records(root, count=33, header='DINT')
+            controller = root.find('Controller')
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='PackedBox', Class='User')
+            members = E.SubElement(schema, 'Members')
+            fields = (('Prefix', 'SINT', '0'), ('Ready', 'BOOL', '0'), ('Warn', 'BOOL', '0'), ('Trip', 'BOOL', '0'),
+                      ('Rows', 'FlagArrayRecord', '2'), ('Tail', 'INT', '0'))
+            for name, dtype, extent in fields:
+                E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=extent)
+            box = E.SubElement(controller.find('Tags'), 'Tag', Name='Box', DataType='PackedBox', TagType='Base')
+            data = E.SubElement(box, 'Data', Format='Decorated')
+            storage = E.SubElement(data, 'Structure', DataType='PackedBox')
+            E.SubElement(storage, 'DataValueMember', Name='Prefix', DataType='SINT', Value='99')
+
+        engine = self.checked(['FLL(16#8040_0301,Box,1);'], fixture)
+        engine.step()
+        box = engine.memory.read('Box')
+        self.assertEqual({key: box[key] for key in ('Prefix', 'Ready', 'Warn', 'Trip', 'Tail')},
+                         dict(Prefix=1, Ready=True, Warn=True, Trip=False, Tail=0x0301))
+        for row in box['Rows']:
+            self.assertEqual(row['Header'] & 0xffffffff, 0x80400301)
+            self.assertEqual(row['Tail'] & 0xffffffff, 0x80400301)
+            self.assertEqual([index for index, flag in enumerate(row['Flags']) if flag], [0, 8, 9, 22, 31, 32])
+        self.assertEqual(len(box['Rows']), 2)
+
     def test_whole_word_record_pattern_remains_ladder_only(self):
         def fixture(root):
             clipped.ClippedFillTests.mixed_word_record(root)

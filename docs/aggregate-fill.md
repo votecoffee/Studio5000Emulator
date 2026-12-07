@@ -66,6 +66,21 @@ existing scalar-member budget and scan rollback apply. This pattern form is
 scoped to ladder routines outside AOIs. Native controller execution remains
 unverified.
 
+### Packed flags in whole-record patterns
+
+A whole-record ladder fill can apply the source's byte pattern to an
+explicit UDT containing numeric fields, scalar BOOLs, BOOL member arrays or
+named BIT members backed by hidden SINTs. The model follows the
+[packed byte positions used by COP/CPS](numeric-copies.md#packed-scalar-bool-fields-in-ladder).
+For example, a DINT source with bytes `01 03 40 80` sets array flags
+0, 8, 9, 22 and 31 in the first word of an aligned BOOL array. In a
+33-element BOOL array, flag 32 receives bit 0 of the next word.
+
+Length counts whole records and clips at the selected array or member
+boundary. Each filled record has its own storage. For whole records
+containing strings or predefined instruction records, use the existing
+schema-based fill rules on this page.
+
 ## Precise UDT zero fills
 
 App `26.1112.210459` extends zero FLL to explicit UDTs containing LREAL and

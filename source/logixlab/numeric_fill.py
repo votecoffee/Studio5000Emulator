@@ -4,7 +4,7 @@ import math
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, UnknownValueError, coerce
 from .numeric_copy import (
-    SIZES, base_record_fields, block_literal, decode, encode,
+    SIZES, PackedBoolArray, PackedBoolBit, base_record_fields, block_literal, decode, encode,
     location, numeric_window, prefix, record_fields, static_reference, store_numeric_bytes,
 )
 from .numeric_storage import round_real_to_narrow_signed
@@ -187,7 +187,14 @@ def fill_record_pattern(template, layout, image):
     # Decode each type and pattern position once, even for large member arrays.
     values = {}
 
+    def flag(offset, bit):
+        return bool(image[offset % pattern_width] & (1 << bit))
+
     def fill(value, fields, offset):
+        if isinstance(fields, PackedBoolBit):
+            return flag(offset, fields.index)
+        if isinstance(fields, PackedBoolArray):
+            return [flag(offset + index // 8, index % 8) for index in range(fields.count)]
         if isinstance(value, list):
             stride = SIZES[fields] if isinstance(fields, str) else fields.size
             return [fill(item, fields, offset + index * stride) for index, item in enumerate(value)]
@@ -199,8 +206,11 @@ def fill_record_pattern(template, layout, image):
             if key not in values:
                 values[key] = decode(repeated[phase:phase + width], dtype, allow_nonfinite=True)
             return values[key]
-        return {name: fill(value[name], child, offset + member_offset)
-                for name, (member_offset, child) in fields.fields.items()}
+        result = {}
+        for name, item in value.items():
+            member_offset, child = fields.fields[name]
+            result[name] = fill(item, child, offset + member_offset)
+        return result
 
     return fill(template, layout, 0)
 
@@ -271,6 +281,7 @@ def aggregate_description(project):
                 source='Scalar SINT/INT/DINT zero or -1; any SINT/INT/DINT or finite REAL pattern in qualified ladder UDTs; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
                 word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
                 mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
+                packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',

@@ -224,7 +224,7 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
         hidden = member.get('Hidden', 'false').lower()
         target = member.get('Target')
         bit_text = member.get('BitNumber')
-        if byte_copy and member_type == 'BIT':
+        if member_type == 'BIT':
             if hidden != 'false' or extent or target not in hosts or not re.fullmatch('[0-7]', bit_text or ''):
                 return
             bit = int(bit_text)
@@ -237,13 +237,13 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
         if target or bit_text:
             return
         if hidden != 'false':
-            if not byte_copy or hidden != 'true' or member_type != 'SINT' or extent:
+            if hidden != 'true' or member_type != 'SINT' or extent:
                 return
             hosts[field] = offset
             offset += 1
             next_bool_bit = 0
             continue
-        packed_bool = byte_copy and member_type.upper() == 'BOOL'
+        packed_bool = member_type.upper() == 'BOOL'
         if packed_bool and not extent:
             if next_bool_bit == 0:
                 offset += 1

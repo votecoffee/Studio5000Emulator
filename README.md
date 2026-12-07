@@ -1340,6 +1340,8 @@ also transfer LEN, POS and status flags used by sequencer and queue logic.
 [Ladder FLL member fills](docs/clipped-fills.md#packed-fields-in-ladder-member-fills)
 can repeat a converted pattern through packed flags, string bytes and
 TIMER, COUNTER or CONTROL records in the same base tag.
+[Whole-record FLL patterns](docs/aggregate-fill.md#packed-flags-in-whole-record-patterns)
+also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 
