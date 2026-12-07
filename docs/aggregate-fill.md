@@ -132,7 +132,9 @@ CopiedPart, including Position and Timestamp, becomes typed zero. Disable the
 clear gate before resuming either copy. The existing ST call extension uses the
 same schema and FOR-write protection; native FLL ST availability is unchanged.
 
-Zero remains the qualified pattern for UDTs containing LREAL or time/date fields.
+Zero remains the qualified whole-record pattern for UDTs containing time or
+date fields. [Ladder FLL starting at a numeric member](clipped-fills.md#time-and-date-fields-in-ladder-member-fills)
+can reach those fields with other byte patterns.
 The [matching COP/CPS profile](aggregate-copies.md#precise-udt-fields)
 preserves these fields without conversion.
 

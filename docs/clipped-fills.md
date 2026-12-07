@@ -83,6 +83,23 @@ String operations check LEN when they consume the string. A fill that
 starts at a numeric member still counts Length in units of that member.
 Whole-record FLL uses the [separate aggregate rules](aggregate-fill.md).
 
+## Time and date fields in ladder member fills
+
+A ladder FLL starting at a qualified numeric member can reach TIME32,
+TIME, LTIME, DT and LDT fields later in the base tag. The repeated pattern
+uses the [same widths and alignment as ladder COP and CPS](numeric-copies.md#time-and-date-fields-inside-ladder-udts).
+For example, `FLL(5,Events[1].Header,10)` starts at a DINT and writes ten
+four-byte words. An aligned eight-byte time field within the span receives
+`0x0000000500000005` in its declared tick unit.
+
+A partial field retains the bytes outside the fill and requires those
+bytes to be known. An omitted source leaves complete covered fields
+unknown. A partial field with omitted bytes or a decoded value outside
+its time or date range faults and rolls back the advance. This profile
+starts at a numeric member and uses the v35 scalar source and destination
+operand types. Native time and date fill behavior remains unverified.
+[Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
+
 ## Operands and capture
 
 Source/destination types remain SINT, INT, DINT and REAL. The installed

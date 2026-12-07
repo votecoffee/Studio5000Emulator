@@ -66,7 +66,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (ladder and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and record_base(memory, key, op.args[1], scope)[1] is not None)
+                                and record_base(memory, key, op.args[1], scope, temporal_fields=True)[1] is not None)
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -81,7 +81,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
     window = numeric_window(memory, op.args[1], scope, byte_length, writable=True,
-                            base_tag=ladder, compact=True)
+                            base_tag=ladder, compact=True, temporal_fields=ladder)
     if not count:
         return True
 
@@ -326,6 +326,7 @@ def description(project):
                 clipping_boundary='Selected logical numeric array/member or scalar, with aligned numeric base-record traversal in ladder',
                 mixed_width_udt='Ladder FLL repeats the converted starting element image across aligned numeric fields and preserves unwritten bytes in a partially filled field',
                 packed_member_span='Qualified ladder numeric member starts can fill later packed BOOL, named BIT, string, TIMER, COUNTER and CONTROL fields within the base tag',
+                temporal_member_span='Qualified ladder numeric member starts can fill later TIME32, TIME, LTIME, DT and LDT fields. Completed and partial tick values must fit the declared field range.',
                 ladder_aoi_member_span='Ladder member fills inside an AOI stop at the bound InOut or Local record or array.',
                 udt_base_record='Ladder DINT or REAL starts in explicit DINT/UDINT/REAL UDTs repeat the selected element image through the clipped base-tag window',
                 dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',

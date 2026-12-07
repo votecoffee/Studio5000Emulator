@@ -1344,6 +1344,8 @@ support qualified Local and InOut records, their numeric members and raw byte bu
 [Ladder FLL member fills](docs/clipped-fills.md#packed-fields-in-ladder-member-fills)
 can repeat a converted pattern through packed flags, string bytes and
 TIMER, COUNTER or CONTROL records in the same base tag.
+[Time and date fields](docs/clipped-fills.md#time-and-date-fields-in-ladder-member-fills)
+within that span retain exact tick units and validate complete and partial writes.
 [Whole-record FLL patterns](docs/aggregate-fill.md#packed-flags-in-whole-record-patterns)
 also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
 Whole TIMER, COUNTER and CONTROL records support the same pattern fills,

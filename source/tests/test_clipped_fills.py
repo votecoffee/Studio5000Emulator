@@ -228,6 +228,54 @@ class ClippedFillTests(unittest.TestCase):
                                ER=False, UL=True, IN=False, FD=True),
         })
 
+    def test_ladder_member_fill_reaches_all_five_temporal_types_from_an_alias(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(Source,TimeView.Kind,Mask);'], value=5, count=100000,
+                              mutate=NumericCopyTests.temporal_records)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('TimeRows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('TimeRows[0]'), guard)
+        wide_ticks = 0x0000000500000005
+        self.assertEqual(memory.read('TimeRows[1]'), {
+            'Kind': 5, 'Samples': [5, 5], 'Elapsed': wide_ticks, 'Delay': wide_ticks,
+            'Stamp': wide_ticks, 'StampNs': wide_ticks, 'Tail': 5,
+        })
+        memory.values['source'] = None
+        engine.step()
+        self.assertEqual(memory.read('TimeRows[1]'), {
+            'Kind': None, 'Samples': [None, None], 'Elapsed': None, 'Delay': None,
+            'Stamp': None, 'StampNs': None, 'Tail': None,
+        })
+        self.assertEqual(memory.read('TimeRows[0]'), guard)
+
+    def test_ladder_member_fill_preserves_partial_date_bytes_and_rolls_back_invalid_ticks(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['MOV(71,SpeedCommand);', 'FLL(Source,TimeView.Kind,Mask);'],
+                              value=-1, count=10, mutate=NumericCopyTests.temporal_records)
+        memory = engine.memory
+        stamp = 1767225600000001
+        memory.write('TimeView.Stamp', stamp)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'DT requires exact ticks'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('Mask', 9)
+        memory.values['source'] = None
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('Source', -1)
+        engine.step()
+        record = memory.read('TimeRows[1]')
+        self.assertEqual(record['Stamp'], stamp | 0xffffffff)
+        self.assertEqual(record['StampNs'], 0)
+
     @staticmethod
     def flat_dint_record(root):
         controller = root.find('Controller')
