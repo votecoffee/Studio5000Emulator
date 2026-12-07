@@ -53,8 +53,18 @@ start may use a live index.
 
 The model uses the base-tag limit and array memory order from installed v35
 help topics 14512 and 14461 and the [Rockwell UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
-Layouts with unsupported fields, AOIs and the emulator's ST extension use the
+Layouts with unsupported fields and the emulator's ST extension use the
 logical member boundary. Native controller execution and partial effects remain unverified.
+
+### Ladder AOI member fills
+
+A ladder AOI can start a numeric fill at a member of a qualified Local or
+writable InOut record. The byte span stops at the end of the Local or the
+resolved InOut argument. For example, if an InOut is bound to
+`Envelope.Rows`, a fill starting at `Rows[1].Count` inside the AOI can reach
+later records in that array. Fields of `Envelope` outside the bound argument
+keep their values. Local fills use only the selected instance's Local tag.
+[Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
 
 ## Packed fields in ladder member fills
 

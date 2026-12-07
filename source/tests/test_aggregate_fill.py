@@ -263,6 +263,62 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Second.LocalCells[1].Count'), 5)
         self.assertEqual(memory.read('OtherRecords[0].Count'), 5)
 
+    @classmethod
+    def aoi_member_fill_logic(cls, root):
+        cls.aoi_pattern_logic(root)
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        definition = controller.find('AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]')
+        rungs = definition.findall('Routines/Routine/RLLContent/Rung/Text')
+        rungs[0].text = 'FLL(Pattern,Buffer[Position].Count,100000);'
+        rungs[1].text = 'FLL(Pattern,LocalCells[Position].Count,100000);'
+        E.SubElement(definition.find('LocalTags'), 'LocalTag', Name='Guard', DataType='DINT')
+        for instance in ('First', 'Second'):
+            storage = tags.find(f'Tag[@Name="{instance}"]/Data/Structure')
+            E.SubElement(storage, 'DataValueMember', Name='Guard', DataType='DINT', Value='93')
+
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='EnvelopeType', Class='User')
+        members = E.SubElement(schema, 'Members')
+        E.SubElement(members, 'Member', Name='Rows', DataType='FillCell', Dimension='3')
+        E.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
+        envelope = E.SubElement(tags, 'Tag', Name='Envelope', DataType='EnvelopeType', TagType='Base')
+        data = E.SubElement(envelope, 'Data', Format='Decorated')
+        value = E.SubElement(data, 'Structure', DataType='EnvelopeType')
+        E.SubElement(value, 'ArrayMember', Name='Rows', DataType='FillCell', Dimensions='3')
+        E.SubElement(value, 'DataValueMember', Name='Guard', DataType='DINT', Value='94')
+
+    def test_ladder_aoi_member_spans_stop_at_the_bound_storage_and_restore_on_fault(self):
+        engine = self.checked(['XIC(EnabledA)FillWorker(First,Envelope.Rows,IndexA,3);',
+                               'XIC(EnabledB)FillWorker(Second,OtherRecords,IndexB,5);'],
+                              self.aoi_member_fill_logic)
+        memory = engine.memory
+        memory.write('IndexA', 1)
+        memory.write('IndexB', 2)
+        memory.write('Envelope.Rows[1].Enabled', False)
+        memory.write('First.LocalCells[1].Enabled', False)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('IndexB', 1)
+        engine.step()
+
+        self.assertEqual(memory.read('Envelope.Guard'), 94)
+        self.assertEqual(memory.read('First.Guard'), 93)
+        self.assertEqual(memory.read('Second.Guard'), 93)
+        self.assertIsNone(memory.read('Envelope.Rows[0]')['Count'])
+        self.assertIsNone(memory.read('First.LocalCells[0]')['Count'])
+        self.assertIs(memory.read('Envelope.Rows[1].Enabled'), False)
+        self.assertIs(memory.read('First.LocalCells[1].Enabled'), False)
+        self.assertIs(memory.read('Envelope.Rows[2].Enabled'), True)
+        for ref, pattern in (('Envelope.Rows[1]', 3), ('Envelope.Rows[2]', 3), ('First.LocalCells[1]', 3),
+                             ('OtherRecords[1]', 5), ('OtherRecords[2]', 5), ('Second.LocalCells[1]', 5)):
+            with self.subTest(ref=ref):
+                record = memory.read(ref)
+                self.assertEqual(record['Count'], pattern)
+                self.assertEqual(record['Text'], dict(LEN=pattern, DATA=[pattern, 0, 0, 0] * 2))
+                self.assertEqual(record['Timer']['PRE'], pattern)
+
     def test_all_ones_nested_integral_records_clip_and_have_independent_storage(self):
         e=self.checked(['FLL(-1,Masks[1],100000);'],self.integral_fields)
         guard=copy.deepcopy(e.memory.read('Masks')[0])

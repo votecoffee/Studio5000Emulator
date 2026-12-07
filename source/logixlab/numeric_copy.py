@@ -283,12 +283,20 @@ def record_fields(project, dtype, layouts, depth):
         return layout
 
 
-def base_record_fields(memory, key):
+def base_record_fields(memory, key, dtype=None):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8)
+        layout = record_fields(memory.project, dtype or tag.dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout
+
+
+def record_base(memory, key, ref, scope):
+    if scope in memory.frames:
+        name = ref.split('.', 1)[0].split('[', 1)[0].strip()
+        _, root, dtype = memory.resolve(name, scope)
+        return root, base_record_fields(memory, key, dtype)
+    return [], base_record_fields(memory, key)
 
 
 def operand_size(memory, key, dtype, *, records=False):
@@ -356,16 +364,10 @@ def record_slots(value, schema, start, path=(), offset=0):
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length):
-    if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
-        return
-    layout = base_record_fields(memory, key)
-    if layout is None:
-        return
-
+def record_window(memory, key, parts, dtype, length, *, root, layout):
     selected = []
-    value = memory.values[key]
-    for path, kind, offset in record_slots(value, layout, parts):
+    value = memory.at(key, root, mutable=False)
+    for path, kind, offset in record_slots(value, layout, parts[len(root):], tuple(root)):
         if not selected:
             start = offset
         relative = offset - start
@@ -423,10 +425,10 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
-    if base_tag:
-        window = record_window(memory, key, parts, dtype, byte_length)
-        if window is not None:
-            return window
+    if base_tag and (dtype not in FORMATS or any(isinstance(part, str) for part in parts)):
+        root, layout = record_base(memory, key, ref, scope)
+        if layout is not None:
+            return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
     width = SIZES[dtype]
     count = (byte_length + width - 1) // width
     return NumericWindow(key, logical_paths(parts, candidate, count, compact=compact), dtype)
