@@ -634,6 +634,16 @@ def nested_aoi_clock_fault_fixture(root, work, words):
     bind_nested_aoi_inouts(root, ('ClockData', 'DINT', 'LabClockWords'))
 
 
+def omitted_authored_prescan_clock_fixture(root, instruction, words):
+    omitted_authored_prescan_instruction_fixture(root, instruction, separate_tail=True)
+    add_fault_dint_array(root.find('./Controller/Tags'), 'LabClockWords', words)
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='ClockData', TagType='Base', DataType='DINT',
+                  Usage='InOut', Dimensions=str(len(words)), Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabClockWords)')
+
+
 def add_stateful_recovery_tags(root, mnemonic):
     from test_ladder_alarm import SAMPLE as ALARM_SAMPLE
     from test_ladder_pid import SAMPLE as PID_SAMPLE
@@ -1930,6 +1940,83 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabClockWords'), words)
         self.assertEqual(memory.read('SpeedCommand'), 125)
         self.assertIs(engine.last_cleared_program_fault, fault)
+
+    def test_omitted_authored_prescan_clock_addresses_preserve_words_and_time(self):
+        from test_gsv_wall_clock import FIELDS, MICROSECONDS, WORDS
+
+        for opcode, expected, saved, raw, following in (
+            ('GSV', [77, *FIELDS, 88, 99], [77] * 8 + [88, 99], MICROSECONDS, ''),
+            ('SSV', [77, *FIELDS, *WORDS], [77, *FIELDS, 88, 99], MICROSECONDS + 10_000_000,
+             'GSV(WallClockTime,,CurrentValue,ClockData[8])'),
+        ):
+            with self.subTest(opcode=opcode), patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+                self.setUp()
+                work = f'{opcode}(WallClockTime,,DateTime,ClockData[Selectors[Index]])' + following
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_clock_fixture(root, work, saved))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read('LabClockWords'), saved)
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertEqual(engine.wall_time(), raw)
+                self.assertIsNone(engine.wall_clock_state.last_set_cst_us)
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabClockWords'), expected)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual(engine.wall_time(), MICROSECONDS)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_clock_preview_does_not_publish_setting_or_consume_update_interval(self):
+        from logixlab.runtime import Engine
+        from test_gsv_wall_clock import FIELDS, MICROSECONDS, WORDS
+
+        saved = [77, *FIELDS, 88, 99]
+        work = ('SSV(WallClockTime,,DateTime,ClockData[Selectors[Index]])'
+                'GSV(WallClockTime,,CurrentValue,ClockData[8])')
+        original = self.engine(mutate=lambda root: omitted_authored_prescan_clock_fixture(root, work, saved))
+        starting = copy.deepcopy(original.project.initial)
+        starting['labselectors'][1] = 1
+        raw = MICROSECONDS + 10_000_000
+        with patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+            engine = Engine(original.project, starting_values=starting, defer_prescan=True,
+                            coordinated_clock=original.coordinated_clock)
+            self.assertEqual(engine.blockers, [])
+            self.assertEqual(engine.memory.read('LabClockWords'), saved)
+            self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+            self.assertEqual(engine.wall_time(), raw)
+            self.assertIsNone(engine.wall_clock_state.last_set_cst_us)
+            self.assertIsNone(engine._wall_clock_pending)
+
+            engine.enter_run()
+            self.assertEqual(engine.memory.read('LabClockWords'), [77, *FIELDS, *WORDS])
+            self.assertEqual(engine.wall_time(), MICROSECONDS)
+
+    def test_late_authored_prescan_fault_discards_staged_clock_setting(self):
+        from test_gsv_wall_clock import FIELDS, MICROSECONDS
+
+        work = ('SSV(WallClockTime,,DateTime,ClockData[Selectors[Index]])'
+                'GSV(WallClockTime,,DateTime,ClockData[Selectors[Index]+8])')
+        saved = [77, *FIELDS, 88, 99]
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_clock_fixture(root, work, saved))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        memory.write('LabValues[0]', 12)
+        initial = copy.deepcopy((memory.values, memory.frames, engine.addons.instances))
+        clock_before = engine.wall_clock_state
+        count = engine.prescan_count
+        raw = MICROSECONDS + 10_000_000
+        with patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+            with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*modeled array/member boundary'):
+                engine.enter_run()
+            self.assertEqual(engine.wall_time(), raw)
+        self.assertEqual((memory.values, memory.frames, engine.addons.instances), initial)
+        self.assertEqual(engine.wall_clock_state, clock_before)
+        self.assertIsNone(engine._wall_clock_pending)
+        self.assertEqual(engine.prescan_count, count)
 
     def test_nested_aoi_clock_short_window_keeps_scan_rollback(self):
         for opcode in ('GSV', 'SSV'):

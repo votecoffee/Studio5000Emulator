@@ -151,6 +151,7 @@ def description():
                 message_path='Ladder Message ConnectionPath reads/writes a length-prefixed 82-byte SINT window; short live base-array sources/destinations report Type 4 Code 6/7.',
                 message_timeout='Ladder Message UnconnectedTimeout and connected ConnectionRate use DINT or TIME32 microseconds; connected TimeoutMultiplier uses SINT',
                 array_recovery='A cleared Type 4 Code 20 in a whole-project ladder scan skips the GSV write or SSV update',
+                aoi_prescan='A reached omitted GSV destination or SSV source index preserves the destination or setting and skips the rest of the authored ladder AOI invocation.',
                 ssv=True, task_inhibition=task_inhibit.description(), task_rate=task_inhibit.rate_description(),
                 task_priority=task_inhibit.priority_description(),
                 task_watchdog=task_inhibit.watchdog_description(), task_output_update=task_inhibit.output_update_description())

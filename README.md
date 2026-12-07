@@ -275,6 +275,9 @@ the rest of the AOI invocation when an omitted array or packed-bit index
 prevents selection.
 FBC and DDT check indirect CONTROL addresses in AOIs after the caller supplies
 the Inputs used to select them.
+[GSV and SSV](docs/controller-handlers.md#recover-gsv-and-ssv-array-faults)
+also skip the rest of the authored ladder AOI invocation on an omitted
+operand index. WallClockTime settings commit when prescan succeeds.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

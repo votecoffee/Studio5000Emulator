@@ -842,6 +842,12 @@ their existing rollback behavior.
 
 ## Recover GSV and SSV array faults
 
+In an authored ladder AOI Prescan routine, an omitted GSV destination or
+SSV source index skips the rest of that AOI invocation. GSV leaves the
+destination window intact, and SSV leaves the setting unchanged. Earlier
+initialization writes survive. A valid WallClockTime setting is staged
+until prescan succeeds.
+
 During a whole-project ladder scan, an out-of-bounds subscript in a GSV
 destination or an SSV source can raise Type 4 Code 20. If a fault handler
 clears the record, GSV skips the complete destination write and SSV leaves

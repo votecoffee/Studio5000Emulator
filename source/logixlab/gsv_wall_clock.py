@@ -220,7 +220,7 @@ def description():
                 dst_policy='UTC-qualified ApplyDST to SINT and DSTAdjustment to INT; read-only static software policy without clock sampling',
                 source='Host time.time_ns UTC plus committed or pending controller adjustment; independent of simulated scan time; microseconds since 1970-01-01',
                 sampling='One sample per reached GSV; separate calls may differ; no scan-wide snapshot',
-                selection='Structural preflight; false/prescan skip live indices and time sampling; reached full writes establish unknown cells',
+                selection='Structural preflight. False rungs and built-in prescan skip live indices and time sampling. Reached full writes establish unknown cells.',
                 st_for_effects='Exact complete windows for direct static references; aliases/AOI/indirect references conservatively cover their enclosing array',
                 local_time='Existing explicit source UTC policy only; no workstation local-zone or extended DST inference',
                 failures='Unavailable clock, out-of-range DT, invalid destinations and later faults roll back the whole modeled advance',

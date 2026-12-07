@@ -71,6 +71,11 @@ A later fault restores tag values, task state and the previous clock setting.
 External clock reads use committed state. Explicit ALMD ProgTime remains
 independent of this adjustment.
 
+A reached WallClockTime setter in an authored ladder AOI Prescan routine
+stages its change for subsequent instructions in that prescan. A successful
+Run transition commits it. A load preview or failed prescan discards the
+adjustment and leaves the update interval available.
+
 The adjusted clock continues advancing with host UTC. This operation changes
 emulator state; it does not set the workstation clock. Simulation milliseconds,
 timers, task release schedules and the application-lifetime monotonic CST origin

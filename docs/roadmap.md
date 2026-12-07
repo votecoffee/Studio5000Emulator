@@ -27,7 +27,9 @@ progress from earlier calls. FBC and DDT restore both CONTROL records
 if an omitted index interrupts the call. They check indirect CONTROL
 overlap at the AOI call, after the AOI receives its Inputs. DTR preserves
 its reference when a source, mask or reference index is omitted on either
-rung state.
+rung state. GSV and SSV leave the destination or setting intact on an omitted
+index. WallClockTime settings from authored ladder prescan commit with the
+prescan transaction.
 OSR and OSF also restore storage if the initial write exposes an omitted
 pulse index.
 

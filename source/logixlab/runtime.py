@@ -60,7 +60,7 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
 # These instructions leave no partial writes when an omitted index prevents selection.
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (
     frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL', 'LIM', 'MEQ', 'CMP', 'CPT',
-               'DTR', 'SIZE', 'TRN', 'CONCAT', 'MID', 'DTOS', 'STOD',
+               'DTR', 'GSV', 'SSV', 'SIZE', 'TRN', 'CONCAT', 'MID', 'DTOS', 'STOD',
                'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES', *comparisons.RELATIONS))
     | bit_transfer.INSTRUCTIONS | bit_logic.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
     | numeric_conversions.INSTRUCTIONS | string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
@@ -375,7 +375,8 @@ class Engine:
         self.memory.first_scan=True
         self.trace=[]
         try:
-            with (self.memory.track_values(rollback=preview, track_resolutions=True),
+            with (self._track_wall_clock(rollback=preview),
+                  self.memory.track_values(rollback=preview, track_resolutions=True),
                   self.addons.track_bindings(rollback=preview),
                   self._track_instruction_history(rollback=preview)):
                 self._prescan()
@@ -867,16 +868,28 @@ class Engine:
             raise ModelError('WallClockTime setting requires 15 seconds between accepted updates')
         self._wall_clock_pending = ClockAdjustment(requested-raw, elapsed)
 
+    @contextmanager
+    def _track_wall_clock(self, *, rollback=False):
+        """Stage UTC changes and retain the surrounding advance's state, if any."""
+        previous = self._wall_clock_pending
+        if previous is None:
+            self._wall_clock_pending = self.coordinated_clock.utc.state
+        try:
+            yield
+        except BaseException:
+            rollback = True
+            raise
+        finally:
+            if previous is None and not rollback:
+                self.coordinated_clock.utc.state = self._wall_clock_pending
+            if previous is None or rollback:
+                self._wall_clock_pending = previous
+
     def step(self, dt=10, *, running=False):
         if self._wall_clock_pending is not None:
             raise ModelError('Nested simulation advances cannot set controller time')
-        self._wall_clock_pending = self.coordinated_clock.utc.state
-        try:
-            result = self._step(dt, running=running)
-            self.coordinated_clock.utc.state = self._wall_clock_pending
-            return result
-        finally:
-            self._wall_clock_pending = None
+        with self._track_wall_clock():
+            return self._step(dt, running=running)
 
     def _step(self, dt=10, *, running=False):
         self.prepare_step(dt)
