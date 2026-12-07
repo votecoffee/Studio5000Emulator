@@ -385,7 +385,7 @@ and use its TO bit to cancel a request or EN_CC to control connection reuse.
 The simulated throttle admits 16
 requests at a time and retries waiting messages. The lab exercises program-local
 message controls, matching strings, and UDT records with packed BOOLs, nested
-strings, time and date values, or TIMER and COUNTER fields. It also shows
+strings, time and date values, or TIMER, COUNTER, and CONTROL fields. It also shows
 selected numeric UDT members through direct addresses or aliases.
 Either data-table operand can
 select a complete string or UDT member, including an array span, through a

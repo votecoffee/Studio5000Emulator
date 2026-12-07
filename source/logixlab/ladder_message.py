@@ -9,7 +9,7 @@ from .ethernet_counters import COUNTER_ATTRIBUTE_IDS
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
 from .identity import Identity, identity_class_attributes
 from .integer_math import CONTROLLERS
-from .model import INT_BITS, ModelError, coerce
+from .model import INT_BITS, LADDER_RECORD_TYPES, ModelError, coerce
 from .network_objects import (
     ETHERNET_LINK_ATTRIBUTES, ETHERNET_LINK_CLASS_ID, PORT_CLASS_ID, TCPIP_CLASS_ID,
     TCPIP_INTERFACE_ATTRIBUTES, ethernet_link_attributes, ethernet_link_class_attributes, ethernet_port_segment,
@@ -69,7 +69,6 @@ TIMING_ATTRIBUTES = {
 }
 ELEMENT_BYTES = {dtype: bits // 8 for dtype, bits in INT_BITS.items()}
 ELEMENT_BYTES.update(REAL=4, LREAL=8, TIME32=4, TIME=8, LTIME=8, DT=8, LDT=8)
-TIMING_RECORD_TYPES = ('TIMER', 'COUNTER')
 NAME = r'[A-Za-z_][A-Za-z_0-9]{0,39}'
 INDICES = r'[0-9]{1,6}(?:[ \t]*,[ \t]*[0-9]{1,6}){0,2}'
 SELECTOR = rf'\[({INDICES}|\*)\]'
@@ -367,7 +366,7 @@ def _string_layout(project, dtype):
 
 def _inline_layouts(project):
     layouts = {'STRING': _string_layout(project, 'STRING')}
-    for dtype in TIMING_RECORD_TYPES:
+    for dtype in LADDER_RECORD_TYPES:
         fields = project.default(dtype)
         leaves = tuple(((name,), 'BOOL' if type(value) is bool else 'DINT', None)
                        for name, value in fields.items())
@@ -405,7 +404,7 @@ def initialize(project):
                 dtype = _local_type(project, configuration)
             except TransferError:
                 dtype = ''
-            if dtype == 'STRING' or dtype in TIMING_RECORD_TYPES or dtype.casefold() in project.udts:
+            if dtype == 'STRING' or dtype in LADDER_RECORD_TYPES or dtype.casefold() in project.udts:
                 if dtype not in records:
                     if inline_records is None:
                         inline_records = _inline_layouts(project)

@@ -83,6 +83,12 @@
           <Member Name="Count" DataType="COUNTER" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageSequenceState" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Batch" DataType="DINT" Dimension="0" />
+          <Member Name="Cursor" DataType="CONTROL" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -450,6 +456,41 @@
       <Tag Name="InstructionRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="InstructionRecordSource" RemoteElement="InstructionRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendControlRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="AdvanceControlRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="ControlSequenceTable" DataType="DINT" TagType="Base" Dimensions="4">
+        <Data Format="Decorated"><Array DataType="DINT" Dimensions="4">
+          <Element Index="[0]" Value="0" /><Element Index="[1]" Value="11" /><Element Index="[2]" Value="22" /><Element Index="[3]" Value="33" />
+        </Array></Data>
+      </Tag>
+      <Tag Name="ControlSequenceOutput" DataType="DINT" TagType="Base"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+      <Tag Name="ControlRecordSource" DataType="MessageSequenceState" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageSequenceState">
+          <DataValueMember Name="Batch" DataType="DINT" Value="42" />
+          <StructureMember Name="Cursor" DataType="CONTROL">
+            <DataValueMember Name="LEN" DataType="DINT" Value="3" /><DataValueMember Name="POS" DataType="DINT" Value="1" />
+            <DataValueMember Name="EN" DataType="BOOL" Value="0" /><DataValueMember Name="EU" DataType="BOOL" Value="1" />
+            <DataValueMember Name="DN" DataType="BOOL" Value="0" /><DataValueMember Name="EM" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ER" DataType="BOOL" Value="0" /><DataValueMember Name="UL" DataType="BOOL" Value="1" />
+            <DataValueMember Name="IN" DataType="BOOL" Value="0" /><DataValueMember Name="FD" DataType="BOOL" Value="1" />
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="ControlRecordReply" DataType="MessageSequenceState" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageSequenceState">
+          <DataValueMember Name="Batch" DataType="DINT" Value="0" />
+          <StructureMember Name="Cursor" DataType="CONTROL">
+            <DataValueMember Name="LEN" DataType="DINT" Value="0" /><DataValueMember Name="POS" DataType="DINT" Value="0" />
+            <DataValueMember Name="EN" DataType="BOOL" Value="0" /><DataValueMember Name="EU" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DN" DataType="BOOL" Value="0" /><DataValueMember Name="EM" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ER" DataType="BOOL" Value="0" /><DataValueMember Name="UL" DataType="BOOL" Value="0" />
+            <DataValueMember Name="IN" DataType="BOOL" Value="0" /><DataValueMember Name="FD" DataType="BOOL" Value="0" />
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="ControlRecordMessage" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="ControlRecordSource" RemoteElement="ControlRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -635,6 +676,13 @@
               <Rung Number="42" Type="N"><Text>XIC(SendFlagRecord)MSG(FlagRecordControl);</Text></Rung>
               <Rung Number="43" Type="N"><Text>XIC(SendStatusRecord)MSG(StatusRecordControl);</Text></Rung>
               <Rung Number="44" Type="N"><Text>XIC(SendInstructionRecord)MSG(InstructionRecordControl);</Text></Rung>
+              <Rung Number="45" Type="N"><Text>XIC(SendControlRecord)MSG(ControlRecordMessage);</Text></Rung>
+              <Rung Number="46" Type="N"><Text>XIC(AdvanceControlRecord)JSR(ControlRecordStep,0);</Text></Rung>
+            </RLLContent>
+          </Routine>
+          <Routine Name="ControlRecordStep" Type="RLL">
+            <RLLContent>
+              <Rung Number="0" Type="N"><Text>SQO(ControlSequenceTable[0],16#FFFF_FFFF,ControlSequenceOutput,ControlRecordReply.Cursor,?,?);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

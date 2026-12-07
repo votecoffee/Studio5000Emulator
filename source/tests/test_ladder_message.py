@@ -2376,6 +2376,79 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
 
+    def test_received_control_record_can_resume_sequencer_at_copied_position(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendControlRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'ControlRecordMessage', EW=True, REQ_LEN=8)
+        engine.step()
+        engine.step()
+        expected = memory.read('ControlRecordSource')
+        self.assertEqual(memory.read('ControlRecordReply'), expected)
+        self.assertEqual(memory.read('ControlRecordReply.Cursor.POS'), 1)
+        self.assert_flags(engine, 'ControlRecordMessage', DN=True, ER=False, DN_LEN=8)
+
+        memory.write('AdvanceControlRecord', True)
+        engine.step()
+        self.assertEqual(memory.read('ControlRecordReply.Cursor.POS'), 2)
+        self.assertEqual(memory.read('ControlSequenceOutput'), 22)
+        self.assertEqual(memory.read('ControlRecordSource.Cursor.POS'), 1)
+        self.assertIsNone(Catalog(engine.project).for_type('MessageSequenceState'))
+
+    def test_overlapping_standalone_control_array_transfer_copies_original_records(self):
+        def configure(root):
+            tags = root.find('Controller/Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='ControlRows', TagType='Base', DataType='CONTROL', Dimensions='3')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            array = ET.SubElement(data, 'Array', DataType='CONTROL', Dimensions='3')
+            template = tags.find('Tag[@Name="ControlRecordSource"]/Data/Structure/StructureMember[@Name="Cursor"]')
+            for index in range(3):
+                record = copy.deepcopy(template)
+                record.tag = 'Structure'
+                del record.attrib['Name']
+                record.find('DataValueMember[@Name="POS"]').set('Value', str(index))
+                ET.SubElement(array, 'Element', Index=f'[{index}]').append(record)
+            config = tags.find('Tag[@Name="ControlRecordMessage"]//MessageParameters')
+            config.attrib.update(LocalElement='ControlRows[0]', RemoteElement='ControlRows[1]', RequestedLength='2')
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        before = copy.deepcopy(memory.read('ControlRows'))
+        memory.write('SendControlRecord', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('ControlRows'), [before[0], before[0], before[1]])
+        self.assert_flags(engine, 'ControlRecordMessage', DN=True, ER=False, REQ_LEN=12, DN_LEN=12)
+
+    def test_control_record_errors_preserve_destination(self):
+        for case, error in (('omitted', 0x03), ('read_only', 0x0F), ('wrong_type', 0xFC)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case == 'omitted':
+                        source = root.find('.//Tag[@Name="ControlRecordSource"]//StructureMember[@Name="Cursor"]')
+                        source.remove(source.find('DataValueMember[@Name="FD"]'))
+                    elif case == 'read_only':
+                        field = root.find('.//DataType[@Name="MessageSequenceState"]/Members/Member[@Name="Cursor"]')
+                        field.set('ExternalAccess', 'Read Only')
+                    else:
+                        config = root.find('.//Tag[@Name="ControlRecordMessage"]//MessageParameters')
+                        config.attrib.update(LocalElement='ControlRecordSource.Cursor',
+                                             RemoteElement='InstructionRecordReply.Timer')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                destination = 'InstructionRecordReply' if case == 'wrong_type' else 'ControlRecordReply'
+                before = copy.deepcopy(memory.read(destination))
+                memory.write('SendControlRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read(destination), before)
+                self.assert_flags(engine, 'ControlRecordMessage', DN=False, ER=True, ERR=error, DN_LEN=0)
+
     def test_complete_udt_copies_timer_and_counter_records_at_modeled_width(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])
