@@ -1348,6 +1348,8 @@ including records nested in qualified UDTs.
 also fill the LEN word and every backing DATA byte in standard and custom strings.
 An omitted source value marks all represented fields unknown in a qualified
 [whole-record pattern fill](docs/aggregate-fill.md#record-contents-and-selection).
+[Ladder AOI whole-record patterns](docs/aggregate-fill.md#ladder-aoi-local-and-inout-patterns)
+work with Local tags and writable InOut records.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

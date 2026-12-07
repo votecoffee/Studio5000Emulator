@@ -231,7 +231,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
         template = aggregate_template(project, dtype)
         memory.region(op.args[1], 0, scope)
         layout = None
-        if kind == 'RLL' and scope not in memory.frames and project.tags[dest_key].tag_class == 'Standard':
+        if kind == 'RLL' and project.tags[dest_key].tag_class == 'Standard':
             layout = record_fields(project, dtype, {}, 8)
         if layout:
             source_type, source = operand_spec(memory, op.args[0], scope)
@@ -294,6 +294,7 @@ def aggregate_description(project):
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
                 omitted_source='An omitted scalar source fills all represented fields of a qualified byte-layout record as unknown after resolving the source address.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
+                ladder_aoi_patterns='Qualified whole records inside ladder AOIs use the same byte patterns on Local and writable InOut operands, clipped to the selected region.',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',
                     history='Retain private solver history until ordinary INI/Run reinitialization; cleared INI resets it on the next PID invocation',

@@ -61,9 +61,21 @@ read as 1065353216. A DINT pattern of `16#1234_5678` contributes bytes
 `78 56 34 12` in order. If the record starts with two SINT fields and an INT,
 they receive `16#78`, `16#56` and `16#1234`. Dynamic lengths and sources
 are captured before the first store. The
-existing scalar-member budget and scan rollback apply. This pattern form is
-scoped to ladder routines outside AOIs. Native controller execution remains
-unverified.
+existing scalar-member budget and scan rollback apply.
+
+### Ladder AOI Local and InOut patterns
+
+Within a ladder Add-On Instruction, a qualified whole-record fill can
+repeat the byte pattern into an AOI Local or a writable InOut record.
+An InOut fill updates the caller's backing tag. A Local fill updates the
+selected instance. Length clips at the selected record array or member.
+For example, a two-element Local array with a fill starting at element 1
+receives one record even if the requested Length is larger.
+[Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
+
+A fault later in the advance restores all affected records and parameter
+bindings. This profile uses the existing ladder AOI execution and lifecycle
+rules. Native controller execution remains unverified.
 
 ### Packed flags in whole-record patterns
 

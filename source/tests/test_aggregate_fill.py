@@ -220,6 +220,49 @@ class AggregateFillTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'outside bounds'):e.step()
         self.assertEqual(self.snapshot(e),before)
 
+    @classmethod
+    def aoi_pattern_logic(cls, root):
+        cls.aoi_logic(root)
+        controller = root.find('Controller')
+        definition = controller.find('AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]')
+        E.SubElement(definition.find('Parameters'), 'Parameter', Name='Pattern', DataType='DINT',
+                     TagType='Base', Usage='Input', Required='true', Visible='true')
+        rungs = definition.findall('Routines/Routine/RLLContent/Rung/Text')
+        rungs[0].text = 'FLL(Pattern,Buffer[Position],100000);'
+        rungs[1].text = 'FLL(Pattern,LocalCells[Position],100000);'
+        tags = controller.find('Tags')
+        other = copy.deepcopy(tags.find("Tag[@Name='Records']"))
+        other.set('Name', 'OtherRecords')
+        tags.append(other)
+
+    def test_ladder_aoi_patterns_clip_bound_and_local_records_and_restore_failed_calls(self):
+        engine = self.checked(['XIC(EnabledA)FillWorker(First,Records,IndexA,3);',
+                               'XIC(EnabledB)FillWorker(Second,OtherRecords,IndexB,5);'],
+                              self.aoi_pattern_logic)
+        memory = engine.memory
+        memory.write('IndexA', 1)
+        memory.write('IndexB', 2)
+        guards = {ref: copy.deepcopy(memory.read(ref)) for ref in ('Records[0]', 'First.LocalCells[0]')}
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('IndexB', 0)
+        engine.step()
+        for ref, pattern in (('Records[1]', 3), ('Records[2]', 3), ('First.LocalCells[1]', 3),
+                             ('OtherRecords[0]', 5), ('OtherRecords[2]', 5),
+                             ('Second.LocalCells[0]', 5), ('Second.LocalCells[1]', 5)):
+            with self.subTest(ref=ref):
+                record = memory.read(ref)
+                self.assertEqual(record['Count'], pattern)
+                self.assertEqual(record['Text'], dict(LEN=pattern, DATA=[pattern, 0, 0, 0] * 2))
+                self.assertEqual(record['Timer']['PRE'], pattern)
+        self.assertEqual({ref: memory.read(ref) for ref in guards}, guards)
+        memory.write('Second.LocalCells[0].Count', 149)
+        self.assertEqual(memory.read('Second.LocalCells[1].Count'), 5)
+        self.assertEqual(memory.read('OtherRecords[0].Count'), 5)
+
     def test_all_ones_nested_integral_records_clip_and_have_independent_storage(self):
         e=self.checked(['FLL(-1,Masks[1],100000);'],self.integral_fields)
         guard=copy.deepcopy(e.memory.read('Masks')[0])
