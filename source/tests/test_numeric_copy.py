@@ -754,6 +754,81 @@ class NumericCopyTests(unittest.TestCase):
         engine.step()
         self.assertEqual(memory.read('Dst'), [71, 0x85000000, 4, 2, 99])
 
+    @staticmethod
+    def temporal_records(root):
+        controller = root.find('Controller')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='TemporalPacket', Class='User')
+        members = E.SubElement(schema, 'Members')
+        fields = (('Kind', 'DINT', '0'), ('Samples', 'TIME32', '2'), ('Elapsed', 'TIME', '0'),
+                  ('Delay', 'LTIME', '0'), ('Stamp', 'DT', '0'), ('StampNs', 'LDT', '0'), ('Tail', 'SINT', '0'))
+        for name, dtype, dimension in fields:
+            E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=dimension)
+        tags = controller.find('Tags')
+        rows = E.SubElement(tags, 'Tag', Name='TimeRows', TagType='Base', DataType='TemporalPacket', Dimensions='2')
+        data = E.SubElement(rows, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='TemporalPacket', Dimensions='2')
+        for index in range(2):
+            element = E.SubElement(array, 'Element', Index=f'[{index}]')
+            record = E.SubElement(element, 'Structure', DataType='TemporalPacket')
+            for name, dtype, dimension in fields:
+                if dimension == '2':
+                    samples = E.SubElement(record, 'ArrayMember', Name=name, DataType=dtype, Dimensions=dimension)
+                    for row in range(2):
+                        E.SubElement(samples, 'Element', Index=f'[{row}]', Value='0')
+                else:
+                    E.SubElement(record, 'DataValueMember', Name=name, DataType=dtype, Value='0')
+        E.SubElement(tags, 'Tag', Name='TimeView', TagType='Alias', AliasFor='TimeRows[1]')
+
+    @staticmethod
+    def temporal_packet_image():
+        packed = struct.pack('<iii4xqqQQb7x', 42, -311, 912, -1_234_567, 92_000_017,
+                             1767225600000001, 1767225600000000123, 37)
+        return list(struct.unpack('<56b', packed))
+
+    def test_ladder_udt_byte_copy_preserves_temporal_ticks_and_alignment(self):
+        payload = self.temporal_packet_image()
+        engine = self.checked(['CPS(Src[0],TimeView,1);', 'COP(TimeView.Kind,Dst[0],56);'],
+                              source_type='SINT', source=payload, source_dims=(56,),
+                              dest_type='SINT', dest=[99] * 57, dest_dims=(57,), mutate=self.temporal_records)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('TimeRows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('TimeRows'), [guard, {
+            'Kind': 42, 'Samples': [-311, 912], 'Elapsed': -1_234_567, 'Delay': 92_000_017,
+            'Stamp': 1767225600000001, 'StampNs': 1767225600000000123, 'Tail': 37,
+        }])
+        padding = {*range(12, 16), *range(49, 56)}
+        self.assertEqual(memory.read('Dst'), [None if i in padding else value for i, value in enumerate(payload)] + [99])
+
+    def test_ladder_temporal_copy_validates_completed_and_partial_ticks_before_writing(self):
+        payload = self.temporal_packet_image()
+        invalid = payload[:47] + [-1] + payload[48:]
+        calls = ['MOV(71,SpeedCommand);', 'CPS(Src[0],TimeView,1);']
+        bad = self.checked(calls, source_type='SINT', source=invalid, source_dims=(56,), mutate=self.temporal_records)
+        before = copy.deepcopy((bad.memory.values, bad.scan_count, bad.time_ms))
+        with self.assertRaisesRegex(ModelError, 'LDT requires exact ticks'):
+            bad.step()
+        self.assertEqual((bad.memory.values, bad.scan_count, bad.time_ms), before)
+
+        prefix = payload[:32] + [-85]
+        short = self.checked(calls, source_type='SINT', source=prefix, source_dims=(33,), mutate=self.temporal_records)
+        memory = short.memory
+        memory.values['timerows'][1]['Stamp'] = None
+        before = copy.deepcopy((memory.values, short.scan_count, short.time_ms))
+        with self.assertRaisesRegex(ModelError, 'Partial numeric-copy destination must be known'):
+            short.step()
+        self.assertEqual((memory.values, short.scan_count, short.time_ms), before)
+        memory.write('TimeView.Stamp', 0x123456789abc)
+        short.step()
+        self.assertEqual(memory.read('TimeView')['Stamp'], 0x123456789aab)
+        self.assertEqual(memory.read('TimeView')['StampNs'], 0)
+
+    def test_v35_ladder_direct_temporal_copy_operands_remain_outside_the_byte_profile(self):
+        for text in ('COP(TimeView.Stamp,Dst[0],2);', 'CPS(Src[0],TimeView.Samples[0],1);'):
+            with self.subTest(text=text):
+                engine = self.engine([text], mutate=self.temporal_records)
+                self.assertTrue(any('Time/date COP/CPS' in blocker for blocker in engine.blockers), engine.blockers)
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

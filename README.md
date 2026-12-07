@@ -1321,6 +1321,8 @@ fields propagate forward through overlapping spans, including contiguous
 records with mixed numeric types.
 [Whole numeric UDT operands](docs/numeric-copies.md#whole-numeric-udt-operands-in-ladder)
 can receive a raw byte buffer or the byte image of a different numeric UDT.
+[Time and date fields in ladder UDTs](docs/numeric-copies.md#time-and-date-fields-inside-ladder-udts)
+retain exact ticks and alignment in those byte copies.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)
 can copy LEN and all backing DATA bytes between strings and numeric buffers,
 including strings inside supported UDTs.

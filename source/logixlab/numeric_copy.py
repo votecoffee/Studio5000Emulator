@@ -9,9 +9,11 @@ from .integer_math import CONTROLLERS, dint_radix
 from .model import (CONTROL_STATUS_FLAGS, LADDER_RECORD_TYPES, ModelError, TIMER_COUNTER_STATUS_FLAGS,
                     coerce, dimensions, literal)
 from .real_math import real
+from .time_values import TYPES as TEMPORAL_TYPES
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
-SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FORMATS.items()}
+FIELD_FORMATS = {**FORMATS, 'TIME32': 'i', 'TIME': 'q', 'LTIME': 'q', 'DT': 'Q', 'LDT': 'Q'}
+SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FIELD_FORMATS.items()}
 FIELD_SIZES = {**SIZES, 'BOOL': 1}  # A packed group occupies one byte.
 MAX_BYTES=32768
 MAX_VISITS=100000
@@ -169,8 +171,8 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth):
-    if dtype in FORMATS:
+def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
+    if dtype in FORMATS or (temporal_fields and dtype in TEMPORAL_TYPES):
         return dtype
     record_type = dtype.upper()
     if record_type in LADDER_RECORD_TYPES:
@@ -189,7 +191,7 @@ def record_fields(project, dtype, layouts, depth):
     if not depth or record_type in project.aois:
         return
     name = dtype.lower()
-    cache_key = name, depth
+    cache_key = name, depth, temporal_fields
     if cache_key in layouts:
         return layouts[cache_key]
     schema = project.udts.get(name)
@@ -257,7 +259,7 @@ def record_fields(project, dtype, layouts, depth):
             size = (children.count + 7) // 8
             member_alignment = 4
         else:
-            children = record_fields(project, member_type, layouts, depth - 1)
+            children = record_fields(project, member_type, layouts, depth - 1, temporal_fields=temporal_fields)
             if children is None:
                 return
             if isinstance(children, str):
@@ -284,31 +286,31 @@ def record_fields(project, dtype, layouts, depth):
         return layout
 
 
-def base_record_fields(memory, key, dtype=None):
+def base_record_fields(memory, key, dtype=None, *, temporal_fields=False):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, dtype or tag.dtype, {}, 8)
+        layout = record_fields(memory.project, dtype or tag.dtype, {}, 8, temporal_fields=temporal_fields)
         if isinstance(layout, RecordLayout):
             return layout
 
 
-def record_base(memory, key, ref, scope):
+def record_base(memory, key, ref, scope, *, temporal_fields=False):
     if scope in memory.frames:
         name = ref.split('.', 1)[0].split('[', 1)[0].strip()
         _, root, dtype = memory.resolve(name, scope)
-        return root, base_record_fields(memory, key, dtype)
-    return [], base_record_fields(memory, key)
+        return root, base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+    return [], base_record_fields(memory, key, temporal_fields=temporal_fields)
 
 
 def operand_size(memory, key, dtype, ref, scope, *, records=False):
-    if dtype in SIZES:
+    if dtype in FORMATS:
         return SIZES[dtype]
     if records:
-        _, layout = record_base(memory, key, ref, scope)
+        _, layout = record_base(memory, key, ref, scope, temporal_fields=True)
         if layout is None:
             return
         if memory.project.tags[key].dtype.upper() != dtype:
-            layout = record_fields(memory.project, dtype, {}, 8)
+            layout = record_fields(memory.project, dtype, {}, 8, temporal_fields=True)
         if isinstance(layout, RecordLayout):
             return layout.size
 
@@ -425,12 +427,13 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
+                   temporal_fields=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag and (dtype not in FORMATS or any(isinstance(part, str) for part in parts)):
-        root, layout = record_base(memory, key, ref, scope)
+        root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
         if layout is not None:
             return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
     width = SIZES[dtype]
@@ -453,9 +456,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     requested = count * width
     limit = min(requested, MAX_BYTES + 1)
     source = numeric_window(memory, op.args[0], scope, limit, base_tag=ladder,
-                            compact=st == dt)
+                            compact=st == dt, temporal_fields=ladder)
     dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=ladder,
-                          compact=st == dt)
+                          compact=st == dt, temporal_fields=ladder)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -477,12 +480,12 @@ def encode(value,dtype,*,allow_nonfinite=False):
         value=coerce(value,dtype)
     elif type(value) is not int:raise ModelError('Numeric-copy source must be a known integer')
     else:value=coerce(value,dtype)
-    try:return struct.pack('<'+FORMATS[dtype],value)
+    try:return struct.pack('<'+FIELD_FORMATS[dtype],value)
     except (struct.error,OverflowError) as error:raise ModelError('Numeric-copy source value cannot be encoded') from error
 
 
 def decode(raw,dtype,*,allow_nonfinite=False):
-    value=struct.unpack('<'+FORMATS[dtype],raw)[0]
+    value=struct.unpack('<'+FIELD_FORMATS[dtype],raw)[0]
     if allow_nonfinite and dtype in ('REAL', 'LREAL') and not math.isfinite(value):
         if dtype == 'REAL' and math.isnan(value):
             # Store the original sign and fraction in the host binary64 NaN.
@@ -491,7 +494,11 @@ def decode(raw,dtype,*,allow_nonfinite=False):
             fraction = (image & 0x007fffff) << 29
             value = struct.unpack('<d', (sign | 0x7ff0000000000000 | fraction).to_bytes(8, 'little'))[0]
         return value
-    return real(value) if dtype=='REAL' else coerce(value,'LREAL') if dtype=='LREAL' else value
+    if dtype == 'REAL':
+        return real(value)
+    if dtype == 'LREAL' or dtype in TEMPORAL_TYPES:
+        return coerce(value, dtype)
+    return value
 
 
 def read_packed_bool_byte(memory, key, group):
@@ -659,6 +666,7 @@ def description(project):
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 ladder_aoi_spans='Ladder byte windows clip separately to each bound AOI Local or InOut record or array.',
+                temporal_record_fields='Qualified ladder UDT spans carry TIME32, TIME, LTIME, DT and LDT field bytes with exact tick range checks.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
                 packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',

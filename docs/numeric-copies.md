@@ -161,6 +161,22 @@ The backing layout can contain supported numeric fields, nested UDTs and
 unknown-byte and rollback rules above apply. [Matching whole-record copies](aggregate-copies.md) use the logical
 record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
+### Time and date fields inside ladder UDTs
+
+A qualified ladder copy can carry TIME32, TIME, LTIME, DT and LDT fields
+inside an explicit UDT. TIME32 occupies four bytes. The other four types
+occupy eight bytes on eight-byte boundaries. Copies preserve exact stored
+ticks and their units, including the microsecond precision of DT and the
+nanosecond precision of LDT.
+[Rockwell time and date storage widths](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/time-and-date-data-types.html),
+[5580 UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22).
+
+The copy starts at a qualified whole record or numeric member. The v35
+operand table still governs direct operands. Raw writes validate the
+resulting tick range for each time or date field. A partial field update
+retains its remaining bytes and requires those bytes to be known. An
+invalid result faults and rolls back the advance.
+
 ## Whole string operands in ladder
 
 Ladder COP and CPS can copy between a numeric buffer and a whole standard
