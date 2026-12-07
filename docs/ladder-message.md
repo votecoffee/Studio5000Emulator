@@ -114,6 +114,12 @@ copies 2.5 and -7.25 from the program-scoped Samples array into RealReadback.
 The write copies the exact LINT value 9007199254740993 into the program-scoped
 WideTarget tag. Look for RealReadControl.DN and WideWriteControl.DN in Tag Watch.
 
+Set SendExtendedNumeric to 1 and step three times. DoubleReadControl reads
+1.0000000000000002 and negative zero into DoubleReply[1] and DoubleReply[2].
+DoubleReply[0] stays at -99.0. UnsignedWriteControl copies the maximum ULINT
+value, 18446744073709551615, into UnsignedReply. The controls report eight
+and four words in DN_LEN, respectively.
+
 Set SendGridRead to 1 and step three times to read three DINTs across a
 row boundary. GridReadback[0,2], GridReadback[1,0] and GridReadback[1,1]
 receive 30, 40 and 50 from the program-scoped Grid. The adjacent -1
@@ -424,7 +430,11 @@ for native Audit Value and Changes to Detect behavior.
   errors. Unknown active bytes or an excessive count still fault the scan.
   SSV can store an unsupported route for readback. MSG reports its path error
   if triggered. Native short-buffer behavior remains unverified.
-- Numeric Data Table endpoints must use matching SINT, INT, DINT, LINT, or finite REAL types.
+- Numeric Data Table endpoints must use matching SINT, INT, DINT, LINT,
+  USINT, UINT, UDINT, ULINT, REAL, or LREAL types. The emulator copies
+  unsigned integers and finite floating-point values at their stored
+  precision. Omitted values and nonfinite floating-point sources reject
+  the entire request before any write.
   They can name scalar tags or spans of 1 to 32,767 elements in arrays with
   up to three dimensions. Each in-process Data Table request can transfer
   up to 32,768 modeled bytes. A two- or three-dimensional start must specify every
@@ -584,6 +594,7 @@ saved data. The native Message object inventory is separate.
 - [Rockwell GSV and SSV classes inside Add-On Instructions](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/add-on-instructions/using-an-add-on-instruction/use-gsv-and-ssv-instructions-inside-add-on-instruc.html)
 - [Rockwell communication paths](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/specify-the-communication-details.html)
 - [Rockwell message configuration and program-scoped addressing](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/studio-5000-logix-designer/configuring-message-instructions.html)
+- [Rockwell ControlLogix 5580 elementary data types](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/elementary-data-types.html)
 - [Rockwell CIP data table types](https://literature.rockwellautomation.com/idc/groups/literature/documents/um/2080-um002_-en-e.pdf)
 - [Rockwell CIP Read Tag and Write Tag services](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm020_-en-p.pdf)
 - [Rockwell array index configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm012_-en-p.pdf)

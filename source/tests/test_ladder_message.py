@@ -1999,6 +1999,62 @@ class MessageTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('RealReadback'), [0.0, 0.0, 0.0])
                 self.assert_flags(engine, 'RealReadControl', DN=False, ER=True, ERR=expected, DN_LEN=0)
 
+    def test_extended_numeric_sample_preserves_double_bits_and_exact_unsigned_value(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendExtendedNumeric', True)
+        engine.step()
+        self.assert_flags(engine, 'DoubleReadControl', EW=True, REQ_LEN=8)
+        self.assert_flags(engine, 'UnsignedWriteControl', EW=True, REQ_LEN=4)
+        engine.step()
+        engine.step()
+        reply = memory.read('DoubleReply')
+        self.assertEqual(struct.pack('<3d', *reply), struct.pack('<3d', -99.0, 1.0000000000000002, -0.0))
+        self.assertEqual(memory.read('UnsignedReply'), (1 << 64) - 1)
+        self.assert_flags(engine, 'DoubleReadControl', DN=True, ER=False, DN_LEN=8)
+        self.assert_flags(engine, 'UnsignedWriteControl', DN=True, ER=False, DN_LEN=4)
+
+    def test_extended_numeric_errors_preserve_the_entire_destination(self):
+        def configure(root):
+            source = root.find('.//Tag[@Name="DoubleSource"]/Data/Array')
+            source.remove(source.find('Element[@Index="[1]"]'))
+            write = root.find('.//Tag[@Name="UnsignedWriteControl"]//MessageParameters')
+            write.set('RemoteElement', 'WideSource')
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendExtendedNumeric', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('DoubleReply'), [-99.0, -99.0, -99.0])
+        self.assertEqual(memory.read('WideSource'), 9007199254740993)
+        self.assert_flags(engine, 'DoubleReadControl', DN=False, ER=True, ERR=0x03, DN_LEN=0)
+        self.assert_flags(engine, 'UnsignedWriteControl', DN=False, ER=True, ERR=0xFC, DN_LEN=0)
+
+    def test_unsigned_array_spans_report_modeled_element_widths(self):
+        for dtype, maximum, words in (('USINT', 255, 2), ('UINT', 65535, 3), ('UDINT', 4294967295, 6)):
+            with self.subTest(dtype=dtype):
+                def configure(root):
+                    large_message_arrays(root, dtype=dtype, count=3, size=4, saved=False)
+                    tags = root.find('Controller/Tags')
+                    for name, values in (
+                        ('LongMessageSource', [0, maximum, maximum - 1, 1]),
+                        ('LongMessageReply', [7, 0, 0, 0]),
+                    ):
+                        data = tags.find(f'Tag[@Name="{name}"]/Data/Array')
+                        for index, value in enumerate(values):
+                            ET.SubElement(data, 'Element', Index=f'[{index}]', Value=str(value))
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('SendRead', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(engine.memory.read('LongMessageReply'), [7, maximum, maximum - 1, 1])
+                self.assert_flags(engine, 'ReadControl', DN=True, ER=False, REQ_LEN=words, DN_LEN=words)
+
     def test_odd_sint_transfer_reports_whole_words(self):
         def configure(root):
             control = root.find('.//Tag[@Name="RealReadControl"]//MessageParameters')

@@ -160,6 +160,25 @@
       <Tag Name="WideWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="WideSource" RemoteElement="Program:MainProgram.WideTarget" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendExtendedNumeric" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="DoubleSource" DataType="LREAL" TagType="Base" Dimensions="2">
+        <Data Format="Decorated"><Array DataType="LREAL" Dimensions="2">
+          <Element Index="[0]" Value="1.0000000000000002" /><Element Index="[1]" Value="-0.0" />
+        </Array></Data>
+      </Tag>
+      <Tag Name="DoubleReply" DataType="LREAL" TagType="Base" Dimensions="3">
+        <Data Format="Decorated"><Array DataType="LREAL" Dimensions="3">
+          <Element Index="[0]" Value="-99.0" /><Element Index="[1]" Value="-99.0" /><Element Index="[2]" Value="-99.0" />
+        </Array></Data>
+      </Tag>
+      <Tag Name="UnsignedSource" DataType="ULINT" TagType="Base"><Data Format="Decorated"><DataValue DataType="ULINT" Value="18446744073709551615" /></Data></Tag>
+      <Tag Name="UnsignedReply" DataType="ULINT" TagType="Base"><Data Format="Decorated"><DataValue DataType="ULINT" Value="0" /></Data></Tag>
+      <Tag Name="DoubleReadControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="DoubleReply[1]" RemoteElement="DoubleSource[0]" RequestedLength="2" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
+      <Tag Name="UnsignedWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="UnsignedSource" RemoteElement="UnsignedReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -334,6 +353,8 @@
               <Rung Number="33" Type="N"><Text>XIC(SendLinkRead)MSG(LinkReadControl);</Text></Rung>
               <Rung Number="34" Type="N"><Text>XIC(SendChangeRead)MSG(ChangeAuditControl);</Text></Rung>
               <Rung Number="35" Type="N"><Text>XIC(SendChangeRead)MSG(ChangeMaskControl);</Text></Rung>
+              <Rung Number="36" Type="N"><Text>XIC(SendExtendedNumeric)MSG(DoubleReadControl);</Text></Rung>
+              <Rung Number="37" Type="N"><Text>XIC(SendExtendedNumeric)MSG(UnsignedWriteControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

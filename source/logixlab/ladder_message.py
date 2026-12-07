@@ -9,7 +9,7 @@ from .ethernet_counters import COUNTER_ATTRIBUTE_IDS
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
 from .identity import Identity, identity_class_attributes
 from .integer_math import CONTROLLERS
-from .model import ModelError, coerce
+from .model import INT_BITS, ModelError, coerce
 from .network_objects import (
     ETHERNET_LINK_ATTRIBUTES, ETHERNET_LINK_CLASS_ID, PORT_CLASS_ID, TCPIP_CLASS_ID,
     TCPIP_INTERFACE_ATTRIBUTES, ethernet_link_attributes, ethernet_link_class_attributes, ethernet_port_segment,
@@ -67,7 +67,8 @@ TIMING_ATTRIBUTES = {
     'connectionrate': ('ConnectionRate', ('DINT', 'TIME32')),
     'timeoutmultiplier': ('TimeoutMultiplier', ('SINT',)),
 }
-ELEMENT_BYTES = {'SINT': 1, 'INT': 2, 'DINT': 4, 'LINT': 8, 'REAL': 4}
+ELEMENT_BYTES = {dtype: bits // 8 for dtype, bits in INT_BITS.items()}
+ELEMENT_BYTES.update(REAL=4, LREAL=8)
 NAME = r'[A-Za-z_][A-Za-z_0-9]{0,39}'
 INDICES = r'[0-9]{1,6}(?:[ \t]*,[ \t]*[0-9]{1,6}){0,2}'
 SELECTOR = rf'\[({INDICES}|\*)\]'
@@ -896,7 +897,7 @@ def execute(engine, op, power, scope):
 
 
 def _known_scalar(value, dtype):
-    if dtype == 'REAL':
+    if dtype in ('REAL', 'LREAL'):
         return type(value) is float and math.isfinite(value)
     if dtype == 'BOOL':
         return type(value) is bool
