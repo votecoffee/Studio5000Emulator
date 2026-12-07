@@ -171,7 +171,9 @@ class AggregateCopyTests(unittest.TestCase):
 
     def test_structural_errors_constants_and_excluded_schemas_stay_blocked(self):
         for instruction in ('COP', 'CPS'):
-            for args in ('Records[99],CopyRecords[0],0', 'Records[0],CopyRecords[0],100001', 'Records[0],CopyRecords[0],-1', 'Records[0],CopyRecords[0],1.0', 'Records[0],CopyTimers[0],1', 'Records[0],CopyRecords[0],StartPB', 'Records[0],CopyRecords[0],Records[0].Wide'):
+            for args in ('Records[99],CopyRecords[0],0', 'Records[0],CopyRecords[0],100001',
+                         'Records[0],CopyRecords[0],-1', 'Records[0],CopyRecords[0],1.0',
+                         'Records[0],CopyRecords[0],StartPB', 'Records[0],CopyRecords[0],Records[0].Wide'):
                 self.assertTrue(self.engine([f'AFI(){instruction}({args});']).blockers, args)
         def constant(root):root.find('./Controller/Tags/Tag[@Name="CopyRecords"]').set('Constant', 'true')
         self.assertTrue(self.engine(['AFI()COP(Records[0],CopyRecords[0],1);'], constant).blockers)
@@ -181,6 +183,14 @@ class AggregateCopyTests(unittest.TestCase):
         self.assertTrue(self.engine(['AFI()COP(Records[SourceIndex],CopyRecords[Index],Lengths[0]);'], older).blockers)
         report = self.checked(['AFI()COP(Records[0],CopyRecords[0],1);']).report()['aggregate_copy']
         self.assertTrue(report['available']); self.assertFalse(report['native_runtime_parity'])
+
+    def test_mixed_ladder_copy_qualifies_the_record_containing_control(self):
+        engine = self.checked(['COP(Records[0],CopyTimers[0],1);'])
+        engine.memory.write('Records[0].Count', 11)
+        engine.memory.write('Records[0].Measure', 1.0)
+        engine.step()
+        self.assertEqual(engine.memory.read('CopyTimers[0]'),
+                         dict(PRE=11, ACC=0x3f800000, EN=None, TT=None, DN=None))
 
 
 if __name__ == '__main__':unittest.main()

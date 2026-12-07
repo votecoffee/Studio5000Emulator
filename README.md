@@ -1335,6 +1335,8 @@ successive records from the first record.
 [Ladder TIMER and COUNTER byte copies](docs/numeric-copies.md#ladder-timer-and-counter-byte-copies)
 transfer PRE, ACC and modeled status bits between numeric buffers and
 12-byte records, including records inside UDTs.
+[Ladder CONTROL byte copies](docs/numeric-copies.md#ladder-control-byte-copies)
+also transfer LEN, POS and status flags used by sequencer and queue logic.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

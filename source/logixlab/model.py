@@ -405,6 +405,7 @@ TIMER_COUNTER_STATUS_FLAGS = {
     'TIMER': ('EN', 'TT', 'DN'),
     'COUNTER': ('CU', 'CD', 'DN', 'OV', 'UN'),
 }
+CONTROL_STATUS_FLAGS = ('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD')
 
 
 def validate_local_bit_alias(schema, member):

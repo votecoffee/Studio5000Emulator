@@ -693,6 +693,67 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('TimerRows[1]'), dict(PRE=431, ACC=12, EN=True, TT=False, DN=False))
         self.assertEqual(memory.read('Dst'), [0x80000000, 431, 12])
 
+    @staticmethod
+    def control_records(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        rows = E.SubElement(tags, 'Tag', Name='ControlRows', TagType='Base', DataType='CONTROL', Dimensions='3')
+        data = E.SubElement(rows, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='CONTROL', Dimensions='3')
+        for index in range(3):
+            E.SubElement(array, 'Element', Index=f'[{index}]').append(basic_record('CONTROL', index + 3))
+        E.SubElement(tags, 'Tag', Name='ControlView', TagType='Alias', AliasFor='ControlRows[1]')
+
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='QueuePacket', Class='User')
+        members = E.SubElement(schema, 'Members')
+        packet = E.SubElement(tags, 'Tag', Name='Packet', TagType='Base', DataType='QueuePacket')
+        storage = E.SubElement(E.SubElement(packet, 'Data', Format='Decorated'), 'Structure', DataType='QueuePacket')
+        for field, dtype in (('Header', 'DINT'), ('QueueState', 'CONTROL'), ('Guard', 'DINT')):
+            E.SubElement(members, 'Member', Name=field, DataType=dtype, Dimension='0')
+            if dtype == 'CONTROL':
+                storage.append(basic_record(dtype, 0, member=field))
+            else:
+                E.SubElement(storage, 'DataValueMember', Name=field, DataType=dtype, Value='99')
+        tag(tags, 'QueueData', 'DINT', [11, 22, 33, 999], dims=(4,))
+        tag(tags, 'Popped', 'DINT', -1)
+
+    def test_ladder_control_roundtrip_maps_status_flags_and_signed_numbers(self):
+        engine = self.checked(['CPS(Src[0],ControlView,1);', 'COP(ControlView,Dst[0],3);'],
+                              source_type='UDINT', source=[0xa5010203, 40, 0xfffffffd],
+                              dest_type='UDINT', dest=[99] * 4, dest_dims=(4,), mutate=self.control_records)
+        memory = engine.memory
+        before = copy.deepcopy(memory.read('ControlRows'))
+        engine.step()
+        expected = dict(LEN=40, POS=-3, EN=True, EU=False, DN=True, EM=False,
+                        ER=False, UL=True, IN=False, FD=True)
+        self.assertEqual(memory.read('ControlRows'), [before[0], expected, before[2]])
+        self.assertEqual(memory.read('Dst'), [0xa5000000, 40, 0xfffffffd, 99])
+
+    def test_ladder_control_copy_supplies_the_live_fifo_cursor_and_status(self):
+        engine = self.checked(['CPS(Src[0],Packet.Header,4);',
+                               'FFU(QueueData[0],Popped,Packet.QueueState,?,?);',
+                               'COP(Packet.Header,Dst[0],5);'],
+                              source_type='UDINT', source=[42, 0x07010203, 3, 2], source_dims=(4,),
+                              dest_type='UDINT', dest=[99] * 6, dest_dims=(6,), mutate=self.control_records)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Popped'), 11)
+        self.assertEqual(memory.read('QueueData'), [22, 33, 0, 999])
+        self.assertEqual(memory.read('Dst'), [42, 0x47000000, 3, 1, 99, 99])
+
+    def test_ladder_control_pos_read_crosses_the_next_record_and_rolls_back_on_omitted_flag(self):
+        engine = self.checked(['MOV(71,ControlRows[0].POS);', 'COP(ControlRows[0].POS,Dst[0],4);'],
+                              dest_type='UDINT', dest=[99] * 5, dest_dims=(5,), mutate=self.control_records)
+        memory = engine.memory
+        memory.values['controlrows'][1]['FD'] = None
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('ControlView.FD', True)
+        engine.step()
+        self.assertEqual(memory.read('Dst'), [71, 0x85000000, 4, 2, 99])
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

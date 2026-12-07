@@ -6,7 +6,8 @@ import re
 import struct
 from typing import NamedTuple
 from .integer_math import CONTROLLERS, dint_radix
-from .model import ModelError, TIMER_COUNTER_STATUS_FLAGS, coerce, dimensions, literal
+from .model import (CONTROL_STATUS_FLAGS, LADDER_RECORD_TYPES, ModelError, TIMER_COUNTER_STATUS_FLAGS,
+                    coerce, dimensions, literal)
 from .real_math import real
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
@@ -170,18 +171,21 @@ def location(memory,ref,scope,*,writable=False):
 def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
     if dtype in FORMATS:
         return dtype
-    if byte_copy and dtype.upper() in TIMER_COUNTER_STATUS_FLAGS:
-        flags = TIMER_COUNTER_STATUS_FLAGS[dtype.upper()]
+    record_type = dtype.upper()
+    if byte_copy and record_type in LADDER_RECORD_TYPES:
+        flags = TIMER_COUNTER_STATUS_FLAGS.get(record_type, CONTROL_STATUS_FLAGS)
+        first, second = ('LEN', 'POS') if record_type == 'CONTROL' else ('PRE', 'ACC')
         # The model exposes the high status bits and two signed DINT fields.
         # Lower status bits are zero on read and have no writable tag storage.
         fields = {flag: (3, PackedBoolBit(7 - index)) for index, flag in enumerate(flags)}
-        fields.update(PRE=(4, 'DINT'), ACC=(8, 'DINT'))
+        fields[first] = 4, 'DINT'
+        fields[second] = 8, 'DINT'
         return RecordLayout(fields, 12, 4, False, zero_prefix=3)
-    if dtype.upper() == 'STRING' and byte_copy:
+    if record_type == 'STRING' and byte_copy:
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
         return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
-    if not depth or dtype.upper() in project.aois:
+    if not depth or record_type in project.aois:
         return
     name = dtype.lower()
     cache_key = name, depth, byte_copy
@@ -654,6 +658,7 @@ def description(project):
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
                 packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',
                 timer_counter_operands='Ladder byte copies span 12-byte TIMER and COUNTER records, including modeled status bits, PRE and ACC. Internal timer history is independent.',
+                control_operands='Ladder byte copies span 12-byte CONTROL records, including EN through FD, LEN and POS.',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

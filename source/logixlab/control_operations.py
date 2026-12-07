@@ -6,13 +6,13 @@ Length/position pseudo-operands use saved LEN/POS, never per-scan initialization
 import re
 from struct import iter_unpack
 
-from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownArrayIndexError,
+from .model import (ArrayBoundsError, BlockExtentError, CONTROL_STATUS_FLAGS, ModelError, UnknownArrayIndexError,
                     UnknownBitIndexError, UnknownValueError, coerce, literal, split_indices)
 from .integer_math import CONTROLLERS, dint_radix
 from .numeric_copy import reference_inside_record
 from . import fifo_values
 
-FLAGS = ('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD')
+FLAGS = CONTROL_STATUS_FLAGS
 INSTRUCTIONS = frozenset(('BSL', 'BSR', 'FFL', 'FFU', 'LFL', 'LFU'))
 NUMERIC = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 MAX_ELEMENTS = 4096

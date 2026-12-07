@@ -271,6 +271,21 @@ Matching whole records still follow [logical record copy rules](aggregate-copies
 Timer execution history stays with the destination timer. Native private
 status bits and timer-clock transfer remain unverified.
 
+## Ladder CONTROL byte copies
+
+CONTROL records occupy 12 bytes in a ladder byte span. The leading word
+maps EN, EU, DN, EM, ER, UL, IN and FD to bits 31 through 24. LEN and POS
+are signed DINTs at byte offsets 4 and 8. The model reads the low 24 status
+bits as zero and discards writes to them.
+[Rockwell CONTROL layout reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm085_-en-p.pdf#page=34).
+
+Copies accept whole CONTROL operands, selected array elements and records
+inside qualified UDTs. A copy that starts at LEN or POS can continue into the
+next record within the same base tag. A reached control instruction reads the
+copied fields through its normal scan behavior. For example, an FFU after a
+copy consumes the new LEN, POS and EU values from that scan. Omitted flags
+use the same rules as TIMER and COUNTER.
+
 ## Operand selection
 
 Numeric COP/CPS preflight validates declared types, reference shapes, destination
