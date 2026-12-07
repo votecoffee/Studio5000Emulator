@@ -18,11 +18,17 @@ The faceplate shows the bound MESSAGE tag below the authored operand.
 Select the instruction to see the live queue bits, transfer length and
 hexadecimal error codes for that instance.
 
+Use the same InOut as the Message instance in ladder GSV and SSV to read
+or set ConnectionPath, UnconnectedTimeout, ConnectionRate, or
+TimeoutMultiplier. ConnectionRate and TimeoutMultiplier require a connected
+control. A later GSV or MSG in the same call sees changes made by SSV.
+A request already queued keeps its captured route and timing. If the advance
+faults, attribute changes, readbacks, and queue changes roll back together.
+
 A MSG in the AOI's Logic routine resets its bound control during built-in
-prescan. If an authored
-Prescan routine queues a request, a successful Run transition retains it
-for service on the next normal advance. Load previews and failed prescans
-discard their staged requests.
+prescan. If an authored Prescan routine queues a request, a successful Run
+transition retains it for service on the next normal advance. Load previews
+and failed prescans discard their staged requests.
 
 ## Try it
 
@@ -522,6 +528,7 @@ saved data. The native Message object inventory is separate.
 - [Rockwell connected message timeout formula and units](https://www.rockwellautomation.com/content/dam/rockwell-automation/sites/downloads/pdf/developerguide.pdf)
 - [Rockwell MESSAGE tag scope](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/work-with-tags/enter-an-msg-tag.html)
 - [Rockwell Message timing attributes](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/input-output-instructions/access-the-message-object.html)
+- [Rockwell GSV and SSV classes inside Add-On Instructions](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/add-on-instructions/using-an-add-on-instruction/use-gsv-and-ssv-instructions-inside-add-on-instruc.html)
 - [Rockwell communication paths](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/specify-the-communication-details.html)
 - [Rockwell message configuration and program-scoped addressing](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/studio-5000-logix-designer/configuring-message-instructions.html)
 - [Rockwell CIP data table types](https://literature.rockwellautomation.com/idc/groups/literature/documents/um/2080-um002_-en-e.pdf)

@@ -697,8 +697,8 @@ def _execute_path_attribute(memory, op, scope, control):
 def validate_attribute(engine, op, scope, kind):
     attribute = op.args[2].casefold()
     memory = engine.memory
-    if kind != 'RLL' or engine.mode != 'project' or scope in memory.frames:
-        raise ModelError(f'Message {op.args[2]} requires a whole-project ladder scan outside AOIs')
+    if kind != 'RLL' or engine.mode != 'project':
+        raise ModelError(f'Message {op.args[2]} requires a whole-project ladder scan')
     control = _control_key(engine, op.args[1], scope, op.name)
     previous = memory.structural
     memory.structural = True

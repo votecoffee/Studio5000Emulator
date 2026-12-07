@@ -375,7 +375,8 @@ optional per-control caching. **Message lab** shows message status in
 the ladder viewer, runtime target and index changes, exact LINT writes,
 multidimensional array transfers and simulated timeouts with ladder-controlled retries.
 Ladder GSV and SSV can read and set the length-prefixed ConnectionPath,
-setup timeout, connected packet rate and response timeout multiplier. A short
+setup timeout, connected packet rate and response timeout multiplier,
+including through a ladder AOI's MESSAGE InOut. A short
 live ConnectionPath array window reports Type 4 Code 6 on SSV or Code 7 on GSV. Ladder can copy the packed FLAGS word
 and use its TO bit to cancel a request or EN_CC to control connection reuse.
 The simulated throttle admits 16

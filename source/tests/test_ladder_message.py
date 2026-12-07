@@ -73,6 +73,38 @@ def message_aoi_fixture(root, *, control='ReadControl', local=False, queue_on_ru
     rung.text = f'XIC({trigger})LabReadMessage(ReadMessageInstance,{control});'
 
 
+def message_attributes_aoi_fixture(root, *, local=False):
+    control = 'LocalReadControl' if local else 'CachedReadControl'
+    message_aoi_fixture(root, control=control, local=local)
+    config = root.find(f'.//Tag[@Name="{control}"]//MessageParameters')
+    config.set('ConnectedFlag', '1')
+    definition = root.find('.//AddOnInstructionDefinition[@Name="LabReadMessage"]')
+    logic = definition.find('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
+    parameters = definition.find('Parameters')
+    args = []
+    calls = []
+    for attribute, source, destination in (
+        ('UnconnectedTimeout', 'ReadTimeoutUs', 'ReadTimeoutEcho'),
+        ('ConnectionRate', 'ConnectedRateUs', 'ConnectedRateEcho'),
+        ('TimeoutMultiplier', 'ConnectedMultiplier', 'ConnectedMultiplierEcho'),
+        ('ConnectionPath', 'MessagePathBuffer', 'MessagePathEcho'),
+    ):
+        for suffix, tag_name in (('Source', source), ('Echo', destination)):
+            tag = root.find(f'./Controller/Tags/Tag[@Name="{tag_name}"]')
+            parameter = ET.SubElement(parameters, 'Parameter', Name=attribute + suffix,
+                                      DataType=tag.get('DataType'), Usage='InOut',
+                                      Required='true', Visible='true')
+            if tag.get('Dimensions'):
+                parameter.set('Dimensions', tag.get('Dimensions'))
+            args.append(tag_name)
+        calls.append(f'SSV(Message,Control,{attribute},{attribute}Source)')
+        calls.append(f'GSV(Message,Control,{attribute},{attribute}Echo)')
+    logic.text = ''.join(calls) + 'MSG(Control);'
+    call = root.find('.//Routine[@Name="Main"]/RLLContent/'
+                     f'Rung[@Number="{13 if local else 1}"]/Text')
+    call.text = call.text.replace(');', ',' + ','.join(args) + ');')
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -150,6 +182,73 @@ class MessageTests(unittest.TestCase):
                 self.assert_flags(engine, address, EN=False, EW=False, ST=False, DN=True, ER=False)
                 self.assertEqual(memory.read(result), completed)
                 self.assertNotIn(address.lower(), engine._messages)
+
+    def test_aoi_message_attributes_update_bound_control_before_queuing(self):
+        for local, address, trigger, destination in (
+            (False, 'CachedReadControl', 'SendRead', 'ConnectedValue'),
+            (True, 'Program:MainProgram.LocalReadControl', 'SendLocalMessages',
+             'Program:MainProgram.LocalInbox[1]'),
+        ):
+            with self.subTest(control=address):
+                engine = self.engine(lambda root: message_attributes_aoi_fixture(root, local=local))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('ReadTimeoutUs', 123456)
+                memory.write('ConnectedRateUs', 2500)
+                memory.write('ConnectedMultiplier', 2)
+                engine.step()
+                self.assertEqual(memory.read('ReadTimeoutEcho', allow_time=True), 0)
+                self.assertEqual(memory.read('MessagePathEcho[81]'), 9)
+                self.assertFalse(engine._messages)
+
+                memory.write(trigger, True)
+                engine.step()
+                self.assert_flags(engine, address, EN=True, EW=True, ST=False, ER=False)
+                for echo, value in (('ReadTimeoutEcho', 123456), ('ConnectedRateEcho', 2500),
+                                    ('ConnectedMultiplierEcho', 2)):
+                    self.assertEqual(memory.read(echo, allow_time=True), value)
+                self.assertEqual(memory.read('MessagePathEcho'), [2, 0, 1, 0] + [0] * 78)
+                self.assertEqual(memory.read('ReadControl.UnconnectedTimeout'), 30_000_000)
+                self.assertEqual(memory.read(address + '.Path.LEN'), 2)
+                self.assertEqual(memory.read(address + '.Path.DATA[0]'), 1)
+
+                memory.write(trigger, False)
+                memory.write('ConnectedMultiplier', 0)
+                for _ in range(3):
+                    engine.step()
+                self.assert_flags(engine, address, EN=False, EW=False, ST=False, DN=True, ER=False)
+                self.assertEqual(memory.read(destination), 17)
+                self.assertEqual(memory.read(address + '.TimeoutMultiplier'), 2)
+
+    def test_aoi_message_attributes_roll_back_with_later_fault(self):
+        def configure(root):
+            message_attributes_aoi_fixture(root)
+            content = root.find('.//Routine[@Name="Main"]/RLLContent')
+            rung = ET.SubElement(content, 'Rung', Number='100', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(CancelRead)CPT(ReadValue,1/0);'
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendRead', True)
+        memory.write('CancelRead', True)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertFalse(engine._messages)
+        memory.write('CancelRead', False)
+        engine.step()
+        self.assertEqual(memory.read('ReadTimeoutEcho', allow_time=True), 10000)
+        self.assert_flags(engine, 'CachedReadControl', EN=True, EW=True, ER=False)
+
+    def test_aoi_message_connected_attributes_reject_unconnected_control(self):
+        def configure(root):
+            message_attributes_aoi_fixture(root, local=True)
+            root.find('.//Tag[@Name="LocalReadControl"]//MessageParameters').set('ConnectedFlag', '0')
+
+        self.assertTrue(any('ConnectionRate requires a configured connected MESSAGE' in item
+                            for item in self.engine(configure).blockers))
 
     def test_nested_aoi_message_keeps_the_calling_program_scope(self):
         def nested(root):
