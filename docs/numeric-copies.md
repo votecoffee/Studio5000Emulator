@@ -129,9 +129,13 @@ incoming bytes retains the unwritten bytes from the destination.
 [Rockwell UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
 
 Matching complete slots at the same relative offsets in padded windows copy
-in forward order. Copies between different layouts capture the source byte
-image before storing any destination fields. ST and ladder AOIs use logical
-selection. Native handling of padding bytes and synchronization remain unverified.
+in forward order. This also applies to contiguous mixed-type spans within
+one base tag when each slot has a matching declared type. For instance,
+copying from the first DINT member of one record to the same member of the
+next record can replicate a seed containing DINT, REAL and ULINT fields.
+Copies between different layouts capture the source byte image before
+storing any destination fields. ST and ladder AOIs use logical selection.
+Native handling of padding bytes and synchronization remain unverified.
 
 Length times the width of the starting destination element determines the
 requested bytes. Each subsequent field contributes its own width to the

@@ -966,6 +966,53 @@ class NumericCopyTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('Dst'), [111, 122, 133, 0x43100000, 0x431b0000, 166])
 
+    @staticmethod
+    def contiguous_numeric_records(root):
+        controller = root.find('Controller')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='NumericRow', Class='User')
+        members = E.SubElement(schema, 'Members')
+        fields = (('Header', 'DINT'), ('Reading', 'REAL'), ('Token', 'ULINT'))
+        for field, kind in fields:
+            E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension='0')
+        tags = controller.find('Tags')
+        rows = E.SubElement(tags, 'Tag', Name='NumericRows', TagType='Base', DataType='NumericRow', Dimensions='4')
+        data = E.SubElement(rows, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='NumericRow', Dimensions='4')
+        for index in range(4):
+            element = E.SubElement(array, 'Element', Index=f'[{index}]')
+            storage = E.SubElement(element, 'Structure', DataType='NumericRow')
+            values = (index + 11, index + 0.5 if index else -0.0, ((index + 22) << 32) | (index + 33))
+            for (field, kind), value in zip(fields, values):
+                E.SubElement(storage, 'DataValueMember', Name=field, DataType=kind, Value=str(value))
+        E.SubElement(tags, 'Tag', Name='NumericView', TagType='Alias', AliasFor='NumericRows[1]')
+
+    def test_matching_contiguous_mixed_records_copy_forward(self):
+        for instruction in ('COP', 'CPS'):
+            with self.subTest(instruction=instruction):
+                engine = self.checked([f'{instruction}(NumericRows[0].Header,NumericView.Header,8);'],
+                                      mutate=self.contiguous_numeric_records)
+                memory = engine.memory
+                memory.values['numericrows'][0]['Token'] = None
+                seed = copy.deepcopy(memory.read('NumericRows[0]'))
+                guard = copy.deepcopy(memory.read('NumericRows[3]'))
+                engine.step()
+                self.assertEqual(memory.read('NumericRows'), [seed, seed, seed, guard])
+                for index in range(3):
+                    reading = memory.read(f'NumericRows[{index}].Reading')
+                    self.assertEqual(struct.pack('<f', reading), b'\x00\x00\x00\x80')
+
+    def test_partial_contiguous_mixed_fields_capture_source_before_writing(self):
+        engine = self.checked(['COP(NumericRows[0].Header,NumericView.Header,7);'],
+                              mutate=self.contiguous_numeric_records)
+        memory = engine.memory
+        original = copy.deepcopy(memory.read('NumericRows'))
+        engine.step()
+        # The low half of row 2's Token comes from the original row 1.
+        patched_token = (original[2]['Token'] & 0xffffffff00000000) | (original[1]['Token'] & 0xffffffff)
+        self.assertEqual(memory.read('NumericRows'), [
+            original[0], original[0], dict(original[1], Token=patched_token), original[3],
+        ])
+
     def test_word_copy_checks_only_types_inside_the_clipped_transfer(self):
         e = self.checked(['COP(Packet1.Child.Values[2],Dst[0],100000);'],
                          dest_type='UDINT', dest=[10], dest_dims=(1,), mutate=mixed_word_record)

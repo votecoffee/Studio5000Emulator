@@ -1316,7 +1316,9 @@ and partial destination writes. One-dimensional copies locate the requested
 window directly, including when it starts near the end of a large array.
 Matching flat arrays use a journaled bulk copy that preserves overlap behavior.
 Ladder copies starting at a numeric UDT member account for alignment padding
-and can reach adjacent fields in the base tag.
+and can reach adjacent fields in the base tag. Matching complete numeric
+fields propagate forward through overlapping spans, including contiguous
+records with mixed numeric types.
 [Whole numeric UDT operands](docs/numeric-copies.md#whole-numeric-udt-operands-in-ladder)
 can receive a raw byte buffer or the byte image of a different numeric UDT.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)

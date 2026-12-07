@@ -539,6 +539,8 @@ def execute(engine, specification):
         direct = (bool(source_offsets) and source_types == dest_types
                   and source_offsets == dest_offsets
                   and source_offsets[-1] + FIELD_SIZES[source_types[-1]] <= size)
+    elif source.key == dest.key and source_types and source_types == dest_types:
+        direct = sum(FIELD_SIZES[kind] for kind in source_types) <= size
     else:
         direct = (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
                   and all(kind == dest.dtype for kind in dest_types))
@@ -642,7 +644,7 @@ def description(project):
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
-                overlap='Uniform same-type regions, matching complete padded slots and matching packed spans within the same base tag propagate forward; other byte windows capture the source before writing',
+                overlap='Uniform same-type regions, matching complete padded slots and matching complete mixed-type or packed spans within the same base tag propagate forward; other byte windows capture the source before writing',
                 unknowns='Source padding and omitted values supply unknown bytes. Entire unknown destination elements can be stored; partially unknown elements fault.',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
                 lreal='Eight-byte little-endian binary64 images; mixed numeric regions, partial bytes and logical same-type copies; no aggregate ABI or native synchronization claim',
