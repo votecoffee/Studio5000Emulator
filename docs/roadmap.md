@@ -29,7 +29,8 @@ overlap at the AOI call, after the AOI receives its Inputs. DTR preserves
 its reference when a source, mask or reference index is omitted on either
 rung state. GSV and SSV leave the destination or setting intact on an omitted
 index. WallClockTime settings from authored ladder prescan commit with the
-prescan transaction.
+prescan transaction. PID leaves the record, output and solver history intact
+when a reached operand index is omitted.
 OSR and OSF also restore storage if the initial write exposes an omitted
 pulse index.
 

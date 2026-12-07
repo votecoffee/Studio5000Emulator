@@ -92,15 +92,21 @@ set. The first auto call after a manual sample holds I, avoiding an additional
 integral increment at transfer with unchanged inputs. Full native bumpless and
 manual-limit behavior remains unqualified.
 
-Prescan and reached false calls select only the PID record to clear EN.
-If an omitted or out-of-bounds index prevents record selection, prescan leaves
+Built-in prescan and reached false calls select only the PID record to clear EN.
+If an omitted or out-of-bounds index prevents record selection, built-in prescan leaves
 the saved PID records and control output intact and continues. Earlier ladder
 logic can supply a missing index. A reached normal call still needs the record
 address, including on a false rung. The EN update still requires a known CTL
 word when the record resolves. A cleared runtime array fault
 [skips the entire PID call](controller-handlers.md#recover-pid-and-alarm-array-faults).
-Skipped routines retain everything. A first
-true call, or clearing INI, establishes zero I before the update; saved DATA
+An authored ladder AOI Prescan routine skips the rest of its invocation when
+PID reaches an omitted index. The interrupted call leaves the selected record,
+output and solver history intact. Earlier writes and completed PID samples survive.
+Preflight checks declarations, fixed subscripts and fixed storage overlaps. Live
+overlap checks use the addresses selected by the reached call.
+
+Skipped routines retain everything. A first true call, or clearing INI,
+establishes zero I before the update; saved DATA
 does not seed hidden solver history. Entering Run clears that history. External
 DATA writes do not replace it. DATA indices 0/2/3/4/14 mirror I/PV/error/SP/CV;
 other entries are retained without inventing native coefficients.

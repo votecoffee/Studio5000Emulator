@@ -680,6 +680,19 @@ def add_fault_pid_array(root):
     return array
 
 
+def omitted_authored_prescan_pid_fixture(root, instruction):
+    omitted_authored_prescan_instruction_fixture(root, instruction, separate_tail=True)
+    records = add_fault_pid_array(root)
+    for ctl in records.findall('./Element/Structure/DataValueMember[@Name="CTL"]'):
+        ctl.set('Value', '-2147483648')
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    for name, dtype in (('Loops', 'PID'), ('Outputs', 'DINT')):
+        ET.SubElement(wrapper, 'Parameter', Name=name, TagType='Base', DataType=dtype,
+                      Usage='InOut', Dimensions='2', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,Loop,LabOutputs)')
+
+
 def configure_for_recovery(root, *lines):
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LoopIndex',[77,88])
@@ -2060,6 +2073,90 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabOutputs'), [76, 88])
         self.assertEqual(memory.read('Loop.DATA[0]'), 38)
         self.assertEqual(memory.read('SpeedCommand'), 125)
+
+    def test_omitted_authored_prescan_pid_preserves_the_interrupted_call(self):
+        for instruction, solved, outputs in (
+            ('PID(Loops[0],Samples[Selectors[Index]],0,Outputs[0],0,0,0)', 0, [56, 88]),
+            ('PID(Loops[0],Samples[1],0,Outputs[Selectors[1]],0,0,0)', 0, [77, 56]),
+            ('PID(Loops[Selectors[1]],Samples[1],0,Outputs[1],0,0,0)', 1, [77, 56]),
+            ('PID(Loops[0],Samples[1],0,Outputs[0],0,Samples[1].[Selectors[Index]],Samples[0])',
+             0, [56, 88]),
+            ('AFI()PID(Loops[Selectors[1]],Samples[Selectors[Index]+1],0,Outputs[0],0,0,0)',
+             None, [77, 88]),
+        ):
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_pid_fixture(root, instruction))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                saved = engine.project.initial['loop']
+                self.assertEqual(memory.read('Loop'), saved)
+                self.assertEqual(memory.read('LabOutputs'), [77, 88])
+                self.assertFalse(engine.last_timer)
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertEqual(memory.read('LabOutputs'), outputs)
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                if solved is None:
+                    self.assertEqual(memory.read('Loop'), [saved[0], saved[1] | dict(CTL=0)])
+                    self.assertFalse(engine.last_timer)
+                else:
+                    self.assertEqual(memory.read(f'Loop[{1 - solved}]'), saved[1 - solved])
+                    self.assertTrue(memory.read(f'Loop[{solved}].INI'))
+                    self.assertEqual(memory.read(f'Loop[{solved}].DATA[0]'), 18.5)
+                    self.assertEqual(set(engine.last_timer), {('RLL-PID', 'loop', (solved,))})
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_omitted_authored_prescan_pid_keeps_previous_solver_sample(self):
+        prior = 'PID(Loops[0],Samples[1],0,Outputs[0],0,0,0)'
+        interrupted = 'PID(Loops[1],Samples[1],0,Outputs[Selectors[Index]],0,0,0)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_pid_fixture(root, prior + interrupted))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertEqual(memory.read('LabOutputs'), [56, 88])
+        self.assertEqual(memory.read('Loop[1]'), engine.project.initial['loop'][1])
+        self.assertEqual(set(engine.last_timer), {('RLL-PID', 'loop', (0,))})
+        self.assertEqual(engine.last_timer[('RLL-PID', 'loop', (0,))]['integral'], 18.5)
+
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        self.assertEqual(memory.read('LabOutputs'), [56, 56])
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+        self.assertEqual(set(engine.last_timer), {('RLL-PID', 'loop', (0,)), ('RLL-PID', 'loop', (1,))})
+
+    def test_authored_prescan_pid_still_requires_known_values_and_disjoint_live_operands(self):
+        for cv, pv, diagnostic in (
+            ('Outputs[0]', 'Selectors[Index]', 'Prescan rolled back:.*Unknown'),
+            ('Loops[0].OUT', 'Samples[1]', 'operands cannot overlap'),
+        ):
+            with self.subTest(cv=cv, pv=pv):
+                self.setUp()
+                work = f'PID(Loops[0],{pv},0,{cv},0,0,0)'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_pid_fixture(root, work))
+                self.assertEqual(len(engine.blockers), 1)
+                self.assertRegex(engine.blockers[0], diagnostic)
+                self.assertEqual(engine.memory.read('Loop'), engine.project.initial['loop'])
+                self.assertEqual(engine.prescan_count, 0)
+
+        self.setUp()
+        work = 'PID(Loops[0],Samples[1],0,Loops[Selectors[Index]].OUT,0,0,0)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_pid_fixture(root, work))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        self.assertEqual(memory.read('Loop[1].OUT'), 55.5)
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+        memory.write('LabSelectors[1]', 0)
+        before = copy.deepcopy((memory.values, engine.last_timer))
+        with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*operands cannot overlap'):
+            engine.enter_run()
+        self.assertEqual((memory.values, engine.last_timer), before)
 
     def test_nested_aoi_digital_alarm_command_fault_defers_operator_ack(self):
         work = 'LES(Index,2)ALMD(RecordData,Samples[Index].0,0,0,0)'

@@ -67,6 +67,7 @@ _AOI_PRESCAN_OMITTED_INDEX_OPS = (
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
     | array_statistics.INSTRUCTIONS | array_sort.INSTRUCTIONS
     | file_arithmetic.INSTRUCTIONS | file_search.INSTRUCTIONS | file_bit_compare.INSTRUCTIONS
+    | ladder_pid.INSTRUCTIONS
 )
 _CONTROL_PRESCAN = {
     instruction: family.prescan

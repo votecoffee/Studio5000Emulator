@@ -862,6 +862,11 @@ scan rollback. Structured Text retains its existing rollback behavior.
 
 ## Recover PID and alarm array faults
 
+A PID reached in an authored ladder AOI Prescan routine skips the rest of
+the AOI invocation on an omitted operand index. The interrupted call keeps
+its record, output and solver history intact. Earlier calls retain their
+completed samples. Required values at resolved addresses still have to be known.
+
 A cleared Type 4 Code 20 in PID, ALMD or ALMA skips the instruction in a
 whole-project ladder scan. PID retains its record, control output and last
 solver sample. ALMD and ALMA retain the alarm record, pending operator
@@ -869,7 +874,7 @@ commands, and timing or edge history. The rest of the rung receives the
 incoming rung power. On a later scan, the instruction uses the current
 operands with its last committed history.
 
-PID prescan and false rungs select only the PID record to clear .EN.
+Built-in PID prescan and false rungs select only the PID record to clear .EN.
 Prescan leaves the record intact if an omitted or out-of-bounds index prevents
 selection. It continues without invoking a user fault handler. A reached
 unknown index rolls back a normal scan. False and true runtime calls retain

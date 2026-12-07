@@ -37,9 +37,7 @@ def source(memory, ref, scope, *, immediate=False, role='PV'):
 def validate(engine, op, scope):
     memory = engine.memory
     previous = memory.structural, memory.structural_constant_indices
-    # AOI validation already resolves bindings against its representative frame.
-    if scope not in memory.frames:
-        memory.structural = memory.structural_constant_indices = True
+    memory.structural = memory.structural_constant_indices = True
     try:
         _operands(engine, op, scope)
     finally:
@@ -83,7 +81,8 @@ def _operands(engine, op, scope):
         # Structural resolution uses index zero for live subscripts. Such
         # placeholders cannot establish that two array elements overlap.
         return not memory.structural or all(
-            not any(isinstance(part, int) for part in path) or static_reference(memory, ref, scope)
+            not any(isinstance(part, int) for part in path)
+            or static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True)
             for ref, path in addresses
         )
 
@@ -333,8 +332,8 @@ def description():
         pv_tracking='PVT copies scaled PV to SP during controlling MO/SWM only; unknown old SP may be established; resulting SP must fit the engineering range; inactive auto and inhold retain SP',
         inhold='True BOOL overrides manual/deadband; readback copied into CV after conversion, must fit MINCV..MAXCV; inverse OUT seeds I or BIAS regardless NOBC; release primes auto; external module/acknowledgement/timing not modeled',
         cascade='CL/CT master uses own SP; CL/non-CT automatic slave samples a distinct CL/CT master OUT into MINS..MAXS; manual/inhold skip sampling; one-way, sampled in authored order, no upstream feedback',
-        aoi='RLL bodies with exact InOut PID/atomic bindings or represented saved locals; canonical record history; existing copied-parameter/Prescan/EnableInFalse/rollback rules apply',
-        lifecycle='Prescan/false address only the PID record and clear EN; prescan skips the write for an omitted or out-of-bounds record index; first call or INI=false starts zero I; Run resets hidden state; whole-advance rollback',
+        aoi='RLL bodies with exact InOut PID/atomic bindings or represented saved locals; canonical record history. Authored Prescan skips the invocation tail on a reached omitted index.',
+        lifecycle='Built-in prescan and false rungs address only the PID record and clear EN. Built-in prescan skips unavailable indices. First call or INI=false starts zero I. Run resets hidden state.',
         array_recovery='A cleared Type 4 Code 20 skips CV, record and solver history updates in a whole-project ladder scan',
         data='DATA[0,2,3,4,14] mirror I,PV,error,SP,CV; other entries retained, not interpreted as native coefficients',
         native_runtime_parity=False, packed_layout=False,
