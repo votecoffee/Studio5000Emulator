@@ -1223,6 +1223,47 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(bytes(reply[1:25]), struct.pack('<12H', 2, 9, 0, 0, 0, 1, 1, 4, 2, 2, 0, 2))
         self.assert_flags(engine, 'IdentityListControl', DN=True, ERR=0, DN_LEN=24)
 
+    def test_generic_network_single_reads_validate_attributes_for_the_authored_instance(self):
+        for cls, instance, attribute, supported in (
+            (0xF4, 0, 9, True),
+            (0xF4, 1, 4, True),
+            (0xF4, 2, 7, True),
+            (0xF4, 0, 4, False),
+            (0xF4, 1, 9, False),
+            (0xF4, 2, 8, False),
+            (0xF5, 0, 101, True),
+            (0xF5, 1, 5, True),
+            (0xF5, 0, 5, False),
+            (0xF5, 1, 101, False),
+            (0xF6, 0, 3, True),
+            (0xF6, 1, 10, True),
+            (0xF6, 0, 10, False),
+        ):
+            with self.subTest(cls=cls, instance=instance, attribute=attribute):
+                def configure(root):
+                    root.find('.//Tag[@Name="PortReadControl"]//MessageParameters').attrib.update(
+                        ObjectType=f'16#{cls:02X}', TargetObject=str(instance),
+                        AttributeNumber=f'16#{attribute:02X}')
+
+                blockers = self.engine(configure).blockers
+                if supported:
+                    self.assertEqual(blockers, [])
+                else:
+                    self.assertTrue(any('single-read attribute is outside' in item for item in blockers))
+
+    def test_generic_tcpip_runtime_selection_reports_unsupported_attribute_before_binding(self):
+        engine = self.engine()
+        memory = engine.memory
+        destination = list(memory.read('TcpIpReply'))
+        memory.write('TcpIpReadControl.Attribute', 101)
+        memory.write('SendTcpIpRead', True)
+        engine.step()
+        memory.write('TcpIpReadControl.Attribute', 5)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('TcpIpReply'), destination)
+        self.assert_flags(engine, 'TcpIpReadControl', ER=True, ERR=0x14, DN_LEN=0)
+
     def test_generic_port_get_all_and_offline_ethernet_error(self):
         def configure(root):
             control = root.find('.//Tag[@Name="IdentityAllControl"]//MessageParameters')

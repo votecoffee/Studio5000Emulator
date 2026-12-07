@@ -1602,10 +1602,8 @@ from the project root:
 node --test source/tests/web/*.test.cjs
 ```
 
-The `26.1112.231317` regression milestone exercised 6,478 Python tests,
-with two platform skips. Two outdated HTTP expectations failed; after correction,
-all 14 focused checks passed. All 51 viewer tests passed. The complete suite
-was followed by affected-case checks rather than a second full run.
+The `26.1207.083756` Windows regression checkpoint passed 7,679 Python tests
+with two platform skips. All 111 viewer tests passed.
 See the [validation details](docs/development.md#run-and-test) and
 [viewer architecture and planned graph editor](docs/logic-viewer.md).
 

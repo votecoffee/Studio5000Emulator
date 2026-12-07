@@ -295,6 +295,12 @@ remain outside this profile.
 
 ## CIP Generic Port Object
 
+For the Port, TCP/IP Interface, and Ethernet Link objects, the emulator
+validates an exported Get Attribute Single against the selected instance.
+A live unsupported attribute completes with ERR 16#0014 and preserves
+the destination. A supported attribute can still depend on a current
+network binding. Get Attribute List reports unsupported items individually.
+
 Set SendPortRead in Message Lab and step three times. Rung 31 reads
 class 16#F4, instance 1, attribute 4 into PortReply. The result is a
 length byte followed by the ASCII name Backplane. To read the Ethernet

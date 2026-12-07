@@ -40,9 +40,11 @@ GENERIC_SINGLE_ATTRIBUTES = {
     wall_clock.CLASS_ID: range(1, 12),
     time_sync.CLASS_ID: time_sync.INSTANCE_ATTRIBUTES,
     CONTROLLER_CLASS_ID: CONTROLLER_CHANGE_ATTRIBUTES,
-    PORT_CLASS_ID: (1, 2, 3, 4, 5, 7, 8, 9),
-    TCPIP_CLASS_ID: (1, 2, 3, 4, 5, 6, 101, 102),
-    ETHERNET_LINK_CLASS_ID: ETHERNET_LINK_ATTRIBUTES,
+}
+NETWORK_SINGLE_ATTRIBUTES = {
+    PORT_CLASS_ID: {instance: frozenset(port_attributes(instance)) for instance in (0, 1, 2)},
+    TCPIP_CLASS_ID: {0: frozenset(tcpip_class_attributes()), 1: TCPIP_INTERFACE_ATTRIBUTES | {6}},
+    ETHERNET_LINK_CLASS_ID: {0: frozenset(ethernet_link_class_attributes()), 1: ETHERNET_LINK_ATTRIBUTES},
 }
 GENERIC_BUFFER_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 MAX_ATTRIBUTE_LIST = 32
@@ -223,6 +225,8 @@ def _generic_read(project, attributes):
     if single:
         if cls == 1:
             attributes_readable = identity.attributes() if identity else identity_class_attributes()
+        elif cls in NETWORK_SINGLE_ATTRIBUTES:
+            attributes_readable = NETWORK_SINGLE_ATTRIBUTES[cls][instance]
         else:
             attributes_readable = GENERIC_SINGLE_ATTRIBUTES[cls]
         if attribute not in attributes_readable:
@@ -935,6 +939,10 @@ def _generic_reply(engine, request, numbers, status_word):
         raise TransferError(0x05)
     if request.service not in services:
         raise TransferError(0x08)
+    network_instances = NETWORK_SINGLE_ATTRIBUTES.get(request.class_id)
+    if (network_instances is not None and request.service == 0x0E
+            and request.attribute not in network_instances[request.instance]):
+        raise TransferError(0x14)
     if request.service == 0x03 and numbers is None:
         raise TransferError(0x03)
 

@@ -35,6 +35,13 @@ shared behavior justify broader checks:
 py -3.13 -X utf8 -m unittest discover -s tests -v
 ```
 
+The 2026-12-07 checkpoint for app `26.1207.083756` discovered 7,681 Python
+tests on Windows and distributed them across eight isolated processes.
+7,679 passed, and the two Linux-only socket tests were skipped. All 111
+viewer tests passed. HTTP checks matched source and Windows results for
+class-level TCP/IP reads, invalid attributes, and unavailable interface
+data. The VMware runtime files and image checksum were verified.
+
 The 2026-11-19 checkpoint for app `26.1119.172950` ran 6,863 Python tests
 on Windows against commit `79383cb`. Two Linux-only socket tests were skipped.
 The run reported 602 failures across 24 test methods. Three HTTP tests timed
