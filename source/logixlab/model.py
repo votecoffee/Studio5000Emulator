@@ -1573,6 +1573,27 @@ class Memory:
             self._store_undo.append((parent, slot, parent[slot]))
         parent[slot] = copy.deepcopy(value)
 
+    def store_numeric_window(self, key, start, values):
+        """Store matching primitive values into a flat array with scan and local undo."""
+        tag = self.project.tags[key]
+        array = self.values[key]
+        end = start + len(values)
+        if tag.constant:
+            raise ModelError('Constant destination')
+        if (tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES or not isinstance(array, list)
+                or (array and isinstance(array[0], list)) or not 0 <= start <= end <= len(array)):
+            raise ModelError('Numeric window exceeds the flat array destination')
+        if self._before is not None and key not in self._before:
+            if len(values) > MAX_TRACKED_CELLS_PER_TAG:
+                self._remember(key)
+            else:
+                for index, value in enumerate(values, start):
+                    self._remember_store(key, (index,), array, index, value)
+        window = slice(start, end)
+        if self._store_undo is not None:
+            self._store_undo.append((array, window, array[window]))
+        array[window] = values
+
     def region(self,ref,count,scope='',*,offset=0,minimum_extent=0):
         """Return the requested addresses after checking the required extent."""
         if isinstance(count,bool) or not isinstance(count,int) or not 0<=count<=100000:

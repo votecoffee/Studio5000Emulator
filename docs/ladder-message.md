@@ -436,6 +436,9 @@ for native Audit Value and Changes to Detect behavior.
   the initial value. A literal subscript keeps its authored start and offset.
   Runtime writes to the index members affect only `[*]` selectors. A new
   fully indexed multidimensional RemoteElement is captured when queued.
+  Flat numeric tag arrays use contiguous reads and writes. A transfer
+  snapshots its selected source and records changes and rollback through
+  the same scan journal as individual stores.
 - Numeric endpoints can select members of explicit UDTs, including paths
   such as `Records[2].Quality.Value` and `Record.Samples[*]`. Every
   array before the final member requires literal coordinates. The final

@@ -434,7 +434,7 @@ def initial(project, configuration):
     return record
 
 
-def _array_paths(value, start, count):
+def _array_paths(value, start, count, *, compact=False):
     dimensions = []
     offset = 0
     for coordinate in start or (0,):
@@ -446,7 +446,8 @@ def _array_paths(value, start, count):
     if isinstance(value, list) or offset + count > math.prod(dimensions):
         raise TransferError(0x05)
     if len(dimensions) == 1:
-        return tuple((index,) for index in range(offset, offset + count))
+        indices = range(offset, offset + count)
+        return indices if compact else tuple((index,) for index in indices)
     # Walk only the requested span, with the last dimension varying fastest.
     paths = []
     for index in range(offset, offset + count):
@@ -523,7 +524,7 @@ def _follow_aliases(project, endpoint, start, count, *, remote=False, write=Fals
     return tag, endpoint, start
 
 
-def _region(memory, endpoint, start, count, *, remote, write, record=None, scope=None):
+def _region(memory, endpoint, start, count, *, remote, write, record=None, scope=None, compact=False):
     project = memory.project
     original = endpoint.name
     tag, endpoint, start = _follow_aliases(project, endpoint, start, count, remote=remote,
@@ -538,7 +539,8 @@ def _region(memory, endpoint, start, count, *, remote, write, record=None, scope
     if base and dtype not in ELEMENT_BYTES:
         raise TransferError(0xFC)
     if isinstance(value, list):
-        return endpoint.name, tuple(base + path for path in _array_paths(value, start, count)), dtype
+        paths = _array_paths(value, start, count, compact=compact and not base and record is None)
+        return endpoint.name, tuple(base + path for path in paths) if base else paths, dtype
     if not start and count == 1:
         return endpoint.name, (base,), dtype
     raise TransferError(0x05)
@@ -647,7 +649,7 @@ def validate(engine, op, scope, kind='RLL'):
         # A variable start needs a valid array shape, independent of its saved index.
         _, _, dtype = _region(engine.memory, configuration.local, configuration.local.start(0),
                               configuration.count, remote=False, write=configuration.read,
-                              record=record, scope=scope)
+                              record=record, scope=scope, compact=True)
     except TransferError as error:
         raise ModelError(f'MSG local element cannot address the requested span (16#{error.code:04X})') from error
     if record is None and configuration.count * ELEMENT_BYTES[dtype] > MAX_BYTES:
@@ -1043,24 +1045,33 @@ def _transfer(engine, request, status_word, attribute_numbers):
     if request.remote is None:
         raise TransferError(0x05)
     local_key, local_paths, dtype = _region(memory, configuration.local, request.local_start,
-                                            configuration.count, remote=False, write=configuration.read, record=record)
+                                            configuration.count, remote=False, write=configuration.read,
+                                            record=record, compact=True)
     remote_key, remote_paths, remote_dtype = _region(memory, request.remote, request.remote_start,
-                                                     configuration.count, remote=True, write=not configuration.read,
-                                                     record=record)
+                                                     configuration.count, remote=True,
+                                                     write=not configuration.read, record=record, compact=True)
     if dtype != remote_dtype:
         raise TransferError(0xFC)
     if record and not configuration.read and not record.writable:
         raise TransferError(0x0F)
     source, destination = ((remote_key, remote_paths), (local_key, local_paths)) if configuration.read else (
         (local_key, local_paths), (remote_key, remote_paths))
-    values = [memory.at(source[0], path, mutable=False) for path in source[1]]
+    source_key, source_paths = source
+    if isinstance(source_paths, range):
+        values = memory.values[source_key][source_paths.start:source_paths.stop]
+    else:
+        values = [memory.at(source_key, path, mutable=False) for path in source_paths]
     if record:
         for value in values:
             _check_record(value, record)
     elif not all(_known_scalar(value, dtype) for value in values):
         raise TransferError(0x03)
-    for path, value in zip(destination[1], values):
-        memory.store(destination[0], path, value)
+    destination_key, destination_paths = destination
+    if isinstance(destination_paths, range):
+        memory.store_numeric_window(destination_key, destination_paths.start, values)
+    else:
+        for path, value in zip(destination_paths, values):
+            memory.store(destination_key, path, value)
     return 0, _words(dtype, configuration.count, record)
 
 

@@ -265,6 +265,33 @@ class RuntimeTests(unittest.TestCase):
                 raise ModelError('advance fault')
         self.assertEqual(memory.read('StartDelay'), original)
 
+    def test_numeric_window_promotes_prior_cells_and_undo_restores_current_array(self):
+        def add_array(root):
+            tag = ET.SubElement(root.find('Controller/Tags'), 'Tag', Name='Window', TagType='Base',
+                                DataType='DINT', Dimensions='80')
+            data = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                                 DataType='DINT', Dimensions='80')
+            for index in range(80):
+                ET.SubElement(data, 'Element', Index=f'[{index}]', Value=str(index))
+
+        engine = self.engine(['NOP();'], add_array)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        initial = list(range(80))
+        with self.assertRaisesRegex(ModelError, 'advance fault'):
+            with memory.track_values() as (before, cells):
+                memory.store_numeric_window('window', 2, [800, 801])
+                self.assertEqual(cells['window'], {(2,): 2, (3,): 3})
+                with self.assertRaisesRegex(ModelError, 'local fault'):
+                    with memory.atomic_stores():
+                        memory.store_numeric_window('window', 0, [900] * 80)
+                        raise ModelError('local fault')
+                self.assertEqual(before['window'], initial)
+                self.assertEqual(memory.at('window', (2,), mutable=False), 800)
+                self.assertEqual(memory.at('window', (79,), mutable=False), 79)
+                raise ModelError('advance fault')
+        self.assertEqual(memory.read('Window'), initial)
+
     def test_record_replacement_snapshot_survives_local_rollback_and_mutable_access(self):
         e = Engine(Project(SAMPLE.with_name('RecordLab.L5X')))
         memory = e.memory
