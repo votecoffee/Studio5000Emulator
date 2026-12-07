@@ -2184,6 +2184,8 @@ base-tag byte spans.
 use declared bit order and preserve omitted flags in ladder COP/CPS.
 [BOOL member arrays](numeric-copies.md#packed-bool-member-arrays-in-ladder)
 use aligned 32-bit words, with partial-window writes and per-flag omissions.
+[Explicit BIT hosts](numeric-copies.md#explicit-bit-hosts-in-ladder) map
+visible flags to the preceding hidden SINT byte using declared bit positions.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

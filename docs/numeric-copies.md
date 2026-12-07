@@ -211,8 +211,6 @@ incoming bits would be partially unknown faults before any stores.
 Whole UDTs and numeric members can select spans containing packed scalar
 flags. These spans capture their source image before writing. Matching
 whole UDTs use [logical record copies](aggregate-copies.md).
-Direct BOOL operands and explicit BIT host overlays remain separate layout
-cases.
 
 ## Packed BOOL member arrays in ladder
 
@@ -227,6 +225,21 @@ individually, including omitted values. A short write updates the flags in
 the bytes it reaches. On readback, unused bits in a represented byte are
 zero, and trailing bytes with no declared flags are unknown. The same
 rollback rules apply when an incoming numeric field would be only partly known.
+
+## Explicit BIT hosts in ladder
+
+Ladder byte spans also support visible BIT members mapped to a preceding
+hidden scalar SINT in an explicit UDT. The host takes one byte at its
+declared position. Each visible member gets the bit specified by
+`Target` and `BitNumber`, including when intervening numeric fields or
+other hosts appear before the visible member declaration.
+[Rockwell L5X member attributes](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=75).
+
+For example, visible flags at bits 0 and 7 pack as 0x81 when both are true.
+Writes update the visible flags, readback uses zero for unused bit
+positions, and omitted flags carry through copies between packed records.
+Partly unknown numeric results use the same rollback rules as other packed
+fields.
 
 ## Operand selection
 

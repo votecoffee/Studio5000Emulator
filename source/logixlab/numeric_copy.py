@@ -25,7 +25,11 @@ class RecordLayout(NamedTuple):
 
 
 class PackedBoolByte(NamedTuple):
-    paths: tuple[tuple[str | int, ...], ...]
+    bits: tuple[tuple[int, tuple[str | int, ...]], ...]
+
+
+class PackedBoolBit(NamedTuple):
+    index: int
 
 
 class PackedBoolArray(NamedTuple):
@@ -192,20 +196,45 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
     alignment = 4
     padded = False
     next_bool_bit = 0
+    member_names = set()
+    hosts = {}
+    bits = set()
     for member in members:
         field = member.get('Name', '')
         extent = dimensions(member.get('Dimension', '0'))
-        if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
-                or member.get('AOILocal', 'false').lower() != 'false'
-                or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
-                or len(extent) > 1):
+        name_key = field.casefold()
+        if (not field or name_key in member_names or member.get('AOILocal', 'false').lower() != 'false'
+                or member.get('AliasFor') or len(extent) > 1):
             return
+        member_names.add(name_key)
         member_type = member.get('DataType', '')
+        hidden = member.get('Hidden', 'false').lower()
+        target = member.get('Target')
+        bit_text = member.get('BitNumber')
+        if byte_copy and member_type == 'BIT':
+            if hidden != 'false' or extent or target not in hosts or not re.fullmatch('[0-7]', bit_text or ''):
+                return
+            bit = int(bit_text)
+            if (target, bit) in bits:
+                return
+            bits.add((target, bit))
+            fields[field] = hosts[target], PackedBoolBit(bit)
+            next_bool_bit = 0
+            continue
+        if target or bit_text:
+            return
+        if hidden != 'false':
+            if not byte_copy or hidden != 'true' or member_type != 'SINT' or extent:
+                return
+            hosts[field] = offset
+            offset += 1
+            next_bool_bit = 0
+            continue
         packed_bool = byte_copy and member_type.upper() == 'BOOL'
         if packed_bool and not extent:
             if next_bool_bit == 0:
                 offset += 1
-            fields[field] = offset - 1, 'BOOL'
+            fields[field] = offset - 1, PackedBoolBit(next_bool_bit)
             next_bool_bit = (next_bool_bit + 1) % 8
             continue
         next_bool_bit = 0
@@ -231,7 +260,10 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
         alignment = max(alignment, member_alignment)
         offset = start + allocated
         fields[field] = start, children
-    if fields and len({field.casefold() for field in fields}) == len(fields):
+    # Visible BIT names can be declared after later physical fields.
+    if fields and hosts.keys() == {host for host, _ in bits}:
+        if hosts:
+            fields = dict(sorted(fields.items(), key=lambda item: item[1][0]))
         size = offset + (-offset % alignment)
         layout = RecordLayout(fields, size, alignment, padded or size != offset)
         layouts[cache_key] = layout
@@ -270,7 +302,8 @@ def record_slots(value, schema, start, path=(), offset=0):
         if start or not isinstance(value, list) or len(value) != schema.count:
             raise ModelError('Packed BOOL array does not match its declared copy span')
         for first in range(0, schema.count, 8):
-            group = PackedBoolByte(tuple(path + (index,) for index in range(first, min(first + 8, schema.count))))
+            group = PackedBoolByte(tuple((index - first, path + (index,))
+                                         for index in range(first, min(first + 8, schema.count))))
             yield group, 'BOOL', offset + first // 8
         return
     if isinstance(value, list):
@@ -295,14 +328,13 @@ def record_slots(value, schema, start, path=(), offset=0):
     for index in range(first, len(names)):
         name = names[index]
         member_offset, member = fields[name]
-        if member == 'BOOL':
-            location = member_offset, member
-            if index == first or fields[names[index - 1]] != location:
+        if isinstance(member, PackedBoolBit):
+            if index == first or fields[names[index - 1]][0] != member_offset:
                 end = index + 1
-                while end < len(names) and fields[names[end]] == location:
+                while end < len(names) and fields[names[end]][0] == member_offset:
                     end += 1
-                group = PackedBoolByte(tuple(path + (flag,) for flag in names[index:end]))
-                yield group, member, offset + member_offset
+                group = PackedBoolByte(tuple((fields[flag][1].index, path + (flag,)) for flag in names[index:end]))
+                yield group, 'BOOL', offset + member_offset
             continue
         child_start = start[1:] if index == first else ()
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
@@ -328,7 +360,7 @@ def record_window(memory, key, parts, dtype, length, *, byte_copy=False):
             break
     first_path = selected[0][0] if selected else []
     if isinstance(first_path, PackedBoolByte):
-        first_path = list(first_path.paths[0])
+        first_path = list(first_path.bits[0][1])
     if (not selected or first_path[:len(parts)] != parts
             or (dtype in FORMATS and selected[0][1] != dtype)):
         raise ModelError('Numeric window start does not match a declared record slot')
@@ -444,7 +476,7 @@ def decode(raw,dtype,*,allow_nonfinite=False):
 
 def read_packed_bool_byte(memory, key, group):
     value = missing = 0
-    for bit, path in enumerate(group.paths):
+    for bit, path in group.bits:
         state = memory.at(key, path, mutable=False)
         if state is None:
             missing |= 1 << bit
@@ -538,7 +570,7 @@ def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
         offset = start + len(chunk)
         if isinstance(path, PackedBoolByte):
             missing = omitted[start] if omitted is not None else 0
-            for bit, flag_path in enumerate(path.paths):
+            for bit, flag_path in path.bits:
                 flag_mask = 1 << bit
                 writes.append((flag_path, None if missing & flag_mask else bool(chunk[0] & flag_mask)))
             continue
@@ -586,7 +618,7 @@ def description(project):
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
-                packed_bools='Consecutive scalar BOOLs share bytes and BOOL member arrays occupy aligned 32-bit words in ladder UDT spans; omitted flags transfer per bit',
+                packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

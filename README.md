@@ -1325,7 +1325,8 @@ including strings inside supported UDTs.
 Ladder copies can also start at LEN, a DATA element or another numeric
 member in the same layout.
 [Packed scalar BOOL fields](docs/numeric-copies.md#packed-scalar-bool-fields-in-ladder)
-and [BOOL member arrays](docs/numeric-copies.md#packed-bool-member-arrays-in-ladder)
+and [BOOL member arrays](docs/numeric-copies.md#packed-bool-member-arrays-in-ladder),
+along with [explicit BIT host mappings](docs/numeric-copies.md#explicit-bit-hosts-in-ladder),
 can participate in byte copies of supported UDTs.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.

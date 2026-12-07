@@ -461,6 +461,88 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Mirror.Tail'), 321)
         self.assertEqual(memory.read('Dst'), [-11, -1, None, None, -128, -127, 0, 0, 1, None, None, None, 65, 1, 0, 0])
 
+    @staticmethod
+    def hidden_bit_records(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        status = 'ZZZZZZZZZZStatus'
+        auxiliary = 'ZZZZZZZZZZAux'
+        fields = (
+            ('Header', 'DINT', {}),
+            (status, 'SINT', {'Hidden': 'true'}),
+            ('Count', 'INT', {}),
+            ('High', 'BIT', {'Target': status, 'BitNumber': '7'}),
+            (auxiliary, 'SINT', {'Hidden': 'true'}),
+            ('Ready', 'BIT', {'Target': status, 'BitNumber': '0'}),
+            ('AuxActive', 'BIT', {'Target': auxiliary, 'BitNumber': '2'}),
+            ('Tail', 'DINT', {}),
+        )
+        for dtype, name in (('HostPacket', 'HostRows'), ('HostMirror', 'HostCopy')):
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name=dtype, Class='User')
+            members = E.SubElement(schema, 'Members')
+            for field, kind, attributes in fields:
+                E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension='0', **attributes)
+            record = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+            data = E.SubElement(record, 'Data', Format='Decorated')
+            if name == 'HostRows':
+                record.set('Dimensions', '2')
+                array = E.SubElement(data, 'Array', DataType=dtype, Dimensions='2')
+                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(2)]
+            else:
+                parents = [data]
+            for parent in parents:
+                storage = E.SubElement(parent, 'Structure', DataType=dtype)
+                for field, kind, attributes in fields:
+                    if 'Hidden' not in attributes:
+                        E.SubElement(storage, 'DataValueMember', Name=field,
+                                     DataType='BOOL' if kind == 'BIT' else kind, Value='0')
+        E.SubElement(tags, 'Tag', Name='HostView', TagType='Alias', AliasFor='HostRows[1]')
+
+    def test_ladder_explicit_BIT_hosts_respect_physical_order_and_sparse_bits(self):
+        payload = [11, 0, 0, 0, -1, 123, 0x34, 0x12, -1, 1, 2, 3, 0x78, 0x56, 0x34, 0x12]
+        engine = self.checked(['CPS(Src[0],HostView,1);', 'COP(HostRows[1].Header,Dst[0],17);'],
+                              source_type='SINT', source=payload, source_dims=(16,),
+                              dest_type='SINT', dest=[99] * 17, dest_dims=(17,), mutate=self.hidden_bit_records)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('HostRows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('HostRows[0]'), guard)
+        self.assertEqual(memory.read('HostRows[1]'), {
+            'Header': 11, 'Count': 0x1234, 'High': True, 'Ready': True, 'AuxActive': True, 'Tail': 0x12345678,
+        })
+        self.assertEqual(memory.read('Dst'),
+                         [11, 0, 0, 0, -127, None, 0x34, 0x12, 4, None, None, None, 0x78, 0x56, 0x34, 0x12, 99])
+
+    def test_ladder_explicit_BIT_hosts_preserve_omissions_and_roll_back_numeric_readback(self):
+        engine = self.checked(['CPS(HostRows[0],HostCopy,1);', 'XIC(StartPB)COP(HostCopy.Header,Dst[0],16);'],
+                              dest_type='SINT', dest=[99] * 16, dest_dims=(16,), mutate=self.hidden_bit_records)
+        memory = engine.memory
+        memory.write('HostRows[0].Ready', True)
+        memory.write('HostRows[0].AuxActive', True)
+        memory.values['hostrows'][0]['High'] = None
+        engine.step()
+        self.assertEqual(memory.read('HostCopy'), memory.read('HostRows[0]'))
+        memory.write('HostRows[0].Tail', 17)
+        memory.write('StartPB', True)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('HostRows[0].High', True)
+        engine.step()
+        self.assertEqual(memory.read('Dst'), [0, 0, 0, 0, -127, None, 0, 0, 4, None, None, None, 17, 0, 0, 0])
+
+    def test_ladder_explicit_BIT_host_must_precede_its_aliases(self):
+        def invalid(root):
+            self.hidden_bit_records(root)
+            members = root.find(".//DataType[@Name='HostPacket']/Members")
+            host = members.find("Member[@Name='ZZZZZZZZZZStatus']")
+            members.remove(host)
+            members.append(host)
+
+        engine = self.engine(['CPS(Src[0],HostRows[0],1);'], mutate=invalid)
+        self.assertTrue(any('identical declared element types' in blocker for blocker in engine.blockers), engine.blockers)
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):
