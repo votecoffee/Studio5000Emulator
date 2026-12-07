@@ -439,6 +439,8 @@ for native Audit Value and Changes to Detect behavior.
   Flat numeric tag arrays use contiguous reads and writes. A transfer
   snapshots its selected source and records changes and rollback through
   the same scan journal as individual stores.
+  Completed scans report every changed array cell in index order. The
+  retained change history keeps up to 2,000 entries.
 - Numeric endpoints can select members of explicit UDTs, including paths
   such as `Records[2].Quality.Value` and `Record.Samples[*]`. Every
   array before the final member requires literal coordinates. The final

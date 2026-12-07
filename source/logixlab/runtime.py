@@ -17,8 +17,9 @@ from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
 from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
 from .model import (
-    ARITIES, ArrayBoundsError, Branch, Memory, ModelError, Op, SubscriptOverflowBoundsError,
-    UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError, operations, unknown_shape,
+    ARITIES, PRIMITIVE_ARRAY_TYPES, ArrayBoundsError, Branch, Memory, ModelError, Op,
+    SubscriptOverflowBoundsError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError,
+    operations, unknown_shape,
 )
 from .extended import Extensions
 from .function_blocks import FunctionBlocks,description as fbd_description
@@ -1209,6 +1210,7 @@ class Engine:
 
     def _record_tag_changes(self, before, cells):
         changes = []
+        scan, ms = self.scan_count, self.time_ms
         def index_path(path, index):
             return (path[:-1]+f',{index}]') if path.endswith(']') else f'{path}[{index}]'
 
@@ -1225,7 +1227,7 @@ class Engine:
                     if previous is not value:
                         compare(index_path(path, i), previous, value)
             elif old is not new and old != new:
-                changes.append({"scan": self.scan_count, "ms": self.time_ms, "tag": path, "before": old, "after": new})
+                changes.append({"scan": scan, "ms": ms, "tag": path, "before": old, "after": new})
         def located_cell(name, value, parts):
             order = []
             for part in parts:
@@ -1239,14 +1241,27 @@ class Engine:
             return order, name, value
 
         for key in sorted(before.keys() | cells.keys(), key=self.memory.value_order.__getitem__):
-            name, value = self.project.tags[key].key, self.memory.values[key]
+            tag = self.project.tags[key]
+            name, value = tag.key, self.memory.values[key]
             if key in before:
-                compare(name, before[key], value)
+                previous = before[key]
+                if (tag.dtype.upper() in PRIMITIVE_ARRAY_TYPES
+                        and type(value) is list and type(previous) is list
+                        and len(value) == len(previous) and (not value or not isinstance(value[0], list))):
+                    changes.extend([
+                        {"scan": scan, "ms": ms, "tag": f"{name}[{index}]", "before": old, "after": new}
+                        for index, (old, new) in enumerate(zip(previous, value))
+                        if old is not new and old != new
+                    ])
+                else:
+                    compare(name, previous, value)
                 continue
             entries = [(located_cell(name, value, path), old) for path, old in cells[key].items()]
             for (_, path, new), old in sorted(entries, key=lambda entry: entry[0][0]):
                 compare(path, old, new)
-        self.changes = (changes + self.changes)[:2000]
+        history = changes[:2000]
+        history.extend(self.changes[:2000 - len(history)])
+        self.changes = history
         return changes
 
     def _routine(self, key, depth):

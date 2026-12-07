@@ -292,6 +292,30 @@ class RuntimeTests(unittest.TestCase):
                 raise ModelError('advance fault')
         self.assertEqual(memory.read('Window'), initial)
 
+    def test_flat_array_reports_all_changes_in_order_and_bounds_retained_history(self):
+        def add_array(root):
+            tag = ET.SubElement(root.find('Controller/Tags'), 'Tag', Name='Tracked', TagType='Base',
+                                DataType='DINT', Dimensions='2105')
+            data = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                                 DataType='DINT', Dimensions='2105')
+            for index in range(1, 2105):
+                ET.SubElement(data, 'Element', Index=f'[{index}]', Value='7' if index == 1 else '0')
+
+        engine = self.engine(['XIC(StartPB)FLL(7,Tracked[0],2104);',
+                              'XIO(StartPB)MOV(9,Tracked[2103]);'], add_array)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StartPB', True)
+        changes = engine.step()
+        expected = [('Tracked[0]', None, 7)] + [(f'Tracked[{i}]', 0, 7) for i in range(2, 2104)]
+        self.assertEqual([(row['tag'], row['before'], row['after']) for row in changes], expected)
+        self.assertEqual(engine.changes, changes[:2000])
+        self.assertEqual(engine.memory.read('Tracked[2104]'), 0)
+
+        engine.memory.write('StartPB', False)
+        latest = engine.step()
+        self.assertEqual([(row['tag'], row['before'], row['after']) for row in latest], [('Tracked[2103]', 7, 9)])
+        self.assertEqual(engine.changes, latest + changes[:1999])
+
     def test_record_replacement_snapshot_survives_local_rollback_and_mutable_access(self):
         e = Engine(Project(SAMPLE.with_name('RecordLab.L5X')))
         memory = e.memory
