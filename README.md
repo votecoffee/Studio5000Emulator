@@ -1346,6 +1346,8 @@ Whole TIMER, COUNTER and CONTROL records support the same pattern fills,
 including records nested in qualified UDTs.
 [Whole-string FLL patterns](docs/aggregate-fill.md#whole-string-patterns)
 also fill the LEN word and every backing DATA byte in standard and custom strings.
+An omitted source value marks all represented fields unknown in a qualified
+[whole-record pattern fill](docs/aggregate-fill.md#record-contents-and-selection).
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

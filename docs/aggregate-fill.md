@@ -189,9 +189,14 @@ prescan skip the fill and its live operands. True calls capture the length,
 complete destination window and source pattern before storing anything, including
 when source or length aliases a field that the fill will clear.
 
-Zero length resolves the live destination but skips the source value and its
-live index. Positive lengths require a known supported source pattern. Full writes establish
-unknown records while retaining the declared member types.
+Zero length resolves the live destination and skips the source value and its
+live index. When a qualified ladder byte-pattern fill reaches a source cell
+whose initial value was omitted from the export, every represented field in
+the selected records becomes unknown. This includes each packed flag and
+both LEN and DATA in strings. The records keep their declared shape, and a
+later known fill can establish their values. The source address and length
+must still resolve. Schema-based fills need a known source to select their
+zero or all-ones pattern.
 
 ## Work limits and rollback
 
@@ -224,8 +229,9 @@ then enable FillAggregates and step:
 ZeroRecords[0].Count=111 and ZeroRecords[2].Count=999 remain guards; untouched
 timer/counter/string elements stay unknown. Disable FillAggregates before
 changing AggregateIndex to 99 to retain results. Re-enable to observe a bounds
-fault, correct the input and retry. Unknown consumed length or source faults
-transactionally. With the fill enabled, a source of 1 sets the selected
+fault, correct the input and retry. An unknown consumed length faults
+transactionally. An omitted source cell marks the selected fields unknown.
+With the fill enabled, a source of 1 sets the selected
 record's Count to 1 and the selected string's LEN to 1, with its first DATA
 byte set to 1. See [DataLab.L5X](../source/samples/DataLab.L5X).
 

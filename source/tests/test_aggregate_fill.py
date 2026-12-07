@@ -8,7 +8,7 @@ from xml.etree import ElementTree as E
 
 import test_clipped_fills as clipped
 import test_runtime as fixtures
-from logixlab.model import ModelError
+from logixlab.model import ModelError, unknown_shape
 
 
 class AggregateFillTests(unittest.TestCase):
@@ -111,13 +111,33 @@ class AggregateFillTests(unittest.TestCase):
             if name=='Counters':self.assertIs(rows[0]['CU'],False)
 
     def test_false_and_prescan_skip_unknown_lengths_source_values_and_live_indices(self):
-        e=self.checked(['XIC(StartPB)FLL(Zeros[SourceIndex],Records[Index],Lengths[0]);']);before=copy.deepcopy(e.memory.values);e.step();self.assertEqual(e.memory.values,before);e.memory.write('StartPB',True);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('Lengths[0]',1);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'outside bounds'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('Index',0);e.memory.write('SourceIndex',0);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('Zeros[0]',0);e.step();self.assert_cell_zero(e.memory.read('Records')[0]);self.assertIsNone(e.memory.read('Records')[1]['Enabled'])
+        e = self.checked(['XIC(StartPB)FLL(Zeros[SourceIndex],Records[Index],Lengths[0]);'])
+        memory = e.memory
+        before = copy.deepcopy(memory.values)
+        e.step()
+        self.assertEqual(memory.values, before)
+        memory.write('StartPB', True)
+        for error, writes in [('Unknown', []), ('outside bounds', [('Lengths[0]', 1)]),
+                              ('outside bounds', [('Index', 0)])]:
+            for ref, value in writes:
+                memory.write(ref, value)
+            before = self.snapshot(e)
+            with self.assertRaisesRegex(ModelError, error):
+                e.step()
+            self.assertEqual(self.snapshot(e), before)
+        memory.values['sourceindex'] = None
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*SourceIndex'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        memory.write('SourceIndex', 0)
+        memory.write('Records[0].Count', 123)
+        e.step()
+        self.assertIsNone(memory.read('Records[0]')['Count'])
+        memory.write('Zeros[0]', 0)
+        e.step()
+        self.assert_cell_zero(memory.read('Records')[0])
+        self.assertIsNone(memory.read('Records')[1]['Enabled'])
 
     def test_zero_length_resolves_destination_but_skips_invalid_unknown_source(self):
         e=self.checked(['FLL(Zeros[SourceIndex],Records[Index],0);']);before=self.snapshot(e)
@@ -125,7 +145,15 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before);e.memory.write('Index',0);e.step();self.assertIsNone(e.memory.read('Records')[0]['Enabled']);self.assertEqual(e.memory.read('SourceIndex'),99)
 
     def test_source_tag_must_be_supported_only_when_positive_window_executes(self):
-        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field);e.memory.write('Zeros[0]',7);e.step();e.memory.write('StartPB',True);before=self.snapshot(e)
+        e = self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field)
+        e.step()
+        e.memory.write('StartPB', True)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Zeros'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.memory.write('Zeros[0]', 7)
+        before = self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'integer zero or -1 only'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Zeros[0]',0);e.step();self.assert_cell_zero(e.memory.read('Records')[0])
 
@@ -544,6 +572,33 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual([memory.string(f'Texts[{index}]') for index in (0, 2)], ['before', 'after'])
         self.assertEqual(memory.read('CustomTexts[1]'), {'LEN': 3, 'DATA': [65] * 8})
         self.assertEqual(memory.string('CustomTexts[1]'), 'AAA')
+
+    def test_omitted_real_pattern_fills_nested_records_and_rolls_back_a_later_fault(self):
+        def fixture(root):
+            tags = root.find('Controller/Tags')
+            pattern = E.SubElement(tags, 'Tag', Name='Pattern', DataType='REAL', TagType='Base', Dimensions='2')
+            data = E.SubElement(pattern, 'Data', Format='Decorated')
+            array = E.SubElement(data, 'Array', DataType='REAL', Dimensions='2')
+            E.SubElement(array, 'Element', Index='[1]', Value='1.0')
+            E.SubElement(tags, 'Tag', Name='FillView', TagType='Alias', AliasFor='Records[1]')
+
+        engine = self.checked(['FLL(Pattern[0],FillView,100000);', 'CPT(SpeedCommand,1/SpeedSetpoint);'], fixture)
+        memory = engine.memory
+        memory.write('Records[1].Text', 'HELLO')
+        memory.write('Records[1].Flags[0]', True)
+        memory.write('Records[2].Counter.ACC', 88)
+        guard = copy.deepcopy(memory.read('Records[0]'))
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        unknown = unknown_shape(engine.project.default('FillCell'))
+        self.assertEqual(memory.read('Records'), [guard, unknown, unknown])
+        memory.write('Records[1].Flags[0]', True)
+        self.assertIsNone(memory.read('Records[2].Flags')[0])
 
     def test_whole_udt_fill_includes_nested_custom_string_and_clips_to_selected_row(self):
         from test_numeric_copy import NumericCopyTests

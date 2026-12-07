@@ -2,7 +2,7 @@
 import math
 
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
-from .model import INT_BITS, ModelError, UnknownValueError, coerce
+from .model import INT_BITS, ModelError, UnknownValueError, coerce, unknown_shape
 from .numeric_copy import (
     SIZES, PackedBoolArray, PackedBoolBit, base_record_fields, block_literal, decode, encode,
     location, numeric_window, prefix, record_fields, static_reference, store_numeric_bytes,
@@ -260,9 +260,17 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Aggregate FLL length must be an integer in 0..100000')
     key,paths,_=prefix(memory,op.args[1],scope,count,writable=True)
     if count:
-        if source is None:source=memory.read(op.args[0],scope)
+        if source is None:
+            try:
+                source = memory.read(op.args[0], scope)
+            except UnknownValueError:
+                if not layout:
+                    raise
+                # An omitted cell can fill a record, but its live address must resolve.
+                memory.resolve(op.args[0], scope)
         if layout:
-            pattern = fill_record_pattern(template, layout, encode(source, source_type))
+            pattern = (unknown_shape(template) if source is None
+                       else fill_record_pattern(template, layout, encode(source, source_type)))
         else:
             if type(source) is not int or source not in (0, -1):
                 raise ModelError('Aggregate FLL supports integer zero or -1 only')
@@ -284,6 +292,7 @@ def aggregate_description(project):
                 packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
+                omitted_source='An omitted scalar source fills all represented fields of a qualified byte-layout record as unknown after resolving the source address.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',
