@@ -467,6 +467,12 @@ for native Audit Value and Changes to Detect behavior.
   4,096 bytes and must match by declared type. Scalar L5X tags can use
   the `Data Format="String"` form with a decimal Length and quoted data.
   This form supplies zero padding when only the active bytes are present.
+- For a complete STRING or UDT transfer, the local source of a write or
+  local destination of a read can be an alias to a matching scalar, a
+  whole array, or a single fixed array element. The alias uses its declaration's
+  scope. A fixed-element alias addresses one record. For a span, alias the
+  array and put the start selector in LocalElement. The remote endpoint for
+  these aggregate transfers is a matching base tag or an element of it.
 - Local endpoints name direct Standard controller tags or data in the
   calling Standard program. For a Program Local control, a bare local data
   name resolves in its own program before looking in controller scope.

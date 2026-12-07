@@ -122,6 +122,28 @@ def set_structured_text(routine, lines):
         ET.SubElement(content, 'Line', Number=str(number)).text = line
 
 
+def local_message_aliases(root):
+    controller = root.find('Controller')
+    program = controller.find('Programs/Program[@Name="MainProgram"]')
+    for owner, control, target in (
+        (controller, 'RecordWriteControl', 'RecordSource'),
+        (controller, 'TextWriteControl', 'TextSource'),
+        (program, 'RecordReadControl', 'RecordInbox'),
+        (program, 'TextReadControl', 'TextInbox'),
+    ):
+        tags = owner.find('Tags')
+        alias = target + 'Alias'
+        dtype = tags.find(f'Tag[@Name="{target}"]').get('DataType')
+        ET.SubElement(tags, 'Tag', Name=alias, TagType='Alias', AliasFor=target, DataType=dtype)
+        tags.find(f'Tag[@Name="{control}"]//MessageParameters').set('LocalElement', alias)
+    controller_tags = controller.find('Tags')
+    ET.SubElement(controller_tags, 'Tag', Name='TextInboxAlias', TagType='Alias',
+                  AliasFor='TextEcho', DataType='STRING')
+    ET.SubElement(controller_tags, 'Tag', Name='RecordSendChain', TagType='Alias',
+                  AliasFor='RecordSourceAlias', DataType='MessageRecord')
+    controller_tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').set('LocalElement', 'RecordSendChain')
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -2143,6 +2165,76 @@ class MessageTests(unittest.TestCase):
         memory.write('RecordSource.Quality.Value', 1.25)
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
+
+    def test_local_message_aliases_transfer_strings_and_records_in_both_directions(self):
+        engine = self.engine(local_message_aliases)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('RecordSource.Lot', 9007199254740997)
+        memory.write_string('TextSource', 'GO\x00ÿ')
+        memory.write('SendRecord', True)
+        memory.write('SendText', True)
+        controls = (
+            ('RecordWriteControl', 'RecordEcho', 'RecordSource', 16),
+            ('Program:MainProgram.RecordReadControl', 'Program:MainProgram.RecordInbox', 'RecordSource', 16),
+            ('TextWriteControl', 'TextEcho', 'TextSource', 44),
+            ('Program:MainProgram.TextReadControl', 'Program:MainProgram.TextInbox', 'TextSource', 44),
+        )
+        engine.step()
+        for control, _, _, words in controls:
+            self.assert_flags(engine, control, EW=True, REQ_LEN=words)
+        engine.step()
+        engine.step()
+        for control, destination, source, words in controls:
+            self.assertEqual(memory.read(destination), memory.read(source))
+            self.assert_flags(engine, control, DN=True, ER=False, DN_LEN=words)
+
+    def test_fixed_local_record_alias_selects_one_element(self):
+        def configure(root, count):
+            tag = root.find('.//Tag[@Name="RecordSource"]')
+            tag.set('Dimensions', '2')
+            data = tag.find('Data')
+            example = copy.deepcopy(data[0])
+            data.remove(data[0])
+            array = ET.SubElement(data, 'Array', DataType='MessageRecord', Dimensions='2')
+            for index in (0, 1):
+                record = copy.deepcopy(example)
+                record.find('DataValueMember[@Name="Batch"]').set('Value', str(51 + index))
+                ET.SubElement(array, 'Element', Index=f'[{index}]').append(record)
+            tags = root.find('Controller/Tags')
+            ET.SubElement(tags, 'Tag', Name='RecordSlot', TagType='Alias',
+                          AliasFor='RecordSource[1]', DataType='MessageRecord')
+            tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').attrib.update(
+                LocalElement='RecordSlot', RequestedLength=str(count))
+            tags.find('Tag[@Name="MemberWriteControl"]//MessageParameters').set('LocalElement',
+                                                                               'RecordSource[0].Quality.Value')
+
+        engine = self.engine(lambda root: configure(root, 1))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SendRecord', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(engine.memory.read('RecordEcho.Batch'), 52)
+        self.assert_flags(engine, 'RecordWriteControl', DN=True, REQ_LEN=16, DN_LEN=16)
+        blocked = self.engine(lambda root: configure(root, 2))
+        self.assertTrue(any('MSG local element cannot address the requested span (16#0005)' in item
+                            for item in blocked.blockers))
+
+    def test_local_record_alias_rejects_unknown_payload_before_writing(self):
+        def configure(root):
+            local_message_aliases(root)
+            samples = root.find('.//Tag[@Name="RecordSource"]//ArrayMember[@Name="Samples"]')
+            samples.remove(samples.find('Element[@Index="[1]"]'))
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        saved = copy.deepcopy(memory.read('RecordEcho'))
+        memory.write('SendRecord', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('RecordEcho'), saved)
+        self.assert_flags(engine, 'RecordWriteControl', DN=False, ER=True, ERR=3, REQ_LEN=16, DN_LEN=0)
 
     def test_record_array_transfer_snapshots_overlap_and_rejects_unknown_source_atomically(self):
         for unknown in (False, True):

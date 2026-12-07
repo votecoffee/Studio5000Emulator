@@ -360,8 +360,12 @@ def initialize(project):
         tag = project.tags[key]
         configuration = _bind_local(project, configuration, tag.scope)
         if isinstance(configuration, Configuration) and not configuration.local.member_path:
-            local = project.tags.get(configuration.local.name)
-            if (local and not local.problem and not local.alias
+            endpoint = configuration.local
+            try:
+                local, endpoint, _ = _follow_aliases(project, endpoint, endpoint.start(0), configuration.count)
+            except TransferError:
+                local = None
+            if (local is not None and not endpoint.member_path
                     and (local.dtype.upper() == 'STRING' or local.dtype.casefold() in project.udts)):
                 dtype = local.dtype.upper()
                 if dtype not in records:
@@ -524,7 +528,7 @@ def _region(memory, endpoint, start, count, *, remote, write, record=None, scope
                                           write=write, scope=scope)
     dtype = tag.dtype.upper()
     if not endpoint.member_path and dtype not in ELEMENT_BYTES and (
-            endpoint.name != original or record is None or dtype != record.dtype):
+            record is None or dtype != record.dtype or (remote and endpoint.name != original)):
         raise TransferError(0xFC)
     _check_tag_access(tag, remote, write)
     dtype, base, value = _member_base(project, dtype, memory.values[endpoint.name], endpoint.member_path,
