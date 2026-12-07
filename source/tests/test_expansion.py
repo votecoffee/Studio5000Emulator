@@ -65,8 +65,12 @@ class ExpansionTests(unittest.TestCase):
         self.assertEqual(e.memory.string('Prefix'),'')
         self.assertEqual(e.memory.read('Prefix.DATA'),[0]*82)
 
-    def test_nonzero_structure_fill_is_blocked(self):
-        self.assertTrue(self.engine(['FLL(1,Prefix,1);']).blockers)
+    def test_nonzero_string_record_fill_repeats_the_dint_pattern(self):
+        engine = self.engine(['FLL(1,Prefix,1);'])
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Prefix.LEN'), 1)
+        self.assertEqual(engine.memory.read('Prefix.DATA'), [1, 0, 0, 0] * 20 + [1, 0])
 
     def test_size_second_dimension(self):
         e=self.engine(['SIZE(Grid,1,Columns);']);e.step()
