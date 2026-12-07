@@ -168,7 +168,7 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth, *, include_strings=False):
+def record_fields(project, dtype, layouts, depth):
     if dtype in FORMATS:
         return dtype
     record_type = dtype.upper()
@@ -181,14 +181,14 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
         fields[first] = 4, 'DINT'
         fields[second] = 8, 'DINT'
         return RecordLayout(fields, 12, 4, False, zero_prefix=3)
-    if record_type == 'STRING' and include_strings:
+    if record_type == 'STRING':
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
         return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
     if not depth or record_type in project.aois:
         return
     name = dtype.lower()
-    cache_key = name, depth, include_strings
+    cache_key = name, depth
     if cache_key in layouts:
         return layouts[cache_key]
     schema = project.udts.get(name)
@@ -197,7 +197,7 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
     members = schema.findall('./Members/Member')
     family = schema.get('Family', 'NoFamily')
     if project.string_capacity(dtype) is not None:
-        if (not include_strings or family not in ('NoFamily', 'String', 'StringFamily')
+        if (family not in ('NoFamily', 'String', 'StringFamily')
                 or [member.get('Name') for member in members] != ['LEN', 'DATA']
                 or dimensions(members[0].get('Dimension', '0'))):
             return
@@ -256,7 +256,7 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
             size = (children.count + 7) // 8
             member_alignment = 4
         else:
-            children = record_fields(project, member_type, layouts, depth - 1, include_strings=include_strings)
+            children = record_fields(project, member_type, layouts, depth - 1)
             if children is None:
                 return
             if isinstance(children, str):
@@ -283,10 +283,10 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
         return layout
 
 
-def base_record_fields(memory, key, *, byte_copy=False):
+def base_record_fields(memory, key):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8, include_strings=byte_copy)
+        layout = record_fields(memory.project, tag.dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout
 
@@ -294,9 +294,9 @@ def base_record_fields(memory, key, *, byte_copy=False):
 def operand_size(memory, key, dtype, *, records=False):
     if dtype in SIZES:
         return SIZES[dtype]
-    if records and (layout := base_record_fields(memory, key, byte_copy=True)) is not None:
+    if records and (layout := base_record_fields(memory, key)) is not None:
         if memory.project.tags[key].dtype.upper() != dtype:
-            layout = record_fields(memory.project, dtype, {}, 8, include_strings=True)
+            layout = record_fields(memory.project, dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout.size
 
@@ -356,10 +356,10 @@ def record_slots(value, schema, start, path=(), offset=0):
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length, *, byte_copy=False):
+def record_window(memory, key, parts, dtype, length):
     if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key, byte_copy=byte_copy)
+    layout = base_record_fields(memory, key)
     if layout is None:
         return
 
@@ -419,13 +419,12 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
-                   byte_copy=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag:
-        window = record_window(memory, key, parts, dtype, byte_length, byte_copy=byte_copy)
+        window = record_window(memory, key, parts, dtype, byte_length)
         if window is not None:
             return window
     width = SIZES[dtype]
@@ -449,9 +448,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     requested = count * width
     limit = min(requested, MAX_BYTES + 1)
     source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag,
-                            compact=st == dt, byte_copy=True)
+                            compact=st == dt)
     dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag,
-                          compact=st == dt, byte_copy=True)
+                          compact=st == dt)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size

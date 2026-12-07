@@ -67,7 +67,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (base_tag and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key, byte_copy=True))
+                                and base_record_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -82,7 +82,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
     window = numeric_window(memory, op.args[1], scope, byte_length, writable=True,
-                            base_tag=base_tag, compact=True, byte_copy=base_tag)
+                            base_tag=base_tag, compact=True)
     if not count:
         return True
 
@@ -283,6 +283,7 @@ def aggregate_description(project):
                 mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
                 packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
+                string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',

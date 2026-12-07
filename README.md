@@ -1344,6 +1344,8 @@ TIMER, COUNTER or CONTROL records in the same base tag.
 also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
 Whole TIMER, COUNTER and CONTROL records support the same pattern fills,
 including records nested in qualified UDTs.
+[Whole-string FLL patterns](docs/aggregate-fill.md#whole-string-patterns)
+also fill the LEN word and every backing DATA byte in standard and custom strings.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

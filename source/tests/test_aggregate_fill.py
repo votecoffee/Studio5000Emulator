@@ -63,6 +63,11 @@ class AggregateFillTests(unittest.TestCase):
     def snapshot(e):return copy.deepcopy((e.memory.values,e.memory.frames,e.memory._resolved,e.addons.instances,e.scan_count,e.time_ms,e.scheduler_description(),e.trace,e.last_timer))
 
     @staticmethod
+    def temporal_fill_field(root):
+        members = root.find('Controller/DataTypes/DataType[@Name="FillCell"]/Members')
+        E.SubElement(members, 'Member', Name='Stamp', DataType='DT', Dimension='0')
+
+    @staticmethod
     def integral_fields(root):
         types=root.find('./Controller/DataTypes');tags=root.find('./Controller/Tags')
         leaf=E.SubElement(E.SubElement(types,'DataType',Name='MaskLeaf'),'Members')
@@ -120,7 +125,7 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before);e.memory.write('Index',0);e.step();self.assertIsNone(e.memory.read('Records')[0]['Enabled']);self.assertEqual(e.memory.read('SourceIndex'),99)
 
     def test_source_tag_must_be_supported_only_when_positive_window_executes(self):
-        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);']);e.memory.write('Zeros[0]',7);e.step();e.memory.write('StartPB',True);before=self.snapshot(e)
+        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field);e.memory.write('Zeros[0]',7);e.step();e.memory.write('StartPB',True);before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'integer zero or -1 only'):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Zeros[0]',0);e.step();self.assert_cell_zero(e.memory.read('Records')[0])
 
@@ -212,7 +217,6 @@ class AggregateFillTests(unittest.TestCase):
                                                ER=False, UL=False, IN=False, FD=False))
         self.assert_mask_ones(engine.memory.read('Masks')[1])
         self.assert_cell_zero(engine.memory.read('Records')[1])
-        self.assertTrue(self.engine(['AFI()FLL(16#ffff_ffff,Records[0],1);'], self.integral_fields).blockers)
 
     def test_all_ones_basic_records_and_each_signed_source_width(self):
         for name in ('Timers','Counters','Controls'):
@@ -249,10 +253,9 @@ class AggregateFillTests(unittest.TestCase):
         e.step()
         self.assert_mask_ones(e.memory.read('Masks')[0])
 
-    def test_all_ones_float_and_string_fields_are_excluded_and_dynamic_failure_rolls_back(self):
-        for name in ('Records','Texts','CustomTexts'):
-            self.assertTrue(self.engine([f'AFI()FLL(-1,{name}[0],1);']).blockers,name)
-        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'])
+    def test_all_ones_logical_time_records_are_excluded_and_dynamic_failure_rolls_back(self):
+        self.assertTrue(self.engine(['AFI()FLL(-1,Records[0],1);'], self.temporal_fill_field).blockers)
+        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field)
         e.memory.write('Zeros[0]',-1);e.step();e.memory.write('StartPB',True)
         before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'All-ones FLL'):e.step()
@@ -523,6 +526,52 @@ class AggregateFillTests(unittest.TestCase):
                                ER=False, UL=True, IN=False, FD=True),
         })
 
+    def test_whole_string_fills_set_length_and_every_backing_byte(self):
+        from test_numeric_copy import tag
+
+        def fixture(root):
+            tags = root.find('Controller/Tags')
+            tag(tags, 'Pattern', 'SINT', 65)
+            E.SubElement(tags, 'Tag', Name='TextView', TagType='Alias', AliasFor='Texts[1]')
+
+        engine = self.checked(['FLL(3,TextView,1);', 'FLL(Pattern,CustomTexts[1],1);',
+                               'MOV(3,CustomTexts[1].LEN);'], fixture)
+        memory = engine.memory
+        memory.write('Texts[0]', 'before')
+        memory.write('Texts[2]', 'after')
+        engine.step()
+        self.assertEqual(memory.read('Texts[1]'), {'LEN': 3, 'DATA': ([3, 0, 0, 0] * 21)[:82]})
+        self.assertEqual([memory.string(f'Texts[{index}]') for index in (0, 2)], ['before', 'after'])
+        self.assertEqual(memory.read('CustomTexts[1]'), {'LEN': 3, 'DATA': [65] * 8})
+        self.assertEqual(memory.string('CustomTexts[1]'), 'AAA')
+
+    def test_whole_udt_fill_includes_nested_custom_string_and_clips_to_selected_row(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(3,Catalog.Rows[1],100000);'], NumericCopyTests.nested_string_packets)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('Catalog.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('Catalog.Rows[1]'), {
+            'Code': 3, 'Label': {'LEN': 3, 'DATA': [3, 0, 0, 0, 3]}, 'Result': 3,
+        })
+        self.assertEqual(memory.read('Catalog.Rows[0]'), guard)
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
+    def test_string_consumer_fault_rolls_back_out_of_range_raw_length(self):
+        engine = self.checked(['FLL(Zeros[0],Texts[0],1);', 'MOV(Texts[0],Texts[1]);'])
+        memory = engine.memory
+        memory.write('Texts[0]', 'source')
+        memory.write('Texts[1]', 'destination')
+        memory.write('Zeros[0]', 83)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'LEN 83 exceeds DATA capacity 82'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('Zeros[0]', 3)
+        engine.step()
+        self.assertEqual(memory.string('Texts[1]'), '\x03\x00\x00')
+
     def test_whole_word_record_pattern_remains_ladder_only(self):
         def fixture(root):
             clipped.ClippedFillTests.mixed_word_record(root)
@@ -536,7 +585,7 @@ class AggregateFillTests(unittest.TestCase):
 
     def test_unsupported_patterns_types_and_operational_members_stay_blocked(self):
         for source in ('1','0.0','TRUE','Records','Records[0].Wide'):
-            self.assertTrue(self.engine([f'AFI()FLL({source},Records[0],1);']).blockers,source)
+            self.assertTrue(self.engine([f'AFI()FLL({source},Records[0],1);'], self.temporal_fill_field).blockers,source)
         def constant(root):root.find('./Controller/Tags/Tag[@Name="Records"]').set('Constant','true')
         self.assertTrue(self.engine(['AFI()FLL(0,Records[0],1);'],constant).blockers)
         def operational(root):root.find('./Controller/DataTypes/DataType[@Name="FillCell"]/Members/Member[@Name="Timer"]').set('DataType','MESSAGE')

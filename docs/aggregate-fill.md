@@ -50,8 +50,7 @@ across whole explicit UDT records. The
 [aligned numeric layout](clipped-fills.md#aligned-numeric-udt-base-tags)
 supports 8-, 16-, 32- and 64-bit fields, including nested records and
 one-dimensional member arrays. Field offsets include any padding so
-each field receives the pattern bytes at its declared position. Strings use
-their schema-based fill rules.
+each field receives the pattern bytes at its declared position.
 The instruction counts whole selected
 elements and clips at the selected record array or member boundary. Aliases
 can address that storage. Scalar UDT destinations receive one record.
@@ -77,8 +76,7 @@ For example, a DINT source with bytes `01 03 40 80` sets array flags
 33-element BOOL array, flag 32 receives bit 0 of the next word.
 
 Length counts whole records and clips at the selected array or member
-boundary. Each filled record has its own storage. Whole records with string
-members use the schema-based fill rules on this page.
+boundary. Each filled record has its own storage.
 
 ### TIMER, COUNTER and CONTROL patterns
 
@@ -93,6 +91,21 @@ discards the low 24 bits of the CONTROL status word.
 [Rockwell CONTROL layout reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm085_-en-p.pdf#page=34).
 The destination timer keeps its own elapsed-time history. Ordinary timer,
 counter and queue instructions read the filled values when they next execute.
+
+### Whole-string patterns
+
+In ladder, a whole STRING or qualified custom string receives the repeated
+source bytes in its DINT LEN and every SINT in DATA. This includes strings
+inside a qualified UDT. Length counts complete destination records and clips
+at the selected scalar, array or member boundary. The layout includes
+alignment bytes, which have no represented tag values.
+
+`FLL(3,Labels[1],1)` sets LEN to 3 and the first four DATA bytes to
+`03 00 00 00`, then repeats that byte pattern through the remaining DATA.
+A later string instruction checks LEN against the string capacity. If a
+pattern writes an oversized LEN, that value is still visible through the raw
+tag fields. A string consumer can fault when it reaches the record, and an
+uncleared fault rolls back the advance.
 
 ## Precise UDT zero fills
 
@@ -211,8 +224,10 @@ then enable FillAggregates and step:
 ZeroRecords[0].Count=111 and ZeroRecords[2].Count=999 remain guards; untouched
 timer/counter/string elements stay unknown. Disable FillAggregates before
 changing AggregateIndex to 99 to retain results. Re-enable to observe a bounds
-fault, correct the input and retry. Unknown consumed length/source and a nonzero
-source likewise fault transactionally. See [DataLab.L5X](../source/samples/DataLab.L5X).
+fault, correct the input and retry. Unknown consumed length or source faults
+transactionally. With the fill enabled, a source of 1 sets the selected
+record's Count to 1 and the selected string's LEN to 1, with its first DATA
+byte set to 1. See [DataLab.L5X](../source/samples/DataLab.L5X).
 
 Installed Logix Designer v35 help 14512 provides the FLL operand and structure
 fill reference. Declared-schema zeroing, logical boundaries and work/rollback
