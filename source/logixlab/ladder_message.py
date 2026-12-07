@@ -530,8 +530,17 @@ def _region(memory, endpoint, start, count, *, remote, write, record=None, scope
 
 
 def _control_key(engine, name, scope, instruction):
-    key = name.casefold()
     project = engine.project
+    memory = engine.memory
+    if scope in memory.frames:
+        key, parts, dtype = memory.check_writable(name, scope)
+        if dtype != 'MESSAGE' or parts or key not in project.message_configs:
+            raise ModelError(f'{instruction} in an AOI requires an InOut bound to a configured scalar MESSAGE')
+        owner = project.tags[key].scope
+        if owner and owner.casefold() != (engine.addons.caller_program or '').casefold():
+            raise ModelError('MESSAGE control must belong to the calling Program or controller scope')
+        return key
+    key = name.casefold()
     program_key = f'program:{scope.casefold()}.{key}'
     if program_key in project.tags:
         key = program_key
@@ -592,9 +601,11 @@ def _write_generic_reply(memory, request, payload):
 
 
 def validate(engine, op, scope, kind='RLL'):
-    if kind != 'RLL' or engine.mode != 'project' or scope in engine.memory.frames:
-        raise ModelError('MSG requires a whole-project ladder scan outside AOIs')
+    if kind != 'RLL' or engine.mode != 'project':
+        raise ModelError('MSG requires a whole-project ladder scan')
     key = _control_key(engine, op.args[0], scope, op.name)
+    if scope in engine.memory.frames:
+        scope = engine.addons.caller_program or ''
     configuration = engine.project.message_configs[key]
     if isinstance(configuration, GenericRead):
         endpoints = (configuration.destination, configuration.source)

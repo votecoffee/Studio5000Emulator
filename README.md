@@ -388,6 +388,9 @@ metadata. It supports runtime attribute selection, ordered lists and SINT,
 INT, DINT or LINT reply buffers addressed directly or through static aliases
 and numeric UDT members. A buffer with a `[*]` selector takes its starting
 position from the MESSAGE control's LocalIndex.
+[Ladder AOIs](docs/ladder-message.md#ladder-aois) can execute MSG through a
+writable MESSAGE InOut parameter. An authored prescan can queue a request
+for service after Run entry.
 [Simulated loss of a required Running module](docs/gsv-configuration.md#required-module-loss-during-run)
 trips a latched I/O major fault during whole-project Run, including when a
 [simulated upstream fault interrupts a required connection](docs/gsv-configuration.md#required-module-loss-through-an-upstream-fault).

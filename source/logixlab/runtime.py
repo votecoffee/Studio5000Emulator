@@ -376,6 +376,11 @@ class Engine:
         self._st_oneshot_edges={}
         self.memory.first_scan=True
         self.trace=[]
+        # Discard old requests on successful Run entry and retain any authored during prescan.
+        prescan_messages = {}
+        previous_message_advance = self._message_advance
+        self._message_advance = prescan_messages
+        self.memory.message_cache.clear()
         try:
             with (self._track_wall_clock(rollback=preview),
                   self.memory.track_values(rollback=preview, track_resolutions=True),
@@ -387,10 +392,11 @@ class Engine:
             message=f'Prescan rolled back: {str(error) or type(error).__name__}'
             if report_fault:self.fault=message
             raise ModelError(message) from error
+        finally:
+            self._message_advance = previous_message_advance
         if preview:restore()
         else:
-            self._messages.clear()
-            self.memory.message_cache.clear()
+            self._messages = prescan_messages
             self.prescan_count+=1
             self._initial_prescan_pending=False
             self._program_scanned=set()

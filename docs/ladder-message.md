@@ -8,6 +8,19 @@ v35 ControlLogix 5580 ladder execution. It transfers values between tags
 in the current project. The `MSG` faceplate shows the
 message control and its `EN`, `DN` and `ER` bits.
 
+## Ladder AOIs
+
+A ladder AOI can use a configured scalar MESSAGE through a writable InOut
+parameter. The control may be controller-scoped or local to the calling
+Program. Queue state and status bits follow that control record across AOI
+calls. The configured local data must also be in scope for the caller.
+
+A MSG in the AOI's Logic routine resets its bound control during built-in
+prescan. If an authored
+Prescan routine queues a request, a successful Run transition retains it
+for service on the next normal advance. Load previews and failed prescans
+discard their staged requests.
+
 ## Try it
 
 1. Open **Examples → Message lab** and set `SendRead` to `1` in Tag Watch.

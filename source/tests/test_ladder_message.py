@@ -41,6 +41,38 @@ def add_message_burst(root):
         ET.SubElement(rung, 'Text').text = f'XIC(SendBurst)MSG({name});'
 
 
+def message_aoi_fixture(root, *, control='ReadControl', local=False, queue_on_run=False):
+    controller = root.find('./Controller')
+    definitions = controller.find('AddOnInstructionDefinitions')
+    if definitions is None:
+        definitions = ET.SubElement(controller, 'AddOnInstructionDefinitions')
+    definition = ET.SubElement(definitions, 'AddOnInstructionDefinition', Name='LabReadMessage',
+                               Class='Standard', Revision='1.0', ExecuteEnableInFalse='true',
+                               ExecutePrescan=str(queue_on_run).lower())
+    parameters = ET.SubElement(definition, 'Parameters')
+    for name, usage in (('EnableIn', 'Input'), ('EnableOut', 'Output')):
+        ET.SubElement(parameters, 'Parameter', Name=name, DataType='BOOL', Usage=usage,
+                      Required='false', Visible='false')
+    ET.SubElement(parameters, 'Parameter', Name='Control', DataType='MESSAGE', Usage='InOut',
+                  Required='true', Visible='true')
+    routines = ET.SubElement(definition, 'Routines')
+    bodies = [('Logic', 'MSG(Control);'), ('EnableInFalse', 'AFI()MSG(Control);')]
+    if queue_on_run:
+        bodies.append(('Prescan', 'MSG(Control);'))
+    for name, logic in bodies:
+        routine = ET.SubElement(routines, 'Routine', Name=name, Type='RLL')
+        rung = ET.SubElement(ET.SubElement(routine, 'RLLContent'), 'Rung', Number='0', Type='N')
+        ET.SubElement(rung, 'Text').text = logic
+    tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='ReadMessageInstance', DataType='LabReadMessage',
+                        TagType='Base')
+    record = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='LabReadMessage')
+    for name in ('EnableIn', 'EnableOut'):
+        ET.SubElement(record, 'DataValueMember', Name=name, DataType='BOOL', Value='0')
+    rung_number, trigger = ('13', 'SendLocalMessages') if local else ('1', 'SendRead')
+    rung = controller.find(f".//Routine[@Name='Main']/RLLContent/Rung[@Number='{rung_number}']/Text")
+    rung.text = f'XIC({trigger})LabReadMessage(ReadMessageInstance,{control});'
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -93,6 +125,118 @@ class MessageTests(unittest.TestCase):
         engine.step()
         engine.step()
         self.assertEqual(memory.read('VirtualValue'), 86)
+
+    def test_aoi_message_transfers_through_controller_and_program_local_inouts(self):
+        for local, control, trigger, result, completed in (
+            (False, 'ReadControl', 'SendRead', 'ReadValue', 17),
+            (True, 'LocalReadControl', 'SendLocalMessages', 'Program:MainProgram.LocalInbox[1]', 17),
+        ):
+            with self.subTest(control=control):
+                engine = self.engine(lambda root: message_aoi_fixture(root, control=control, local=local))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                address = 'Program:MainProgram.' + control if local else control
+                start = memory.read(result)
+                memory.write(trigger, True)
+                engine.step()
+                self.assert_flags(engine, address, EN=True, EW=True, ST=False, DN=False)
+                self.assertIn(address.lower(), engine._messages)
+                self.assertEqual(memory.read(result), start)
+                memory.write(trigger, False)
+                engine.step()
+                self.assert_flags(engine, address, EN=True, EW=False, ST=True, DN=False)
+                self.assertFalse(engine._messages[address.lower()].enabled)
+                engine.step()
+                self.assert_flags(engine, address, EN=False, EW=False, ST=False, DN=True, ER=False)
+                self.assertEqual(memory.read(result), completed)
+                self.assertNotIn(address.lower(), engine._messages)
+
+    def test_nested_aoi_message_keeps_the_calling_program_scope(self):
+        def nested(root):
+            message_aoi_fixture(root, control='LocalReadControl', local=True)
+            controller = root.find('./Controller')
+            definitions = controller.find('AddOnInstructionDefinitions')
+            outer = copy.deepcopy(definitions.find('AddOnInstructionDefinition[@Name="LabReadMessage"]'))
+            outer.set('Name', 'LabMessageWrapper')
+            definitions.append(outer)
+            ET.SubElement(ET.SubElement(outer, 'LocalTags'), 'LocalTag', Name='Inner', DataType='LabReadMessage')
+            for text in outer.findall('./Routines/Routine/RLLContent/Rung/Text'):
+                text.text = text.text.replace('MSG(Control)', 'LabReadMessage(Inner,Control)')
+            instance = controller.find('./Tags/Tag[@Name="ReadMessageInstance"]')
+            instance.set('DataType', 'LabMessageWrapper')
+            saved = instance.find('./Data/Structure')
+            inner = ET.SubElement(saved, 'StructureMember', Name='Inner', DataType='LabReadMessage')
+            for member in saved.findall('DataValueMember'):
+                inner.append(copy.deepcopy(member))
+            saved.set('DataType', 'LabMessageWrapper')
+            call = controller.find(".//Routine[@Name='Main']/RLLContent/Rung[@Number='13']/Text")
+            call.text = call.text.replace('LabReadMessage(', 'LabMessageWrapper(')
+
+        engine = self.engine(nested)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SendLocalMessages', True)
+        for _ in range(3):
+            engine.step()
+        self.assert_flags(engine, 'Program:MainProgram.LocalReadControl', DN=True, ER=False)
+        self.assertEqual(engine.memory.read('Program:MainProgram.LocalInbox[1]'), 17)
+
+    def test_authored_aoi_prescan_stages_message_and_preview_discards_it(self):
+        engine = self.engine(lambda root: message_aoi_fixture(root, queue_on_run=True), defer_prescan=True)
+        self.assertEqual(engine.blockers, [])
+        self.assert_flags(engine, 'ReadControl', EN=False, EW=False, ST=False, DN=False)
+        self.assertFalse(engine._messages)
+        self.assertIsNone(engine._message_advance)
+        self.assertEqual(engine.prescan_count, 0)
+
+        engine.enter_run()
+        self.assert_flags(engine, 'ReadControl', EN=True, EW=True, ST=False, DN=False)
+        self.assertIn('readcontrol', engine._messages)
+        self.assertIsNone(engine._message_advance)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('ReadValue'), 0)
+        engine.step()
+        self.assert_flags(engine, 'ReadControl', EW=False, ST=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('ReadValue'), 17)
+        self.assert_flags(engine, 'ReadControl', EN=False, ST=False, DN=True, ER=False)
+
+    def test_late_prescan_failure_rolls_back_aoi_message_and_preserves_old_queue(self):
+        engine = self.engine(lambda root: message_aoi_fixture(root, queue_on_run=True), defer_prescan=True)
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()
+        engine.step()
+        old = copy.deepcopy((engine.memory.values, engine._messages, engine.memory.message_cache))
+        count = engine.prescan_count
+        prescan = engine._prescan
+
+        def abort_after_queueing():
+            prescan()
+            self.assert_flags(engine, 'ReadControl', EW=True, ST=False)
+            self.assertIn('readcontrol', engine._message_advance)
+            raise ModelError('test late prescan failure')
+
+        with patch.object(engine, '_prescan', side_effect=abort_after_queueing):
+            with self.assertRaisesRegex(ModelError, 'Prescan rolled back: test late prescan failure'):
+                engine.enter_run()
+        self.assertEqual((engine.memory.values, engine._messages, engine.memory.message_cache), old)
+        self.assertEqual(engine.prescan_count, count)
+        self.assertIsNone(engine._message_advance)
+
+    def test_aoi_message_requires_a_writable_configured_control_in_the_callers_scope(self):
+        def foreign(root):
+            controller = root.find('./Controller')
+            source = controller.find('./Programs/Program/Tags/Tag[@Name="LocalReadControl"]')
+            program = ET.SubElement(controller.find('Programs'), 'Program', Name='Foreign', Disabled='true')
+            ET.SubElement(program, 'Tags').append(copy.deepcopy(source))
+            message_aoi_fixture(root, control='Program:Foreign.LocalReadControl')
+
+        cases = (
+            (lambda root: message_aoi_fixture(root, control='ReadValue'), 'InOut requires type MESSAGE'),
+            (foreign, 'MESSAGE control must belong to the calling Program'),
+        )
+        for configure, error in cases:
+            with self.subTest(error=error):
+                self.assertTrue(any(error in item for item in self.engine(configure).blockers))
 
     def test_cancel_without_transfer_and_reset_pending_on_prescan(self):
         engine = self.engine()

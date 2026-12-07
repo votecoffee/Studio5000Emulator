@@ -1902,6 +1902,10 @@ Track implementation in [full-emulation issue #1](https://github.com/votecoffee/
 
 ## 1. Execution and data foundation
 
+[Ladder AOI MSG calls](ladder-message.md#ladder-aois) use the configured
+MESSAGE through InOut, including caller-local records. Authored prescan
+requests commit with Run entry and are serviced on normal advances.
+
 Prioritize basic, widely used features before specialized types or motion:
 Continuous/Periodic execution, standard RLL/ST forms, bit/move/math operations,
 timers/counters, strings, arrays, UDTs and ordinary AOIs. Next common gaps include
