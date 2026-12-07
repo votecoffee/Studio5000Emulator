@@ -15,6 +15,7 @@ from test_program_faults import add_fault_dint_array
 from logixlab.network_objects import InterfaceSnapshot, NetworkBinding, cip_string
 from logixlab.runtime import Engine
 from logixlab.software_clock import clock_identity
+from logixlab.templates import Catalog
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples/MessageLab.L5X'
 
@@ -2374,6 +2375,49 @@ class MessageTests(unittest.TestCase):
         memory.write('RecordSource.Quality.Value', 1.25)
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
+
+    def test_complete_record_with_lreal_and_nested_time_members_uses_padded_size(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendTimedRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'TimedRecordControl', EW=True, REQ_LEN=24)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('TimedRecordReply'), {
+            'Index': 42,
+            'Measurement': 1.0000000000000002,
+            'Timing': {'Timestamp': 1767225600000000001, 'Elapsed': -1501, 'Samples': [1000005, -1]},
+        })
+        self.assert_flags(engine, 'TimedRecordControl', DN=True, ER=False, DN_LEN=24)
+        wire_catalog = Catalog(engine.project)
+        self.assertIsNone(wire_catalog.for_type('TimedMessageRecord'))
+        self.assertIsNone(wire_catalog.for_type('MessageTiming'))
+        self.assertEqual(wire_catalog.for_type('MessageRecord').size, 32)
+
+    def test_invalid_or_readonly_nested_timing_data_preserves_complete_destination(self):
+        for case, error in (('omitted', 0x03), ('outside_range', 0x03), ('read_only', 0x0F)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case == 'omitted':
+                        values = root.find('.//Tag[@Name="TimedRecordSource"]//ArrayMember[@Name="Samples"]')
+                        values.remove(values.find('Element[@Index="[1]"]'))
+                    if case == 'read_only':
+                        field = root.find('.//DataType[@Name="MessageTiming"]/Members/Member[@Name="Elapsed"]')
+                        field.set('ExternalAccess', 'Read Only')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                if case == 'outside_range':
+                    memory.store('timedrecordsource', ('Timing', 'Timestamp'), -1)
+                before = copy.deepcopy(memory.read('TimedRecordReply'))
+                memory.write('SendTimedRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('TimedRecordReply'), before)
+                self.assert_flags(engine, 'TimedRecordControl', DN=False, ER=True, ERR=error, DN_LEN=0)
 
     def test_local_message_aliases_transfer_strings_and_records_in_both_directions(self):
         engine = self.engine(local_message_aliases)

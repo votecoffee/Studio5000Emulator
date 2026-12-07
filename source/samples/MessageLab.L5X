@@ -21,6 +21,20 @@
           <Member Name="Quality" DataType="MessageQuality" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageTiming" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Timestamp" DataType="LDT" Dimension="0" />
+          <Member Name="Elapsed" DataType="TIME32" Dimension="0" />
+          <Member Name="Samples" DataType="TIME" Dimension="2" />
+        </Members>
+      </DataType>
+      <DataType Name="TimedMessageRecord" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Index" DataType="DINT" Dimension="0" />
+          <Member Name="Measurement" DataType="LREAL" Dimension="0" />
+          <Member Name="Timing" DataType="MessageTiming" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -198,6 +212,36 @@
       </Tag>
       <Tag Name="DurationWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="DurationSource" RemoteElement="DurationReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
+      <Tag Name="SendTimedRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="TimedRecordSource" DataType="TimedMessageRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="TimedMessageRecord">
+          <DataValueMember Name="Index" DataType="DINT" Value="42" />
+          <DataValueMember Name="Measurement" DataType="LREAL" Value="1.0000000000000002" />
+          <StructureMember Name="Timing" DataType="MessageTiming">
+            <DataValueMember Name="Timestamp" DataType="LDT" Value="LDT#2026-01-01-00:00:00.000_000_001" />
+            <DataValueMember Name="Elapsed" DataType="TIME32" Value="T32#-1ms_501us" />
+            <ArrayMember Name="Samples" DataType="TIME" Dimensions="2">
+              <Element Index="[0]" Value="T#1s_5us" /><Element Index="[1]" Value="T#-1us" />
+            </ArrayMember>
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="TimedRecordReply" DataType="TimedMessageRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="TimedMessageRecord">
+          <DataValueMember Name="Index" DataType="DINT" Value="0" />
+          <DataValueMember Name="Measurement" DataType="LREAL" Value="0.0" />
+          <StructureMember Name="Timing" DataType="MessageTiming">
+            <DataValueMember Name="Timestamp" DataType="LDT" Value="0" />
+            <DataValueMember Name="Elapsed" DataType="TIME32" Value="0" />
+            <ArrayMember Name="Samples" DataType="TIME" Dimensions="2">
+              <Element Index="[0]" Value="0" /><Element Index="[1]" Value="0" />
+            </ArrayMember>
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="TimedRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="TimedRecordSource" RemoteElement="TimedRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
@@ -379,6 +423,7 @@
               <Rung Number="37" Type="N"><Text>XIC(SendExtendedNumeric)MSG(UnsignedWriteControl);</Text></Rung>
               <Rung Number="38" Type="N"><Text>XIC(SendTimeData)MSG(TimestampReadControl);</Text></Rung>
               <Rung Number="39" Type="N"><Text>XIC(SendTimeData)MSG(DurationWriteControl);</Text></Rung>
+              <Rung Number="40" Type="N"><Text>XIC(SendTimedRecord)MSG(TimedRecordControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

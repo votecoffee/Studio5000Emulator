@@ -141,6 +141,11 @@ to the program-local RecordInbox and to RecordEcho. Inspect their Batch,
 Lot, Ready, Samples and Quality fields in Tag Watch. The bundled record
 uses a 32-byte modeled layout, so both controls report 16 words.
 
+Set SendTimedRecord to 1 and step three scans to copy TimedRecordSource to
+TimedRecordReply. The complete UDT includes an LREAL measurement, an LDT
+timestamp, a TIME32 duration, and a nested TIME array. TimedRecordControl
+reports 24 words for the 48-byte modeled record, including alignment padding.
+
 Set SendText to 1 and step three scans. TextSource starts at READY.
 The two messages copy it to the program-local TextInbox and to TextEcho.
 Each control reports 44 words for the full standard STRING record.
@@ -480,13 +485,16 @@ for native Audit Value and Changes to Detect behavior.
   chains longer than eight aliases, and wildcard targets in AliasFor
   report an invalid path.
 - Data Table endpoints can also use the same explicit UDT type. The
-  emulator uses its [structured tag layout](connectivity.md#structured-transfers) to size complete
-  records and qualify nested numeric members, member arrays, and explicitly
-  packed BOOLs. The same element and byte limits apply to complete records.
+  in-process layout sizes complete records with nested numeric and time/date
+  members, member arrays, and explicitly packed BOOLs. It aligns 64-bit
+  members on eight-byte boundaries and includes record padding in the transfer
+  size. The same element and byte limits apply to complete records. See
+  [Rockwell's 5580 alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22).
   A remote write requires every
   visible member to allow Read/Write. Unknown or invalid source members
   reject the entire span before any destination changes. Operational
   records and layouts with unmodeled members remain outside this profile.
+  Native EtherNet/IP uses the [structured tag wire profile](connectivity.md#structured-transfers).
 - Matching standard STRING or explicit `StringFamily` tags also support
   scalar and array transfers. A string transfers its LEN and all DATA,
   including any known bytes beyond LEN. Omitted inactive bytes in

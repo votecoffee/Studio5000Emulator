@@ -16,7 +16,7 @@ from .network_objects import (
     port_attributes, tcpip_class_attributes, tcpip_interface_attributes,
 )
 from .numeric_copy import decode, encode, location, static_reference
-from .templates import Catalog, MAX_BYTES, aligned
+from .templates import MAX_BYTES, RecordCatalog, aligned
 
 MAX_ELEMENTS = 32767
 THROTTLE_POSITIONS = 16
@@ -377,7 +377,7 @@ def initialize(project):
                     layout = _string_layout(project, dtype)
                     if layout is None:
                         if catalog is None:
-                            catalog = Catalog(project)
+                            catalog = RecordCatalog(project, ELEMENT_BYTES)
                         layout = _record_layout(catalog, dtype)
                     records[dtype] = layout
                 configuration = replace(configuration, record=records[dtype])

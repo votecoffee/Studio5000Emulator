@@ -1,4 +1,4 @@
-"""Bounded, aligned wire layouts for explicit numeric and packed BIT UDTs.
+"""Bounded, aligned storage and wire layouts for explicit UDTs.
 
 Template IDs and handles belong to this software model. They are not copied
 from, or authenticated against, a native controller's compiled type database.
@@ -31,10 +31,20 @@ class Member:
     count: int
     array: bool
     offset: int
-    code: int
+    code: int | None
     element_size: int
     bit: int | None = None
     hidden: bool = False
+
+
+@dataclass(frozen=True)
+class StorageRecord:
+    instance: int
+    name: str
+    members: tuple[Member, ...]
+    size: int
+    depth: int
+    alignment: int
 
 
 @dataclass(frozen=True)
@@ -65,9 +75,14 @@ class Template:
         return values
 
 
-class Catalog:
-    def __init__(self, project):
+class RecordCatalog:
+    """Calculate aligned record sizes and leaf paths for in-process storage."""
+
+    atom_codes = {}
+
+    def __init__(self, project, atom_sizes):
         self.project = project
+        self.atom_sizes = atom_sizes
         self.types = {}
         self.unsupported = {}
         # Reserve the documented user-type instance range. Unsupported types do
@@ -76,6 +91,9 @@ class Catalog:
         for name in self.ids:
             try: self.build(name)
             except ModelError as error: self.unsupported[name] = str(error)
+
+    def _describe(self, record, schema):
+        return record
 
     def build(self, name, stack=()):
         key = name.lower()
@@ -135,8 +153,10 @@ class Catalog:
                 raise ModelError('Wire member arrays require one dimension of 1..4096')
             count = dims[0] if dims else 1
             dtype = node.get('DataType', '')
-            if dtype.upper() in ATOMS:
-                dtype = dtype.upper(); code = ATOMS[dtype][0]; size = struct.calcsize('<' + ATOMS[dtype][1])
+            if dtype.upper() in self.atom_sizes:
+                dtype = dtype.upper()
+                code = self.atom_codes.get(dtype)
+                size = self.atom_sizes[dtype]
                 member_alignment = size
             else:
                 nested = self.build(dtype, stack + (key,))
@@ -152,19 +172,10 @@ class Catalog:
             offset += occupied
         offset = aligned(offset, alignment)
         if offset > MAX_BYTES: raise ModelError('Aligned wire UDT exceeds 32768 bytes')
-        info = b''.join(struct.pack('<HHI', m.bit if m.bit is not None else m.count if m.array else 0,
-                                    m.code | (0x2000 if m.array else 0), m.offset) for m in members)
-        names_data = (type_name + ';n\0' + '\0'.join(m.name for m in members) + '\0').encode('ascii')
-        definition = info + names_data
-        # Attribute 4 includes 23 bytes of template overhead and is in words.
-        definition += b'\0' * (-(len(definition) + 23) % 4)
-        if len(definition)+3 > MAX_BYTES: raise ModelError('Wire template definition exceeds 32768 bytes')
-        handle = binascii.crc_hqx(definition, 0xFFFF)
-        family_fields=[field for field in schema.attrib if field.rsplit('}',1)[-1].casefold()=='family']
-        family=0 if family_fields==['Family'] and schema.get('Family')=='NoFamily' else None
-        template = Template(self.ids[key], type_name, tuple(members), offset, definition, handle, depth, alignment,family)
-        self.types[key] = template
-        return template
+        record = StorageRecord(self.ids[key], type_name, tuple(members), offset, depth, alignment)
+        description = self._describe(record, schema)
+        self.types[key] = description
+        return description
 
     def for_type(self, dtype):
         return self.types.get(dtype.lower())
@@ -175,7 +186,7 @@ class Catalog:
             template = by_id.get(todo.pop())
             if template is None: continue
             for member in template.members:
-                if member.code & 0x8000 and member.code & 0xFFF not in visible:
+                if member.code is not None and member.code & 0x8000 and member.code & 0xFFF not in visible:
                     instance = member.code & 0xFFF; visible.add(instance); todo.append(instance)
         return {i: by_id[i] for i in visible if i in by_id}
 
@@ -184,7 +195,7 @@ class Catalog:
         for member in template.members:
             if member.hidden: continue
             member_ref = ref + '.' + member.name
-            nested = self.for_type(member.dtype) if member.dtype not in ATOMS and member.bit is None else None
+            nested = self.for_type(member.dtype) if member.dtype not in self.atom_sizes and member.bit is None else None
             size = member.element_size
             for index in range(member.count):
                 item_ref = member_ref + (f'[{index}]' if member.array else '')
@@ -193,6 +204,28 @@ class Catalog:
                     yield from self.leaves(nested, item_ref, offset)
                 else:
                     yield offset, member.dtype, item_ref, member.bit
+
+
+class Catalog(RecordCatalog):
+    atom_codes = {dtype: code for dtype, (code, _) in ATOMS.items()}
+
+    def __init__(self, project):
+        super().__init__(project, {dtype: struct.calcsize('<' + fmt) for dtype, (_, fmt) in ATOMS.items()})
+
+    def _describe(self, record, schema):
+        info = b''.join(struct.pack('<HHI', m.bit if m.bit is not None else m.count if m.array else 0,
+                                    m.code | (0x2000 if m.array else 0), m.offset) for m in record.members)
+        names_data = (record.name + ';n\0' + '\0'.join(m.name for m in record.members) + '\0').encode('ascii')
+        definition = info + names_data
+        # Attribute 4 includes 23 bytes of template overhead and is in words.
+        definition += b'\0' * (-(len(definition) + 23) % 4)
+        if len(definition) + 3 > MAX_BYTES:
+            raise ModelError('Wire template definition exceeds 32768 bytes')
+        handle = binascii.crc_hqx(definition, 0xFFFF)
+        family_fields = [field for field in schema.attrib if field.rsplit('}', 1)[-1].casefold() == 'family']
+        family = 0 if family_fields == ['Family'] and schema.get('Family') == 'NoFamily' else None
+        return Template(record.instance, record.name, record.members, record.size, definition, handle,
+                        record.depth, record.alignment, family)
 
     def encode(self, template, ref, read):
         # Padding and unused host bits are reserved zero data in this model.
