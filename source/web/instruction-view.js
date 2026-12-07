@@ -107,7 +107,16 @@
       fields[1] = {label: 'Preset', ref: args[0] + '.PRE', member: true, visible: true};fields[2] = {label: 'Accum', ref: args[0] + '.ACC', member: true, visible: true};
       flags = (['CTU', 'CTD'].includes(op) ? [op === 'CTU' ? 'CU' : 'CD', 'DN'] : ['EN', 'DN']).map(label => ({label, ref: args[0] + '.' + label}));
     }
-    if (op === 'MSG') flags = ['EN', 'DN', 'ER'].map(label => ({label, ref: args[0] + '.' + label}));
+    if (op === 'MSG' && fields.length) {
+      Object.assign(fields[0], {type: 'MESSAGE', showBinding: true});
+      const control = args[0];
+      flags = ['EN', 'DN', 'ER'].map(label => ({label, ref: control + '.' + label}));
+      for (const [member, label, hexBits] of [
+        ['EN', 'Enabled (EN)'], ['EW', 'Waiting (EW)'], ['ST', 'Started (ST)'],
+        ['DN', 'Done (DN)'], ['ER', 'Error (ER)'], ['ERR', 'Error code (ERR)', 16],
+        ['EXERR', 'Extended error (EXERR)', 32], ['DN_LEN', 'Transferred length (DN_LEN)'],
+      ]) fields.push({label, ref: control + '.' + member, visible: false, detailOnly: true, hexBits});
+    }
     if (op === 'ALMD') {
       for (const [i, member] of [[5, 'MinDurationPRE'], [6, 'MinDurationACC']]) {
         if (!fields[i] || fields[i].ref === '?') fields[i] = {label: member, ref: args[0] + '.' + member, member: true, visible: true};

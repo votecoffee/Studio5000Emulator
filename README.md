@@ -390,7 +390,8 @@ and numeric UDT members. A buffer with a `[*]` selector takes its starting
 position from the MESSAGE control's LocalIndex.
 [Ladder AOIs](docs/ladder-message.md#ladder-aois) can execute MSG through a
 writable MESSAGE InOut parameter. An authored prescan can queue a request
-for service after Run entry.
+for service after Run entry. The MSG faceplate shows the bound tag, and its
+instruction details show live queue status and error codes.
 [Simulated loss of a required Running module](docs/gsv-configuration.md#required-module-loss-during-run)
 trips a latched I/O major fault during whole-project Run, including when a
 [simulated upstream fault interrupts a required connection](docs/gsv-configuration.md#required-module-loss-through-an-upstream-fault).

@@ -14,6 +14,17 @@
   }
   const short = (text, limit = 28) => String(text).length > limit ? String(text).slice(0, limit - 1) + '…' : String(text);
   const valueText = row => !row || row.value == null ? '?' : typeof row.value === 'boolean' ? (row.value ? '1' : '0') : String(row.value);
+  function boundOperand(field, row) {
+    if (field.showBinding && row?.aggregate && row.name.toLowerCase() !== field.ref.toLowerCase()) return row.name;
+    return null;
+  }
+  function operandValueText(field, row) {
+    if (field.hexBits && Number.isSafeInteger(row?.value)) {
+      const value = BigInt.asUintN(field.hexBits, BigInt(row.value));
+      return '16#' + value.toString(16).toUpperCase().padStart(field.hexBits / 4, '0');
+    }
+    return valueText(row);
+  }
   const sampleText = sample => sample.aggregate ? 'Aggregate' : valueText(sample);
   const sampleLabel = (argument, loop) => loop ? (argument === 1 ? 'Index at exit' : 'Last loop read') : 'Last transfer';
   const loopExitLabels = {terminal: 'Terminal condition', brk: 'BRK', bounds: 'Cleared bounds fault'};
@@ -212,7 +223,8 @@
       if (current.draft) return {};
       const sample = power?.operandSamples?.[field.argument];
       const unsampled = !!power?.loopTrace && field.argument > 0 && !sample;
-      return {sample, unsampled, row: sample || (unsampled ? null : read(field.ref, node))};
+      const row = sample || (unsampled ? null : read(field.ref, node));
+      return {sample, unsampled, row, binding: sample ? null : boundOperand(field, row)};
     }
     function trace(rung) {return lastTraces.get(rung);}
     function presentation(node) {return faceplates.describe(node, current.state.aoi_definitions);}
@@ -305,10 +317,12 @@
           reference.append(html('span', 'lv-sample-address',
             field.sample.address ? label + ' · ' + field.sample.address : label));
         } else if (field.unsampled) reference.append(html('span', 'lv-sample-address', 'Not sampled'));
-        const display = field.sourceOnly || field.unsampled ? '—' : field.sample ? sampleText(field.sample) : valueText(field.row);
+        else if (field.binding) reference.append(html('span', 'lv-sample-address', 'Bound tag: ' + field.binding));
+        const display = field.sourceOnly || field.unsampled ? '—' : field.sample ? sampleText(field.sample) :
+          field.binding ? '' : operandValueText(field, field.row);
         const valueClass = field.sample ? ' captured' :
           !field.sourceOnly && !field.unsampled && field.row?.value == null ? ' unknown' : '';
-        row.append(html('span', 'lv-field-label', field.label + (field.visible === false ? ' (hidden)' : '')),
+        row.append(html('span', 'lv-field-label', field.label + (field.visible === false && !field.detailOnly ? ' (hidden)' : '')),
           reference, html('span', 'lv-current-value' + valueClass, display),
           html('span', 'lv-field-type', [field.usage, field.sourceOnly ? 'Source text' : field.type || field.row?.type || 'Not available'].filter(Boolean).join(' · ')));
         table.append(row);
@@ -483,7 +497,8 @@
           }
           if (!param.sourceOnly) {
             const value = svg('text', {x: boxWidth - 9, y: param.member ? y : y + 13, class: 'lv-param-value' + (param.member ? ' lv-member-value' : '')});
-            row.append(value);fields.push({el: value, ref: param.ref, argument: param.argument, valueLimit: Math.floor((boxWidth - 18) / 6)});
+            row.append(value);fields.push({el: value, ref: param.ref, argument: param.argument, showBinding: param.showBinding,
+              valueLimit: Math.floor((boxWidth - 18) / 6)});
           }
           group.append(row);
         });
@@ -658,13 +673,16 @@
               item.title.textContent = recovery ? `${item.titleText}\n${faultMessage(recovery)}` : item.titleText;
             }
             for (const field of item.monitors) {
-              const {sample, unsampled, row} = operandDisplay(field, item.node, power);
+              const {sample, unsampled, row, binding} = operandDisplay(field, item.node, power);
               if (sample) {
                 const value = sampleText(sample);
                 field.el.textContent = sample.address ?
                   short(sample.address, Math.max(6, field.valueLimit - value.length - 3)) + ' = ' + value : value;
                 field.el.setAttribute('aria-label', sampleLabel(field.argument, power.loopTrace) + ' · ' +
                   (sample.address ? sample.address + ' = ' : '') + value);
+              } else if (binding) {
+                field.el.textContent = short(binding, field.valueLimit);
+                field.el.setAttribute('aria-label', 'Bound tag ' + binding);
               } else {
                 field.el.textContent = unsampled ? '—' : field.flag || (row?.aggregate ? '' : valueText(row));
                 field.el.removeAttribute('aria-label');
@@ -723,5 +741,6 @@
       dispose() {endDrag();indicateResize(null);movePick = null;documents = [];current = null;}
     };
   }
-  return {create, tokenizeST, labelTarget, parameterRadix, lrealMathRadix, realMathRadix, ladderWordRadix};
+  return {create, tokenizeST, labelTarget, parameterRadix, lrealMathRadix, realMathRadix, ladderWordRadix,
+    boundOperand, operandValueText};
 });

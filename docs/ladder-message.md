@@ -14,6 +14,9 @@ A ladder AOI can use a configured scalar MESSAGE through a writable InOut
 parameter. The control may be controller-scoped or local to the calling
 Program. Queue state and status bits follow that control record across AOI
 calls. The configured local data must also be in scope for the caller.
+The faceplate shows the bound MESSAGE tag below the authored operand.
+Select the instruction to see the live queue bits, transfer length and
+hexadecimal error codes for that instance.
 
 A MSG in the AOI's Logic routine resets its bound control during built-in
 prescan. If an authored

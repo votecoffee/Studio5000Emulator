@@ -35,6 +35,45 @@ test('MSG faceplate links EN, DN and ER to the configured MESSAGE control', () =
   const face = instruction.describe({opcode: 'MSG', operands: ['ReadControl']});
   assert.deepEqual(face.rows.map(row => [row.label, row.ref]), [['Message Control', 'ReadControl']]);
   assert.deepEqual(face.flags.map(flag => flag.ref), ['ReadControl.EN', 'ReadControl.DN', 'ReadControl.ER']);
+  assert.equal(face.rows[0].type, 'MESSAGE');
+  assert.equal(face.rows[0].showBinding, true);
+  assert.deepEqual(face.fields.filter(field => !field.visible).map(field => field.ref), [
+    'ReadControl.EN', 'ReadControl.EW', 'ReadControl.ST', 'ReadControl.DN', 'ReadControl.ER',
+    'ReadControl.ERR', 'ReadControl.EXERR', 'ReadControl.DN_LEN',
+  ]);
+});
+
+test('MSG monitoring uses the selected AOI instance for the bound tag and diagnostics', () => {
+  const {create} = require('../../web/logic-values.js');
+  const {boundOperand, operandValueText} = require('../../web/logic-view.js');
+  const [control, ...fields] = instruction.describe({opcode: 'MSG', operands: ['Control']}).fields;
+  const tags = [
+    {name: 'Program:Main.ReadA.EW', type: 'BOOL', value: true},
+    {name: 'Program:Main.ReadA.ER', type: 'BOOL', value: false},
+    {name: 'Program:Main.ReadA.ERR', type: 'INT', value: 0},
+    {name: 'ReadB.EW', type: 'BOOL', value: false},
+    {name: 'ReadB.ER', type: 'BOOL', value: true},
+    {name: 'ReadB.ERR', type: 'INT', value: 254},
+    {name: 'ReadB.EXERR', type: 'DINT', value: -2147483648},
+  ];
+  function snapshot(context, binding) {
+    return create(tags, {routine: 'AOI:ReadMessage/Logic', context, bindings: {Control: binding}});
+  }
+  const a = snapshot('DriverA', 'Program:Main.ReadA'), b = snapshot('DriverB', 'ReadB');
+  assert.equal(boundOperand(control, a.read(control.ref)), 'Program:Main.ReadA');
+  assert.equal(boundOperand(control, b.read(control.ref)), 'ReadB');
+  const diagnostic = (view, member) => {
+    const field = fields.find(entry => entry.ref === 'Control.' + member);
+    return operandValueText(field, view.read(field.ref));
+  };
+  assert.equal(diagnostic(a, 'EW'), '1');
+  assert.equal(diagnostic(b, 'EW'), '0');
+  assert.equal(diagnostic(a, 'ERR'), '16#0000');
+  assert.equal(diagnostic(b, 'ERR'), '16#00FE');
+  assert.equal(diagnostic(b, 'EXERR'), '16#80000000');
+  assert.equal(diagnostic(a, 'EXERR'), '?');
+  assert.equal(boundOperand(control, create(tags).read('Missing')), null);
+  assert.equal(boundOperand({...control, ref: 'readb'}, create(tags).read('ReadB')), null);
 });
 test('floating exception faceplates show one source and stay in the condition region', () => {
   for (const [opcode, title] of [['ISNAN', 'Is Not a Number'], ['ISINF', 'Is Infinity']]) {
