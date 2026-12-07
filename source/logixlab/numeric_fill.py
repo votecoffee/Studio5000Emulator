@@ -81,7 +81,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
-    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag)
+    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag, compact=True)
     if not count:
         return True
 
@@ -95,7 +95,9 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         value = None
     else:
         value = converted(source, source_type, window.dtype, ladder=ladder)
-    if any(kind != window.dtype for kind in window.member_types):
+    if isinstance(window.paths, range):
+        memory.store_numeric_window(window.key, window.paths.start, [value] * len(window.paths))
+    elif any(kind != window.dtype for kind in window.member_types):
         size = min(byte_length, window.byte_size)
         if value is None:
             store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\x01' * size)

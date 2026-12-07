@@ -23,7 +23,7 @@ class RecordLayout(NamedTuple):
 
 class NumericWindow(NamedTuple):
     key: str
-    paths: list[list[str | int]]
+    paths: list[list[str | int]] | range
     dtype: str
     member_types: tuple[str, ...] = ()
 
@@ -231,7 +231,7 @@ def record_window(memory, key, parts, dtype, length):
     return selected
 
 
-def logical_paths(parts, candidate, count):
+def logical_paths(parts, candidate, count, *, compact=False):
     if not count:return []
     if candidate is None:return [parts]
     base, array = candidate
@@ -241,7 +241,8 @@ def logical_paths(parts, candidate, count):
         end = min(start + count, len(array))
         if end > MAX_VISITS:
             raise ModelError('Numeric-copy region traversal limit exceeded')
-        return [base + [index] for index in range(start, end)]
+        indices = range(start, end)
+        return indices if compact and not base else [base + [index] for index in indices]
 
     def flatten(path,value):
         if isinstance(value,list):
@@ -263,7 +264,7 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
         slots = record_window(memory, key, parts, dtype, byte_length)
@@ -272,7 +273,7 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
             return NumericWindow(key, list(paths), dtype, members)
     width = SIZES[dtype]
     count = (byte_length + width - 1) // width
-    return NumericWindow(key, logical_paths(parts, candidate, count), dtype)
+    return NumericWindow(key, logical_paths(parts, candidate, count, compact=compact), dtype)
 
 
 def plan(engine,op,scope,count,*,ladder=False):

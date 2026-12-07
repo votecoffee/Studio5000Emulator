@@ -74,6 +74,10 @@ fill would only partly overwrite a field, the whole fill faults before stores.
 Invalid starting indices still fault.
 Native packed layouts, timing, partial effects and math status remain open.
 
+Flat numeric arrays use a contiguous journaled write for the reached span,
+including through an alias. An advance still reports each changed element
+in index order and restores the span if a later instruction faults.
+
 [Aggregate zero fills](aggregate-fill.md) have a separate declared-schema
 profile. Other controller profiles and languages retain their earlier contracts.
 The numeric conversion path does not enable general structure patterns, wide

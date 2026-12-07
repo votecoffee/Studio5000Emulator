@@ -230,6 +230,37 @@ class NumericFillTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(self.snapshot(e),before);e.memory.write('Dest',1);e.step();self.assertEqual(e.memory.read('Fills')[1:4],[52]*3)
 
+    def test_large_flat_alias_fill_captures_inputs_and_rolls_back_after_fault(self):
+        length = 2050
+
+        def configure(root):
+            tags = root.find('Controller/Tags')
+            fill = tags.find('Tag[@Name="Fills"]')
+            fill.set('Dimensions', str(length + 2))
+            array = fill.find('Data/Array')
+            array.set('Dimensions', str(length + 2))
+            array[:] = [E.Element('Element', Index=f'[{index}]', Value=str(value)) for index, value in
+                        ((0, -1), (2, length), (3, 77), (length + 1, -2))]
+            E.SubElement(tags, 'Tag', Name='FillAlias', TagType='Alias', DataType='DINT', AliasFor='Fills')
+
+        engine = self.checked(['FLL(Fills[3],FillAlias[1],Fills[2]);', 'CPT(SpeedCommand,1/Dest);'],
+                              dest_type='DINT', mutate=configure)
+        memory = engine.memory
+        before = self.snapshot(engine)
+        with self.assertRaises(ModelError):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        self.assertEqual(engine.changes, [])
+
+        memory.write('Dest', 1)
+        changed = engine.step()
+        self.assertEqual(memory.read('Fills'), [-1, *([77] * length), -2])
+        changes = [(row['tag'], row['before'], row['after']) for row in changed if row['tag'].startswith('Fills[')]
+        expected = [(f'Fills[{index}]', length if index == 2 else None, 77)
+                    for index in range(1, length + 1) if index != 3]
+        self.assertEqual(changes, expected)
+        self.assertEqual(engine.changes, changed[:2000])
+
     def test_alias_member_and_multidimensional_row_major_windows(self):
         def alias(root):
             tags=root.find('./Controller/Tags');E.SubElement(tags,'Tag',Name='FillView',DataType='SINT',Dimensions='5',TagType='Alias',AliasFor='Fills')
