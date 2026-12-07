@@ -1,7 +1,8 @@
 # Ladder MSG
 
 LogixLab models CIP Data Table Read and Write for numeric and time/date tags,
-matching strings and user-defined records, plus bounded CIP Generic reads of Identity,
+matching strings, TIMER and COUNTER records, and user-defined records. It
+also models bounded CIP Generic reads of Identity,
 Wall Clock Time, Time Sync, Controller change detection, the Port Object,
 the TCP/IP Interface Object and the Ethernet Link Object in whole-project
 v35 ControlLogix 5580 ladder execution. It transfers values between tags
@@ -160,6 +161,11 @@ Set SendStatusRecord to 1 and step three scans to copy a record with nine
 consecutive BOOL fields plus a separate Ready field. Flag1, Flag8, Flag9,
 and Ready are set in StatusRecordReply. StatusRecordControl reports
 four words for the eight-byte modeled record.
+
+Set SendInstructionRecord to 1 and step three scans to copy the TIMER and
+COUNTER fields in InstructionRecordSource into InstructionRecordReply.
+Timer.ACC receives 345 and Count.ACC receives 8. InstructionRecordControl
+reports 14 words for the 28-byte modeled record.
 
 Set SendText to 1 and step three scans. TextSource starts at READY.
 The two messages copy it to the program-local TextInbox and to TextEcho.
@@ -516,6 +522,13 @@ for native Audit Value and Changes to Detect behavior.
   reject the entire span before any destination changes. Operational
   records and layouts with unmodeled members remain outside this profile.
   Native EtherNet/IP uses the [structured tag wire profile](connectivity.md#structured-transfers).
+- Complete matching TIMER and COUNTER records can be transferred on their own
+  or as members of a UDT. Each uses 12 modeled bytes, with two DINT values
+  and a word for the represented status bits. All public fields must have
+  known values. On later timer scans, timing uses the destination record's
+  own execution history. The
+  [Rockwell instruction reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm018_-en-p.pdf#page=93)
+  lists the public fields.
 - Matching standard STRING or explicit `StringFamily` tags also support
   scalar and array transfers. A string transfers its LEN and all DATA,
   including any known bytes beyond LEN. Omitted inactive bytes in

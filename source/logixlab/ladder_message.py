@@ -69,6 +69,7 @@ TIMING_ATTRIBUTES = {
 }
 ELEMENT_BYTES = {dtype: bits // 8 for dtype, bits in INT_BITS.items()}
 ELEMENT_BYTES.update(REAL=4, LREAL=8, TIME32=4, TIME=8, LTIME=8, DT=8, LDT=8)
+TIMING_RECORD_TYPES = ('TIMER', 'COUNTER')
 NAME = r'[A-Za-z_][A-Za-z_0-9]{0,39}'
 INDICES = r'[0-9]{1,6}(?:[ \t]*,[ \t]*[0-9]{1,6}){0,2}'
 SELECTOR = rf'\[({INDICES}|\*)\]'
@@ -319,7 +320,7 @@ def _bind_local(project, configuration, scope):
     return replace(configuration, local=_scope_endpoint(project, configuration.local, scope))
 
 
-def _record_layout(catalog, dtype, strings):
+def _record_layout(catalog, dtype, inline_records):
     template = catalog.for_type(dtype)
     if template is None:
         return None
@@ -330,10 +331,15 @@ def _record_layout(catalog, dtype, strings):
     leaves = []
     for _, kind, ref, _ in catalog.leaves(template, ''):
         path = tuple(int(part) if part.isdigit() else part for part in re.findall(r'\w+', ref, re.ASCII))
-        string = strings.get(kind)
-        if string is not None:
-            writable = writable and string.writable
-        leaves.append((path, kind, string.string_capacity if string is not None else None))
+        inline = inline_records.get(kind)
+        if inline is None:
+            leaves.append((path, kind, None))
+        else:
+            writable = writable and inline.writable
+            if inline.string_capacity is not None:
+                leaves.append((path, kind, inline.string_capacity))
+            else:
+                leaves.extend((path + child, leaf_type, capacity) for child, leaf_type, capacity in inline.leaves)
     return RecordLayout(dtype, template.size, writable, tuple(leaves))
 
 
@@ -359,18 +365,25 @@ def _string_layout(project, dtype):
     return RecordLayout(dtype, aligned(4 + capacity, 4), all(item == 'Read/Write' for item in access), (), capacity)
 
 
-def _string_layouts(project):
-    strings = {'STRING': _string_layout(project, 'STRING')}
+def _inline_layouts(project):
+    layouts = {'STRING': _string_layout(project, 'STRING')}
+    for dtype in TIMING_RECORD_TYPES:
+        fields = project.default(dtype)
+        leaves = tuple(((name,), 'BOOL' if type(value) is bool else 'DINT', None)
+                       for name, value in fields.items())
+        # Two DINT data fields and a modeled word for the status bits.
+        layouts[dtype] = RecordLayout(dtype, 12, True, leaves)
     for name, schema in project.udts.items():
-        if schema.get('Family') == 'StringFamily':
-            dtype = name.upper()
-            try:
-                layout = _string_layout(project, dtype)
-            except ModelError:
-                continue
-            if layout is not None:
-                strings[dtype] = layout
-    return strings
+        dtype = name.upper()
+        if schema.get('Family') != 'StringFamily' or dtype in layouts:
+            continue
+        try:
+            layout = _string_layout(project, dtype)
+        except ModelError:
+            continue
+        if layout is not None:
+            layouts[dtype] = layout
+    return layouts
 
 
 def _local_type(project, configuration):
@@ -382,7 +395,7 @@ def _local_type(project, configuration):
 
 def initialize(project):
     catalog = None
-    strings = None
+    inline_records = None
     records = {}
     for key, configuration in project.message_configs.items():
         tag = project.tags[key]
@@ -392,17 +405,17 @@ def initialize(project):
                 dtype = _local_type(project, configuration)
             except TransferError:
                 dtype = ''
-            if dtype == 'STRING' or dtype.casefold() in project.udts:
+            if dtype == 'STRING' or dtype in TIMING_RECORD_TYPES or dtype.casefold() in project.udts:
                 if dtype not in records:
-                    if strings is None:
-                        strings = _string_layouts(project)
-                    layout = strings.get(dtype)
+                    if inline_records is None:
+                        inline_records = _inline_layouts(project)
+                    layout = inline_records.get(dtype)
                     if layout is None:
                         if catalog is None:
                             sizes = dict(ELEMENT_BYTES)
-                            sizes.update((kind, string.size) for kind, string in strings.items())
-                            catalog = RecordCatalog(project, sizes, atom_alignments=dict.fromkeys(strings, 4))
-                        layout = _record_layout(catalog, dtype, strings)
+                            sizes.update((kind, record.size) for kind, record in inline_records.items())
+                            catalog = RecordCatalog(project, sizes, atom_alignments=dict.fromkeys(inline_records, 4))
+                        layout = _record_layout(catalog, dtype, inline_records)
                     records[dtype] = layout
                 configuration = replace(configuration, record=records[dtype])
         project.message_configs[key] = configuration

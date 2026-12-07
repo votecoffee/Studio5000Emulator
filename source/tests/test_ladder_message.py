@@ -2376,6 +2376,70 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
 
+    def test_complete_udt_copies_timer_and_counter_records_at_modeled_width(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendInstructionRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'InstructionRecordControl', EW=True, REQ_LEN=14)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('InstructionRecordReply'), {
+            'SampleId': 42,
+            'Timer': {'PRE': 1200, 'ACC': 345, 'EN': True, 'TT': True, 'DN': False},
+            'Count': {'PRE': 10, 'ACC': 8, 'CU': True, 'CD': False, 'DN': False, 'OV': False, 'UN': False},
+        })
+        self.assert_flags(engine, 'InstructionRecordControl', DN=True, ER=False, DN_LEN=14)
+        self.assertIsNone(Catalog(engine.project).for_type('MessageInstructionState'))
+
+    def test_timer_and_counter_are_valid_complete_endpoints(self):
+        for field, dtype in (('Timer', 'TIMER'), ('Count', 'COUNTER')):
+            with self.subTest(dtype=dtype):
+                def configure(root):
+                    tags = root.find('Controller/Tags')
+                    tag = ET.SubElement(tags, 'Tag', Name='StandaloneReply', TagType='Base', DataType=dtype)
+                    data = ET.SubElement(tag, 'Data', Format='Decorated')
+                    destination = copy.deepcopy(tags.find(
+                        f'Tag[@Name="InstructionRecordReply"]/Data/Structure/StructureMember[@Name="{field}"]'))
+                    destination.tag = 'Structure'
+                    del destination.attrib['Name']
+                    data.append(destination)
+                    config = tags.find('Tag[@Name="InstructionRecordControl"]//MessageParameters')
+                    config.attrib.update(MessageType='CIP Data Table Read', LocalElement='StandaloneReply',
+                                         RemoteElement=f'InstructionRecordSource.{field}')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('SendInstructionRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('StandaloneReply'), memory.read(f'InstructionRecordSource.{field}'))
+                self.assert_flags(engine, 'InstructionRecordControl', DN=True, ER=False, REQ_LEN=6, DN_LEN=6)
+
+    def test_omitted_or_readonly_timer_or_counter_preserves_complete_record(self):
+        for case, error in (('omitted', 0x03), ('read_only', 0x0F)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case == 'omitted':
+                        count = root.find('.//Tag[@Name="InstructionRecordSource"]//StructureMember[@Name="Count"]')
+                        count.remove(count.find('DataValueMember[@Name="OV"]'))
+                    else:
+                        timer = root.find('.//DataType[@Name="MessageInstructionState"]/Members/Member[@Name="Timer"]')
+                        timer.set('ExternalAccess', 'Read Only')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy(memory.read('InstructionRecordReply'))
+                memory.write('SendInstructionRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('InstructionRecordReply'), before)
+                self.assert_flags(engine, 'InstructionRecordControl', DN=False, ER=True, ERR=error,
+                                  REQ_LEN=14, DN_LEN=0)
+
     def test_complete_record_scalar_bools_pack_in_consecutive_runs(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])

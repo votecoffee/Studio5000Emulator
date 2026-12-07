@@ -76,6 +76,13 @@
           <Member Name="Sequence" DataType="INT" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageInstructionState" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="SampleId" DataType="DINT" Dimension="0" />
+          <Member Name="Timer" DataType="TIMER" Dimension="0" />
+          <Member Name="Count" DataType="COUNTER" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -411,6 +418,38 @@
       <Tag Name="StatusRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="StatusRecordSource" RemoteElement="StatusRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendInstructionRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="InstructionRecordSource" DataType="MessageInstructionState" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageInstructionState">
+          <DataValueMember Name="SampleId" DataType="DINT" Value="42" />
+          <StructureMember Name="Timer" DataType="TIMER">
+            <DataValueMember Name="PRE" DataType="DINT" Value="1200" /><DataValueMember Name="ACC" DataType="DINT" Value="345" />
+            <DataValueMember Name="EN" DataType="BOOL" Value="1" /><DataValueMember Name="TT" DataType="BOOL" Value="1" /><DataValueMember Name="DN" DataType="BOOL" Value="0" />
+          </StructureMember>
+          <StructureMember Name="Count" DataType="COUNTER">
+            <DataValueMember Name="PRE" DataType="DINT" Value="10" /><DataValueMember Name="ACC" DataType="DINT" Value="8" />
+            <DataValueMember Name="CU" DataType="BOOL" Value="1" /><DataValueMember Name="CD" DataType="BOOL" Value="0" /><DataValueMember Name="DN" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OV" DataType="BOOL" Value="0" /><DataValueMember Name="UN" DataType="BOOL" Value="0" />
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="InstructionRecordReply" DataType="MessageInstructionState" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageInstructionState">
+          <DataValueMember Name="SampleId" DataType="DINT" Value="0" />
+          <StructureMember Name="Timer" DataType="TIMER">
+            <DataValueMember Name="PRE" DataType="DINT" Value="0" /><DataValueMember Name="ACC" DataType="DINT" Value="0" />
+            <DataValueMember Name="EN" DataType="BOOL" Value="0" /><DataValueMember Name="TT" DataType="BOOL" Value="0" /><DataValueMember Name="DN" DataType="BOOL" Value="0" />
+          </StructureMember>
+          <StructureMember Name="Count" DataType="COUNTER">
+            <DataValueMember Name="PRE" DataType="DINT" Value="0" /><DataValueMember Name="ACC" DataType="DINT" Value="0" />
+            <DataValueMember Name="CU" DataType="BOOL" Value="0" /><DataValueMember Name="CD" DataType="BOOL" Value="0" /><DataValueMember Name="DN" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OV" DataType="BOOL" Value="0" /><DataValueMember Name="UN" DataType="BOOL" Value="0" />
+          </StructureMember>
+        </Structure></Data>
+      </Tag>
+      <Tag Name="InstructionRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="InstructionRecordSource" RemoteElement="InstructionRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -595,6 +634,7 @@
               <Rung Number="41" Type="N"><Text>XIC(SendLabelledRecord)MSG(LabelledRecordControl);</Text></Rung>
               <Rung Number="42" Type="N"><Text>XIC(SendFlagRecord)MSG(FlagRecordControl);</Text></Rung>
               <Rung Number="43" Type="N"><Text>XIC(SendStatusRecord)MSG(StatusRecordControl);</Text></Rung>
+              <Rung Number="44" Type="N"><Text>XIC(SendInstructionRecord)MSG(InstructionRecordControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>
