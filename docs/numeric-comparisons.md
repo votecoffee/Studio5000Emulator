@@ -22,9 +22,9 @@ Required unknowns and invalid indices roll back earlier writes, coils, task and
 time state, and existing AOI bindings.
 
 In an [authored ladder AOI Prescan routine](controller-handlers.md#recover-a-nested-ladder-aoi-array-fault),
-an omitted index in a direct relation, LIM, MEQ or CMP skips the rest of the AOI
-invocation and preserves earlier initialization. A missing value at a resolved
-address still faults if the comparison needs it.
+an omitted index in a direct relation, LIM, MEQ, CMP, ISNAN or ISINF skips
+the rest of the AOI invocation and preserves earlier initialization. A
+missing value at a resolved address still faults if the comparison needs it.
 
 The six standalone relations also have a
 [string tag and literal profile](string-operations.md#ladder-string-comparison-literals).

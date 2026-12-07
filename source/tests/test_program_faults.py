@@ -622,6 +622,21 @@ def omitted_authored_prescan_string_fixture(root, instruction):
                                'LabSelectors,LabText,LabTextResults,LabPositions,LabReals)')
 
 
+def omitted_authored_prescan_float_predicate_fixture(root, instruction, dtype, *, omit_value=False):
+    omitted_authored_prescan_instruction_fixture(root, instruction, separate_tail=True)
+    tags = root.find('./Controller/Tags')
+    tag = ET.SubElement(tags, 'Tag', Name='LabFloats', DataType=dtype, TagType='Base', Dimensions='2')
+    array = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Array', DataType=dtype, Dimensions='2')
+    ET.SubElement(array, 'Element', Index='[0]', Value='2.5')
+    if not omit_value:
+        ET.SubElement(array, 'Element', Index='[1]', Value='6.25')
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='Floats', TagType='Base', DataType=dtype,
+                  Usage='InOut', Dimensions='2', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               'LabSelectors,LabFloats)')
+
+
 def add_system_value_recovery_tags(root):
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LabClockWords',[77]*9)
@@ -3117,6 +3132,55 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertRegex(engine.blockers[0], r'Prescan rolled back:.*Unknown.*Selectors\[Index\]')
                 self.assertEqual(engine.memory.read('LabValues'), [12, 13])
                 self.assertEqual(engine.prescan_count, 0)
+
+    def test_float_predicates_defer_omitted_indices_in_authored_prescan(self):
+        for dtype in ('REAL', 'LREAL'):
+            for name, sample in (('ISNAN', 'nan'), ('ISINF', 'inf'), ('ISINF', '-inf')):
+                with self.subTest(dtype=dtype, instruction=name, sample=sample):
+                    self.setUp()
+                    instruction = f'{name}(Floats[Selectors[Index]])MOV(42,Samples[1])'
+                    engine = self.engine(mutate=lambda root: omitted_authored_prescan_float_predicate_fixture(
+                        root, instruction, dtype))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    self.assertEqual(memory.read('LabFloats[0]'), 2.5)
+                    self.assertEqual(memory.read('LabFloats[1]'), 6.25)
+                    self.assertEqual(memory.read('LabValues'), [89, 13])
+                    self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                    self.assertIsNone(engine.last_cleared_program_fault)
+
+                    memory.write('LabSelectors[1]', 0)
+                    engine.enter_run()
+                    self.assertEqual(memory.read('LabValues'), [89, 13])
+                    self.assertEqual(memory.read('SpeedCommand'), 61)
+
+                    memory.write_floating_exception('LabFloats[1]', float(sample))
+                    memory.write('LabSelectors[1]', 1)
+                    engine.enter_run()
+                    self.assertEqual(str(memory.read('LabFloats[1]')), sample)
+                    self.assertEqual(memory.read('LabValues'), [89, 42])
+                    self.assertEqual(memory.read('SpeedCommand'), 61)
+                    self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_float_predicates_skip_inactive_indices_and_require_reached_values(self):
+        for name in ('ISNAN', 'ISINF'):
+            with self.subTest(instruction=name):
+                self.setUp()
+                off = f'AFI(){name}(Floats[Selectors[Index]])MOV(42,Samples[1])'
+                inactive = self.engine(mutate=lambda root: omitted_authored_prescan_float_predicate_fixture(
+                    root, off, 'LREAL'))
+                self.assertEqual(inactive.blockers, [])
+                self.assertEqual(inactive.memory.read('SpeedCommand'), 61)
+                self.assertEqual(inactive.memory.read('LabValues'), [89, 13])
+
+                self.setUp()
+                reached = f'{name}(Floats[Index])MOV(42,Samples[1])'
+                active = self.engine(mutate=lambda root: omitted_authored_prescan_float_predicate_fixture(
+                    root, reached, 'REAL', omit_value=True))
+                self.assertEqual(len(active.blockers), 1)
+                self.assertRegex(active.blockers[0], r'Prescan rolled back:.*Unknown.*Floats')
+                self.assertEqual(active.memory.read('LabValues'), [12, 13])
+                self.assertEqual(active.prescan_count, 0)
 
     def test_authored_prescan_mvm_still_needs_a_required_mask_at_a_known_address(self):
         instruction = 'MVM(42,Selectors[Index],Samples[1])'

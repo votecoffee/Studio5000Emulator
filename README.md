@@ -267,7 +267,8 @@ during parameter transfer or an authored Prescan routine.
 also skips an invocation if an omitted parameter index prevents binding
 or interrupts a later Input or Output copy, including AOIs called from an
 authored ladder Prescan routine. Moves, copies, fills, bit transfers,
-comparisons, contacts, coils, one-shots, scalar arithmetic, bitwise operations,
+comparisons including ISNAN and ISINF, contacts, coils, one-shots, scalar
+arithmetic, bitwise operations,
 CPT, standalone math, numeric conversions, SIZE, TRN, supported ASCII string
 instructions, timers, counters, RES, bit shifts, FIFO/LIFO operations,
 sequencers, array statistics, SRT, FAL, FSC, FBC, DDT and DTR can also skip
