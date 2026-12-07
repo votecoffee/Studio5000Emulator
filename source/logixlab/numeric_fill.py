@@ -67,7 +67,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (base_tag and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key, allow_padding=True))
+                                and base_record_fields(memory, key))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -81,8 +81,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
-    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag,
-                            compact=True, allow_padding=True)
+    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag, compact=True)
     if not count:
         return True
 

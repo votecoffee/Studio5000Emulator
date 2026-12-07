@@ -191,19 +191,20 @@ class LrealCopyTests(unittest.TestCase):
         closer.step()
         self.assertEqual(closer.memory.read('Dst'), [3366, 3999, 9])
 
-    def test_wide_windows_require_ladder_and_an_unpadded_layout(self):
+    def test_ladder_wide_window_crosses_members_of_a_padded_record(self):
         def mixed(root):
             wide_record(root)
             controller = root.find('Controller')
             controller.find("DataTypes/DataType[@Name='Envelope']/Members/Member[@Name='Tail']").set('DataType', 'DINT')
             controller.find("Tags/Tag[@Name='Packet1']/Data/Structure/DataValueMember[@Name='Tail']").set('DataType', 'DINT')
 
-        for st, fixture in ((True, wide_record), (False, mixed)):
+        image = struct.unpack('<Q', struct.pack('<d', 155.0))[0]
+        for st, expected in ((True, [image, 0, 9]), (False, [image, 166, 207])):
             with self.subTest(structured_text=st):
                 e = self.checked(['COP(View,Dst[0],3);'], dest_type='ULINT', dest=[0, 0, 9],
-                                 mutate=fixture, st=st)
+                                 mutate=mixed, st=st)
                 e.step()
-                self.assertEqual(e.memory.read('Dst'), [struct.unpack('<Q', struct.pack('<d', 155.0))[0], 0, 9])
+                self.assertEqual(e.memory.read('Dst'), expected)
 
     def test_ladder_mixed_width_source_counts_bytes_through_the_nested_members(self):
         e = self.checked(['COP(View,Dst[0],4);'], dest_type='ULINT',
@@ -233,7 +234,7 @@ class LrealCopyTests(unittest.TestCase):
         self.assertEqual(struct.pack('<d', memory.read('Packet1.Rows[0].Next[0]')), raw[4:12])
         self.assertEqual(memory.read('Packet1.Rows[0].Next[1]'), 255.0)
 
-    def test_internal_alignment_gap_stops_copy_at_the_member_boundary(self):
+    def test_internal_alignment_gap_precedes_the_wide_field_image(self):
         def padded(root):
             mixed_width_record(root)
             controller = root.find('Controller')
@@ -241,9 +242,11 @@ class LrealCopyTests(unittest.TestCase):
             for head in controller.findall("Tags/Tag[@Name='Packet1']/Data//DataValueMember[@Name='Head']"):
                 head.set('DataType', 'LINT')
 
-        e = self.checked(['COP(View,Dst[0],3);'], dest_type='ULINT', dest=[0, 0, 9], mutate=padded)
+        e = self.checked(['COP(Packet1.Child.Values[2],Dst[0],4);'], dest_type='UDINT',
+                         dest=[0, 0, 0, 0], dest_dims=(4,), mutate=padded)
         e.step()
-        self.assertEqual(e.memory.read('Dst'), [struct.unpack('<Q', struct.pack('<d', 155.0))[0], 0, 9])
+        low, high = struct.unpack('<II', struct.pack('<d', 144.0))
+        self.assertEqual(e.memory.read('Dst'), [133, None, low, high])
 
     def test_report_lists_ten_formats_and_keeps_native_limits(self):
         d=self.scalar().report()['numeric_copy'];self.assertEqual(len(d['types']),10);self.assertIn('LREAL',d['types']);self.assertEqual(d['endianness'],'little');self.assertFalse(d['native_runtime_parity'])

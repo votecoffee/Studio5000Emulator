@@ -2168,8 +2168,9 @@ DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
 source bytes before writing and clip to the shorter remaining base-tag span.
 [A separate 64-bit layout](numeric-copies.md#ladder-64-bit-udt-members) covers
 LINT, ULINT and LREAL members. [Mixed-width records](numeric-copies.md#ladder-mixed-width-udt-members)
-also qualify where 8-, 16-, 32- and 64-bit fields require no padding, including at member array boundaries.
-Transfers use each field's actual width and preserve partial destination bytes.
+also qualify across alignment padding between 8-, 16-, 32- and 64-bit fields
+and at member array boundaries. Transfers preserve partial destination bytes
+and treat source padding as unknown.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

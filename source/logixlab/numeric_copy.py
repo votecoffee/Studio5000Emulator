@@ -29,6 +29,7 @@ class NumericWindow(NamedTuple):
     dtype: str
     member_types: tuple[str, ...] = ()
     member_offsets: tuple[int, ...] = ()
+    byte_extent: int | None = None
 
     def element_paths(self, count=None):
         paths = self.paths if count is None else self.paths[:count]
@@ -38,8 +39,8 @@ class NumericWindow(NamedTuple):
 
     @property
     def byte_size(self):
-        if self.member_offsets:
-            return self.member_offsets[-1] + SIZES[self.member_types[-1]]
+        if self.byte_extent is not None:
+            return self.byte_extent
         if self.member_types:
             return sum(SIZES[kind] for kind in self.member_types)
         return len(self.paths) * SIZES[self.dtype]
@@ -199,25 +200,29 @@ def record_fields(project, dtype, layouts, depth):
         return layout
 
 
-def base_record_fields(memory, key, *, allow_padding=False):
+def base_record_fields(memory, key):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
         layout = record_fields(memory.project, tag.dtype, {}, 8)
-        if isinstance(layout, RecordLayout) and (allow_padding or not layout.padded):
+        if isinstance(layout, RecordLayout):
             return layout
+
+
+def record_span(value, element_size):
+    while isinstance(value, list):
+        if not value:
+            return 0
+        element_size *= len(value)
+        value = value[0]
+    return element_size
 
 
 def record_slots(value, schema, start, path=(), offset=0):
     if isinstance(value, list):
         if not value:
             return
-        stride = SIZES[schema] if isinstance(schema, str) else schema.size
-        child = value[0]
-        while isinstance(child, list):
-            if not child:
-                return
-            stride *= len(child)
-            child = child[0]
+        element_size = SIZES[schema] if isinstance(schema, str) else schema.size
+        stride = record_span(value[0], element_size)
         first = start[0] if start else 0
         for index in range(first, len(value)):
             child_start = start[1:] if index == first else ()
@@ -239,15 +244,16 @@ def record_slots(value, schema, start, path=(), offset=0):
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length, *, allow_padding=False):
+def record_window(memory, key, parts, dtype, length):
     if not length or not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key, allow_padding=allow_padding)
+    layout = base_record_fields(memory, key)
     if layout is None:
         return
 
     selected = []
-    for path, kind, offset in record_slots(memory.values[key], layout, parts):
+    value = memory.values[key]
+    for path, kind, offset in record_slots(value, layout, parts):
         if not selected:
             start = offset
         relative = offset - start
@@ -259,7 +265,9 @@ def record_window(memory, key, parts, dtype, length, *, allow_padding=False):
     if not selected or selected[0][0][:len(parts)] != parts or selected[0][1] != dtype:
         raise ModelError('Numeric window start does not match a declared record slot')
     paths, members, offsets = zip(*selected)
-    return NumericWindow(key, list(paths), dtype, members, offsets if layout.padded else ())
+    if layout.padded:
+        return NumericWindow(key, list(paths), dtype, members, offsets, record_span(value, layout.size) - start)
+    return NumericWindow(key, list(paths), dtype, members)
 
 
 def logical_paths(parts, candidate, count, *, compact=False):
@@ -295,11 +303,10 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
-                   allow_padding=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
-        window = record_window(memory, key, parts, dtype, byte_length, allow_padding=allow_padding)
+        window = record_window(memory, key, parts, dtype, byte_length)
         if window is not None:
             return window
     width = SIZES[dtype]
@@ -388,27 +395,36 @@ def execute(engine, specification):
     source_types = source.member_types[:source_count]
     dest_types = dest.member_types[:dest_count]
 
-    if (source.dtype == dest.dtype
-            and all(kind == source.dtype for kind in source_types)
-            and all(kind == dest.dtype for kind in dest_types)):
-        # Retain forward overlap and logical unknowns for uniform transfers.
+    if source.member_offsets or dest.member_offsets:
+        direct = (bool(source.member_offsets) and source_types == dest_types
+                  and source.member_offsets[:source_count] == dest.member_offsets[:dest_count]
+                  and source.member_offsets[source_count - 1] + SIZES[source_types[-1]] <= size)
+    else:
+        direct = (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
+                  and all(kind == dest.dtype for kind in dest_types))
+    if direct:
+        # Matching complete cells retain forward overlap and logical unknowns.
         for source_path, dest_path in zip(source_paths, dest_paths):
             memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
-    raw = bytearray()
-    omitted = None
-    for path, kind in zip(source_paths, source_types or repeat(source.dtype)):
-        start = len(raw)
-        width = min(SIZES[kind], size - start)
+    raw = bytearray(size)
+    # Padding has a position in the byte span but no stored value.
+    omitted = bytearray(b'\x01' * size) if source.member_offsets else None
+    offset = 0
+    for index, (path, kind) in enumerate(zip(source_paths, source_types or repeat(source.dtype))):
+        start = source.member_offsets[index] if source.member_offsets else offset
+        offset = min(start + SIZES[kind], size)
+        width = offset - start
         value = memory.at(source.key, path, mutable=False)
         if value is None:
             if omitted is None:
                 omitted = bytearray(size)
-            omitted[start:start + width] = b'\x01' * width
-            raw.extend(bytes(width))
+            omitted[start:offset] = b'\x01' * width
         else:
-            raw.extend(encode(value, kind, allow_nonfinite=True)[:width])
+            raw[start:offset] = encode(value, kind, allow_nonfinite=True)[:width]
+            if source.member_offsets:
+                omitted[start:offset] = bytes(width)
     store_numeric_bytes(memory, dest, raw, operation='numeric-copy', omitted=omitted)
 
 
@@ -465,13 +481,13 @@ def description(project):
                 length='Destination element count, 0..100000; scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate',
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
-                boundaries='Scalar, member or array region; ladder operands in qualified 32-bit, 64-bit and unpadded mixed-width UDTs use the base-tag boundary',
-                mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields when no internal or trailing padding is required; arrays are at least four-byte aligned',
+                boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
+                mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and include documented internal and trailing padding',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
-                overlap='Uniform same-type copies propagate forward for COP and CPS; mixed-type windows capture source bytes before writing',
-                unknowns='Uniform same-type copies retain logical unknowns. Mixed-type copies preserve a whole destination element as unknown when all its bytes are copied from omitted source values.',
+                overlap='Uniform same-type regions and matching complete padded slots propagate forward for COP and CPS; other byte windows capture the source before writing',
+                unknowns='Source padding and omitted values supply unknown bytes. Entire unknown destination elements can be stored; partially unknown elements fault.',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
                 lreal='Eight-byte little-endian binary64 images; mixed numeric regions, partial bytes and logical same-type copies; no aggregate ABI or native synchronization claim',
                 selection='Structural numeric preflight; false/prescan skip live lengths, indices and values; true retains actual region and byte checks',

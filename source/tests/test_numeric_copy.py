@@ -301,7 +301,7 @@ class NumericCopyTests(unittest.TestCase):
         e=self.checked(['ConvertBlock(Instance,AliasSrc,Dst);'],mutate=setup,st=True);e.step();self.assertEqual(e.memory.read('Dst'),[1,2,-2.5])
         h=Engine(e.project,'routine','MainProgram/MainRoutine');self.assertEqual(h.blockers,[]);h.step();self.assertEqual(h.memory.read('Dst'),[1,2,-2.5])
 
-    def test_nested_record_member_arrays_copy_within_member_boundaries(self):
+    def test_st_nested_record_member_arrays_copy_within_member_boundaries(self):
         def nested(root):
             members=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='PacketCell',Class='User',Family='NoFamily'),'Members')
             for name,dtype,dimension in (('Bytes','SINT','5'),('Words','DINT','3'),('Sentinel','DINT','0')):E.SubElement(members,'Member',Name=name,DataType=dtype,Dimension=dimension)
@@ -312,7 +312,7 @@ class NumericCopyTests(unittest.TestCase):
                     a=E.SubElement(obj,'ArrayMember',Name=name,DataType=dtype,Dimensions=str(len(values)))
                     for j,value in enumerate(values):E.SubElement(a,'Element',Index=f'[{j}]',Value=str(value))
                 E.SubElement(obj,'DataValueMember',Name='Sentinel',DataType='DINT',Value='77')
-        e=self.checked(['COP(Cells[1].Bytes[0],Cells[1].Words[0],100);'],mutate=nested);e.step()
+        e=self.checked(['COP(Cells[1].Bytes[0],Cells[1].Words[0],100);'],mutate=nested,st=True);e.step()
         self.assertEqual(e.memory.read('Cells[1].Words'),[0x04030201,0x11223305,99]);self.assertEqual(e.memory.read('Cells[1].Sentinel'),77)
         self.assertEqual(e.memory.read('Cells[0].Words'),[0,0x11223344,99])
 
@@ -453,14 +453,57 @@ class NumericCopyTests(unittest.TestCase):
         raw = struct.pack('<bBhHh', -5, 240, -1234, 0x1234, 0x5678)
         self.assertEqual(e.memory.read('Dst'), list(struct.unpack('<2I', raw)) + [99])
 
-    def test_ladder_narrow_arrays_with_start_or_end_padding_keep_logical_bounds(self):
-        for padding, last_byte in (('array start', 4), ('array end', 3)):
+    def test_ladder_padded_source_exposes_unknown_bytes_without_shifting_fields(self):
+        cases = (
+            ('array start', [4, 0x2e, 0xfb, 0x34, 0x12, 0x78, 0x56, None]),
+            ('array end', [3, None, 4, None, None, None, 0x22, 0x11]),
+        )
+        for padding, expected in cases:
             with self.subTest(padding=padding):
                 e = self.checked(['COP(ByteView,Dst[0],8);'], dest_type='USINT',
                                  dest=[99] * 8, dest_dims=(8,),
                                  mutate=lambda root: narrow_record(root, padded=padding))
                 e.step()
-                self.assertEqual(e.memory.read('Dst'), [last_byte] + [99] * 7)
+                self.assertEqual(e.memory.read('Dst'), expected)
+
+    def test_ladder_padded_destination_consumes_padding_and_preserves_uncopied_bytes(self):
+        engine = self.checked(['CPS(Src[0],ByteView,7);'], source_type='SINT',
+                              source=[7, 8, 9, 10, 11, 12, 13], source_dims=(7,),
+                              mutate=lambda root: narrow_record(root, padded='array end'))
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet.Cells[0].Bytes'), [-1, 2, 7])
+        self.assertEqual(memory.read('Packet.Cells[0].ByteGuard'), 9)
+        self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x110d, -32767])
+        self.assertEqual(memory.read('Packet.Cells[1].Bytes'), [-1, 2, 3])
+
+    def test_ladder_padding_in_part_of_an_element_rolls_back_the_advance(self):
+        engine = self.checked(['MOV(41,SpeedCommand);', 'CPS(ByteView,Dst[0],1);'],
+                              dest_type='INT', dest=[0x1122, 99, 99],
+                              mutate=lambda root: narrow_record(root, padded='array end'))
+        before = copy.deepcopy((engine.memory.values, engine.time_ms, engine.scan_count))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((engine.memory.values, engine.time_ms, engine.scan_count), before)
+        self.assertEqual(engine.changes, [])
+
+    def test_ladder_matching_padded_windows_propagate_forward_and_clip_at_base_tag(self):
+        def padded_array(root):
+            clipped.ClippedFillTests.flat_dint_array(root)
+            schema = root.find(".//DataType[@Name='FlatDints']/Members/Member[@Name='Tail']")
+            schema.set('DataType', 'SINT')
+            tag = root.find(".//Tag[@Name='Packet1']")
+            for index, tail in enumerate(tag.findall(".//DataValueMember[@Name='Tail']")):
+                tail.set('DataType', 'SINT')
+                tail.set('Value', str(10 + index))
+
+        engine = self.checked(['CPS(Packet1[0].Head,Packet1[1].Head,100000);',
+                               'COP(Packet1[2].Tail,Dst[0],8);'],
+                              dest_type='SINT', dest=[99] * 8, dest_dims=(8,), mutate=padded_array)
+        expected = copy.deepcopy(engine.memory.read('Packet1[0]'))
+        engine.step()
+        self.assertEqual(engine.memory.read('Packet1'), [expected] * 3)
+        self.assertEqual(engine.memory.read('Dst'), [10, None, None, None, 99, 99, 99, 99])
 
     def test_grouped_radix_lengths_count_destination_elements_and_clip(self):
         for instruction, length in (('COP', '16#0000 0002'), ('CPS', '2#0000 0010')):

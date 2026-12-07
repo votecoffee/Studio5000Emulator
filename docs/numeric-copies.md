@@ -114,22 +114,32 @@ portion, and mixed copies preserve the exact binary64 payload.
 ## Ladder mixed-width UDT members
 
 A record can mix SINT, USINT, INT, UINT, DINT, UDINT, REAL, LINT, ULINT and
-LREAL when its fields and nested records need no alignment padding. Scalars
-must start on their natural boundaries. Member arrays must start and end on
-at least a four-byte boundary, or an eight-byte boundary for 64-bit elements.
-The overall record must also end on its required alignment boundary.
+LREAL. The model aligns scalars to their natural boundaries. It aligns the
+start and end of member arrays to at least four bytes, or eight bytes for
+64-bit elements. It rounds the record stride to the required alignment,
+including for nested records and arrays of records. Each ladder operand
+qualifies independently, and copies stop at the shorter remaining base-tag span.
 
-For example, SINT[4] followed by INT[2] and LREAL occupies 16 contiguous
-bytes. A SINT[3] member array requires a padding byte even when the following
-scalar would otherwise fit. For COP/CPS, padded records retain logical member bounds.
-See Rockwell's
-[UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
+For example, a SINT[3] member array uses four bytes of the span. Copying from
+its last element into a SINT buffer puts the element first and an unknown
+value second. The following field starts at its aligned position. When the
+destination has padding, the copy consumes the corresponding source bytes
+without storing tag data for them. A fully overwritten destination cell
+becomes unknown when all incoming bytes are unknown. A copy that would
+leave only part of a cell unknown faults before storing any values. A partial write with known
+incoming bytes retains the unwritten bytes from the destination.
+[Rockwell UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
+
+Matching complete slots at the same relative offsets in padded windows copy
+in forward order. Copies between different layouts capture the source byte
+image before storing any destination fields. ST and ladder AOIs use logical
+selection. Native handling of padding bytes and synchronization remain unverified.
 
 Length times the width of the starting destination element determines the
 requested bytes. Each subsequent field contributes its own width to the
 available span. A copy can end within a wider field and preserve the bytes
-beyond the transfer. Source and destination spans are captured before any
-writes. Native controller execution remains unverified.
+beyond the transfer. Source and destination addresses are captured before any
+writes.
 
 ## Operand selection
 
