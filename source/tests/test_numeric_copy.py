@@ -383,25 +383,25 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Dst'), [38, 20, 30])
 
     @staticmethod
-    def packed_array_records(root, count=33):
+    def packed_array_records(root, count=33, rows=2, header='INT'):
         controller = root.find('Controller')
         tags = controller.find('Tags')
         for dtype, name in (('FlagArrayRecord', 'Packets'), ('FlagArrayMirror', 'Mirror')):
             schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name=dtype, Class='User')
             members = E.SubElement(schema, 'Members')
-            for field, kind, dimension in (('Header', 'INT', 0), ('Flags', 'BOOL', count), ('Tail', 'DINT', 0)):
+            for field, kind, dimension in (('Header', header, 0), ('Flags', 'BOOL', count), ('Tail', 'DINT', 0)):
                 E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension=str(dimension))
             tag_element = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
             parent = E.SubElement(tag_element, 'Data', Format='Decorated')
             if name == 'Packets':
-                tag_element.set('Dimensions', '2')
-                array = E.SubElement(parent, 'Array', DataType=dtype, Dimensions='2')
-                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(2)]
+                tag_element.set('Dimensions', str(rows))
+                array = E.SubElement(parent, 'Array', DataType=dtype, Dimensions=str(rows))
+                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(rows)]
             else:
                 parents = [parent]
             for record in parents:
                 storage = E.SubElement(record, 'Structure', DataType=dtype)
-                E.SubElement(storage, 'DataValueMember', Name='Header', DataType='INT', Value='-11')
+                E.SubElement(storage, 'DataValueMember', Name='Header', DataType=header, Value='-11')
                 flags = E.SubElement(storage, 'ArrayMember', Name='Flags', DataType='BOOL', Dimensions=str(count))
                 for index in range(count):
                     E.SubElement(flags, 'Element', Index=f'[{index}]', Value='0')
@@ -462,7 +462,7 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Dst'), [-11, -1, None, None, -128, -127, 0, 0, 1, None, None, None, 65, 1, 0, 0])
 
     @staticmethod
-    def hidden_bit_records(root):
+    def hidden_bit_records(root, count=2):
         controller = root.find('Controller')
         tags = controller.find('Tags')
         status = 'ZZZZZZZZZZStatus'
@@ -485,9 +485,9 @@ class NumericCopyTests(unittest.TestCase):
             record = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
             data = E.SubElement(record, 'Data', Format='Decorated')
             if name == 'HostRows':
-                record.set('Dimensions', '2')
-                array = E.SubElement(data, 'Array', DataType=dtype, Dimensions='2')
-                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(2)]
+                record.set('Dimensions', str(count))
+                array = E.SubElement(data, 'Array', DataType=dtype, Dimensions=str(count))
+                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(count)]
             else:
                 parents = [data]
             for parent in parents:
@@ -497,6 +497,66 @@ class NumericCopyTests(unittest.TestCase):
                         E.SubElement(storage, 'DataValueMember', Name=field,
                                      DataType='BOOL' if kind == 'BIT' else kind, Value='0')
         E.SubElement(tags, 'Tag', Name='HostView', TagType='Alias', AliasFor='HostRows[1]')
+
+    def test_ladder_matching_padded_packed_spans_propagate_forward_and_roll_back(self):
+        engine = self.checked(['CPS(HostRows[0].Header,HostView.Header,12);', 'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              mutate=lambda root: self.hidden_bit_records(root, count=4))
+        memory = engine.memory
+        for index in range(4):
+            prefix = f'HostRows[{index}]'
+            memory.write(f'{prefix}.Header', index + 11)
+            memory.write(f'{prefix}.Count', index + 21)
+            memory.write(f'{prefix}.Tail', index + 31)
+        memory.write('HostRows[0].Ready', True)
+        memory.write('HostRows[0].AuxActive', True)
+        memory.values['hostrows'][0]['High'] = None
+        memory.write('SpeedSetpoint', 0)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'Scan rolled back: Expression divide by zero'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+
+        memory.write('SpeedSetpoint', 1)
+        seed = copy.deepcopy(memory.read('HostRows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('HostRows'), [seed] * 4)
+
+    def test_ladder_matching_contiguous_packed_array_spans_propagate_forward(self):
+        engine = self.checked(['COP(Packets[0].Header,Packets[1].Header,6);'],
+                              mutate=lambda root: self.packed_array_records(root, count=32, rows=3, header='DINT'))
+        memory = engine.memory
+        for index in range(3):
+            memory.write(f'Packets[{index}].Header', index + 11)
+            memory.write(f'Packets[{index}].Tail', index + 21)
+        memory.write('Packets[0].Flags[7]', True)
+        memory.values['packets'][0]['Flags'][31] = None
+        seed = copy.deepcopy(memory.read('Packets[0]'))
+        engine.step()
+        self.assertEqual(memory.read('Packets'), [seed] * 3)
+
+    def test_ladder_overlapping_different_bit_maps_capture_original_values(self):
+        def prepare(root):
+            controller = root.find('Controller')
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='TripletRecord', Class='User')
+            members = E.SubElement(schema, 'Members')
+            triplet = E.SubElement(controller.find('Tags'), 'Tag', Name='Triplet', TagType='Base',
+                                   DataType='TripletRecord')
+            data = E.SubElement(triplet, 'Data', Format='Decorated')
+            storage = E.SubElement(data, 'Structure', DataType='TripletRecord')
+            for index, flag_count in enumerate((2, 1, 2)):
+                fields = [(f'Word{index}', 'DINT', (index + 1) * 11)]
+                fields.extend((f'Flag{index}_{bit}', 'BOOL', int(index != 1)) for bit in range(flag_count))
+                for field, kind, value in fields:
+                    E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension='0')
+                    E.SubElement(storage, 'DataValueMember', Name=field, DataType=kind, Value=str(value))
+
+        engine = self.checked(['COP(Triplet.Word0,Triplet.Word1,4);'], mutate=prepare)
+        engine.step()
+        self.assertEqual(engine.memory.read('Triplet'), {
+            'Word0': 11, 'Flag0_0': True, 'Flag0_1': True,
+            'Word1': 11, 'Flag1_0': True,
+            'Word2': 22, 'Flag2_0': False, 'Flag2_1': False,
+        })
 
     def test_ladder_explicit_BIT_hosts_respect_physical_order_and_sparse_bits(self):
         payload = [11, 0, 0, 0, -1, 123, 0x34, 0x12, -1, 1, 2, 3, 0x78, 0x56, 0x34, 0x12]

@@ -487,6 +487,12 @@ def read_packed_bool_byte(memory, key, group):
     return value, missing
 
 
+def packed_bool_writes(group, value, missing):
+    for bit, path in group.bits:
+        mask = 1 << bit
+        yield path, None if missing & mask else bool(value & mask)
+
+
 def execute(engine, specification):
     source, dest, size = specification
     engine.budget -= size
@@ -517,18 +523,34 @@ def execute(engine, specification):
     dest_paths = dest.element_paths(dest_count)
     source_types = source.member_types[:source_count]
     dest_types = dest.member_types[:dest_count]
+    source_offsets = source.member_offsets[:source_count]
+    dest_offsets = dest.member_offsets[:dest_count]
 
-    if source.member_offsets or dest.member_offsets:
-        direct = (bool(source.member_offsets) and source_types == dest_types
-                  and source.member_offsets[:source_count] == dest.member_offsets[:dest_count]
-                  and source.member_offsets[source_count - 1] + FIELD_SIZES[source_types[-1]] <= size)
+    if 'BOOL' in source_types:
+        direct = False
+        if source.key == dest.key and source_types == dest_types and source_offsets == dest_offsets:
+            end = (source_offsets[-1] + FIELD_SIZES[source_types[-1]] if source_offsets
+                   else sum(FIELD_SIZES[kind] for kind in source_types))
+            direct = end <= size and all(
+                not isinstance(source_path, PackedBoolByte)
+                or {bit for bit, _ in source_path.bits} == {bit for bit, _ in dest_path.bits}
+                for source_path, dest_path in zip(source_paths, dest_paths))
+    elif source_offsets or dest_offsets:
+        direct = (bool(source_offsets) and source_types == dest_types
+                  and source_offsets == dest_offsets
+                  and source_offsets[-1] + FIELD_SIZES[source_types[-1]] <= size)
     else:
         direct = (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
                   and all(kind == dest.dtype for kind in dest_types))
-    if direct and 'BOOL' not in source_types:
+    if direct:
         # Matching complete cells retain forward overlap and logical unknowns.
         for source_path, dest_path in zip(source_paths, dest_paths):
-            memory.store(dest.key, dest_path, memory.at(source.key, source_path))
+            if isinstance(source_path, PackedBoolByte):
+                value, missing = read_packed_bool_byte(memory, source.key, source_path)
+                for path, state in packed_bool_writes(dest_path, value, missing):
+                    memory.store(dest.key, path, state)
+            else:
+                memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
     raw = bytearray(size)
@@ -570,9 +592,7 @@ def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
         offset = start + len(chunk)
         if isinstance(path, PackedBoolByte):
             missing = omitted[start] if omitted is not None else 0
-            for bit, flag_path in path.bits:
-                flag_mask = 1 << bit
-                writes.append((flag_path, None if missing & flag_mask else bool(chunk[0] & flag_mask)))
+            writes.extend(packed_bool_writes(path, chunk[0], missing))
             continue
         if omitted is not None and omitted.count(0, start, offset) != len(chunk):
             if omitted.count(0xff, start, offset) != width:
@@ -622,7 +642,7 @@ def description(project):
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',
-                overlap='Uniform same-type regions and matching complete padded slots propagate forward for COP and CPS; other byte windows capture the source before writing',
+                overlap='Uniform same-type regions, matching complete padded slots and matching packed spans within the same base tag propagate forward; other byte windows capture the source before writing',
                 unknowns='Source padding and omitted values supply unknown bytes. Entire unknown destination elements can be stored; partially unknown elements fault.',
                 floating_images='REAL and LREAL byte copies preserve signed zero, infinities and NaN sign and payload bits, including partial destination patches',
                 lreal='Eight-byte little-endian binary64 images; mixed numeric regions, partial bytes and logical same-type copies; no aggregate ABI or native synchronization claim',

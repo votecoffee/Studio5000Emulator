@@ -209,8 +209,14 @@ fields preserve individual omitted flags. A numeric destination whose
 incoming bits would be partially unknown faults before any stores.
 
 Whole UDTs and numeric members can select spans containing packed scalar
-flags. These spans capture their source image before writing. Matching
-whole UDTs use [logical record copies](aggregate-copies.md).
+flags. When both operands resolve to the same base tag and cover matching
+complete fields with identical byte offsets and declared bit positions,
+COP and CPS copy forward through the span. A copy from the first record's
+numeric member to the same member of the second record can initialize
+successive records with the first record's values. This also applies to
+BOOL member arrays and explicit BIT hosts. Spans with different layouts,
+partial fields, or different base tags capture the source before writing.
+Matching whole UDTs use [logical record copies](aggregate-copies.md).
 
 ## Packed BOOL member arrays in ladder
 
