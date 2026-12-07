@@ -425,8 +425,9 @@ for native Audit Value and Changes to Detect behavior.
   SSV can store an unsupported route for readback. MSG reports its path error
   if triggered. Native short-buffer behavior remains unverified.
 - Numeric Data Table endpoints must use matching SINT, INT, DINT, LINT, or finite REAL types.
-  They can name scalar tags or spans of 1 to 64 elements in arrays of up to
-  three dimensions. A two- or three-dimensional start must specify every
+  They can name scalar tags or spans of 1 to 32,767 elements in arrays with
+  up to three dimensions. Each in-process Data Table request can transfer
+  up to 32,768 modeled bytes. A two- or three-dimensional start must specify every
   coordinate, for example `Grid[0,2]` or `Cube[0,1,0]`, with no additional
   authored index offset. The last dimension varies fastest, so a span can
   cross rows and planes within the tag. A `[*]` selector in a one-dimensional
@@ -452,8 +453,8 @@ for native Audit Value and Changes to Detect behavior.
 - Data Table endpoints can also use the same explicit UDT type. The
   emulator uses its [structured tag layout](connectivity.md#structured-transfers) to size complete
   records and qualify nested numeric members, member arrays, and explicitly
-  packed BOOLs. The 64-element limit applies to records, and the complete
-  span may use up to 32,768 modeled bytes. A remote write requires every
+  packed BOOLs. The same element and byte limits apply to complete records.
+  A remote write requires every
   visible member to allow Read/Write. Unknown or invalid source members
   reject the entire span before any destination changes. Operational
   records and layouts with unmodeled members remain outside this profile.

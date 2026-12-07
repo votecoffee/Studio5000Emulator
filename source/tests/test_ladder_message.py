@@ -144,6 +144,22 @@ def local_message_aliases(root):
     controller_tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').set('LocalElement', 'RecordSendChain')
 
 
+def large_message_arrays(root, *, dtype='DINT', count=100, size=102, saved=True):
+    tags = root.find('Controller/Tags')
+    for name in ('LongMessageSource', 'LongMessageReply'):
+        tag = ET.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype, Dimensions=str(size))
+        data = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                             DataType=dtype, Dimensions=str(size))
+        if saved:
+            for index in range(size):
+                value = index + 200 if name == 'LongMessageSource' else -1
+                ET.SubElement(data, 'Element', Index=f'[{index}]', Value=str(value))
+    parameters = tags.find('Tag[@Name="ReadControl"]//MessageParameters')
+    parameters.attrib.update(LocalElement='LongMessageReply[*]', LocalIndex='1',
+                             RemoteElement='LongMessageSource[*]', RemoteIndex='1',
+                             RequestedLength=str(count))
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -1682,6 +1698,67 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('VirtualValue'), [11, 11, 22, -33])
         self.assert_flags(engine, 'WriteControl', REQ_LEN=6, DN_LEN=6, DN=True, ER=False)
 
+    def test_large_data_table_read_captures_starts_and_rejects_overrun_atomically(self):
+        engine = self.engine(large_message_arrays)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendRead', True)
+        engine.step()
+        self.assert_flags(engine, 'ReadControl', EW=True, REQ_LEN=200, DN_LEN=0)
+        memory.write('ReadControl.LocalIndex', 0)
+        memory.write('ReadControl.RemoteIndex', 3)
+        engine.step()
+        self.assertEqual(memory.read('LongMessageReply'), [-1] * 102)
+        self.assert_flags(engine, 'ReadControl', ST=True)
+        engine.step()
+        expected = [-1, *range(201, 301), -1]
+        self.assertEqual(memory.read('LongMessageReply'), expected)
+        self.assert_flags(engine, 'ReadControl', DN=True, ER=False, DN_LEN=200)
+        memory.write('SendRead', False)
+        engine.step()
+        memory.write('SendRead', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('LongMessageReply'), expected)
+        self.assert_flags(engine, 'ReadControl', DN=False, ER=True, ERR=5, DN_LEN=0)
+
+    def test_data_table_numeric_limit_uses_payload_bytes(self):
+        def configure(root, count):
+            large_message_arrays(root, dtype='LINT', count=count, size=4098, saved=False)
+
+        at_limit = self.engine(lambda root: configure(root, 4096))
+        self.assertEqual(at_limit.blockers, [])
+        self.assert_flags(at_limit, 'ReadControl', REQ_LEN=16384)
+        larger = self.engine(lambda root: configure(root, 4097))
+        self.assertTrue(any('MSG transfer exceeds 32768 modeled bytes' in item for item in larger.blockers))
+
+    def test_large_overlapping_write_rolls_back_and_retries_from_original_span(self):
+        def configure(root):
+            large_message_arrays(root)
+            write = root.find('.//Tag[@Name="WriteControl"]//MessageParameters')
+            write.attrib.update(LocalElement='LongMessageSource[0]', RemoteElement='LongMessageSource[2]',
+                                RequestedLength='100')
+            rung = ET.SubElement(root.find('.//Routine[@Name="Main"]/RLLContent'),
+                                 'Rung', Number='100', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(CancelRead)CPT(ReadValue,1/0);'
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        original = list(range(200, 302))
+        memory.write('SendWrite', True)
+        engine.step()
+        engine.step()
+        memory.write('CancelRead', True)
+        with self.assertRaisesRegex(ModelError, 'Scan rolled back'):
+            engine.step()
+        self.assertEqual(memory.read('LongMessageSource'), original)
+        self.assert_flags(engine, 'WriteControl', ST=True, DN=False, DN_LEN=0)
+        memory.write('CancelRead', False)
+        engine.step()
+        self.assertEqual(memory.read('LongMessageSource'), [200, 201, *original[:100]])
+        self.assert_flags(engine, 'WriteControl', DN=True, ER=False, REQ_LEN=200, DN_LEN=200)
+
     def test_matching_numeric_types_read_and_write_without_conversion(self):
         for dtype, incoming, outgoing, words in (
             ('SINT', -128, 127, 1), ('INT', -32768, 32767, 1),
@@ -3179,7 +3256,7 @@ class MessageTests(unittest.TestCase):
         self.assertTrue(self.engine(mode='routine', routine='MainProgram/Main').blockers)
         for name, value in [('ConnectionPath', '2,192.0.2.20,1,0'), ('ConnectedFlag', '2'),
                             ('CacheConnections', '1'), ('LargePacketUsage', '1'),
-                            ('RequestedLength', '65'), ('LocalElement', 'ReadValue[1]')]:
+                            ('RequestedLength', '32768'), ('LocalElement', 'ReadValue[1]')]:
             with self.subTest(name=name, value=value):
                 def configure(root):
                     root.find('.//Tag[@Name="ReadControl"]//MessageParameters').set(name, value)

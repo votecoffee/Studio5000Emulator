@@ -18,7 +18,7 @@ from .network_objects import (
 from .numeric_copy import decode, encode, location, static_reference
 from .templates import Catalog, MAX_BYTES, aligned
 
-MAX_ELEMENTS = 64
+MAX_ELEMENTS = 32767
 THROTTLE_POSITIONS = 16
 MAX_PENDING = 48
 MAX_CACHED = 32
@@ -445,6 +445,8 @@ def _array_paths(value, start, count):
         value = value[coordinate]
     if isinstance(value, list) or offset + count > math.prod(dimensions):
         raise TransferError(0x05)
+    if len(dimensions) == 1:
+        return tuple((index,) for index in range(offset, offset + count))
     # Walk only the requested span, with the last dimension varying fastest.
     paths = []
     for index in range(offset, offset + count):
@@ -643,10 +645,13 @@ def validate(engine, op, scope, kind='RLL'):
         raise ModelError(f'MSG record transfer exceeds {MAX_BYTES} modeled bytes')
     try:
         # A variable start needs a valid array shape, independent of its saved index.
-        _region(engine.memory, configuration.local, configuration.local.start(0), configuration.count,
-                remote=False, write=configuration.read, record=record, scope=scope)
+        _, _, dtype = _region(engine.memory, configuration.local, configuration.local.start(0),
+                              configuration.count, remote=False, write=configuration.read,
+                              record=record, scope=scope)
     except TransferError as error:
         raise ModelError(f'MSG local element cannot address the requested span (16#{error.code:04X})') from error
+    if record is None and configuration.count * ELEMENT_BYTES[dtype] > MAX_BYTES:
+        raise ModelError(f'MSG transfer exceeds {MAX_BYTES} modeled bytes')
     return key
 
 
@@ -1048,7 +1053,7 @@ def _transfer(engine, request, status_word, attribute_numbers):
         raise TransferError(0x0F)
     source, destination = ((remote_key, remote_paths), (local_key, local_paths)) if configuration.read else (
         (local_key, local_paths), (remote_key, remote_paths))
-    values = [memory.at(source[0], path) for path in source[1]]
+    values = [memory.at(source[0], path, mutable=False) for path in source[1]]
     if record:
         for value in values:
             _check_record(value, record)
