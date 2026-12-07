@@ -136,8 +136,9 @@ def preflight(engine,op,scope,*,ladder=False):
     try:
         source = memory.resolve(op.args[0], scope)
         dest = memory.check_writable(op.args[1], scope)
-        records = ladder and scope not in memory.frames and source[2] != dest[2]
-        if not all(operand_size(memory, key, dtype, records=records) for key, _, dtype in (source, dest)):
+        records = ladder and source[2] != dest[2]
+        if not all(operand_size(memory, key, dtype, ref, scope, records=records)
+                   for ref, (key, _, dtype) in zip(op.args[:2], (source, dest))):
             return False
         location(memory,op.args[0],scope);location(memory,op.args[1],scope,writable=True)
         try:count=block_literal(op.args[2])
@@ -299,10 +300,13 @@ def record_base(memory, key, ref, scope):
     return [], base_record_fields(memory, key)
 
 
-def operand_size(memory, key, dtype, *, records=False):
+def operand_size(memory, key, dtype, ref, scope, *, records=False):
     if dtype in SIZES:
         return SIZES[dtype]
-    if records and (layout := base_record_fields(memory, key)) is not None:
+    if records:
+        _, layout = record_base(memory, key, ref, scope)
+        if layout is None:
+            return
         if memory.project.tags[key].dtype.upper() != dtype:
             layout = record_fields(memory.project, dtype, {}, 8)
         if isinstance(layout, RecordLayout):
@@ -438,10 +442,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     memory = engine.memory
     source_key, _, st = memory.resolve(op.args[0], scope)
     dest_key, _, dt = memory.check_writable(op.args[1], scope)
-    base_tag = ladder and scope not in memory.frames
-    records = base_tag and st != dt and available(memory.project)
-    width = operand_size(memory, dest_key, dt, records=records)
-    if not width or not operand_size(memory, source_key, st, records=records):
+    records = ladder and st != dt and available(memory.project)
+    width = operand_size(memory, dest_key, dt, op.args[1], scope, records=records)
+    if not width or not operand_size(memory, source_key, st, op.args[0], scope, records=records):
         return None
     if not available(memory.project):
         if st==dt:return None
@@ -449,9 +452,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
     requested = count * width
     limit = min(requested, MAX_BYTES + 1)
-    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag,
+    source = numeric_window(memory, op.args[0], scope, limit, base_tag=ladder,
                             compact=st == dt)
-    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag,
+    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=ladder,
                           compact=st == dt)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
@@ -655,6 +658,7 @@ def description(project):
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
+                ladder_aoi_spans='Ladder byte windows clip separately to each bound AOI Local or InOut record or array.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
                 packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',

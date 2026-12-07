@@ -1337,6 +1337,8 @@ transfer PRE, ACC and modeled status bits between numeric buffers and
 12-byte records, including records inside UDTs.
 [Ladder CONTROL byte copies](docs/numeric-copies.md#ladder-control-byte-copies)
 also transfer LEN, POS and status flags used by sequencer and queue logic.
+[Ladder AOI byte copies](docs/numeric-copies.md#ladder-aoi-byte-copies)
+support qualified Local and InOut records, their numeric members and raw byte buffers.
 [Ladder FLL member fills](docs/clipped-fills.md#packed-fields-in-ladder-member-fills)
 can repeat a converted pattern through packed flags, string bytes and
 TIMER, COUNTER or CONTROL records in the same base tag.

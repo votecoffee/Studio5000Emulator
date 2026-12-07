@@ -93,8 +93,8 @@ and the 32-bit element sizes in its
 For example, with `Packet.Values` containing three DINTs followed by a DINT
 `Tail`, `CPS(Packet.Values[2],Buffer[0],2)` can copy `Values[2]` and `Tail`
 into a DINT buffer. A copy ending halfway through a destination element
-preserves its remaining bytes. ST and ladder AOIs use the logical selection
-rules above. Native execution of these modeled windows remains unverified.
+preserves its remaining bytes. ST uses logical member selection. Native
+execution of these modeled windows remains unverified.
 
 ## Ladder 64-bit UDT members
 
@@ -134,7 +134,7 @@ one base tag when each slot has a matching declared type. For instance,
 copying from the first DINT member of one record to the same member of the
 next record can replicate a seed containing DINT, REAL and ULINT fields.
 Copies between different layouts capture the source byte image before
-storing any destination fields. ST and ladder AOIs use logical selection.
+storing any destination fields. ST uses logical member selection.
 Native handling of padding bytes and synchronization remain unverified.
 
 Length times the width of the starting destination element determines the
@@ -186,8 +186,7 @@ a five-character custom string occupies 12 bytes. A following DINT starts
 after the string's three padding bytes. A copy starting at the whole
 nested string can reach that DINT if the requested byte span extends to it.
 
-The byte-copy profile applies to ladder routines outside AOIs. `LEN`,
-`DATA` elements and other numeric fields in a supported record can also
+`LEN`, `DATA` elements and other numeric fields in a supported record can
 start a byte span. For example, `COP(Label.LEN,Words[0],2)` with a DINT
 destination copies the length word and the first four DATA bytes. A span
 starting at the final DATA element can continue across padding into a
@@ -195,8 +194,24 @@ following field or array element. Length uses the selected destination
 element width, and the shorter base-tag span clips the request.
 [Rockwell COP/CPS base-tag rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
-ST and ladder AOIs use logical member selection. Copies between matching
+ST uses logical member selection. Copies between matching
 whole string types use [logical record selection](aggregate-copies.md).
+
+## Ladder AOI byte copies
+
+Within a ladder AOI, each byte span stops at the boundary of its resolved
+Local or InOut storage. A copy can start at a numeric member and reach
+later fields. It can also move bytes between a numeric buffer and a
+qualified whole record. For example, an InOut bound to
+`Envelope.Rows` can supply a span starting at one row's numeric member.
+The request clips to that bound array and the destination's available
+bytes. Other fields in `Envelope` stay outside the span.
+[Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
+
+The selected destination field or record still determines the Length
+unit. Matching whole records use logical record copies. A bounds fault
+or a later scan fault restores writes to the caller's InOut records and
+the AOI's Local records. Native execution remains unverified.
 
 ## Packed scalar BOOL fields in ladder
 

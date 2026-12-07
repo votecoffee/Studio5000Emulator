@@ -19,9 +19,9 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
                    for t in (source_type, dest_type)):
             return False
         if source_type != dest_type:
-            if (ladder and scope not in memory.frames
-                    and operand_size(memory, source_key, source_type, records=True)
-                    and operand_size(memory, dest_key, dest_type, records=True)):
+            if (ladder
+                    and operand_size(memory, source_key, source_type, op.args[0], scope, records=True)
+                    and operand_size(memory, dest_key, dest_type, op.args[1], scope, records=True)):
                 return False
             raise ModelError('Aggregate COP/CPS require identical declared element types')
         template = aggregate_template(project, dest_type, instruction='COP/CPS')

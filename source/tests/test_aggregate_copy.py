@@ -150,6 +150,77 @@ class AggregateCopyTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'outside bounds'):e.step()
         self.assertEqual(self.snapshot(e), before)
 
+    @staticmethod
+    def aoi_member_copy_logic(root):
+        fill.AggregateFillTests.aoi_member_fill_logic(root)
+        definition = root.find('Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]')
+        rungs = definition.findall('Routines/Routine/RLLContent/Rung/Text')
+        rungs[0].text = 'COP(Buffer[Position].Count,LocalCells[Position].Count,Pattern);'
+        rungs[1].text = 'CPS(LocalCells[Position].Count,Buffer[Position+1].Count,100000);'
+
+    def test_ladder_aoi_member_copy_clips_both_boundaries_and_recovers(self):
+        engine = self.checked(['XIC(EnabledA)FillWorker(First,Envelope.Rows,IndexA,100000);',
+                               'XIC(EnabledB)FillWorker(Second,OtherRecords,IndexB,1);'],
+                              self.aoi_member_copy_logic)
+        memory = engine.memory
+        memory.write('IndexA', 1)
+        memory.write('IndexB', 2)
+        memory.write('Envelope.Rows[1].Count', 31)
+        memory.write('Envelope.Rows[1].Flags[2]', True)
+        memory.write('Envelope.Rows[1].Text', 'SOURCE')
+        memory.write('Envelope.Rows[1].Timer.PRE', 154)
+        memory.write('Envelope.Rows[2].Enabled', False)
+        memory.write('OtherRecords[0].Count', 45)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('IndexB', 0)
+        engine.step()
+
+        for ref in ('Envelope.Rows[2]', 'First.LocalCells[1]'):
+            record = memory.read(ref)
+            self.assertEqual(record['Count'], 31)
+            self.assertEqual(record['Flags'], [None, None, True])
+            self.assertEqual(memory.string(ref + '.Text'), 'SOURCE')
+            self.assertEqual(record['Timer']['PRE'], 154)
+        self.assertIs(memory.read('Envelope.Rows[2].Enabled'), False)
+        self.assertEqual(memory.read('Envelope.Guard'), 94)
+        self.assertEqual(memory.read('First.Guard'), 93)
+        self.assertEqual(memory.read('OtherRecords[1].Count'), 45)
+        self.assertIsNone(memory.read('OtherRecords[1]')['Text']['LEN'])
+
+    @staticmethod
+    def aoi_timer_image_logic(root):
+        from test_numeric_copy import tag
+
+        fill.AggregateFillTests.aoi_logic(root)
+        controller = root.find('Controller')
+        definition = controller.find('AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]')
+        params = definition.find('Parameters')
+        for name in ('Raw', 'Readback'):
+            E.SubElement(params, 'Parameter', Name=name, DataType='SINT', TagType='Base', Usage='InOut',
+                         Required='true', Visible='true', Dimensions='13')
+        rungs = definition.findall('Routines/Routine/RLLContent/Rung/Text')
+        rungs[0].text = 'CPS(Raw[0],LocalCells[Position].Timer,1);'
+        rungs[1].text = 'COP(LocalCells[Position].Timer,Readback[0],12);'
+        tags = controller.find('Tags')
+        tag(tags, 'TimerInput', 'SINT', [11, 22, 33, -95, 100, 0, 0, 0, 7, 0, 0, 0, 99], dims=(13,))
+        tag(tags, 'TimerOutput', 'SINT', [98] * 13, dims=(13,))
+
+    def test_ladder_aoi_mixed_whole_timer_and_buffer_copy_uses_record_width(self):
+        engine = self.checked(['FillWorker(First,Records,IndexA,TimerInput,TimerOutput);'], self.aoi_timer_image_logic)
+        memory = engine.memory
+        memory.write('IndexA', 1)
+        memory.write('First.LocalCells[1].Counter.ACC', 166)
+        earlier = copy.deepcopy(memory.read('First.LocalCells[0]'))
+        engine.step()
+        self.assertEqual(memory.read('First.LocalCells[1].Timer'),
+                         dict(PRE=100, ACC=7, EN=True, TT=False, DN=True))
+        self.assertEqual(memory.read('First.LocalCells[1].Counter.ACC'), 166)
+        self.assertEqual(memory.read('First.LocalCells[0]'), earlier)
+        self.assertEqual(memory.read('TimerOutput'), [0, 0, 0, -96, 100, 0, 0, 0, 7, 0, 0, 0, 98])
+
     def test_grouped_radix_lengths_keep_the_logical_record_boundary(self):
         engine = self.checked(['CPS(Records[2],CopyRecords[1],16#0001 86a0);'])
         untouched = copy.deepcopy(engine.memory.read('CopyRecords[2]'))
