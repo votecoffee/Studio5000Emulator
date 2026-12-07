@@ -153,10 +153,10 @@ def nested_message_records(root, access='Read/Write'):
     tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').attrib.update(
         LocalElement='RecordSource.Quality', RemoteElement='QualityEcho')
     local_tags = root.find('Controller/Programs/Program[@Name="MainProgram"]/Tags')
-    ET.SubElement(local_tags, 'Tag', Name='QualityInbox', TagType='Alias', DataType='MessageQuality',
-                  AliasFor='RecordInbox.Quality', ExternalAccess='None')
+    ET.SubElement(local_tags, 'Tag', Name='QualityInbox', TagType='Alias', DataType='MessageRecord',
+                  AliasFor='RecordInbox', ExternalAccess='None')
     local_tags.find('Tag[@Name="RecordReadControl"]//MessageParameters').attrib.update(
-        LocalElement='QualityInbox', RemoteElement='QualityReadSource')
+        LocalElement='QualityInbox.Quality', RemoteElement='QualityReadSource')
 
 
 def large_message_arrays(root, *, dtype='DINT', count=100, size=102, saved=True):
@@ -903,12 +903,12 @@ class MessageTests(unittest.TestCase):
     def test_generic_buffers_select_numeric_udt_members_through_aliases(self):
         def configure(root):
             tags = root.find('./Controller/Tags')
-            ET.SubElement(tags, 'Tag', Name='SampleBuffer', TagType='Alias', DataType='INT',
-                          AliasFor='RecordEcho.Samples')
+            ET.SubElement(tags, 'Tag', Name='ReplyRecord', TagType='Alias', DataType='MessageRecord',
+                          AliasFor='RecordEcho')
             control = tags.find('Tag[@Name="IdentityListControl"]//MessageParameters')
-            control.set('LocalElement', 'RecordSource.Samples')
+            control.set('LocalElement', 'RecordSendView.Samples')
             control.set('RequestedLength', '4')
-            tags.find('Tag[@Name="IdentityControl"]//MessageParameters').set('DestinationTag', 'SampleBuffer[1]')
+            tags.find('Tag[@Name="IdentityControl"]//MessageParameters').set('DestinationTag', 'ReplyRecord.Samples[1]')
 
         engine = self.engine(configure)
         self.assertEqual(engine.blockers, [])
@@ -2693,6 +2693,52 @@ class MessageTests(unittest.TestCase):
         engine.step()
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Samples'), [0, -3])
         self.assert_flags(engine, control, DN=True, ER=False, DN_LEN=1)
+
+    def test_record_array_aliases_select_member_spans_without_widening_fixed_records(self):
+        cases = (
+            ('SelectedBatch.Samples[*]', 'Read/Write', 0),
+            ('BatchArray[1].Samples[*]', 'Read/Write', 0),
+            ('SelectedBatch[0].Samples[*]', 'Read/Write', 0x05),
+            ('SelectedBatch.Samples[*]', 'None', 0x0F),
+        )
+        for remote, access, error in cases:
+            with self.subTest(remote=remote, access=access):
+                def configure(root):
+                    tags = root.find('./Controller/Tags')
+                    tag = tags.find('Tag[@Name="RecordSource"]')
+                    tag.set('Dimensions', '2')
+                    data = tag.find('Data')
+                    example = data[0]
+                    data.remove(example)
+                    array = ET.SubElement(data, 'Array', DataType='MessageRecord', Dimensions='2')
+                    for index, samples in enumerate(((1, 2), (3, 4))):
+                        record = copy.deepcopy(example)
+                        for item, sample in zip(record.find('ArrayMember[@Name="Samples"]'), samples, strict=True):
+                            item.set('Value', str(sample))
+                        ET.SubElement(array, 'Element', Index=f'[{index}]').append(record)
+                    ET.SubElement(tags, 'Tag', Name='BatchArray', TagType='Alias', DataType='MessageRecord',
+                                  Dimensions='2', AliasFor='RecordSource', ExternalAccess=access)
+                    ET.SubElement(tags, 'Tag', Name='SelectedBatch', TagType='Alias', DataType='MessageRecord',
+                                  AliasFor='BatchArray[1]')
+                    tags.find('Tag[@Name="RecordWriteControl"]//MessageParameters').set('LocalElement',
+                                                                                       'RecordSource[0]')
+                    tags.find('Tag[@Name="MemberWriteControl"]//MessageParameters').set('LocalElement',
+                                                                                       'RecordSource[0].Quality.Value')
+                    config = root.find('.//Tag[@Name="MemberReadControl"]//MessageParameters')
+                    config.set('RemoteElement', remote)
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                control = 'Program:MainProgram.MemberReadControl'
+                memory.write('SendMembers', True)
+                engine.step()
+                memory.write(control + '.RemoteIndex', 1)
+                engine.step()
+                engine.step()
+                self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Samples'), [0, 0] if error else [3, 4])
+                self.assert_flags(engine, control, DN=not error, ER=bool(error),
+                                  ERR=error, DN_LEN=0 if error else 2)
 
     def test_alias_does_not_bypass_permissions_on_alias_or_target(self):
         for target, field, value in (('QualityTarget', 'ExternalAccess', 'Read Only'),

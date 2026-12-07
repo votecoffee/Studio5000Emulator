@@ -145,8 +145,10 @@ Set SendText to 1 and step three scans. TextSource starts at READY.
 The two messages copy it to the program-local TextInbox and to TextEcho.
 Each control reports 44 words for the full standard STRING record.
 
-Set SendMembers to 1 and step three scans. The read copies
-RecordSource.Samples into the program-local RecordInbox.Samples array.
+Set SendMembers to 1 and step three scans. The read selects Samples through
+RecordSendView and RecordInboxView, aliases to the source and destination
+records. It copies RecordSource.Samples into the program-local
+RecordInbox.Samples array.
 The write uses QualitySource and QualityTarget aliases to copy
 RecordSource.Quality.Value into RecordEcho.Quality.Value. Other record
 members retain their values.
@@ -468,13 +470,15 @@ for native Audit Value and Changes to Detect behavior.
   transfer stays inside that array. Remote access checks the root and
   each member on the selected path, so an unrelated restricted sibling
   does not block access to an allowed member.
-- An endpoint can use a static alias to a scalar, an array, or a
-  supported UDT member. An alias to a whole array accepts a final subscript
-  or `[*]`. An alias to a fixed array element selects just that element.
+- An endpoint can use a static alias to a scalar, an array, a record, or a
+  supported UDT member. A member path can follow an alias to its parent,
+  such as `SelectedBatch.Samples[*]` or `BatchArray[2].Samples[0]`.
+  An alias fixed to one record can still select an array span within a
+  member of that record.
   Alias targets resolve in the alias declaration's scope. Remote access
   checks each alias, the base tag and the selected member path. Cycles,
   chains longer than eight aliases, and wildcard targets in AliasFor
-  report an invalid path. Specify any UDT member in AliasFor itself.
+  report an invalid path.
 - Data Table endpoints can also use the same explicit UDT type. The
   emulator uses its [structured tag layout](connectivity.md#structured-transfers) to size complete
   records and qualify nested numeric members, member arrays, and explicitly

@@ -248,6 +248,7 @@
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="TextSource" RemoteElement="TextEcho" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
       <Tag Name="SendMembers" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="RecordSendView" TagType="Alias" DataType="MessageRecord" AliasFor="RecordSource" ExternalAccess="Read/Write" />
       <Tag Name="QualitySource" TagType="Alias" DataType="REAL" AliasFor="RecordSource.Quality.Value" ExternalAccess="Read/Write" />
       <Tag Name="QualityTarget" TagType="Alias" DataType="REAL" AliasFor="RecordEcho.Quality.Value" ExternalAccess="Read/Write" />
       <Tag Name="MemberWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
@@ -330,8 +331,9 @@
           <Tag Name="TextReadControl" DataType="MESSAGE" TagType="Base" Usage="Local" ExternalAccess="None">
             <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="TextInbox" RemoteElement="TextSource" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
           </Tag>
+          <Tag Name="RecordInboxView" TagType="Alias" DataType="MessageRecord" AliasFor="RecordInbox" Usage="Local" ExternalAccess="None" />
           <Tag Name="MemberReadControl" DataType="MESSAGE" TagType="Base" Usage="Local" ExternalAccess="None">
-            <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="RecordInbox.Samples[*]" RemoteElement="RecordSource.Samples[*]" RequestedLength="2" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+            <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="RecordInboxView.Samples[*]" RemoteElement="RecordSendView.Samples[*]" RequestedLength="2" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
           </Tag>
         </Tags>
         <Routines>

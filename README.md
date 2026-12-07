@@ -386,7 +386,8 @@ The simulated throttle admits 16
 requests at a time and retries waiting messages. The lab exercises program-local
 message controls, matching strings and UDT records, and selected numeric UDT
 members through direct addresses or aliases. Either data-table operand can
-select or alias a complete string or UDT member, including an array span.
+select a complete string or UDT member, including an array span, through a
+member alias or a member path on an alias to its parent record.
 The lab demonstrates CIP Generic
 reads of virtual controller identity, mode, UTC clock, Time Sync, Controller
 change detection, port diagnostics, TCP/IP configuration and Ethernet Link

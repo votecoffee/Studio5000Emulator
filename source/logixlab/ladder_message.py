@@ -514,14 +514,24 @@ def _follow_aliases(project, endpoint, start, count, *, remote=False, write=Fals
     seen = set()
     tag = _endpoint_tag(project, endpoint, scope)
     while tag.alias:
-        if endpoint.member_path or endpoint.name in seen or len(seen) >= MAX_ALIAS_HOPS:
+        if endpoint.name in seen or len(seen) >= MAX_ALIAS_HOPS:
             raise TransferError(0x05)
         seen.add(endpoint.name)
         _check_tag_access(tag, remote, write)
         target = _parse_endpoint(tag.alias.strip(), 0)
-        if (target is None or target.variable or (target.coordinates and (start or count != 1))):
+        if target is None or target.variable:
             raise TransferError(0x05)
-        start = start or target.coordinates
+        if endpoint.member_path:
+            if target.coordinates and isinstance(endpoint.member_path[0], int):
+                raise TransferError(0x05)
+            # The alias selects a parent record. The request's start and count
+            # still apply to the member named after that alias.
+            path = target.member_path + target.coordinates + endpoint.member_path
+            target = replace(target, coordinates=(), member_path=path)
+        elif target.coordinates:
+            if start or count != 1:
+                raise TransferError(0x05)
+            start = target.coordinates
         endpoint = _scope_endpoint(project, target, tag.scope)
         tag = _endpoint_tag(project, endpoint, scope)
     return tag, endpoint, start
