@@ -142,7 +142,7 @@ class ClippedFillTests(unittest.TestCase):
             for i in range(6):E.SubElement(array, 'Element', Index=f'[{i//3},{i%3}]', Value=str(i))
         e = self.checked(['FLL(Source,Fills[0,2],100000);'], value=128, mutate=matrix); e.step(); self.assertEqual(e.memory.read('Fills'), [[0, 1, -128], [-128, -128, -128]])
 
-    def test_member_array_in_record_with_bool_keeps_logical_bounds_through_alias(self):
+    def test_member_array_in_record_with_bool_uses_ladder_base_tag_boundary(self):
         def member(root):
             controller = root.find('Controller'); types = controller.find('DataTypes'); dtype = E.SubElement(types, 'DataType', Name='Packet', Family='NoFamily', Class='User'); members = E.SubElement(dtype, 'Members')
             E.SubElement(members, 'Member', Name='Values', DataType='SINT', Dimension='3'); E.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
@@ -151,9 +151,82 @@ class ClippedFillTests(unittest.TestCase):
             for i, value in enumerate((11, 22, 33)):E.SubElement(array, 'Element', Index=f'[{i}]', Value=str(value))
             E.SubElement(record, 'DataValueMember', Name='Guard', DataType='DINT', Value='777'); E.SubElement(controller.find('Tags'), 'Tag', Name='View', TagType='Alias', AliasFor='Packet1.Values')
             E.SubElement(record, 'DataValueMember', Name='Ready', DataType='BOOL', Value='1')
-        e = self.checked(['FLL(Source,View[1],100000);'], value=128, mutate=member); e.step()
-        self.assertEqual(e.memory.read('Packet1.Values'), [11, -128, -128]); self.assertEqual(e.memory.read('Packet1.Guard'), 777)
-        self.assertIs(e.memory.read('Packet1.Ready'), True)
+        engine = self.checked(['FLL(Source,View[1],Mask);'], value=128, count=3, mutate=member)
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Values'), [11, -128, -128])
+        self.assertEqual(memory.read('Packet1.Guard'), 777)
+        self.assertIs(memory.read('Packet1.Ready'), True)
+        memory.write('Mask', 100000)
+        engine.step()
+        self.assertEqual(memory.read('Packet1.Guard'), -2139062144)
+        self.assertIs(memory.read('Packet1.Ready'), False)
+
+        st = self.st('FLL(Source,View[1],100000);', value=99, mutate=member)
+        self.assertEqual(st.blockers, [])
+        st.step()
+        self.assertEqual(st.memory.read('Packet1.Values'), [11, 99, 99])
+        self.assertEqual(st.memory.read('Packet1.Guard'), 777)
+        self.assertIs(st.memory.read('Packet1.Ready'), True)
+
+    def test_ladder_numeric_fill_updates_packed_array_words_and_explicit_hosts(self):
+        from test_numeric_copy import NumericCopyTests
+
+        def prepare(root):
+            NumericCopyTests.packed_array_records(root, count=33, header='DINT')
+            NumericCopyTests.hidden_bit_records(root)
+
+        engine = self.checked(['FLL(16#8002_0181,Packets[0].Header,3);',
+                               'FLL(16#0400_0085,HostView.Header,3);'], mutate=prepare)
+        memory = engine.memory
+        memory.write('HostRows[1].Tail', 42)
+        before = copy.deepcopy(memory.read('Packets[1]'))
+        engine.step()
+        self.assertEqual([index for index, flag in enumerate(memory.read('Packets[0].Flags')) if flag],
+                         [0, 7, 8, 17, 31, 32])
+        self.assertEqual(memory.read('Packets[0].Tail'), 999)
+        self.assertEqual(memory.read('Packets[1]'), before)
+        self.assertEqual(memory.read('HostRows[1]'), {
+            'Header': 0x04000085, 'Count': 0x0400, 'High': True, 'Ready': True, 'AuxActive': True, 'Tail': 42,
+        })
+
+    def test_ladder_fill_from_string_data_reaches_part_of_a_numeric_field(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(Source,RowLabel.DATA[4],5);'],
+                              value=90, mutate=NumericCopyTests.nested_string_packets)
+        memory = engine.memory
+        memory.write('RowLabel', 'ABCxy')
+        memory.values['source'] = None
+        memory.write('Catalog.Rows[1].Result', 0x12345678)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('Source', 90)
+        engine.step()
+        self.assertEqual(memory.string('RowLabel'), 'ABCxZ')
+        self.assertEqual(memory.read('Catalog.Rows[1].Result'), 0x1234565a)
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
+    def test_ladder_fill_covers_whole_control_fields_and_rolls_back_later_faults(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(Source,Packet.Header,4);', 'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=0x25010203, mutate=NumericCopyTests.control_records)
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Packet'), {
+            'Header': 0x25010203, 'Guard': 99,
+            'QueueState': dict(LEN=0x25010203, POS=0x25010203, EN=False, EU=False, DN=True, EM=False,
+                               ER=False, UL=True, IN=False, FD=True),
+        })
 
     @staticmethod
     def flat_dint_record(root):

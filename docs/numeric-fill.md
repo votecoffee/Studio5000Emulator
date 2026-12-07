@@ -68,6 +68,7 @@ The window traverses adjacent rows in row-major order. [Oversized requests
 clip](clipped-fills.md) at the selected array or member boundary. Ladder fills in
 a [SINT, INT, DINT or REAL member of an aligned numeric UDT](clipped-fills.md#aligned-numeric-udt-base-tags)
 can reach later numeric fields of different widths, including nested records.
+These spans can include [packed flags, strings and basic instruction records](clipped-fills.md#packed-fields-in-ladder-member-fills).
 The fill repeats the selected member's converted pattern and preserves
 untouched bytes in a final partial field. If the source is omitted and the
 fill would only partly overwrite a field, the whole fill faults before stores.

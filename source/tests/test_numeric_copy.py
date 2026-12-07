@@ -317,7 +317,7 @@ class NumericCopyTests(unittest.TestCase):
         engine.step()
         self.assertEqual(memory.read('Dst'), [90, None, None, 3, 0, 0, 0, 65, 99])
 
-    def test_st_copy_and_ladder_fill_starting_at_len_use_logical_string_members(self):
+    def test_st_copy_stays_within_len_and_ladder_fill_reaches_string_data(self):
         st = self.checked(['COP(RowLabel.LEN,Dst[0],2);'], dest_type='DINT', dest=[99] * 3,
                           st=True, mutate=self.nested_string_packets)
         st.memory.write('RowLabel', 'HELLO')
@@ -327,8 +327,8 @@ class NumericCopyTests(unittest.TestCase):
         ladder = self.checked(['FLL(1,Compact.LEN,2);'], mutate=self.string_packets)
         ladder.memory.write('Compact', 'HELLO')
         ladder.step()
-        self.assertEqual(ladder.memory.string('Compact'), 'H')
-        self.assertEqual(ladder.memory.read('Compact.DATA'), list(b'HELLO'))
+        self.assertEqual(ladder.memory.string('Compact'), '\x01')
+        self.assertEqual(ladder.memory.read('Compact.DATA'), [1, 0, 0, 0, 79])
 
     @staticmethod
     def packed_flag_records(root):

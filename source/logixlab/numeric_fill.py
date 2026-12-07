@@ -67,7 +67,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (base_tag and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key))
+                                and base_record_fields(memory, key, byte_copy=True))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -81,7 +81,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
-    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag, compact=True)
+    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True,
+                            base_tag=base_tag, compact=True, byte_copy=base_tag)
     if not count:
         return True
 
@@ -302,6 +303,7 @@ def description(project):
                 max_elements=MAX_ELEMENTS, clipping=True,
                 clipping_boundary='Selected logical numeric array/member or scalar, with aligned numeric base-record traversal in ladder',
                 mixed_width_udt='Ladder FLL repeats the converted starting element image across aligned numeric fields and preserves unwritten bytes in a partially filled field',
+                packed_member_span='Qualified ladder numeric member starts can fill later packed BOOL, named BIT, string, TIMER, COUNTER and CONTROL fields within the base tag',
                 udt_base_record='Ladder DINT or REAL starts in explicit DINT/UDINT/REAL UDTs repeat the selected element image through the clipped base-tag window',
                 dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',

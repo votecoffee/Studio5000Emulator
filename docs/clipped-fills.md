@@ -56,6 +56,23 @@ help topics 14512 and 14461 and the [Rockwell UDT alignment rules](https://liter
 Layouts with unsupported fields, AOIs and the emulator's ST extension use the
 logical member boundary. Native controller execution and partial effects remain unverified.
 
+## Packed fields in ladder member fills
+
+A fill starting at a qualified SINT, INT, DINT or REAL member can also
+reach packed scalar BOOL fields, BOOL arrays and named BIT hosts. It uses
+the byte positions described in [Numeric COP/CPS byte copies](numeric-copies.md#packed-scalar-bool-fields-in-ladder).
+For example, a fill starting at the DINT before a packed BOOL array uses
+the same converted DINT pattern for both the initial member and the words
+holding the flags. The fill writes only flags in bytes it reaches.
+
+The same spans can include string LEN and backing DATA, plus modeled TIMER,
+COUNTER and CONTROL fields. A SINT start at the last DATA element of a
+string can fill that byte, cross alignment padding and update part of the
+next numeric field. The untouched bytes of that field must be known.
+String operations check LEN when they consume the string. A fill that
+starts at a numeric member still counts Length in units of that member.
+Whole-record FLL uses the [separate aggregate rules](aggregate-fill.md).
+
 ## Operands and capture
 
 Source/destination types remain SINT, INT, DINT and REAL. The installed
