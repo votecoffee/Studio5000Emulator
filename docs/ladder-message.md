@@ -30,6 +30,22 @@ prescan. If an authored Prescan routine queues a request, a successful Run
 transition retains it for service on the next normal advance. Load previews
 and failed prescans discard their staged requests.
 
+## Structured Text attributes
+
+Structured Text GSV and SSV support the same four Message attributes in
+ordinary Program routines and through a writable MESSAGE InOut in an AOI.
+For example, pass a DINT tag containing a timeout in microseconds to
+`SSV(Message, ReadControl, UnconnectedTimeout, ReadTimeoutUs);`.
+The following GSV reads the new setting. A ladder MSG called later in the
+scan uses it when it queues a request. Direct MSG execution remains ladder-only.
+
+A skipped branch does no attribute I/O. A reached instruction with too
+few cells in a live base-array path window reports the existing minor fault
+without changing the route or readback. A later scan fault rolls back changes.
+The emulator checks FOR limits and increments against the fields or cells
+that these instructions can write. It treats aliases and live selectors
+conservatively when they might address an overlapping cell.
+
 ## Try it
 
 1. Open **Examples → Message lab** and set `SendRead` to `1` in Tag Watch.
@@ -375,7 +391,7 @@ for native Audit Value and Changes to Detect behavior.
   with invalid bytes, invalid LEN, unknown active DATA or an unsupported
   route reports ERR 16#0005 and leaves its destination untouched. Prescan
   retains the live path and Reset restores the authored path.
-- Ladder GSV and SSV access Message ConnectionPath through an 82-element
+- Ladder and Structured Text GSV and SSV access Message ConnectionPath through an 82-element
   contiguous SINT window in a one-dimensional array. The first two bytes
   form an unsigned little-endian count of 0 through 80. The active path
   follows the header. SSV ignores trailing bytes, while GSV writes all 82
@@ -469,7 +485,7 @@ for native Audit Value and Changes to Detect behavior.
   performs no transfer. A zero or negative setting reports 16#0003 when
   triggered. Prescan retains the live timeout and Reset restores the default.
   A false scan rearms the instruction for a ladder-controlled retry.
-- Ladder GSV and SSV support the named Message instance's UnconnectedTimeout
+- Ladder and Structured Text GSV and SSV support the named Message instance's UnconnectedTimeout
   with a single DINT or TIME32 tag operand. SSV requires a known positive
   value. A later GSV in the same scan reads the setting immediately. A
   pending MSG keeps its captured deadline. A later scan fault rolls back
@@ -481,7 +497,7 @@ for native Audit Value and Changes to Detect behavior.
   7,500,000. The SINT multiplier ranges from 0 through 7 and defaults to
   zero. The request captures both settings at admission. Expiry and
   cancellation use ERR 16#00FE and preserve the destination.
-- Ladder GSV and SSV can read and change ConnectionRate (DINT or TIME32
+- Ladder and Structured Text GSV and SSV can read and change ConnectionRate (DINT or TIME32
   in microseconds) and TimeoutMultiplier (SINT) on named connected MESSAGE
   controls. The emulator accepts the modeled multiplier range of 0 through
   7. An invalid or unknown source faults the scan. The same scan can read
@@ -528,6 +544,7 @@ saved data. The native Message object inventory is separate.
 - [Rockwell connected message timeout formula and units](https://www.rockwellautomation.com/content/dam/rockwell-automation/sites/downloads/pdf/developerguide.pdf)
 - [Rockwell MESSAGE tag scope](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/work-with-tags/enter-an-msg-tag.html)
 - [Rockwell Message timing attributes](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/input-output-instructions/access-the-message-object.html)
+- [Rockwell GSV and SSV syntax in Structured Text](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/get-system-value--gsv--and-set-system-value--ssv-.html)
 - [Rockwell GSV and SSV classes inside Add-On Instructions](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/add-on-instructions/using-an-add-on-instruction/use-gsv-and-ssv-instructions-inside-add-on-instruc.html)
 - [Rockwell communication paths](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/specify-the-communication-details.html)
 - [Rockwell message configuration and program-scoped addressing](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/studio-5000-logix-designer/configuring-message-instructions.html)

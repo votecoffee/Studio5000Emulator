@@ -267,7 +267,7 @@ class Structured:
             if item.kind in ('assign','for'):writes.append(item.target)
             elif item.kind=='call':
                 op=item.op
-                if op.name=='GSV':
+                if op.name in ('GSV','SSV'):
                     extra_writes.extend(system_values.write_effects(self.engine,op,scope))
                 elif op.name=='FLL':
                     effects=numeric_fill.write_effects(self.engine,op,scope)

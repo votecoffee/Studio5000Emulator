@@ -81,6 +81,8 @@ def execute(engine,op,scope):
 
 
 def write_effects(engine,op,scope):
+    if ladder_message.matches_attribute(op):return ladder_message.attribute_write_effects(engine,op,scope)
+    if op.name=='SSV':return []
     if program_control.matches(op):return program_control.write_effects(engine,op,scope)
     if event_status.matches(op):return event_status.write_effects(engine,op,scope)
     if gsv_timing.matches(op):return gsv_timing.write_effects(engine,op,scope)
@@ -148,8 +150,8 @@ def description():
                 configuration=gsv_configuration.description(), wall_clock=gsv_wall_clock.description(),
                 timing=gsv_timing.description(), event_status=event_status.description(),
                 minor_fault_log='Ladder FaultLog MinorFaultBits DINT access and MinorEvents INT read or zero reset; modeled instruction minor faults set bit 4 and increment the controller-wide count.',
-                message_path='Ladder Message ConnectionPath reads/writes a length-prefixed 82-byte SINT window; short live base-array sources/destinations report Type 4 Code 6/7.',
-                message_timeout='Ladder Message UnconnectedTimeout and connected ConnectionRate use DINT or TIME32 microseconds; connected TimeoutMultiplier uses SINT',
+                message_path='Ladder and ST Message ConnectionPath read/write a length-prefixed 82-byte SINT window; short live base-array sources/destinations report Type 4 Code 6/7.',
+                message_timeout='Ladder and ST Message UnconnectedTimeout and connected ConnectionRate use DINT or TIME32 microseconds; connected TimeoutMultiplier uses SINT.',
                 array_recovery='A cleared Type 4 Code 20 in a whole-project ladder scan skips the GSV write or SSV update',
                 aoi_prescan='A reached omitted GSV destination or SSV source index preserves the destination or setting and skips the rest of the authored ladder AOI invocation.',
                 ssv=True, task_inhibition=task_inhibit.description(), task_rate=task_inhibit.rate_description(),

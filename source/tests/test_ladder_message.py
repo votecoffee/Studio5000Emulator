@@ -73,13 +73,13 @@ def message_aoi_fixture(root, *, control='ReadControl', local=False, queue_on_ru
     rung.text = f'XIC({trigger})LabReadMessage(ReadMessageInstance,{control});'
 
 
-def message_attributes_aoi_fixture(root, *, local=False):
+def message_attributes_aoi_fixture(root, *, local=False, structured=False):
     control = 'LocalReadControl' if local else 'CachedReadControl'
     message_aoi_fixture(root, control=control, local=local)
     config = root.find(f'.//Tag[@Name="{control}"]//MessageParameters')
     config.set('ConnectedFlag', '1')
     definition = root.find('.//AddOnInstructionDefinition[@Name="LabReadMessage"]')
-    logic = definition.find('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
+    logic = definition.find('./Routines/Routine[@Name="Logic"]')
     parameters = definition.find('Parameters')
     args = []
     calls = []
@@ -99,10 +99,26 @@ def message_attributes_aoi_fixture(root, *, local=False):
             args.append(tag_name)
         calls.append(f'SSV(Message,Control,{attribute},{attribute}Source)')
         calls.append(f'GSV(Message,Control,{attribute},{attribute}Echo)')
-    logic.text = ''.join(calls) + 'MSG(Control);'
+    if structured:
+        set_structured_text(logic, [call + ';' for call in calls])
+        definition.set('ExecuteEnableInFalse', 'false')
+    else:
+        logic.find('RLLContent/Rung/Text').text = ''.join(calls) + 'MSG(Control);'
     call = root.find('.//Routine[@Name="Main"]/RLLContent/'
                      f'Rung[@Number="{13 if local else 1}"]/Text')
     call.text = call.text.replace(');', ',' + ','.join(args) + ');')
+    if structured:
+        call.text = call.text[:-1] + f'MSG({control});'
+
+
+def set_structured_text(routine, lines):
+    ladder = routine.find('RLLContent')
+    if ladder is not None:
+        routine.remove(ladder)
+    routine.set('Type', 'ST')
+    content = ET.SubElement(routine, 'STContent')
+    for number, line in enumerate(lines):
+        ET.SubElement(content, 'Line', Number=str(number)).text = line
 
 
 class MessageTests(unittest.TestCase):
@@ -548,18 +564,92 @@ class MessageTests(unittest.TestCase):
 
                 self.assertTrue(self.engine(configure).blockers)
 
-    def test_message_timeout_attribute_remains_ladder_only(self):
+    def test_structured_text_message_attributes_feed_next_ladder_request(self):
         def configure(root):
-            routine = root.find('.//Routine')
-            routine.set('Type', 'ST')
-            routine.remove(routine.find('RLLContent'))
-            content = ET.SubElement(routine, 'STContent')
-            ET.SubElement(content, 'Line', Number='0').text = 'GSV(Message,ReadControl,UnconnectedTimeout,ReadTimeoutEcho);'
-            ET.SubElement(content, 'Line', Number='1').text = 'SSV(Message,ReadControl,UnconnectedTimeout,ReadTimeoutUs);'
+            message_attributes_aoi_fixture(root, local=True, structured=True)
 
-        blockers = self.engine(configure).blockers
-        self.assertTrue(any('GSV' in problem and 'whole-project ladder scan' in problem for problem in blockers))
-        self.assertTrue(any('SSV' in problem and 'whole-project ladder scan' in problem for problem in blockers))
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        address = 'Program:MainProgram.LocalReadControl'
+        memory.write('ReadTimeoutUs', 123456)
+        memory.write('ConnectedMultiplier', 2)
+        memory.write('SendLocalMessages', True)
+        engine.step()
+        self.assertEqual(memory.read('ReadTimeoutEcho', allow_time=True), 123456)
+        self.assertEqual(memory.read('ConnectedRateEcho'), 2500)
+        self.assertEqual(memory.read('ConnectedMultiplierEcho'), 2)
+        self.assertEqual(memory.read('MessagePathEcho'), [2, 0, 1, 0] + [0] * 78)
+        self.assert_flags(engine, address, EN=True, EW=True)
+
+        memory.write('SendLocalMessages', False)
+        for _ in range(3):
+            engine.step()
+        self.assert_flags(engine, address, EN=False, DN=True, ER=False)
+        self.assertEqual(memory.read('Program:MainProgram.LocalInbox[1]'), 17)
+
+    def test_structured_text_message_attributes_are_lazy_and_rollback(self):
+        def configure(root):
+            set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                'IF ApplyReadTimeout THEN',
+                'SSV(Message,ReadControl,UnconnectedTimeout,ReadTimeoutUs);',
+                'GSV(Message,ReadControl,UnconnectedTimeout,ReadValue);',
+                'GSV(Message,ReadControl,ConnectionPath,MessagePathEcho[ReadLocalIndex]);',
+                'END_IF;',
+            ))
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('ReadLocalIndex', 100)
+        engine.step()
+        self.assertEqual(memory.read('ReadValue'), 0)
+        self.assertEqual(memory.read('MessagePathEcho[81]'), 9)
+        memory.write('ApplyReadTimeout', True)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'Scan rolled back'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        memory.write('ReadLocalIndex', 0)
+        engine.step()
+        self.assertEqual(memory.read('ReadValue'), 10000)
+        self.assertEqual(memory.read('MessagePathEcho'), [0] * 82)
+
+    def test_structured_text_message_attributes_protect_for_bounds(self):
+        cases = (
+            ('MessagePathEcho[81]', 'GSV(Message,ReadControl,ConnectionPath,MessagePathEcho[0]);'),
+            ('MessagePathEcho[81]', 'GSV(Message,ReadControl,ConnectionPath,MessagePathEcho[ReadRemoteIndex]);'),
+            ('ReadValue', 'GSV(Message,ReadControl,UnconnectedTimeout,ReadValue);'),
+            ('ReadControl.UnconnectedTimeout', 'SSV(Message,ReadControl,UnconnectedTimeout,ReadTimeoutUs);'),
+            ('ReadControl.Path.LEN', 'SSV(Message,ReadControl,ConnectionPath,MessagePathBuffer[0]);'),
+        )
+        for bound, call in cases:
+            with self.subTest(call=call):
+                def configure(root):
+                    set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                        f'FOR ReadLocalIndex := 0 TO {bound} DO', call, 'END_FOR;',
+                    ))
+                self.assertTrue(any('FOR body cannot modify tags' in item for item in self.engine(configure).blockers))
+
+    def test_structured_text_message_path_gsv_allows_disjoint_for_bound(self):
+        def configure(root):
+            echo = root.find('.//Tag[@Name="MessagePathEcho"]')
+            echo.set('Dimensions', '83')
+            saved = echo.find('Data/Array')
+            saved.set('Dimensions', '83')
+            ET.SubElement(saved, 'Element', Index='[82]', Value='1')
+            set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                'FOR ReadLocalIndex := 0 TO MessagePathEcho[82] DO',
+                'GSV(Message,ReadControl,ConnectionPath,MessagePathEcho[0]);',
+                'END_FOR;',
+            ))
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('ReadLocalIndex'), 2)
+        self.assertEqual(engine.memory.read('MessagePathEcho[81]'), 0)
+        self.assertEqual(engine.memory.read('MessagePathEcho[82]'), 1)
 
     def test_generic_identity_read_uses_the_message_queue_and_preserves_neighbors(self):
         engine = self.engine()

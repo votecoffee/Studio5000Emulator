@@ -14,7 +14,7 @@ from .network_objects import (
     TCPIP_INTERFACE_ATTRIBUTES, ethernet_link_attributes, ethernet_link_class_attributes, ethernet_port_segment,
     port_attributes, tcpip_class_attributes, tcpip_interface_attributes,
 )
-from .numeric_copy import decode, encode, location
+from .numeric_copy import decode, encode, location, static_reference
 from .templates import Catalog, MAX_BYTES, aligned
 
 MAX_ELEMENTS = 64
@@ -697,8 +697,8 @@ def _execute_path_attribute(memory, op, scope, control):
 def validate_attribute(engine, op, scope, kind):
     attribute = op.args[2].casefold()
     memory = engine.memory
-    if kind != 'RLL' or engine.mode != 'project':
-        raise ModelError(f'Message {op.args[2]} requires a whole-project ladder scan')
+    if kind not in ('RLL', 'ST') or engine.mode != 'project':
+        raise ModelError(f'Message {op.args[2]} requires a whole-project ladder or Structured Text scan')
     control = _control_key(engine, op.args[1], scope, op.name)
     previous = memory.structural
     memory.structural = True
@@ -710,6 +710,36 @@ def validate_attribute(engine, op, scope, kind):
         if member != 'UnconnectedTimeout' and not engine.project.message_configs[control].connected:
             raise ModelError(f'{op.name} Message {member} requires a configured connected MESSAGE')
         _timing_operand(memory, op, scope, member, types)
+    finally:
+        memory.structural = previous
+
+
+def attribute_write_effects(engine, op, scope):
+    """Describe live writes for ST FOR bound protection without reading selectors."""
+    memory = engine.memory
+    attribute = op.args[2].casefold()
+    path_attribute = attribute == 'connectionpath'
+    if op.name == 'SSV':
+        key = _control_key(engine, op.args[1], scope, op.name)
+        return [(key, ['Path' if path_attribute else TIMING_ATTRIBUTES[attribute][0]])]
+
+    ref = op.args[3]
+    previous = memory.structural
+    memory.structural = True
+    try:
+        static = static_reference(memory, ref, scope)
+        if path_attribute:
+            key, base, start = _path_window(memory, op, scope)
+            if static:
+                return [(key, base + [index]) for index in range(start, start + PATH_BUFFER_SIZE)]
+            parts = base
+        else:
+            member, types = TIMING_ATTRIBUTES[attribute]
+            key, parts, _ = _timing_operand(memory, op, scope, member, types)
+        if not static:
+            first_index = next((index for index, part in enumerate(parts) if isinstance(part, int)), len(parts))
+            parts = parts[:first_index]
+        return [(key, parts)]
     finally:
         memory.structural = previous
 
