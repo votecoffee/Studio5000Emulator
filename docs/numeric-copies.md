@@ -211,8 +211,22 @@ incoming bits would be partially unknown faults before any stores.
 Whole UDTs and numeric members can select spans containing packed scalar
 flags. These spans capture their source image before writing. Matching
 whole UDTs use [logical record copies](aggregate-copies.md).
-Direct BOOL operands, packed BOOL arrays and explicit BIT host overlays
-remain separate layout cases.
+Direct BOOL operands and explicit BIT host overlays remain separate layout
+cases.
+
+## Packed BOOL member arrays in ladder
+
+One-dimensional BOOL member arrays start on four-byte boundaries and occupy
+whole 32-bit words. Index 0 maps to bit 0 of the first word. A 32-element
+array occupies one word, and a 33-element array occupies two, so the
+following field starts four bytes later. [Rockwell BOOL array packing rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=61).
+
+A ladder byte span starting at a whole UDT or a supported numeric member
+can carry these arrays through nested records. The copy preserves flags
+individually, including omitted values. A short write updates the flags in
+the bytes it reaches. On readback, unused bits in a represented byte are
+zero, and trailing bytes with no declared flags are unknown. The same
+rollback rules apply when an incoming numeric field would be only partly known.
 
 ## Operand selection
 

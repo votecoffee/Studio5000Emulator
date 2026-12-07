@@ -382,6 +382,85 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Mirror.Count'), 123)
         self.assertEqual(memory.read('Dst'), [38, 20, 30])
 
+    @staticmethod
+    def packed_array_records(root, count=33):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        for dtype, name in (('FlagArrayRecord', 'Packets'), ('FlagArrayMirror', 'Mirror')):
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name=dtype, Class='User')
+            members = E.SubElement(schema, 'Members')
+            for field, kind, dimension in (('Header', 'INT', 0), ('Flags', 'BOOL', count), ('Tail', 'DINT', 0)):
+                E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension=str(dimension))
+            tag_element = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+            parent = E.SubElement(tag_element, 'Data', Format='Decorated')
+            if name == 'Packets':
+                tag_element.set('Dimensions', '2')
+                array = E.SubElement(parent, 'Array', DataType=dtype, Dimensions='2')
+                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(2)]
+            else:
+                parents = [parent]
+            for record in parents:
+                storage = E.SubElement(record, 'Structure', DataType=dtype)
+                E.SubElement(storage, 'DataValueMember', Name='Header', DataType='INT', Value='-11')
+                flags = E.SubElement(storage, 'ArrayMember', Name='Flags', DataType='BOOL', Dimensions=str(count))
+                for index in range(count):
+                    E.SubElement(flags, 'Element', Index=f'[{index}]', Value='0')
+                E.SubElement(storage, 'DataValueMember', Name='Tail', DataType='DINT', Value='999')
+
+    def test_ladder_bool_member_arrays_use_aligned_32_bit_words(self):
+        for count in (32, 33):
+            with self.subTest(count=count):
+                extra_word = [-1, 12, 34, 56] if count == 33 else []
+                payload = [0x34, 0x12, 66, 77, -127, 2, 0, -128, *extra_word, 0x78, 0x56, 0x34, 0x12]
+                engine = self.checked(['CPS(Src[0],Packets[1],1);', 'COP(Packets[1].Header,Dst[0],100);'],
+                                      source_type='SINT', source=payload, source_dims=(len(payload),),
+                                      dest_type='SINT', dest=[99] * (len(payload) + 1),
+                                      dest_dims=(len(payload) + 1,),
+                                      mutate=lambda root: self.packed_array_records(root, count))
+                memory = engine.memory
+                guard = copy.deepcopy(memory.read('Packets[0]'))
+                engine.step()
+                self.assertEqual(memory.read('Packets[0]'), guard)
+                self.assertEqual(memory.read('Packets[1].Header'), 0x1234)
+                self.assertEqual(memory.read('Packets[1].Tail'), 0x12345678)
+                flags = memory.read('Packets[1].Flags')
+                self.assertEqual([index for index, flag in enumerate(flags) if flag],
+                                 [0, 7, 9, 31, 32] if count == 33 else [0, 7, 9, 31])
+                extra_read = [1, None, None, None] if count == 33 else []
+                self.assertEqual(memory.read('Dst'),
+                                 [0x34, 0x12, None, None, -127, 2, 0, -128, *extra_read, *payload[-4:], 99])
+
+    def test_ladder_short_copy_writes_only_the_reached_flags_in_the_array(self):
+        engine = self.checked(['CPS(Src[0],Packets[0],1);'], source_type='SINT',
+                              source=[0x34, 0x12, 66, 77, -128], source_dims=(5,),
+                              mutate=self.packed_array_records)
+        memory = engine.memory
+        for index in (0, 8, 32):
+            memory.write(f'Packets[0].Flags[{index}]', True)
+        engine.step()
+        self.assertEqual([index for index, flag in enumerate(memory.read('Packets[0].Flags')) if flag], [7, 8, 32])
+        self.assertEqual(memory.read('Packets[0].Tail'), 999)
+
+    def test_ladder_packed_array_copy_preserves_missing_bits_and_rolls_back_numeric_readback(self):
+        engine = self.checked(['CPS(Packets[0],Mirror,1);', 'XIC(StartPB)COP(Mirror.Header,Dst[0],16);'],
+                              dest_type='SINT', dest=[99] * 16, dest_dims=(16,), mutate=self.packed_array_records)
+        memory = engine.memory
+        for index in (7, 15, 32):
+            memory.write(f'Packets[0].Flags[{index}]', True)
+        memory.values['packets'][0]['Flags'][8] = None
+        engine.step()
+        self.assertEqual(memory.read('Mirror.Flags'), memory.read('Packets[0].Flags'))
+        memory.write('Packets[0].Tail', 321)
+        memory.write('StartPB', True)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('Packets[0].Flags[8]', True)
+        engine.step()
+        self.assertEqual(memory.read('Mirror.Tail'), 321)
+        self.assertEqual(memory.read('Dst'), [-11, -1, None, None, -128, -127, 0, 0, 1, None, None, None, 65, 1, 0, 0])
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

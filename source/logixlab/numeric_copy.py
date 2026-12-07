@@ -28,6 +28,10 @@ class PackedBoolByte(NamedTuple):
     paths: tuple[tuple[str | int, ...], ...]
 
 
+class PackedBoolArray(NamedTuple):
+    count: int
+
+
 class NumericWindow(NamedTuple):
     key: str
     paths: list[list[str | int] | PackedBoolByte] | range
@@ -197,24 +201,30 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
                 or len(extent) > 1):
             return
         member_type = member.get('DataType', '')
-        if byte_copy and member_type.upper() == 'BOOL' and not extent:
+        packed_bool = byte_copy and member_type.upper() == 'BOOL'
+        if packed_bool and not extent:
             if next_bool_bit == 0:
                 offset += 1
             fields[field] = offset - 1, 'BOOL'
             next_bool_bit = (next_bool_bit + 1) % 8
             continue
         next_bool_bit = 0
-        children = record_fields(project, member_type, layouts, depth - 1, byte_copy=byte_copy)
-        if children is None:
-            return
-        if isinstance(children, str):
-            size = member_alignment = SIZES[children]
+        if packed_bool:
+            children = PackedBoolArray(extent[0])
+            size = (children.count + 7) // 8
+            member_alignment = 4
         else:
-            size, member_alignment = children.size, children.alignment
-            padded |= children.padded
-        if extent:
-            member_alignment = max(4, member_alignment)
-            size *= extent[0]
+            children = record_fields(project, member_type, layouts, depth - 1, byte_copy=byte_copy)
+            if children is None:
+                return
+            if isinstance(children, str):
+                size = member_alignment = SIZES[children]
+            else:
+                size, member_alignment = children.size, children.alignment
+                padded |= children.padded
+            if extent:
+                member_alignment = max(4, member_alignment)
+                size *= extent[0]
         start = offset + (-offset % member_alignment)
         allocated = size + (-size % member_alignment)
         padded |= start != offset or allocated != size
@@ -256,6 +266,13 @@ def record_span(value, element_size):
 
 
 def record_slots(value, schema, start, path=(), offset=0):
+    if isinstance(schema, PackedBoolArray):
+        if start or not isinstance(value, list) or len(value) != schema.count:
+            raise ModelError('Packed BOOL array does not match its declared copy span')
+        for first in range(0, schema.count, 8):
+            group = PackedBoolByte(tuple(path + (index,) for index in range(first, min(first + 8, schema.count))))
+            yield group, 'BOOL', offset + first // 8
+        return
     if isinstance(value, list):
         if not value:
             return
@@ -569,7 +586,7 @@ def description(project):
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
-                packed_bools='Consecutive scalar BOOL fields share bytes in ladder UDT spans; omitted flags transfer per bit between packed groups',
+                packed_bools='Consecutive scalar BOOLs share bytes and BOOL member arrays occupy aligned 32-bit words in ladder UDT spans; omitted flags transfer per bit',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

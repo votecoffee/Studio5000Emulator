@@ -2182,6 +2182,8 @@ LEN, DATA and numeric members in those layouts also support ladder
 base-tag byte spans.
 [Packed scalar BOOL fields](numeric-copies.md#packed-scalar-bool-fields-in-ladder)
 use declared bit order and preserve omitted flags in ladder COP/CPS.
+[BOOL member arrays](numeric-copies.md#packed-bool-member-arrays-in-ladder)
+use aligned 32-bit words, with partial-window writes and per-flag omissions.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known
