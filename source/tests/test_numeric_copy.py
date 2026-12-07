@@ -329,6 +329,59 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(ladder.memory.string('Compact'), 'H')
         self.assertEqual(ladder.memory.read('Compact.DATA'), list(b'HELLO'))
 
+    @staticmethod
+    def packed_flag_records(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        for dtype, name in (('FlagRecord', 'Flags'), ('FlagMirror', 'Mirror')):
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name=dtype, Class='User')
+            members = E.SubElement(schema, 'Members')
+            fields = [(f'Flag{index}', 'BOOL', 0) for index in range(9)]
+            fields.extend([('Marker', 'SINT', 21), ('Count', 'DINT', 999)])
+            record = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+            structure = E.SubElement(E.SubElement(record, 'Data', Format='Decorated'),
+                                     'Structure', DataType=dtype)
+            for field, kind, value in fields:
+                E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension='0')
+                E.SubElement(structure, 'DataValueMember', Name=field, DataType=kind, Value=str(value))
+
+    def test_ladder_byte_copy_packs_nine_scalar_bools_across_two_bytes(self):
+        payload = [-91, -1, 17, 44, 1, 2, 3, 4]
+        engine = self.checked(['CPS(Src[0],Flags,1);', 'COP(Flags,Dst[0],9);'],
+                              source_type='SINT', source=payload, source_dims=(8,),
+                              dest_type='SINT', dest=[99] * 9, dest_dims=(9,), mutate=self.packed_flag_records)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual([memory.read(f'Flags.Flag{index}') for index in range(9)],
+                         [True, False, True, False, False, True, False, True, True])
+        self.assertEqual(memory.read('Flags.Marker'), 17)
+        self.assertEqual(memory.read('Flags.Count'), 0x04030201)
+        self.assertEqual(memory.read('Dst'), [-91, 1, 17, None, 1, 2, 3, 4, 99])
+        self.assertTrue(self.engine(['COP(Flags.Flag0,Dst[0],1);'], mutate=self.packed_flag_records).blockers)
+
+    def test_ladder_packed_copy_preserves_omitted_flags_and_rolls_back_partial_numeric_output(self):
+        engine = self.checked(['CPS(Flags,Mirror,1);', 'XIC(StartPB)COP(Flags,Dst[0],1);'],
+                              dest_type='SINT', dest=[10, 20, 30], mutate=self.packed_flag_records)
+        memory = engine.memory
+        memory.write('Flags.Flag1', True)
+        memory.values['flags']['Flag2'] = None
+        memory.write('Flags.Flag5', True)
+        engine.step()
+        mirrored = memory.read('Mirror')
+        self.assertEqual([mirrored[f'Flag{index}'] for index in range(8)],
+                         [False, True, None, False, False, True, False, False])
+
+        memory.write('Flags.Count', 123)
+        memory.write('StartPB', True)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('Flags.Flag2', True)
+        engine.step()
+        self.assertEqual(memory.read('Mirror.Count'), 123)
+        self.assertEqual(memory.read('Dst'), [38, 20, 30])
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

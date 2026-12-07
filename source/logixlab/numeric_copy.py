@@ -11,6 +11,7 @@ from .real_math import real
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
 SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FORMATS.items()}
+FIELD_SIZES = {**SIZES, 'BOOL': 1}  # A packed group occupies one byte.
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
@@ -23,9 +24,13 @@ class RecordLayout(NamedTuple):
     padded: bool
 
 
+class PackedBoolByte(NamedTuple):
+    paths: tuple[tuple[str | int, ...], ...]
+
+
 class NumericWindow(NamedTuple):
     key: str
-    paths: list[list[str | int]] | range
+    paths: list[list[str | int] | PackedBoolByte] | range
     dtype: str
     member_types: tuple[str, ...] = ()
     member_offsets: tuple[int, ...] = ()
@@ -42,7 +47,7 @@ class NumericWindow(NamedTuple):
         if self.byte_extent is not None:
             return self.byte_extent
         if self.member_types:
-            return sum(SIZES[kind] for kind in self.member_types)
+            return sum(FIELD_SIZES[kind] for kind in self.member_types)
         return len(self.paths) * SIZES[self.dtype]
 
     def count_for_bytes(self, size):
@@ -54,7 +59,7 @@ class NumericWindow(NamedTuple):
         for i, kind in enumerate(self.member_types):
             if size <= 0:
                 return i
-            size -= SIZES[kind]
+            size -= FIELD_SIZES[kind]
         return len(self.member_types)
 
 
@@ -152,17 +157,17 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth, *, include_strings=False):
+def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
     if dtype in FORMATS:
         return dtype
-    if dtype.upper() == 'STRING' and include_strings:
+    if dtype.upper() == 'STRING' and byte_copy:
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
         return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
     if not depth or dtype.upper() in project.aois:
         return
     name = dtype.lower()
-    cache_key = name, depth, include_strings
+    cache_key = name, depth, byte_copy
     if cache_key in layouts:
         return layouts[cache_key]
     schema = project.udts.get(name)
@@ -171,7 +176,7 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
     members = schema.findall('./Members/Member')
     family = schema.get('Family', 'NoFamily')
     if project.string_capacity(dtype) is not None:
-        if (not include_strings or family not in ('NoFamily', 'String', 'StringFamily')
+        if (not byte_copy or family not in ('NoFamily', 'String', 'StringFamily')
                 or [member.get('Name') for member in members] != ['LEN', 'DATA']
                 or dimensions(members[0].get('Dimension', '0'))):
             return
@@ -182,6 +187,7 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
     offset = 0
     alignment = 4
     padded = False
+    next_bool_bit = 0
     for member in members:
         field = member.get('Name', '')
         extent = dimensions(member.get('Dimension', '0'))
@@ -190,8 +196,15 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
                 or member.get('Target') or member.get('AliasFor') or member.get('BitNumber')
                 or len(extent) > 1):
             return
-        children = record_fields(project, member.get('DataType', ''), layouts, depth - 1,
-                                 include_strings=include_strings)
+        member_type = member.get('DataType', '')
+        if byte_copy and member_type.upper() == 'BOOL' and not extent:
+            if next_bool_bit == 0:
+                offset += 1
+            fields[field] = offset - 1, 'BOOL'
+            next_bool_bit = (next_bool_bit + 1) % 8
+            continue
+        next_bool_bit = 0
+        children = record_fields(project, member_type, layouts, depth - 1, byte_copy=byte_copy)
         if children is None:
             return
         if isinstance(children, str):
@@ -215,10 +228,10 @@ def record_fields(project, dtype, layouts, depth, *, include_strings=False):
         return layout
 
 
-def base_record_fields(memory, key, *, include_strings=False):
+def base_record_fields(memory, key, *, byte_copy=False):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8, include_strings=include_strings)
+        layout = record_fields(memory.project, tag.dtype, {}, 8, byte_copy=byte_copy)
         if isinstance(layout, RecordLayout):
             return layout
 
@@ -226,9 +239,9 @@ def base_record_fields(memory, key, *, include_strings=False):
 def operand_size(memory, key, dtype, *, records=False):
     if dtype in SIZES:
         return SIZES[dtype]
-    if records and (layout := base_record_fields(memory, key, include_strings=True)) is not None:
+    if records and (layout := base_record_fields(memory, key, byte_copy=True)) is not None:
         if memory.project.tags[key].dtype.upper() != dtype:
-            layout = record_fields(memory.project, dtype, {}, 8, include_strings=True)
+            layout = record_fields(memory.project, dtype, {}, 8, byte_copy=True)
         if isinstance(layout, RecordLayout):
             return layout.size
 
@@ -265,14 +278,23 @@ def record_slots(value, schema, start, path=(), offset=0):
     for index in range(first, len(names)):
         name = names[index]
         member_offset, member = fields[name]
+        if member == 'BOOL':
+            location = member_offset, member
+            if index == first or fields[names[index - 1]] != location:
+                end = index + 1
+                while end < len(names) and fields[names[end]] == location:
+                    end += 1
+                group = PackedBoolByte(tuple(path + (flag,) for flag in names[index:end]))
+                yield group, member, offset + member_offset
+            continue
         child_start = start[1:] if index == first else ()
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length, *, include_strings=False):
+def record_window(memory, key, parts, dtype, length, *, byte_copy=False):
     if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key, include_strings=include_strings)
+    layout = base_record_fields(memory, key, byte_copy=byte_copy)
     if layout is None:
         return
 
@@ -285,9 +307,12 @@ def record_window(memory, key, parts, dtype, length, *, include_strings=False):
         if relative >= length:
             break
         selected.append((path, kind, relative))
-        if relative + SIZES[kind] >= length:
+        if relative + FIELD_SIZES[kind] >= length:
             break
-    if (not selected or selected[0][0][:len(parts)] != parts
+    first_path = selected[0][0] if selected else []
+    if isinstance(first_path, PackedBoolByte):
+        first_path = list(first_path.paths[0])
+    if (not selected or first_path[:len(parts)] != parts
             or (dtype in FORMATS and selected[0][1] != dtype)):
         raise ModelError('Numeric window start does not match a declared record slot')
     paths, members, offsets = zip(*selected)
@@ -330,12 +355,12 @@ def prefix(memory,ref,scope,count,*,writable=False):
 
 
 def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
-                   include_strings=False):
+                   byte_copy=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag:
-        window = record_window(memory, key, parts, dtype, byte_length, include_strings=include_strings)
+        window = record_window(memory, key, parts, dtype, byte_length, byte_copy=byte_copy)
         if window is not None:
             return window
     width = SIZES[dtype]
@@ -359,9 +384,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     requested = count * width
     limit = min(requested, MAX_BYTES + 1)
     source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag,
-                            compact=st == dt, include_strings=True)
+                            compact=st == dt, byte_copy=True)
     dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag,
-                          compact=st == dt, include_strings=True)
+                          compact=st == dt, byte_copy=True)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -400,6 +425,19 @@ def decode(raw,dtype,*,allow_nonfinite=False):
     return real(value) if dtype=='REAL' else coerce(value,'LREAL') if dtype=='LREAL' else value
 
 
+def read_packed_bool_byte(memory, key, group):
+    value = missing = 0
+    for bit, path in enumerate(group.paths):
+        state = memory.at(key, path, mutable=False)
+        if state is None:
+            missing |= 1 << bit
+        elif type(state) is not bool:
+            raise ModelError('Invalid packed BOOL value')
+        elif state:
+            value |= 1 << bit
+    return value, missing
+
+
 def execute(engine, specification):
     source, dest, size = specification
     engine.budget -= size
@@ -434,29 +472,36 @@ def execute(engine, specification):
     if source.member_offsets or dest.member_offsets:
         direct = (bool(source.member_offsets) and source_types == dest_types
                   and source.member_offsets[:source_count] == dest.member_offsets[:dest_count]
-                  and source.member_offsets[source_count - 1] + SIZES[source_types[-1]] <= size)
+                  and source.member_offsets[source_count - 1] + FIELD_SIZES[source_types[-1]] <= size)
     else:
         direct = (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
                   and all(kind == dest.dtype for kind in dest_types))
-    if direct:
+    if direct and 'BOOL' not in source_types:
         # Matching complete cells retain forward overlap and logical unknowns.
         for source_path, dest_path in zip(source_paths, dest_paths):
             memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
     raw = bytearray(size)
-    # Padding has a position in the byte span but no stored value.
-    omitted = bytearray(b'\x01' * size) if source.member_offsets else None
+    # One mask per byte also preserves omitted bits within a packed BOOL group.
+    omitted = bytearray(b'\xff' * size) if source.member_offsets else None
     offset = 0
     for index, (path, kind) in enumerate(zip(source_paths, source_types or repeat(source.dtype))):
         start = source.member_offsets[index] if source.member_offsets else offset
-        offset = min(start + SIZES[kind], size)
+        offset = min(start + FIELD_SIZES[kind], size)
         width = offset - start
+        if isinstance(path, PackedBoolByte):
+            raw[start], missing = read_packed_bool_byte(memory, source.key, path)
+            if missing and omitted is None:
+                omitted = bytearray(size)
+            if omitted is not None:
+                omitted[start] = missing
+            continue
         value = memory.at(source.key, path, mutable=False)
         if value is None:
             if omitted is None:
                 omitted = bytearray(size)
-            omitted[start:offset] = b'\x01' * width
+            omitted[start:offset] = b'\xff' * width
         else:
             raw[start:offset] = encode(value, kind, allow_nonfinite=True)[:width]
             if source.member_offsets:
@@ -471,16 +516,20 @@ def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
         start = dest.member_offsets[index] if dest.member_offsets else offset
         if start >= len(raw):
             break
-        width = SIZES[kind]
+        width = FIELD_SIZES[kind]
         chunk = raw[start:start + width]
         offset = start + len(chunk)
-        if omitted is not None:
-            unknown_bytes = omitted.count(1, start, offset)
-            if unknown_bytes:
-                if unknown_bytes != width:
-                    raise ModelError(f'{operation} cannot store omitted bytes in only part of a destination element')
-                writes.append((path, None))
-                continue
+        if isinstance(path, PackedBoolByte):
+            missing = omitted[start] if omitted is not None else 0
+            for bit, flag_path in enumerate(path.paths):
+                flag_mask = 1 << bit
+                writes.append((flag_path, None if missing & flag_mask else bool(chunk[0] & flag_mask)))
+            continue
+        if omitted is not None and omitted.count(0, start, offset) != len(chunk):
+            if omitted.count(0xff, start, offset) != width:
+                raise ModelError(f'{operation} cannot store omitted bytes in only part of a destination element')
+            writes.append((path, None))
+            continue
         if len(chunk) < width:
             try:
                 chunk += encode(memory.at(dest.key, path), kind, allow_nonfinite=True)[len(chunk):]
@@ -520,6 +569,7 @@ def description(project):
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
+                packed_bools='Consecutive scalar BOOL fields share bytes in ladder UDT spans; omitted flags transfer per bit between packed groups',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

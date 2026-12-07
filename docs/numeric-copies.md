@@ -47,8 +47,8 @@ the clipped window directly at the selected index. Multidimensional copies
 traverse in row-major order within the existing limit.
 
 Regions ordinarily stop at the selected scalar, member or array boundary.
-Packed BOOL byte layouts are an open qualification item. Finite LREAL
-scalar and array byte images have a [separate set of focused cases](lreal-copy.md).
+Finite LREAL scalar and array byte images have a
+[separate set of focused cases](lreal-copy.md).
 [Basic record/string/UDT copies](aggregate-copies.md) now have separate structural
 preflight, lazy operands and bounded scalar-member work, while numeric copies
 keep the byte-budget and transfer rules on this page.
@@ -152,7 +152,8 @@ remaining base-tag span clips the request, so a short input can leave
 later fields or bytes in the final field unchanged.
 
 The backing layout can contain supported numeric fields, nested UDTs and
-[supported string members](#whole-string-operands-in-ladder). The alignment,
+[supported string members](#whole-string-operands-in-ladder), plus
+[consecutive scalar BOOL fields](#packed-scalar-bool-fields-in-ladder). The alignment,
 unknown-byte and rollback rules above apply. [Matching whole-record copies](aggregate-copies.md) use the logical
 record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
@@ -192,6 +193,26 @@ element width, and the shorter base-tag span clips the request.
 
 ST and ladder AOIs use logical member selection. Copies between matching
 whole string types use [logical record selection](aggregate-copies.md).
+
+## Packed scalar BOOL fields in ladder
+
+Qualified explicit UDTs can include consecutive scalar BOOL fields in
+their byte-copy span. The emulator packs them in declaration order from
+the low bit upward. Nine consecutive flags occupy two bytes. Each
+intervening non-BOOL field ends the run, and later fields follow their
+natural alignment. [Rockwell UDT packing rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=61).
+
+Readback represents unused bit positions as zero and whole alignment
+padding bytes as unknown. A write to a packed byte updates the represented
+flags and discards bits without a declared flag. Copies between packed
+fields preserve individual omitted flags. A numeric destination whose
+incoming bits would be partially unknown faults before any stores.
+
+Whole UDTs and numeric members can select spans containing packed scalar
+flags. These spans capture their source image before writing. Matching
+whole UDTs use [logical record copies](aggregate-copies.md).
+Direct BOOL operands, packed BOOL arrays and explicit BIT host overlays
+remain separate layout cases.
 
 ## Operand selection
 

@@ -100,7 +100,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     elif any(kind != window.dtype for kind in window.member_types):
         size = min(byte_length, window.byte_size)
         if value is None:
-            store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\x01' * size)
+            store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\xff' * size)
         else:
             image = encode(value, window.dtype, allow_nonfinite=True)
             repetitions = (size + len(image) - 1) // len(image)

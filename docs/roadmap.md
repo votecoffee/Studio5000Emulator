@@ -2180,6 +2180,8 @@ including DATA backing bytes and aligned array strides. Whole-record copies
 include both string layouts in nested UDTs and member arrays.
 LEN, DATA and numeric members in those layouts also support ladder
 base-tag byte spans.
+[Packed scalar BOOL fields](numeric-copies.md#packed-scalar-bool-fields-in-ladder)
+use declared bit order and preserve omitted flags in ladder COP/CPS.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known
