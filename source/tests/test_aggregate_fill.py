@@ -392,13 +392,13 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet.Cells[0].Marker'), 777)
         self.assertEqual(memory.read('Packet.Tail'), 999)
 
-    def test_numeric_copy_of_custom_string_length_stops_at_the_member(self):
+    def test_ladder_copy_from_custom_string_length_reaches_backing_bytes(self):
         e = self.checked(['COP(CustomTexts[0].LEN,Lengths[0],2);'])
         e.memory.write('CustomTexts[0]', 'ABCD')
         e.memory.write('Lengths[1]', 99)
         e.step()
         self.assertEqual(e.memory.read('Lengths[0]'), 4)
-        self.assertEqual(e.memory.read('Lengths[1]'), 99)
+        self.assertEqual(e.memory.read('Lengths[1]'), 0x44434241)
 
     def test_whole_record_patterns_use_real_offsets_after_member_padding(self):
         def padded(root):

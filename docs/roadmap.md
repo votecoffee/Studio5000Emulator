@@ -2178,6 +2178,8 @@ with a destination-record element count.
 support raw-buffer transfers with built-in and custom string records,
 including DATA backing bytes and aligned array strides. Whole-record copies
 include both string layouts in nested UDTs and member arrays.
+LEN, DATA and numeric members in those layouts also support ladder
+base-tag byte spans.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

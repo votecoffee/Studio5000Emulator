@@ -269,11 +269,10 @@ def record_slots(value, schema, start, path=(), offset=0):
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length):
+def record_window(memory, key, parts, dtype, length, *, include_strings=False):
     if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
         return
-    # Whole-record operands can use string layouts, including nested members.
-    layout = base_record_fields(memory, key, include_strings=dtype not in FORMATS)
+    layout = base_record_fields(memory, key, include_strings=include_strings)
     if layout is None:
         return
 
@@ -330,12 +329,13 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
+                   include_strings=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag:
-        window = record_window(memory, key, parts, dtype, byte_length)
+        window = record_window(memory, key, parts, dtype, byte_length, include_strings=include_strings)
         if window is not None:
             return window
     width = SIZES[dtype]
@@ -358,8 +358,10 @@ def plan(engine,op,scope,count,*,ladder=False):
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
     requested = count * width
     limit = min(requested, MAX_BYTES + 1)
-    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag, compact=st == dt)
-    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag, compact=st == dt)
+    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag,
+                            compact=st == dt, include_strings=True)
+    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag,
+                          compact=st == dt, include_strings=True)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -517,7 +519,7 @@ def description(project):
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
-                string_operands='Whole standard and custom strings, including nested strings and arrays in qualified UDTs, use DINT LEN, complete SINT DATA and four-byte alignment in ladder byte copies',
+                string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

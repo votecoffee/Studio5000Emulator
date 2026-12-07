@@ -1322,6 +1322,8 @@ can receive a raw byte buffer or the byte image of a different numeric UDT.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)
 can copy LEN and all backing DATA bytes between strings and numeric buffers,
 including strings inside supported UDTs.
+Ladder copies can also start at LEN, a DATA element or another numeric
+member in the same layout.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

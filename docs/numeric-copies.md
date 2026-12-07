@@ -181,9 +181,17 @@ a five-character custom string occupies 12 bytes. A following DINT starts
 after the string's three padding bytes. A copy starting at the whole
 nested string can reach that DINT if the requested byte span extends to it.
 
-The byte-copy profile applies to ladder routines outside AOIs. Direct LEN
-and DATA operands use logical member bounds. Copies between matching string types use
-[logical record selection](aggregate-copies.md).
+The byte-copy profile applies to ladder routines outside AOIs. `LEN`,
+`DATA` elements and other numeric fields in a supported record can also
+start a byte span. For example, `COP(Label.LEN,Words[0],2)` with a DINT
+destination copies the length word and the first four DATA bytes. A span
+starting at the final DATA element can continue across padding into a
+following field or array element. Length uses the selected destination
+element width, and the shorter base-tag span clips the request.
+[Rockwell COP/CPS base-tag rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
+
+ST and ladder AOIs use logical member selection. Copies between matching
+whole string types use [logical record selection](aggregate-copies.md).
 
 ## Operand selection
 
