@@ -278,10 +278,11 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
 
 def aggregate_description(project):
     return dict(available=project.version=='35' and project.processor.upper() in CONTROLLERS,language='RLL',instructions=['FLL'],
-                source='Scalar SINT/INT/DINT zero or -1; any SINT/INT/DINT or finite REAL pattern in qualified ladder UDTs; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
+                source='Scalar SINT/INT/DINT zero or -1; SINT/INT/DINT or finite REAL byte patterns in qualified ladder records; length is a SINT/INT/DINT tag or bounded DINT immediate',
                 word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
                 mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
                 packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
+                instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',

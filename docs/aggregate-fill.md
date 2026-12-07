@@ -77,9 +77,22 @@ For example, a DINT source with bytes `01 03 40 80` sets array flags
 33-element BOOL array, flag 32 receives bit 0 of the next word.
 
 Length counts whole records and clips at the selected array or member
-boundary. Each filled record has its own storage. For whole records
-containing strings or predefined instruction records, use the existing
-schema-based fill rules on this page.
+boundary. Each filled record has its own storage. Whole records with string
+members use the schema-based fill rules on this page.
+
+### TIMER, COUNTER and CONTROL patterns
+
+A whole-record ladder fill can repeat SINT, INT, DINT or finite REAL byte
+images through selected TIMER, COUNTER and CONTROL records. The same layouts
+work inside explicit UDTs whose other fields qualify for a whole-record
+pattern. Each record uses its [modeled status word and two signed DINT fields](numeric-copies.md#ladder-timer-and-counter-byte-copies).
+
+For example, `FLL(16#2501_0203,QueueControls[0],1)` writes `0x25010203` to LEN
+and POS, and sets DN, UL and FD. The model writes represented flags and
+discards the low 24 bits of the CONTROL status word.
+[Rockwell CONTROL layout reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm085_-en-p.pdf#page=34).
+The destination timer keeps its own elapsed-time history. Ordinary timer,
+counter and queue instructions read the filled values when they next execute.
 
 ## Precise UDT zero fills
 

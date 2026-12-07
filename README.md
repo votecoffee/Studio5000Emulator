@@ -1342,6 +1342,8 @@ can repeat a converted pattern through packed flags, string bytes and
 TIMER, COUNTER or CONTROL records in the same base tag.
 [Whole-record FLL patterns](docs/aggregate-fill.md#packed-flags-in-whole-record-patterns)
 also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
+Whole TIMER, COUNTER and CONTROL records support the same pattern fills,
+including records nested in qualified UDTs.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

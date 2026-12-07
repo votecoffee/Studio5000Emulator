@@ -197,19 +197,22 @@ class AggregateFillTests(unittest.TestCase):
         e.memory.write('Masks[1].Count',42)
         self.assertEqual(e.memory.read('Masks[2].Count'),-1)
 
-    def test_radix_sources_use_existing_zero_and_all_ones_record_patterns(self):
+    def test_radix_sources_use_their_dint_byte_images_for_record_patterns(self):
         engine = self.checked([
+            'FLL(16#ffff,Masks[0],1);',
             'FLL(16#ffff ffff,Masks[1],1);',
             'FLL(2#0000_0000,Records[1],8#0000 0001);',
         ], self.integral_fields)
         engine.step()
+        short = engine.memory.read('Masks[0]')
+        self.assertEqual(short['Timer'], dict(PRE=65535, ACC=65535, EN=False, TT=False, DN=False))
+        self.assertEqual(short['Counter'], dict(PRE=65535, ACC=65535, CU=False, CD=False,
+                                                 DN=False, OV=False, UN=False))
+        self.assertEqual(short['State'], dict(LEN=65535, POS=65535, EN=False, EU=False, DN=False, EM=False,
+                                               ER=False, UL=False, IN=False, FD=False))
         self.assert_mask_ones(engine.memory.read('Masks')[1])
         self.assert_cell_zero(engine.memory.read('Records')[1])
-
-        for source, record in (('16#ffff', 'Masks'), ('16#ffff_ffff', 'Records')):
-            with self.subTest(source=source, record=record):
-                self.assertTrue(self.engine([f'AFI()FLL({source},{record}[0],1);'],
-                                            self.integral_fields).blockers)
+        self.assertTrue(self.engine(['AFI()FLL(16#ffff_ffff,Records[0],1);'], self.integral_fields).blockers)
 
     def test_all_ones_basic_records_and_each_signed_source_width(self):
         for name in ('Timers','Counters','Controls'):
@@ -471,6 +474,54 @@ class AggregateFillTests(unittest.TestCase):
             self.assertEqual(row['Tail'] & 0xffffffff, 0x80400301)
             self.assertEqual([index for index, flag in enumerate(row['Flags']) if flag], [0, 8, 9, 22, 31, 32])
         self.assertEqual(len(box['Rows']), 2)
+
+    def test_whole_instruction_record_patterns_preserve_flag_positions_and_timer_history(self):
+        from test_numeric_copy import tag
+
+        def fixture(root):
+            tags = root.find('Controller/Tags')
+            tag(tags, 'Pattern', 'INT', -23278)
+            E.SubElement(tags, 'Tag', Name='TimerView', TagType='Alias', AliasFor='Timers[1]')
+
+        engine = self.checked(['FLL(Pattern,TimerView,100000);', 'FLL(1.0,Counters[1],1);',
+                               'FLL(16#2501_0203,Controls[1],1);'], fixture)
+        memory = engine.memory
+        guards = {ref: copy.deepcopy(memory.read(ref)) for ref in ('Timers[0]', 'Counters[2]', 'Controls[2]')}
+        history = {('timers', (0,)): 2, ('timers', (1,)): 5}
+        engine.last_timer.update(history)
+        engine.step()
+        ticks = int.from_bytes(bytes.fromhex('12a512a5'), 'little', signed=True)
+        timer = dict(PRE=ticks, ACC=ticks, EN=True, TT=False, DN=True)
+        self.assertEqual(memory.read('Timers')[1:], [timer, timer])
+        self.assertEqual(memory.read('Counters[1]'), dict(PRE=0x3f800000, ACC=0x3f800000,
+                                                          CU=False, CD=False, DN=True, OV=True, UN=True))
+        self.assertEqual(memory.read('Controls[1]'), dict(LEN=0x25010203, POS=0x25010203, EN=False, EU=False,
+                                                          DN=True, EM=False, ER=False, UL=True, IN=False, FD=True))
+        self.assertEqual({ref: memory.read(ref) for ref in guards}, guards)
+        self.assertEqual(engine.last_timer, history)
+
+    def test_whole_udt_pattern_includes_nested_control_and_rolls_back(self):
+        from test_numeric_copy import NumericCopyTests, tag
+
+        def fixture(root):
+            NumericCopyTests.control_records(root)
+            tag(root.find('Controller/Tags'), 'Pattern', 'SINT', -123)
+
+        engine = self.checked(['FLL(Pattern,Packet,1);', 'CPT(SpeedCommand,1/SpeedSetpoint);'], fixture)
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        word = int.from_bytes(b'\x85' * 4, 'little', signed=True)
+        self.assertEqual(memory.read('Packet'), {
+            'Header': word, 'Guard': word,
+            'QueueState': dict(LEN=word, POS=word, EN=True, EU=False, DN=False, EM=False,
+                               ER=False, UL=True, IN=False, FD=True),
+        })
 
     def test_whole_word_record_pattern_remains_ladder_only(self):
         def fixture(root):

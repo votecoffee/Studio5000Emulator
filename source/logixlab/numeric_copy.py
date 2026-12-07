@@ -168,11 +168,11 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
+def record_fields(project, dtype, layouts, depth, *, include_strings=False):
     if dtype in FORMATS:
         return dtype
     record_type = dtype.upper()
-    if byte_copy and record_type in LADDER_RECORD_TYPES:
+    if record_type in LADDER_RECORD_TYPES:
         flags = TIMER_COUNTER_STATUS_FLAGS.get(record_type, CONTROL_STATUS_FLAGS)
         first, second = ('LEN', 'POS') if record_type == 'CONTROL' else ('PRE', 'ACC')
         # The model exposes the high status bits and two signed DINT fields.
@@ -181,14 +181,14 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
         fields[first] = 4, 'DINT'
         fields[second] = 8, 'DINT'
         return RecordLayout(fields, 12, 4, False, zero_prefix=3)
-    if record_type == 'STRING' and byte_copy:
+    if record_type == 'STRING' and include_strings:
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
         return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
     if not depth or record_type in project.aois:
         return
     name = dtype.lower()
-    cache_key = name, depth, byte_copy
+    cache_key = name, depth, include_strings
     if cache_key in layouts:
         return layouts[cache_key]
     schema = project.udts.get(name)
@@ -197,7 +197,7 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
     members = schema.findall('./Members/Member')
     family = schema.get('Family', 'NoFamily')
     if project.string_capacity(dtype) is not None:
-        if (not byte_copy or family not in ('NoFamily', 'String', 'StringFamily')
+        if (not include_strings or family not in ('NoFamily', 'String', 'StringFamily')
                 or [member.get('Name') for member in members] != ['LEN', 'DATA']
                 or dimensions(members[0].get('Dimension', '0'))):
             return
@@ -256,7 +256,7 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
             size = (children.count + 7) // 8
             member_alignment = 4
         else:
-            children = record_fields(project, member_type, layouts, depth - 1, byte_copy=byte_copy)
+            children = record_fields(project, member_type, layouts, depth - 1, include_strings=include_strings)
             if children is None:
                 return
             if isinstance(children, str):
@@ -286,7 +286,7 @@ def record_fields(project, dtype, layouts, depth, *, byte_copy=False):
 def base_record_fields(memory, key, *, byte_copy=False):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8, byte_copy=byte_copy)
+        layout = record_fields(memory.project, tag.dtype, {}, 8, include_strings=byte_copy)
         if isinstance(layout, RecordLayout):
             return layout
 
@@ -296,7 +296,7 @@ def operand_size(memory, key, dtype, *, records=False):
         return SIZES[dtype]
     if records and (layout := base_record_fields(memory, key, byte_copy=True)) is not None:
         if memory.project.tags[key].dtype.upper() != dtype:
-            layout = record_fields(memory.project, dtype, {}, 8, byte_copy=True)
+            layout = record_fields(memory.project, dtype, {}, 8, include_strings=True)
         if isinstance(layout, RecordLayout):
             return layout.size
 
