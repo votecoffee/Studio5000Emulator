@@ -156,6 +156,11 @@ array and its neighboring fields into FlagRecordReply. Bits 0, 31, 32,
 and 63 are set. FlagRecordControl reports eight words for the 16-byte
 modeled record.
 
+Set SendStatusRecord to 1 and step three scans to copy a record with nine
+consecutive BOOL fields plus a separate Ready field. Flag1, Flag8, Flag9,
+and Ready are set in StatusRecordReply. StatusRecordControl reports
+four words for the eight-byte modeled record.
+
 Set SendText to 1 and step three scans. TextSource starts at READY.
 The two messages copy it to the program-local TextInbox and to TextEcho.
 Each control reports 44 words for the full standard STRING record.
@@ -496,10 +501,12 @@ for native Audit Value and Changes to Detect behavior.
   report an invalid path.
 - Data Table endpoints can also use the same explicit UDT type. The
   in-process layout sizes complete records with nested numeric, time/date,
-  and string members, explicitly packed BOOLs, and one-dimensional BOOL member
-  arrays. Each BOOL array occupies one modeled 32-bit word per 32 elements or
-  part thereof. Omitted elements reject the entire request. See
-  [Rockwell's BOOL array packing rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=61).
+  and string members, explicit packed BIT mappings, ordinary BOOL fields,
+  and one-dimensional BOOL member arrays. Consecutive scalar BOOLs occupy
+  one byte per eight fields or part thereof. An intervening member starts a
+  new group. Each BOOL array occupies one modeled 32-bit word per 32 elements
+  or part thereof. Omitted BOOL values reject the entire request. See
+  [Rockwell's BOOL packing rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=61).
   The layout aligns 64-bit
   members on eight-byte boundaries and includes record padding in the transfer
   size. The same element and byte limits apply to complete records. See

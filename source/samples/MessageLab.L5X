@@ -60,6 +60,22 @@
           <Member Name="Marker" DataType="INT" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageStatusRecord" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Flag1" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag2" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag3" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag4" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag5" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag6" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag7" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag8" DataType="BOOL" Dimension="0" />
+          <Member Name="Flag9" DataType="BOOL" Dimension="0" />
+          <Member Name="Code" DataType="SINT" Dimension="0" />
+          <Member Name="Ready" DataType="BOOL" Dimension="0" />
+          <Member Name="Sequence" DataType="INT" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -359,6 +375,42 @@
       <Tag Name="FlagRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="FlagRecordSource" RemoteElement="FlagRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendStatusRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="StatusRecordSource" DataType="MessageStatusRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageStatusRecord">
+          <DataValueMember Name="Flag1" DataType="BOOL" Value="1" />
+          <DataValueMember Name="Flag2" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag3" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag4" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag5" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag6" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag7" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag8" DataType="BOOL" Value="1" />
+          <DataValueMember Name="Flag9" DataType="BOOL" Value="1" />
+          <DataValueMember Name="Code" DataType="SINT" Value="-17" />
+          <DataValueMember Name="Ready" DataType="BOOL" Value="1" />
+          <DataValueMember Name="Sequence" DataType="INT" Value="1234" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="StatusRecordReply" DataType="MessageStatusRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageStatusRecord">
+          <DataValueMember Name="Flag1" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag2" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag3" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag4" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag5" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag6" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag7" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag8" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Flag9" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Code" DataType="SINT" Value="0" />
+          <DataValueMember Name="Ready" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Sequence" DataType="INT" Value="0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="StatusRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="StatusRecordSource" RemoteElement="StatusRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -542,6 +594,7 @@
               <Rung Number="40" Type="N"><Text>XIC(SendTimedRecord)MSG(TimedRecordControl);</Text></Rung>
               <Rung Number="41" Type="N"><Text>XIC(SendLabelledRecord)MSG(LabelledRecordControl);</Text></Rung>
               <Rung Number="42" Type="N"><Text>XIC(SendFlagRecord)MSG(FlagRecordControl);</Text></Rung>
+              <Rung Number="43" Type="N"><Text>XIC(SendStatusRecord)MSG(StatusRecordControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

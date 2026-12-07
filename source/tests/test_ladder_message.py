@@ -15,7 +15,7 @@ from test_program_faults import add_fault_dint_array
 from logixlab.network_objects import InterfaceSnapshot, NetworkBinding, cip_string
 from logixlab.runtime import Engine
 from logixlab.software_clock import clock_identity
-from logixlab.templates import Catalog
+from logixlab.templates import Catalog, RecordCatalog
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples/MessageLab.L5X'
 
@@ -2375,6 +2375,53 @@ class MessageTests(unittest.TestCase):
         memory.write('RecordSource.Quality.Value', 1.25)
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
+
+    def test_complete_record_scalar_bools_pack_in_consecutive_runs(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        storage = RecordCatalog(engine.project, {'SINT': 1, 'INT': 2})
+        layout = storage.for_type('MessageStatusRecord')
+        leaves = [(offset, ref, bit) for offset, _, ref, bit in storage.leaves(layout, 'Record')]
+        self.assertEqual(leaves, [
+            *[(index // 8, f'Record.Flag{index + 1}', index % 8) for index in range(9)],
+            (2, 'Record.Code', None), (3, 'Record.Ready', 0), (4, 'Record.Sequence', None),
+        ])
+        self.assertEqual(layout.size, 8)
+        self.assertIsNone(Catalog(engine.project).for_type('MessageStatusRecord'))
+
+        memory = engine.memory
+        memory.write('SendStatusRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'StatusRecordControl', EW=True, REQ_LEN=4)
+        engine.step()
+        engine.step()
+        reply = memory.read('StatusRecordReply')
+        self.assertEqual(reply, memory.read('StatusRecordSource'))
+        self.assertEqual([name for name, value in reply.items() if value is True],
+                         ['Flag1', 'Flag8', 'Flag9', 'Ready'])
+        self.assertEqual((reply['Code'], reply['Sequence']), (-17, 1234))
+        self.assert_flags(engine, 'StatusRecordControl', DN=True, ER=False, DN_LEN=4)
+
+    def test_omitted_or_readonly_scalar_bool_preserves_complete_record(self):
+        for case, error in (('omitted', 0x03), ('read_only', 0x0F)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case == 'omitted':
+                        source = root.find('.//Tag[@Name="StatusRecordSource"]/Data/Structure')
+                        source.remove(source.find('DataValueMember[@Name="Flag9"]'))
+                    else:
+                        member = root.find('.//DataType[@Name="MessageStatusRecord"]/Members/Member[@Name="Ready"]')
+                        member.set('ExternalAccess', 'Read Only')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                saved = copy.deepcopy(memory.read('StatusRecordReply'))
+                memory.write('SendStatusRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('StatusRecordReply'), saved)
+                self.assert_flags(engine, 'StatusRecordControl', DN=False, ER=True, ERR=error, REQ_LEN=4, DN_LEN=0)
 
     def test_complete_record_bool_arrays_use_packed_word_alignment(self):
         for length, words in ((32, 6), (33, 8), (64, 8)):

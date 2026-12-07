@@ -384,7 +384,7 @@ live ConnectionPath array window reports Type 4 Code 6 on SSV or Code 7 on GSV. 
 and use its TO bit to cancel a request or EN_CC to control connection reuse.
 The simulated throttle admits 16
 requests at a time and retries waiting messages. The lab exercises program-local
-message controls, matching strings, UDT records with packed BOOL arrays,
+message controls, matching strings, UDT records with packed BOOL fields and arrays,
 nested strings or time and date fields, and selected numeric UDT members
 through direct addresses or aliases.
 Either data-table operand can

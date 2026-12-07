@@ -79,7 +79,7 @@ class RecordCatalog:
     """Calculate aligned record sizes and leaf paths for in-process storage."""
 
     atom_codes = {}
-    pack_bool_arrays = True
+    pack_bools = True
 
     def __init__(self, project, atom_sizes, *, atom_alignments=None):
         self.project = project
@@ -134,6 +134,7 @@ class RecordCatalog:
             if (target, bit) in bits: raise ModelError('Overlapping BIT mappings are unsupported')
             bits.add((target, bit)); hosts.add(target)
         members = []; names = set(); offset = 0; depth = 1; alignment = 4
+        next_bool_bit = 0
         for node in nodes:
             member_name = node.get('Name', '')
             if not valid_name(member_name) or member_name.lower() in names: raise ModelError('Invalid or duplicate wire member')
@@ -146,6 +147,7 @@ class RecordCatalog:
                     or (not is_bit and (node.get('Target') or node.get('BitNumber'))) or node.get('AliasFor')):
                 raise ModelError('Hidden, private or overlaid wire members are unsupported')
             if is_bit:
+                next_bool_bit = 0
                 host = next(m for m in members if m.name == node.get('Target'))
                 members.append(Member(member_name, 'BOOL', 1, False, host.offset, 0xC1, 1,
                                       int(node.get('BitNumber'))))
@@ -155,7 +157,14 @@ class RecordCatalog:
                 raise ModelError('Wire member arrays require one dimension of 1..4096')
             count = dims[0] if dims else 1
             dtype = node.get('DataType', '')
-            packed = self.pack_bool_arrays and bool(dims) and dtype.upper() == 'BOOL'
+            if self.pack_bools and dtype.upper() == 'BOOL' and not dims:
+                if next_bool_bit == 0:
+                    offset += 1
+                members.append(Member(member_name, 'BOOL', 1, False, offset - 1, None, 1, next_bool_bit))
+                next_bool_bit = (next_bool_bit + 1) % 8
+                continue
+            next_bool_bit = 0
+            packed = self.pack_bools and bool(dims) and dtype.upper() == 'BOOL'
             if packed:
                 dtype = 'BOOL'
                 code = None
@@ -204,7 +213,7 @@ class RecordCatalog:
         for member in template.members:
             if member.hidden: continue
             member_ref = ref + '.' + member.name
-            if self.pack_bool_arrays and member.dtype == 'BOOL' and member.array:
+            if self.pack_bools and member.dtype == 'BOOL' and member.array:
                 start = base + member.offset
                 for index in range(member.count):
                     yield start + index // 8, member.dtype, f'{member_ref}[{index}]', index % 8
@@ -222,7 +231,7 @@ class RecordCatalog:
 
 class Catalog(RecordCatalog):
     atom_codes = {dtype: code for dtype, (code, _) in ATOMS.items()}
-    pack_bool_arrays = False
+    pack_bools = False
 
     def __init__(self, project):
         super().__init__(project, {dtype: struct.calcsize('<' + fmt) for dtype, (_, fmt) in ATOMS.items()})
