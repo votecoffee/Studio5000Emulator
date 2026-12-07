@@ -280,6 +280,8 @@ also skip the rest of the authored ladder AOI invocation on an omitted
 operand index. WallClockTime settings commit when prescan succeeds.
 [PID](docs/ladder-pid.md) preserves its record, output and solver history when
 an omitted index interrupts an authored prescan call.
+[ALMD and ALMA](docs/ladder-alarm.md#ladder-alarms-in-add-on-instructions)
+preserve the alarm record, pending commands and earlier samples on the same path.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

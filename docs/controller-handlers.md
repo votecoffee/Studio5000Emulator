@@ -865,7 +865,10 @@ scan rollback. Structured Text retains its existing rollback behavior.
 A PID reached in an authored ladder AOI Prescan routine skips the rest of
 the AOI invocation on an omitted operand index. The interrupted call keeps
 its record, output and solver history intact. Earlier calls retain their
-completed samples. Required values at resolved addresses still have to be known.
+completed samples. ALMD and ALMA also skip the rest of the invocation if a
+reached index is omitted. Alarm state, pending commands and earlier samples
+remain intact. A missing required value at a resolved address still rolls
+back prescan.
 
 A cleared Type 4 Code 20 in PID, ALMD or ALMA skips the instruction in a
 whole-project ladder scan. PID retains its record, control output and last

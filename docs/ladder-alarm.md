@@ -267,7 +267,13 @@ aliases and nested bindings. Each caller's separate record has its own
 history. Local alarm records and member or array alarm operands remain
 outside this profile.
 
-Prescan clears the referenced alarm's runtime state. An AOI can author
+Built-in prescan clears the referenced alarm's runtime state. If an authored
+ladder AOI Prescan routine reaches an omitted index in an alarm input or
+command, the emulator skips the rest of that invocation. The interrupted
+call preserves the alarm record, pending operator commands and timing
+history. Earlier samples survive.
+
+An AOI can author
 an `EnableInFalse` routine. In AOI Alarm Lab it calls both instructions
 with false rung power. The active-high digital condition returns to
 normal, while the analog condition retains its published result and

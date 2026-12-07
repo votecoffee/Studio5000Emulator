@@ -244,5 +244,6 @@ def description(project):
                 shelving='A sampled rising edge shelves or reshelves for configured minutes. Unshelve wins. Expiration uses modeled time.',
                 timestamps='UTC microseconds as LINT. Reached events use WallClockTime or ProgTime; InAlarmTime retains initial detection.',
                 false_rung_executes=True, native_runtime_parity=False,
-                aoi='Ladder AOIs with an exact scalar ALARM_DIGITAL InOut binding',
+                aoi='Ladder AOIs with an exact scalar ALARM_DIGITAL InOut binding. '
+                    'A reached omitted operand index in authored Prescan skips the rest of the AOI invocation.',
                 remaining=['Native packed layouts and alarm event services', 'ASO, ST and FBD'])

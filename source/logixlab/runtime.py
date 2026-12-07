@@ -61,7 +61,7 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (
     frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL', 'LIM', 'MEQ', 'CMP', 'CPT',
                'DTR', 'GSV', 'SSV', 'SIZE', 'TRN', 'CONCAT', 'MID', 'DTOS', 'STOD',
-               'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES', *comparisons.RELATIONS))
+               'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES', 'ALMD', 'ALMA', *comparisons.RELATIONS))
     | bit_transfer.INSTRUCTIONS | bit_logic.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
     | numeric_conversions.INSTRUCTIONS | string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS

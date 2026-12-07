@@ -693,6 +693,24 @@ def omitted_authored_prescan_pid_fixture(root, instruction):
                                'LabSelectors,Loop,LabOutputs)')
 
 
+def omitted_authored_prescan_alarm_fixture(root, mnemonic, instruction, *, preset=0):
+    omitted_authored_prescan_instruction_fixture(root, instruction, separate_tail=True)
+    record = add_stateful_recovery_tags(root, mnemonic)
+    parameters = record.find("./Data[@Format='Alarm']/*")
+    parameters.set('MinDurationPRE', str(preset))
+    if mnemonic == 'ALMD':
+        parameters.set('OperAck', 'true')
+        parameters.set('UseProgTime', 'true')
+        parameters.set('ProgTime', '222222')
+    else:
+        parameters.set('OperAckAll', 'true')
+    wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters')
+    ET.SubElement(wrapper, 'Parameter', Name='RecordData', TagType='Base', DataType=record.get('DataType'),
+                  Usage='InOut', Required='true', Visible='true')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,'
+                               f'LabSelectors,{record.get("Name")})')
+
+
 def configure_for_recovery(root, *lines):
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LoopIndex',[77,88])
@@ -2157,6 +2175,85 @@ class ProgramFaultTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, r'Prescan rolled back:.*operands cannot overlap'):
             engine.enter_run()
         self.assertEqual((memory.values, engine.last_timer), before)
+
+    def test_authored_prescan_alarms_defer_reached_omitted_indices_before_consuming_ack(self):
+        cases = (
+            ('ALMD', 'MotorAlarm', 'OperAck', 'InAlarm', True,
+             'ALMD(RecordData,Samples[1].[Selectors[Index]],0,0,0)'),
+            ('ALMD', 'MotorAlarm', 'OperAck', 'InAlarm', False,
+             'AFI()ALMD(RecordData,Samples[1].[Selectors[Index]],0,0,0)'),
+            ('ALMA', 'PressureAlarm', 'OperAckAll', 'HInAlarm', True,
+             'ALMA(RecordData,Samples[Selectors[Index]-1],0,0,0)'),
+            ('ALMA', 'PressureAlarm', 'OperAckAll', 'HInAlarm', True,
+             'ALMA(RecordData,Samples[0],Samples[1].[Selectors[Index]],0,0)'),
+        )
+        for name, tag, command, active, power, instruction in cases:
+            with self.subTest(instruction=instruction):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_alarm_fixture(
+                    root, name, instruction))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertEqual(memory.read(tag), engine.project.initial[tag.lower()])
+                self.assertTrue(memory.read(f'{tag}.{command}'))
+                self.assertFalse(engine.last_timer)
+                self.assertEqual(memory.read('LabValues'), [89, 13])
+                self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabSelectors[1]', 1)
+                engine.enter_run()
+                self.assertFalse(memory.read(f'{tag}.{command}'))
+                self.assertEqual(memory.read(f'{tag}.{active}'), power)
+                self.assertEqual(memory.read(f'{tag}.EnableOut'), power)
+                self.assertEqual(set(engine.last_timer), {(name, tag.lower())})
+                self.assertEqual(memory.read('SpeedCommand'), 61)
+                self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_alma_preserves_an_earlier_qualification_sample(self):
+        work = ('ALMA(RecordData,Samples[0],0,0,0)OTL(RecordData.OperAckAll)'
+                'ALMA(RecordData,Samples[Selectors[Index]-1],0,0,0)')
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_alarm_fixture(root, 'ALMA', work, preset=20))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        history = engine.last_timer[('ALMA', 'pressurealarm')]
+        self.assertEqual(history.high, (0, False))
+        self.assertEqual(memory.read('PressureAlarm.In'), 89)
+        self.assertTrue(memory.read('PressureAlarm.OperAckAll'))
+        self.assertFalse(memory.read('PressureAlarm.HInAlarm'))
+        self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+
+        memory.write('LabSelectors[1]', 1)
+        engine.enter_run()
+        self.assertEqual(engine.last_timer[('ALMA', 'pressurealarm')].high, history.high)
+        self.assertFalse(memory.read('PressureAlarm.OperAckAll'))
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_false_alma_skips_missing_input_and_command_addresses(self):
+        work = 'AFI()ALMA(RecordData,Samples[Selectors[Index]],Samples[1].[Selectors[Index]],0,0)'
+        engine = self.engine(mutate=lambda root: omitted_authored_prescan_alarm_fixture(root, 'ALMA', work))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        saved = engine.project.initial['pressurealarm']
+        self.assertEqual(memory.read('PressureAlarm'), saved | dict(EnableIn=False, EnableOut=False))
+        self.assertTrue(memory.read('PressureAlarm.OperAckAll'))
+        self.assertFalse(engine.last_timer)
+        self.assertEqual(memory.read('SpeedCommand'), 61)
+
+    def test_authored_prescan_alarms_still_need_required_values_at_known_addresses(self):
+        for name, tag, instruction in (
+            ('ALMD', 'motoralarm', 'ALMD(RecordData,Selectors[Index].0,0,0,0)'),
+            ('ALMA', 'pressurealarm', 'ALMA(RecordData,Selectors[Index],0,0,0)'),
+        ):
+            with self.subTest(name=name):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_alarm_fixture(
+                    root, name, instruction))
+                self.assertEqual(len(engine.blockers), 1)
+                self.assertRegex(engine.blockers[0], r'Prescan rolled back:.*Unknown.*Selectors')
+                self.assertEqual(engine.memory.read(tag), engine.project.initial[tag])
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
 
     def test_nested_aoi_digital_alarm_command_fault_defers_operator_ack(self):
         work = 'LES(Index,2)ALMD(RecordData,Samples[Index].0,0,0,0)'
