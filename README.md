@@ -373,8 +373,8 @@ slot, or the active emulator endpoint's IPv4 address. It supports runtime
 MESSAGE.Path changes and connected requests with
 optional per-control caching. **Message lab** shows message status in
 the ladder viewer, runtime target and index changes, exact LINT writes,
-finite LREAL reads, exact unsigned transfers, multidimensional array transfers
-and simulated timeouts with ladder-controlled retries.
+finite LREAL reads, exact unsigned and time/date transfers, multidimensional
+array transfers and simulated timeouts with ladder-controlled retries.
 An in-process data-table request can transfer up to 32 KiB.
 Its CIP Generic Identity reads include class metadata and the virtual hardware revision and firmware build.
 Ladder and Structured Text GSV and SSV can read and set the length-prefixed ConnectionPath,

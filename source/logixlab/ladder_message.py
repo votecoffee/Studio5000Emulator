@@ -4,7 +4,7 @@ import re
 import struct
 from dataclasses import dataclass, replace
 
-from . import software_clock, time_sync, wall_clock
+from . import software_clock, time_sync, time_values, wall_clock
 from .ethernet_counters import COUNTER_ATTRIBUTE_IDS
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
 from .identity import Identity, identity_class_attributes
@@ -68,7 +68,7 @@ TIMING_ATTRIBUTES = {
     'timeoutmultiplier': ('TimeoutMultiplier', ('SINT',)),
 }
 ELEMENT_BYTES = {dtype: bits // 8 for dtype, bits in INT_BITS.items()}
-ELEMENT_BYTES.update(REAL=4, LREAL=8)
+ELEMENT_BYTES.update(REAL=4, LREAL=8, TIME32=4, TIME=8, LTIME=8, DT=8, LDT=8)
 NAME = r'[A-Za-z_][A-Za-z_0-9]{0,39}'
 INDICES = r'[0-9]{1,6}(?:[ \t]*,[ \t]*[0-9]{1,6}){0,2}'
 SELECTOR = rf'\[({INDICES}|\*)\]'
@@ -901,6 +901,9 @@ def _known_scalar(value, dtype):
         return type(value) is float and math.isfinite(value)
     if dtype == 'BOOL':
         return type(value) is bool
+    if dtype in time_values.TYPES:
+        low, high = time_values.BOUNDS[dtype]
+        return type(value) is int and low <= value <= high
     return type(value) is int
 
 

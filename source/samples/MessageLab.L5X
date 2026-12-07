@@ -179,6 +179,26 @@
       <Tag Name="UnsignedWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="UnsignedSource" RemoteElement="UnsignedReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendTimeData" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="TimestampSource" DataType="LDT" TagType="Base" Dimensions="2">
+        <Data Format="Decorated"><Array DataType="LDT" Dimensions="2">
+          <Element Index="[0]" Value="LDT#2026-01-01-00:00:00.000_000_001" />
+          <Element Index="[1]" Value="LDT#2026-01-01-00:00:00.000_000_002" />
+        </Array></Data>
+      </Tag>
+      <Tag Name="TimestampReply" DataType="LDT" TagType="Base" Dimensions="3">
+        <Data Format="Decorated"><Array DataType="LDT" Dimensions="3">
+          <Element Index="[0]" Value="17" /><Element Index="[1]" Value="0" /><Element Index="[2]" Value="0" />
+        </Array></Data>
+      </Tag>
+      <Tag Name="DurationSource" DataType="TIME32" TagType="Base"><Data Format="Decorated"><DataValue DataType="TIME32" Value="T32#-1ms_501us" /></Data></Tag>
+      <Tag Name="DurationReply" DataType="TIME32" TagType="Base"><Data Format="Decorated"><DataValue DataType="TIME32" Value="0" /></Data></Tag>
+      <Tag Name="TimestampReadControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="TimestampReply[1]" RemoteElement="TimestampSource[0]" RequestedLength="2" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
+      <Tag Name="DurationWriteControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="DurationSource" RemoteElement="DurationReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -355,6 +375,8 @@
               <Rung Number="35" Type="N"><Text>XIC(SendChangeRead)MSG(ChangeMaskControl);</Text></Rung>
               <Rung Number="36" Type="N"><Text>XIC(SendExtendedNumeric)MSG(DoubleReadControl);</Text></Rung>
               <Rung Number="37" Type="N"><Text>XIC(SendExtendedNumeric)MSG(UnsignedWriteControl);</Text></Rung>
+              <Rung Number="38" Type="N"><Text>XIC(SendTimeData)MSG(TimestampReadControl);</Text></Rung>
+              <Rung Number="39" Type="N"><Text>XIC(SendTimeData)MSG(DurationWriteControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>

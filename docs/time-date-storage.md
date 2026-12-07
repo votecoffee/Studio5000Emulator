@@ -32,6 +32,9 @@ state/snapshot use decimal text to preserve all digits. The ladder inspector
 shows the exact parsed ticks and declared type for each valid time literal.
 Enter a decimal tick count when editing from the browser. A matching typed literal is also accepted by the local write API.
 
+[Simulated ladder MSG Data Table reads and writes](ladder-message.md#supported-configuration-and-timing)
+copy exact stored ticks between endpoints of the same time or date type.
+
 ## Structured Text time and date assignments
 
 In the v35 ControlLogix 5580 emulator profile, Structured Text can assign a

@@ -2055,6 +2055,67 @@ class MessageTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('LongMessageReply'), [7, maximum, maximum - 1, 1])
                 self.assert_flags(engine, 'ReadControl', DN=True, ER=False, REQ_LEN=words, DN_LEN=words)
 
+    def test_time_data_sample_copies_nanoseconds_and_negative_microseconds(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendTimeData', True)
+        engine.step()
+        self.assert_flags(engine, 'TimestampReadControl', EW=True, REQ_LEN=8)
+        self.assert_flags(engine, 'DurationWriteControl', EW=True, REQ_LEN=2)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('TimestampReply', allow_time=True),
+                         [17, 1767225600000000001, 1767225600000000002])
+        self.assertEqual(memory.read('DurationReply', allow_time=True), -1501)
+        self.assert_flags(engine, 'TimestampReadControl', DN=True, ER=False, DN_LEN=8)
+        self.assert_flags(engine, 'DurationWriteControl', DN=True, ER=False, DN_LEN=2)
+
+    def test_other_time_and_date_array_types_copy_exact_ticks(self):
+        for dtype, values in (
+            ('TIME', (160000000001, -999)),
+            ('LTIME', (86400000000001, -100000000001)),
+            ('DT', (1767225600000001, 1767225600000123)),
+        ):
+            with self.subTest(dtype=dtype):
+                def configure(root):
+                    tags = root.find('Controller/Tags')
+                    for name, elements in (('TimestampSource', values), ('TimestampReply', (17, 0, 0))):
+                        tag = tags.find(f'Tag[@Name="{name}"]')
+                        tag.set('DataType', dtype)
+                        data = tag.find('Data/Array')
+                        data.set('DataType', dtype)
+                        for item, value in zip(data, elements, strict=True):
+                            item.set('Value', str(value))
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('SendTimeData', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(engine.memory.read('TimestampReply', allow_time=True), [17, *values])
+                self.assert_flags(engine, 'TimestampReadControl', DN=True, ER=False, REQ_LEN=8, DN_LEN=8)
+
+    def test_temporal_message_errors_leave_data_intact(self):
+        def configure(root):
+            write = root.find('.//Tag[@Name="DurationWriteControl"]//MessageParameters')
+            write.set('RemoteElement', 'VirtualValue')
+
+        for invalid in (None, -1):
+            with self.subTest(invalid=invalid):
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                # Inject an omitted or out-of-range LDT directly into underlying storage.
+                memory.store('timestampsource', (1,), invalid)
+                memory.write('SendTimeData', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('TimestampReply', allow_time=True), [17, 0, 0])
+                self.assertEqual(memory.read('VirtualValue'), 17)
+                self.assert_flags(engine, 'TimestampReadControl', DN=False, ER=True, ERR=0x03, DN_LEN=0)
+                self.assert_flags(engine, 'DurationWriteControl', DN=False, ER=True, ERR=0xFC, DN_LEN=0)
+
     def test_odd_sint_transfer_reports_whole_words(self):
         def configure(root):
             control = root.find('.//Tag[@Name="RealReadControl"]//MessageParameters')

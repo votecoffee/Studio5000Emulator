@@ -1,7 +1,7 @@
 # Ladder MSG
 
-LogixLab models CIP Data Table Read and Write for numeric tags, matching
-strings and user-defined records, plus bounded CIP Generic reads of Identity,
+LogixLab models CIP Data Table Read and Write for numeric and time/date tags,
+matching strings and user-defined records, plus bounded CIP Generic reads of Identity,
 Wall Clock Time, Time Sync, Controller change detection, the Port Object,
 the TCP/IP Interface Object and the Ethernet Link Object in whole-project
 v35 ControlLogix 5580 ladder execution. It transfers values between tags
@@ -119,6 +119,11 @@ Set SendExtendedNumeric to 1 and step three times. DoubleReadControl reads
 DoubleReply[0] stays at -99.0. UnsignedWriteControl copies the maximum ULINT
 value, 18446744073709551615, into UnsignedReply. The controls report eight
 and four words in DN_LEN, respectively.
+
+Set SendTimeData to 1 and step three times. TimestampReadControl reads two
+LDT values one nanosecond apart into TimestampReply[1] and TimestampReply[2].
+DurationWriteControl writes −1,501 microseconds to DurationReply. The
+controls report eight and two words in DN_LEN, respectively.
 
 Set SendGridRead to 1 and step three times to read three DINTs across a
 row boundary. GridReadback[0,2], GridReadback[1,0] and GridReadback[1,1]
@@ -451,15 +456,20 @@ for native Audit Value and Changes to Detect behavior.
   the same scan journal as individual stores.
   Completed scans report every changed array cell in index order. The
   retained change history keeps up to 2,000 entries.
-- Numeric endpoints can select members of explicit UDTs, including paths
+- Data Table time/date endpoints must both use the same TIME32, TIME,
+  LTIME, DT, or LDT type. The transfer copies the stored ticks exactly.
+  TIME32 uses four modeled bytes per element. Each other time/date type
+  uses eight. Omitted or out-of-range ticks return ERR 16#0003.
+  A mismatched endpoint type returns ERR 16#00FC.
+- Numeric and time/date endpoints can select members of explicit UDTs, including paths
   such as `Records[2].Quality.Value` and `Record.Samples[*]`. Every
   array before the final member requires literal coordinates. The final
-  numeric array uses the same start and span rules as a direct tag. A
+  array uses the same start and span rules as a direct tag. A
   transfer stays inside that array. Remote access checks the root and
   each member on the selected path, so an unrelated restricted sibling
   does not block access to an allowed member.
-- A numeric endpoint can use a static alias to a scalar, an array, or a
-  numeric UDT member. An alias to a whole array accepts a final subscript
+- An endpoint can use a static alias to a scalar, an array, or a
+  supported UDT member. An alias to a whole array accepts a final subscript
   or `[*]`. An alias to a fixed array element selects just that element.
   Alias targets resolve in the alias declaration's scope. Remote access
   checks each alias, the base tag and the selected member path. Cycles,
@@ -595,6 +605,7 @@ saved data. The native Message object inventory is separate.
 - [Rockwell communication paths](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/specify-the-communication-details.html)
 - [Rockwell message configuration and program-scoped addressing](https://www.rockwellautomation.com/en-ua/docs/studio-5000-logix-designer/38-00/contents-ditamap/studio-5000-logix-designer/configuring-message-instructions.html)
 - [Rockwell ControlLogix 5580 elementary data types](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/elementary-data-types.html)
+- [Rockwell 5580 storage widths for time and date types](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22)
 - [Rockwell CIP data table types](https://literature.rockwellautomation.com/idc/groups/literature/documents/um/2080-um002_-en-e.pdf)
 - [Rockwell CIP Read Tag and Write Tag services](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm020_-en-p.pdf)
 - [Rockwell array index configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm012_-en-p.pdf)

@@ -5,8 +5,8 @@ ladder and ST before new FBD/SFC feature work. Existing partial language
 implementations remain available; their presence does not complete these gates.
 
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
-can transfer matching unsigned integers and finite LREAL values at their
-stored precision. Matching STRING or UDT members work through direct
+can transfer matching unsigned integers, finite LREAL values, and time or
+date values at their stored precision. Matching STRING or UDT members work through direct
 addresses and aliases. Array spans stay inside the selected member and remote
 access checks include the aliases and ancestors.
 
