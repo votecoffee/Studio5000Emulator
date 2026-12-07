@@ -666,11 +666,12 @@ class MessageTests(unittest.TestCase):
 
     def test_generic_identity_reads_exact_byte_payloads(self):
         for attribute, payload in [(1, b'\x01\x00'), (2, b'\x0e\x00'), (3, b'\xa8\x00'),
-                                   (4, b'\x23\x0b'), (5, b'\x70\x30'), (6, b'\x01\x00LL'), (7, b'\x0b1756-L85E/B')]:
+                                   (4, b'\x23\x0b'), (5, b'\x70\x30'), (6, b'\x01\x00LL'), (7, b'\x0b1756-L85E/B'),
+                                   (8, b'\x03'), (0x65, b'\x01\x00'), (0x66, bytes(4))]:
             with self.subTest(attribute=attribute):
                 def configure(root):
                     control = root.find('.//Tag[@Name="IdentityControl"]//MessageParameters')
-                    control.set('AttributeNumber', str(attribute))
+                    control.set('AttributeNumber', f'16#{attribute:02X}')
                     tag = root.find('.//Tag[@Name="IdentityReply"]')
                     tag.set('Dimensions', '16')
                     tag.find('Data/Array').set('Dimensions', '16')
@@ -684,6 +685,46 @@ class MessageTests(unittest.TestCase):
                 self.assertEqual(bytes(value & 255 for value in reply[1:1 + len(payload)]), payload)
                 self.assertEqual(reply[0], -9)
                 self.assert_flags(engine, 'IdentityControl', DN=True, DN_LEN=len(payload))
+
+    def test_generic_identity_class_single_reads_use_class_payloads(self):
+        for attribute, result in ((1, 1), (2, 1), (3, 1), (6, 7), (7, 102)):
+            with self.subTest(attribute=attribute):
+                def configure(root):
+                    root.find('.//Tag[@Name="IdentityControl"]//MessageParameters').attrib.update(
+                        TargetObject='0', AttributeNumber=str(attribute))
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('SendIdentityRead', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(engine.memory.read('IdentityReply'), [-9, result, 0, -9])
+                self.assert_flags(engine, 'IdentityControl', DN=True, ER=False, DN_LEN=2)
+
+    def test_generic_identity_class_list_captures_instance_and_keeps_item_errors(self):
+        def configure(root):
+            root.find('.//Tag[@Name="IdentityListControl"]//MessageParameters').set('TargetObject', '0')
+            request = root.find('.//Tag[@Name="IdentityListRequest"]//Array')
+            request.find('Element[@Index="[1]"]').set('Value', '4')
+            request.find('Element[@Index="[2]"]').set('Value', '7')
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendIdentityList', True)
+        engine.step()
+        memory.write('IdentityListControl.Instance', 1)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('IdentityListReply'), [2, 4, 0x14, 7, 0, 102, None, None, 91])
+        self.assert_flags(engine, 'IdentityListControl', DN=False, ER=True, ERR=0x0A, DN_LEN=12)
+
+    def test_generic_identity_class_rejects_instance_revision_attribute(self):
+        def configure(root):
+            root.find('.//Tag[@Name="IdentityControl"]//MessageParameters').set('TargetObject', '0')
+
+        self.assertTrue(any('single-read attribute is outside' in problem
+                            for problem in self.engine(configure).blockers))
 
     def test_generic_identity_partial_dint_preserves_high_bytes_and_counts_reply_bytes(self):
         engine = self.engine()
@@ -1416,6 +1457,7 @@ class MessageTests(unittest.TestCase):
             ('IdentityControl', 'SendIdentityRead', 'IdentityReply', 'Instance', 2, 0x05),
             ('IdentityControl', 'SendIdentityRead', 'IdentityReply', 'Attribute', -1, 0x14),
             ('IdentityAllControl', 'SendIdentityAll', 'IdentityAllReply', 'Instance', 2, 0x05),
+            ('IdentityAllControl', 'SendIdentityAll', 'IdentityAllReply', 'Instance', 0, 0x08),
         ):
             with self.subTest(control=control, member=member):
                 engine = self.engine()
@@ -1515,7 +1557,7 @@ class MessageTests(unittest.TestCase):
 
     def test_generic_identity_rejects_unqualified_services_and_destinations(self):
         for name, value in [('ServiceCode', '16#10'), ('ObjectType', '2'), ('TargetObject', '2'),
-                            ('AttributeNumber', '8'), ('RequestedLength', '1'),
+                            ('AttributeNumber', '9'), ('RequestedLength', '1'),
                             ('DestinationTag', 'SendRead'), ('DestinationTag', 'VirtualValue[*]'),
                             ('ConnectionPath', '2,controller.example')]:
             with self.subTest(name=name, value=value):

@@ -18,7 +18,7 @@ import time
 from collections import Counter, deque
 from dataclasses import dataclass, field
 from .model import ModelError,operations
-from .identity import Identity, controller_status_word
+from .identity import Identity, controller_status_word, identity_class_attributes
 from .templates import Catalog, MAX_BYTES
 from .catalog_revision import CatalogRevision
 from .network_objects import (
@@ -2109,7 +2109,7 @@ class Router:
                 if service==1 and path.attribute is None:exact(data,0);return 0,self.identity()
                 return self.attribute_read(service,path,data,self.identity_attributes())
             elif path.instance in (None,0):
-                return self.attribute_read(service,path,data,{1:b'\1\0',2:b'\1\0',3:b'\1\0',6:b'\7\0',7:struct.pack('<H',102)})
+                return self.attribute_read(service,path,data,identity_class_attributes())
             raise CIPError(5,'Unknown Identity object instance')
         if path.class_id==2 and path.instance==1 and not path.symbols and service in (1,3,0x0E):
             ids=(1,2,6,0x43,*energy_catalog.CLASSES,0x64,0x67,0x68,0x69,0x6A,0x6B,0x6C,0x6D,0x70,0x71,0x74,wall_clock.CLASS_ID,0x8D,0x8E,0xAC,0xB0,0xB1,0xF4,0xF5,0xF6,0x31A,0x32B,*alarm_catalog.CLASSES,0x338,0x349,0x36A,0x36E,0x3B0,0x3B1,0x3B2)+( (0x6E,*controller_schemas.SCHEMA_REVISIONS,0x378) if self.endpoint.native_read_only else () )

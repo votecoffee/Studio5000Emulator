@@ -374,6 +374,7 @@ MESSAGE.Path changes and connected requests with
 optional per-control caching. **Message lab** shows message status in
 the ladder viewer, runtime target and index changes, exact LINT writes,
 multidimensional array transfers and simulated timeouts with ladder-controlled retries.
+Its CIP Generic Identity reads include class metadata and the virtual hardware revision and firmware build.
 Ladder and Structured Text GSV and SSV can read and set the length-prefixed ConnectionPath,
 setup timeout, connected packet rate and response timeout multiplier,
 including through an AOI's MESSAGE InOut. A short

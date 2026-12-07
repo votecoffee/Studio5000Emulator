@@ -17,6 +17,11 @@ def controller_status_word(mode):
     return 0x3000 | {'Run': 0x60, 'Program': 0x70, 'Faulted': 0x450}[mode]
 
 
+def identity_class_attributes():
+    return {number: struct.pack('<H', value)
+            for number, value in ((1, 1), (2, 1), (3, 1), (6, 7), (7, 102))}
+
+
 @dataclass(frozen=True)
 class Identity:
     profile:str

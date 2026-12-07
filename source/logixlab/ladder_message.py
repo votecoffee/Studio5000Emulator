@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from . import software_clock, time_sync, wall_clock
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
-from .identity import Identity
+from .identity import Identity, identity_class_attributes
 from .integer_math import CONTROLLERS
 from .model import ModelError, coerce
 from .network_objects import (
@@ -25,11 +25,10 @@ DEFAULT_TIMEOUT_US = 30_000_000
 DEFAULT_CONNECTION_RATE_US = 7_500_000
 MAX_TIMEOUT_MULTIPLIER = 7
 PATH_BUFFER_SIZE = 82
-IDENTITY_ATTRIBUTES = frozenset(range(1, 8))
 CONTROLLER_CLASS_ID = 0x8E
 CONTROLLER_CHANGE_ATTRIBUTES = (27, 28)
 GENERIC_SERVICES = {
-    1: {1: (0x01, 0x03, 0x0E)},
+    1: {0: (0x03, 0x0E), 1: (0x01, 0x03, 0x0E)},
     wall_clock.CLASS_ID: {1: (0x03, 0x0E)},
     time_sync.CLASS_ID: {1: (0x03, 0x0E)},
     CONTROLLER_CLASS_ID: {1: (0x03, 0x0E)},
@@ -38,7 +37,6 @@ GENERIC_SERVICES = {
     ETHERNET_LINK_CLASS_ID: {0: (0x01, 0x03, 0x0E), 1: (0x03, 0x0E)},
 }
 GENERIC_SINGLE_ATTRIBUTES = {
-    1: IDENTITY_ATTRIBUTES,
     wall_clock.CLASS_ID: range(1, 12),
     time_sync.CLASS_ID: time_sync.INSTANCE_ATTRIBUTES,
     CONTROLLER_CLASS_ID: CONTROLLER_CHANGE_ATTRIBUTES,
@@ -221,8 +219,14 @@ def _generic_read(project, attributes):
         raise ModelError('CIP Generic requires a supported read service, class and instance')
     single = service == 0x0E
     attribute = _hex_number(attributes, 'AttributeNumber') if single or attributes.get('AttributeNumber') else 0
-    if single and attribute not in GENERIC_SINGLE_ATTRIBUTES[cls]:
-        raise ModelError('CIP Generic single-read attribute is outside the modeled object range')
+    identity = Identity.from_project('logix-v35-l85e', project) if cls == 1 and instance == 1 else None
+    if single:
+        if cls == 1:
+            attributes_readable = identity.attributes() if identity else identity_class_attributes()
+        else:
+            attributes_readable = GENERIC_SINGLE_ATTRIBUTES[cls]
+        if attribute not in attributes_readable:
+            raise ModelError('CIP Generic single-read attribute is outside the modeled object range')
     source = None
     source_size = 0
     if service == 0x03:
@@ -239,7 +243,6 @@ def _generic_read(project, attributes):
     destination = _generic_endpoint(attributes, 'DestinationTag')
     indexed = destination.variable or (source is not None and source.variable)
     local_index = _number(attributes, 'LocalIndex', 0, 999999, '0') if indexed else None
-    identity = Identity.from_project('logix-v35-l85e', project) if cls == 1 else None
     # Preserve the 16-bit pattern of an optional attribute placeholder.
     signed_attribute = attribute if attribute < 0x8000 else attribute - 0x10000
     return GenericRead(destination, identity, service, signed_attribute, source, source_size,
@@ -935,7 +938,9 @@ def _generic_reply(engine, request, numbers, status_word):
     if request.service == 0x03 and numbers is None:
         raise TransferError(0x03)
 
-    if request.class_id == 1:
+    if request.class_id == 1 and request.instance == 0:
+        values = identity_class_attributes()
+    elif request.class_id == 1:
         identity = request.identity
         if identity is None:
             try:
@@ -944,8 +949,7 @@ def _generic_reply(engine, request, numbers, status_word):
                 raise TransferError(0x05) from error
         if request.service == 0x01:
             return 0, identity.all_attributes(status_word=status_word)
-        attributes = identity.attributes(status_word=status_word)
-        values = {number: attributes[number] for number in IDENTITY_ATTRIBUTES}
+        values = identity.attributes(status_word=status_word)
     elif request.class_id == CONTROLLER_CLASS_ID:
         values = engine.change_detection.attributes(project.sha256)
         mask = project.controller_configuration.attributes().get(28)

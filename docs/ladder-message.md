@@ -172,6 +172,14 @@ The standard reply contains Vendor ID (1), Device Type (2), Product Code
 Status uses the simulated controller mode at the advance that completes
 the reply. The modeled Program and Run values are 16#3070 and 16#3060.
 
+Single and list reads of instance 1 also expose Device State (16#08),
+virtual hardware revision (16#65, two bytes), and profile firmware build
+(16#66, a four-byte little-endian value). These are the emulator's
+identity values. Identity instance 0 supports single and list reads of
+the class revision, maximum instance, instance count, and maximum class
+and instance attribute IDs (1, 2, 3, 6, and 7). Each class-level value is
+an unsigned 16-bit little-endian word.
+
 Configure MessageType as CIP Generic with ServiceCode, ObjectType and
 TargetObject. Get Attribute Single also requires AttributeNumber. Get
 Attributes All ignores a valid hexadecimal placeholder in that field.
@@ -211,7 +219,8 @@ Reset restores the authored value.
 The Generic control exposes Class (INT), Instance (DINT) and Attribute
 (INT) as writable members. A queued request keeps the values captured at
 trigger time. Later writes affect the next request. An Identity read uses
-class 1 and instance 1. An unsupported class or instance completes
+class 1 with instance 0 for class attributes or instance 1 for device
+attributes. An unsupported class or instance completes
 with 16#0005. An unsupported single attribute completes with 16#0014.
 Neither error changes the reply buffer. Get Attributes All and Get
 Attribute List ignore Attribute.
