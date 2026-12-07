@@ -115,8 +115,9 @@ Completed prescan is a separate lifecycle boundary.
 This is a logical matching-record model. It does not infer packed byte layouts,
 permit mixed aggregate types, clip across native base-tag boundaries, reset
 private timer/counter histories or establish native partial-fault, scan or
-CPS synchronization behavior. [Numeric copies](numeric-copies.md) retain their
-separate byte-image, clipping and byte-budget rules. No new instruction
+CPS synchronization behavior. [Numeric ladder copies](numeric-copies.md#whole-numeric-udt-operands-in-ladder)
+support raw buffers and different numeric UDT types through separate
+byte-image, clipping and byte-budget rules. No new instruction
 mnemonics, ST syntax or FBD/SFC execution forms are added.
 
 ## Data lab

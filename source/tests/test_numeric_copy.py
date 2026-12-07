@@ -50,6 +50,84 @@ class NumericCopyTests(unittest.TestCase):
     def checked(self,*args,**kwargs):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
+    @staticmethod
+    def numeric_packets(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        schemas = (
+            ('RawPacket', 'Packets', [('Code', 'SINT', -9), ('Flags', 'INT', 0x1122),
+                                     ('Payload', 'DINT', 1065353216)]),
+            ('DecodedPacket', 'Decoded', [('State', 'SINT', 99), ('Mask', 'INT', 99),
+                                           ('Reading', 'REAL', 2.0)]),
+        )
+        for dtype, name, fields in schemas:
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name=dtype, Class='User')
+            members = E.SubElement(schema, 'Members')
+            for field, kind, value in fields:
+                E.SubElement(members, 'Member', Name=field, DataType=kind, Dimension='0')
+            packet = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+            data = E.SubElement(packet, 'Data', Format='Decorated')
+            if name == 'Packets':
+                packet.set('Dimensions', '3')
+                array = E.SubElement(data, 'Array', DataType=dtype, Dimensions='3')
+                parents = [E.SubElement(array, 'Element', Index=f'[{index}]') for index in range(3)]
+            else:
+                parents = [data]
+            for parent in parents:
+                storage = E.SubElement(parent, 'Structure', DataType=dtype)
+                for field, kind, value in fields:
+                    E.SubElement(storage, 'DataValueMember', Name=field, DataType=kind, Value=str(value))
+        E.SubElement(tags, 'Tag', Name='PacketAlias', TagType='Alias', AliasFor='Packets')
+
+    def test_ladder_buffer_round_trip_through_whole_padded_records(self):
+        records = ((-5, 0x1234, 777), (42, -33, -1001))
+        image = b''.join(struct.pack('<bBhi', code, 0x5a, flags, payload)
+                         for code, flags, payload in records)
+        signed = list(struct.unpack('<16b', image))
+        engine = self.checked(['CPS(Src[1],PacketAlias[0],16#0000_0002);',
+                               'COP(Packets[1],Dst[1],8);'],
+                              source_type='SINT', source=[99, *signed, 99], source_dims=(18,),
+                              dest_type='SINT', dest=[99] * 10, dest_dims=(10,), mutate=self.numeric_packets)
+        guard = copy.deepcopy(engine.memory.read('Packets[2]'))
+        engine.step()
+        self.assertEqual(engine.memory.read('Packets'), [
+            {'Code': code, 'Flags': flags, 'Payload': payload} for code, flags, payload in records
+        ] + [guard])
+        self.assertEqual(engine.memory.read('Dst'), [99, 42, None, *signed[10:], 99])
+
+    def test_ladder_copy_reinterprets_differing_whole_numeric_udt_types(self):
+        call = 'CPS(Packets[0],Decoded,1);'
+        engine = self.checked([call], mutate=self.numeric_packets)
+        engine.step()
+        self.assertEqual(engine.memory.read('Decoded'), {'State': -9, 'Mask': 0x1122, 'Reading': 1.0})
+        st = self.engine([call], mutate=self.numeric_packets, st=True)
+        self.assertTrue(any('identical declared element types' in blocker for blocker in st.blockers))
+
+    def test_ladder_short_buffer_to_whole_record_preserves_partial_field_or_rolls_back(self):
+        engine = self.checked(['MOV(41,SpeedCommand);', 'COP(Src[0],Packets[0],1);'],
+                              source_type='SINT', source=[12, 34, 0x78], mutate=self.numeric_packets)
+        engine.memory.values['packets'][0]['Flags'] = None
+        before = copy.deepcopy((engine.memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'Partial numeric-copy destination'):
+            engine.step()
+        self.assertEqual((engine.memory.values, engine.scan_count, engine.time_ms), before)
+
+        engine.memory.write('Packets[0].Flags', 0x1122)
+        engine.step()
+        self.assertEqual(engine.memory.read('Packets[0]'), {'Code': 12, 'Flags': 0x1178, 'Payload': 1065353216})
+
+    def test_ladder_zero_length_validates_reached_whole_record_index(self):
+        engine = self.checked(['XIC(StartPB)COP(Src[0],PacketAlias[Length],0);'],
+                              mutate=self.numeric_packets)
+        before = copy.deepcopy(engine.memory.read('Packets'))
+        engine.step()
+        engine.memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+            engine.step()
+        engine.memory.write('Length', 2)
+        engine.step()
+        self.assertEqual(engine.memory.read('Packets'), before)
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):

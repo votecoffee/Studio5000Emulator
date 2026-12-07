@@ -118,8 +118,11 @@ def preflight(engine,op,scope,*,ladder=False):
     if not available(project):return False
     previous=memory.structural;memory.structural=True
     try:
-        st=memory.resolve(op.args[0],scope)[2];dt=memory.check_writable(op.args[1],scope)[2]
-        if st not in FORMATS or dt not in FORMATS:return False
+        source = memory.resolve(op.args[0], scope)
+        dest = memory.check_writable(op.args[1], scope)
+        records = ladder and scope not in memory.frames and source[2] != dest[2]
+        if not all(operand_size(memory, key, dtype, records=records) for key, _, dtype in (source, dest)):
+            return False
         location(memory,op.args[0],scope);location(memory,op.args[1],scope,writable=True)
         try:count=block_literal(op.args[2])
         except ValueError:
@@ -201,11 +204,21 @@ def record_fields(project, dtype, layouts, depth):
 
 
 def base_record_fields(memory, key):
-    tag = memory.project.tags[key]
-    if tag.tag_class == 'Standard':
+    tag = memory.project.tags.get(key)
+    if tag is not None and tag.tag_class == 'Standard':
         layout = record_fields(memory.project, tag.dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout
+
+
+def operand_size(memory, key, dtype, *, records=False):
+    if dtype in SIZES:
+        return SIZES[dtype]
+    if records and (layout := base_record_fields(memory, key)) is not None:
+        if memory.project.tags[key].dtype != dtype:
+            layout = record_fields(memory.project, dtype, {}, 8)
+        if isinstance(layout, RecordLayout):
+            return layout.size
 
 
 def record_span(value, element_size):
@@ -245,7 +258,7 @@ def record_slots(value, schema, start, path=(), offset=0):
 
 
 def record_window(memory, key, parts, dtype, length):
-    if not length or not any(isinstance(part, str) for part in parts):
+    if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
         return
     layout = base_record_fields(memory, key)
     if layout is None:
@@ -262,7 +275,8 @@ def record_window(memory, key, parts, dtype, length):
         selected.append((path, kind, relative))
         if relative + SIZES[kind] >= length:
             break
-    if not selected or selected[0][0][:len(parts)] != parts or selected[0][1] != dtype:
+    if (not selected or selected[0][0][:len(parts)] != parts
+            or (dtype in FORMATS and selected[0][1] != dtype)):
         raise ModelError('Numeric window start does not match a declared record slot')
     paths, members, offsets = zip(*selected)
     if layout.padded:
@@ -305,6 +319,8 @@ def prefix(memory,ref,scope,count,*,writable=False):
 
 def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
+    if not byte_length:
+        return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag:
         window = record_window(memory, key, parts, dtype, byte_length)
         if window is not None:
@@ -315,14 +331,19 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
 
 
 def plan(engine,op,scope,count,*,ladder=False):
-    memory=engine.memory;st=memory.resolve(op.args[0],scope)[2];dt=memory.check_writable(op.args[1],scope)[2]
-    if st not in FORMATS or dt not in FORMATS:return None
+    memory = engine.memory
+    source_key, _, st = memory.resolve(op.args[0], scope)
+    dest_key, _, dt = memory.check_writable(op.args[1], scope)
+    base_tag = ladder and scope not in memory.frames
+    records = base_tag and st != dt and available(memory.project)
+    width = operand_size(memory, dest_key, dt, records=records)
+    if not width or not operand_size(memory, source_key, st, records=records):
+        return None
     if not available(memory.project):
         if st==dt:return None
         raise ModelError('Mixed numeric copies require the v35 ControlLogix 5580 software profile')
     if type(count) is not int or not 0<=count<=100000:raise ModelError('Block length must be an integer in 0..100000')
-    requested=count*SIZES[dt]
-    base_tag = ladder and scope not in memory.frames
+    requested = count * width
     limit = min(requested, MAX_BYTES + 1)
     source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag, compact=st == dt)
     dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag, compact=st == dt)
@@ -482,7 +503,7 @@ def description(project):
                 transfer='Minimum of requested bytes and remaining source/destination numeric-region bytes; at most 32768 bytes',
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
-                mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and include documented internal and trailing padding',
+                mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

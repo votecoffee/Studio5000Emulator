@@ -131,9 +131,10 @@ class Extensions:
             kind = routine.kind
         if n=='FLL' and numeric_fill.handle(self.engine,op,scope,execute=execute,kind=kind):return
         if n=='FLL' and numeric_fill.aggregate_handle(self.engine,op,scope,execute=execute,kind=kind):return
-        if n in ('COP','CPS') and aggregate_copy.handle(self.engine,op,scope,execute=execute):return
         if n in ('COP','CPS'):
             ladder = kind == 'RLL'
+            if aggregate_copy.handle(self.engine,op,scope,execute=execute,ladder=ladder):
+                return
             if not execute and numeric_copy.preflight(self.engine, op, scope, ladder=ladder):
                 return
             previous=self.memory.structural;self.memory.structural=True
@@ -146,7 +147,7 @@ class Extensions:
                     raise ModelError('LREAL COP/CPS byte-copy forms remain unqualified')
             finally:self.memory.structural=previous
         count = (numeric_copy.read_length(self.engine, a[2], scope)
-                 if n in ('COP', 'CPS') and types <= numeric_copy.FORMATS.keys()
+                 if n in ('COP', 'CPS')
                  else self.integer(a[2], scope))
         self.memory.check_writable(a[1],scope)
         if n in ('COP','CPS'):

@@ -2171,6 +2171,9 @@ LINT, ULINT and LREAL members. [Mixed-width records](numeric-copies.md#ladder-mi
 also qualify across alignment padding between 8-, 16-, 32- and 64-bit fields
 and at member array boundaries. Transfers preserve partial destination bytes
 and treat source padding as unknown.
+[Whole numeric UDT operands in ladder](numeric-copies.md#whole-numeric-udt-operands-in-ladder)
+support decoding raw buffers and reinterpreting different numeric UDT types
+with a destination-record element count.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

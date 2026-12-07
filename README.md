@@ -1317,6 +1317,8 @@ window directly, including when it starts near the end of a large array.
 Matching flat arrays use a journaled bulk copy that preserves overlap behavior.
 Ladder copies starting at a numeric UDT member account for alignment padding
 and can reach adjacent fields in the base tag.
+[Whole numeric UDT operands](docs/numeric-copies.md#whole-numeric-udt-operands-in-ladder)
+can receive a raw byte buffer or the byte image of a different numeric UDT.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 

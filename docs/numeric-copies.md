@@ -47,10 +47,8 @@ the clipped window directly at the selected index. Multidimensional copies
 traverse in row-major order within the existing limit.
 
 Regions ordinarily stop at the selected scalar, member or array boundary.
-BOOL bits, packed arrays, full strings and aggregate reinterpretation remain
-unsupported. Finite LREAL scalar/array byte images have
-a [separate set of focused cases](lreal-copy.md). Existing matching
-aggregate copies retain their logical-copy behavior and strict region bounds.
+Packed BOOL byte layouts are an open qualification item. Finite LREAL
+scalar and array byte images have a [separate set of focused cases](lreal-copy.md).
 [Basic record/string/UDT copies](aggregate-copies.md) now have separate structural
 preflight, lazy operands and bounded scalar-member work, while numeric copies
 keep the byte-budget and transfer rules on this page.
@@ -140,6 +138,23 @@ requested bytes. Each subsequent field contributes its own width to the
 available span. A copy can end within a wider field and preserve the bytes
 beyond the transfer. Source and destination addresses are captured before any
 writes.
+
+## Whole numeric UDT operands in ladder
+
+Ladder COP and CPS can copy between a numeric buffer and a whole explicit
+numeric UDT element, or between different explicit numeric UDT types.
+For example, if `InputRecord` is an eight-byte numeric UDT,
+`CPS(InputBytes[0],InputRecord,1)` requests eight bytes. The copy
+reinterprets those bytes at the destination field offsets. Length uses
+the aligned size of one destination record, including its trailing padding.
+The same call can target selected elements in a UDT array. The shorter
+remaining base-tag span clips the request, so a short input can leave
+later fields or bytes in the final field unchanged.
+
+The backing layout must consist entirely of supported numeric fields and
+nested numeric UDTs. The alignment, unknown-byte and rollback rules above
+apply. [Matching whole-record copies](aggregate-copies.md) use the logical
+record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ## Operand selection
 

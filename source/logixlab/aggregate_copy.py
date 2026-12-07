@@ -1,11 +1,11 @@
 """Matching basic-record COP/CPS with structural, lazy operand selection."""
 from .integer_math import CONTROLLERS
 from .model import ModelError
-from .numeric_copy import block_literal, prefix, static_reference
+from .numeric_copy import block_literal, operand_size, prefix, static_reference
 from .numeric_fill import aggregate_template, scalar_count, MAX_ELEMENTS, AGGREGATE_SCALARS
 
 
-def handle(engine, op, scope, *, execute=False):
+def handle(engine, op, scope, *, execute=False, ladder=False):
     project = engine.project
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         return False
@@ -13,12 +13,16 @@ def handle(engine, op, scope, *, execute=False):
     previous = memory.structural
     memory.structural = True
     try:
-        source_type = memory.resolve(op.args[0], scope)[2]
-        dest_type = memory.check_writable(op.args[1], scope)[2]
+        source_key, _, source_type = memory.resolve(op.args[0], scope)
+        dest_key, _, dest_type = memory.check_writable(op.args[1], scope)
         if not any(t in ('TIMER', 'COUNTER', 'CONTROL', 'STRING', 'PID') or t.lower() in project.udts
                    for t in (source_type, dest_type)):
             return False
         if source_type != dest_type:
+            if (ladder and scope not in memory.frames
+                    and operand_size(memory, source_key, source_type, records=True)
+                    and operand_size(memory, dest_key, dest_type, records=True)):
+                return False
             raise ModelError('Aggregate COP/CPS require identical declared element types')
         template = aggregate_template(project, dest_type, instruction='COP/CPS')
         for ref in op.args[:2]:memory.region(ref, 0, scope)
