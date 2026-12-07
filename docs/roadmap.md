@@ -2174,6 +2174,9 @@ and treat source padding as unknown.
 [Whole numeric UDT operands in ladder](numeric-copies.md#whole-numeric-udt-operands-in-ladder)
 support decoding raw buffers and reinterpreting different numeric UDT types
 with a destination-record element count.
+[Whole string operands](numeric-copies.md#whole-string-operands-in-ladder)
+support raw-buffer transfers with built-in and custom string records,
+including DATA backing bytes and aligned array strides.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known

@@ -1700,7 +1700,7 @@ class Engine:
                            "AOI alias/constant/nullable parameters, JSR/FOR/BRK inside AOIs, general FBD, SFC/Postscan, motion, CIP/network, module I/O and safety execution are unsupported",
                            "ST supports a bounded typed subset and reached-statement calls; FOR bounds/step must remain unchanged by its body; dynamic counter references are blocked",
                            "ST [:=] clears during prescan; ordinary assignments retain imported values until executed; native runtime equivalence is unverified",
-                           "COP/CPS byte regions use the v35 5580 numeric profile, including whole numeric UDTs in ladder; logical record copies require matching types",
+                           "COP/CPS byte regions use the v35 5580 model. Ladder includes whole numeric UDTs and STRING operands; logical record copies require matching types",
                            "FLL has a v35 5580 numeric profile with integer bit truncation and representable REAL conversion; aggregate zero fills retain their separate contract",
                            "CPT uses a bounded expression grammar and float32 REAL operations; native arithmetic equivalence is unverified",
                            "CMP supports typed numeric/BOOL/string comparisons and eager logical evaluation; unknowns/faults cannot hide behind logical operands",

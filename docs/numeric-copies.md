@@ -156,6 +156,29 @@ nested numeric UDTs. The alignment, unknown-byte and rollback rules above
 apply. [Matching whole-record copies](aggregate-copies.md) use the logical
 record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
+## Whole string operands in ladder
+
+Ladder COP and CPS can copy between a numeric buffer and a whole standard
+STRING or explicit custom string, or between different supported string types.
+The byte layout starts with the four-byte DINT `LEN`, followed by every byte
+of the SINT `DATA` array. A standard STRING occupies 88 bytes, including
+82 DATA bytes and two alignment bytes. Custom strings use their declared
+DATA capacity, rounded up to a four-byte boundary after LEN. Length counts
+destination elements, so a copy of two standard strings requests 176 bytes.
+[Rockwell string configuration and member types](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=90).
+
+For example, a SINT source carrying `[3, 0, 0, 0, 65, 66, 67]` copied into
+a whole STRING with Length 1 sets `LEN` to 3 and writes `ABC` to its first
+three DATA bytes. The shorter source span preserves the later DATA bytes.
+Copies from a whole string include the backing bytes beyond LEN, and source
+padding supplies unknown bytes. A raw copy preserves the LEN bytes it receives.
+String operations check that value against their existing capacity rules.
+
+This profile covers standalone strings and elements of top-level string arrays
+in ladder routines outside AOIs. Direct LEN and DATA operands use their own
+logical bounds. Copies between matching string types use
+[logical record selection](aggregate-copies.md).
+
 ## Operand selection
 
 Numeric COP/CPS preflight validates declared types, reference shapes, destination

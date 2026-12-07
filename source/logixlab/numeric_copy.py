@@ -152,26 +152,37 @@ def location(memory,ref,scope,*,writable=False):
     return key,parts,dtype,candidate
 
 
-def record_fields(project, dtype, layouts, depth):
+def record_fields(project, dtype, layouts, depth, *, string_operand=False):
     if dtype in FORMATS:
         return dtype
+    if dtype.upper() == 'STRING' and string_operand:
+        end = 4 + project.string_capacity(dtype)
+        size = end + (-end % 4)
+        return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
     if not depth or dtype.upper() in project.aois:
         return
     name = dtype.lower()
-    cache_key = name, depth
+    cache_key = name, depth, string_operand
     if cache_key in layouts:
         return layouts[cache_key]
     schema = project.udts.get(name)
-    if (schema is None or schema.get('Class', 'User') != 'User'
-            or schema.get('Family', 'NoFamily') != 'NoFamily'
-            or project.string_capacity(dtype) is not None):
+    if schema is None or schema.get('Class', 'User') != 'User':
+        return
+    members = schema.findall('./Members/Member')
+    family = schema.get('Family', 'NoFamily')
+    if project.string_capacity(dtype) is not None:
+        if (not string_operand or family not in ('NoFamily', 'String', 'StringFamily')
+                or [member.get('Name') for member in members] != ['LEN', 'DATA']
+                or dimensions(members[0].get('Dimension', '0'))):
+            return
+    elif family != 'NoFamily':
         return
 
     fields = {}
     offset = 0
     alignment = 4
     padded = False
-    for member in schema.findall('./Members/Member'):
+    for member in members:
         field = member.get('Name', '')
         extent = dimensions(member.get('Dimension', '0'))
         if (not field or field in fields or member.get('Hidden', 'false').lower() != 'false'
@@ -203,10 +214,11 @@ def record_fields(project, dtype, layouts, depth):
         return layout
 
 
-def base_record_fields(memory, key):
+def base_record_fields(memory, key, *, operand_type=None):
     tag = memory.project.tags.get(key)
     if tag is not None and tag.tag_class == 'Standard':
-        layout = record_fields(memory.project, tag.dtype, {}, 8)
+        # String byte layouts require a whole string operand.
+        layout = record_fields(memory.project, tag.dtype, {}, 8, string_operand=operand_type == tag.dtype.upper())
         if isinstance(layout, RecordLayout):
             return layout
 
@@ -214,8 +226,8 @@ def base_record_fields(memory, key):
 def operand_size(memory, key, dtype, *, records=False):
     if dtype in SIZES:
         return SIZES[dtype]
-    if records and (layout := base_record_fields(memory, key)) is not None:
-        if memory.project.tags[key].dtype != dtype:
+    if records and (layout := base_record_fields(memory, key, operand_type=dtype)) is not None:
+        if memory.project.tags[key].dtype.upper() != dtype:
             layout = record_fields(memory.project, dtype, {}, 8)
         if isinstance(layout, RecordLayout):
             return layout.size
@@ -260,7 +272,7 @@ def record_slots(value, schema, start, path=(), offset=0):
 def record_window(memory, key, parts, dtype, length):
     if dtype in FORMATS and not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key)
+    layout = base_record_fields(memory, key, operand_type=dtype)
     if layout is None:
         return
 
@@ -504,6 +516,7 @@ def description(project):
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
+                string_operands='Whole top-level STRING and explicit custom LEN/DATA strings use DINT LEN, complete SINT DATA storage and four-byte alignment in ladder byte copies',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',
                 udt_base_record='Ladder DINT, UDINT and REAL members in explicit 32-bit-only records use their declared byte images through the base-tag boundary',
                 dint_base_record='Ladder DINT operands in explicit DINT-only UDTs follow member declaration order and row-major record order to the source or destination base-tag boundary',

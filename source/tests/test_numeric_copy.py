@@ -128,6 +128,76 @@ class NumericCopyTests(unittest.TestCase):
         engine.step()
         self.assertEqual(engine.memory.read('Packets'), before)
 
+    @staticmethod
+    def string_packets(root):
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        texts = E.SubElement(tags, 'Tag', Name='Texts', TagType='Base', DataType='STRING', Dimensions='3')
+        E.SubElement(E.SubElement(texts, 'Data', Format='Decorated'), 'Array', DataType='STRING', Dimensions='3')
+        E.SubElement(tags, 'Tag', Name='TextAlias', TagType='Alias', AliasFor='Texts')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType',
+                              Name='FiveChars', Class='User', Family='StringFamily')
+        members = E.SubElement(schema, 'Members')
+        E.SubElement(members, 'Member', Name='LEN', DataType='DINT', Dimension='0')
+        E.SubElement(members, 'Member', Name='DATA', DataType='SINT', Dimension='5')
+        compact = E.SubElement(tags, 'Tag', Name='Compact', TagType='Base', DataType='FiveChars')
+        data = E.SubElement(compact, 'Data', Format='Decorated')
+        value = E.SubElement(data, 'Structure', DataType='FiveChars')
+        E.SubElement(value, 'DataValueMember', Name='LEN', DataType='DINT', Value='0')
+        chars = E.SubElement(value, 'ArrayMember', Name='DATA', DataType='SINT', Dimensions='5')
+        for index in range(5):
+            E.SubElement(chars, 'Element', Index=f'[{index}]', Value='77')
+
+    def test_ladder_default_string_array_uses_88_byte_stride_and_copies_inactive_data(self):
+        def image(length, text, inactive):
+            return struct.pack('<i', length) + text.ljust(82, bytes([inactive])) + b'\x11\x22'
+
+        first = image(3, b'ABC', 90)
+        second = image(2, b'Hi!', 200)
+        payload = list(struct.unpack('<176b', first + second))
+        engine = self.checked(['CPS(Src[0],TextAlias[0],2);', 'COP(Texts[1],Dst[0],88);'],
+                              source_type='SINT', source=payload, source_dims=(176,),
+                              dest_type='SINT', dest=[99] * 89, dest_dims=(89,), mutate=self.string_packets)
+        memory = engine.memory
+        memory.write('Texts[2]', 'guard')
+        engine.step()
+        self.assertEqual([memory.string(f'Texts[{i}]') for i in range(3)], ['ABC', 'Hi', 'guard'])
+        self.assertEqual(memory.read('Texts[0].DATA[81]'), 90)
+        self.assertEqual(memory.read('Texts[1].DATA[81]'), -56)
+        self.assertEqual(memory.read('Dst'), [*payload[88:174], None, None, 99])
+
+    def test_ladder_copy_to_and_from_custom_string_matches_lengths_and_backing_storage(self):
+        calls = ['CPS(Texts[0],Compact,1);', 'COP(Compact,Dst[0],100);']
+        engine = self.checked(calls, dest_type='SINT', dest=[99] * 13, dest_dims=(13,),
+                              mutate=self.string_packets)
+        memory = engine.memory
+        memory.write('Texts[0]', 'ABCxyz')
+        memory.write('Texts[0].LEN', 3)
+        engine.step()
+        self.assertEqual(memory.string('Compact'), 'ABC')
+        self.assertEqual(memory.read('Compact.DATA'), [65, 66, 67, 120, 121])
+        self.assertEqual(memory.read('Dst'), [3, 0, 0, 0, 65, 66, 67, 120, 121, None, None, None, 99])
+        memory.write('Texts[0].LEN', 6)
+        engine.step()
+        self.assertEqual(memory.read('Compact.LEN'), 6)
+        with self.assertRaisesRegex(ModelError, 'exceeds DATA capacity'):
+            memory.string('Compact')
+        self.assertTrue(self.engine(calls, mutate=self.string_packets, st=True).blockers)
+
+    def test_ladder_partial_string_len_patch_requires_known_old_bytes(self):
+        engine = self.checked(['MOV(41,SpeedCommand);', 'COP(Src[0],Compact,1);'],
+                              source_type='SINT', source=[3], source_dims=(1,), mutate=self.string_packets)
+        memory = engine.memory
+        memory.values['compact']['LEN'] = None
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'Partial numeric-copy destination'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('Compact.LEN', 0)
+        engine.step()
+        self.assertEqual(memory.string('Compact'), 'MMM')
+        self.assertEqual(memory.read('Compact.DATA'), [77] * 5)
+
     def test_real_dint_bit_patterns_are_reinterpreted_in_both_languages(self):
         for instruction in ('COP','CPS'):
             for st in (False,True):
