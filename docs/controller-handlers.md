@@ -732,6 +732,10 @@ Prescan continues without invoking a user fault handler. A reached unknown
 subscript rolls back a normal scan. False and true runtime scans still use
 the recovery above for out-of-bounds subscripts.
 
+A DTR reached in an authored ladder AOI Prescan routine skips the rest of
+that invocation when it cannot resolve an omitted index. The instruction
+has made no reference write, and earlier AOI initialization survives.
+
 [Rockwell FBC reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/special-instructions/file-bit-comparison--fbc-.html)
 [Rockwell DDT reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/special-instructions/diagnostic-detect--ddt-.html)
 [Rockwell DTR reference](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/special-instructions/data-transition--dtr-.html)

@@ -2799,6 +2799,44 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(memory.read('SpeedCommand'), 61)
                 self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
 
+    def test_dtr_skips_omitted_array_indices_during_authored_prescan(self):
+        for instruction, samples in (
+            ('DTR(Samples[Selectors[Index]],255,Samples[0])', [13, 13]),
+            ('DTR(Samples[0],Samples[Selectors[Index]],Samples[1])', [89, 9]),
+            ('DTR(Samples[0],255,Samples[Selectors[Index]])', [89, 89]),
+            ('DTR(Samples[Selectors[Index]],0,Samples[0])', [0, 13]),
+        ):
+            for powered in (False, True):
+                with self.subTest(instruction=instruction, powered=powered):
+                    self.setUp()
+                    rung = instruction if powered else 'AFI()' + instruction
+                    engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+                        root, rung, separate_tail=True))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    self.assertEqual(memory.read('LabValues'), [89, 13])
+                    self.assertEqual(memory.read('SpeedCommand'), engine.project.initial['speedcommand'])
+                    self.assertFalse(memory.read('FaultWitness'))
+                    self.assertIsNone(engine.last_cleared_program_fault)
+
+                    memory.write('LabSelectors[1]', 1)
+                    engine.enter_run()
+                    self.assertEqual(memory.read('LabValues'), samples)
+                    self.assertEqual(memory.read('SpeedCommand'), 61)
+                    self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_authored_prescan_dtr_still_needs_a_required_source_at_a_known_address(self):
+        for prefix in ('', 'AFI()'):
+            with self.subTest(prefix=prefix):
+                self.setUp()
+                instruction = prefix + 'DTR(Selectors[Index],255,Samples[1])'
+                engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(
+                    root, instruction, separate_tail=True))
+                self.assertEqual(len(engine.blockers), 1)
+                self.assertRegex(engine.blockers[0], r'Prescan rolled back:.*Unknown.*Selectors\[Index\]')
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+                self.assertEqual(engine.prescan_count, 0)
+
     def test_authored_prescan_mvm_still_needs_a_required_mask_at_a_known_address(self):
         instruction = 'MVM(42,Selectors[Index],Samples[1])'
         engine = self.engine(mutate=lambda root: omitted_authored_prescan_instruction_fixture(root, instruction))

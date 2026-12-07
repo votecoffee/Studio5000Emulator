@@ -32,6 +32,11 @@ prescan continues. Earlier ladder logic can supply a missing index. Every
 reached normal call still requires all three addresses, including on a false
 rung. A later prescan with valid indices primes the selected reference normally.
 
+In an authored ladder AOI Prescan routine, a reached omitted index skips
+the rest of that AOI invocation on either rung state. Earlier initialization
+writes survive and DTR leaves its reference intact. If comparison or masking
+requires a value omitted at a resolved address, prescan still rolls back.
+
 A disabled MCR body still calls DTR with false power, so its reference refresh
 still occurs. Skipping the instruction with JMP or an uncalled subroutine has
 different behavior: normal execution never reaches that site. Existing lexical

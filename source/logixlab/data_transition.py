@@ -74,6 +74,7 @@ def description():
                 true_scan='Changed comparison energizes rung-out and replaces reference with masked source',
                 false_scan='Replace reference with masked source; rung-out remains false',
                 prescan='Replace reference with masked source when all operand addresses resolve. Skip the write for an omitted or out-of-bounds subscript.',
+                aoi_prescan='A reached omitted operand index preserves the reference and skips the rest of the authored ladder AOI invocation.',
                 unknowns='After address validation, a known zero source or mask determines the masked source even if the other value was omitted. Full masks can copy an omitted source on false/prescan or compare the same omitted DINT on true. Required unknown values still fault.',
                 array_recovery='A cleared Type 4 Code 20 during a whole-project scan skips the reference write',
                 native_runtime_parity=False,
