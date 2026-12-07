@@ -2376,6 +2376,54 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(memory.read('RecordEcho.Quality.Value'), 2.5)
         self.assertEqual(memory.read('Program:MainProgram.RecordInbox.Quality.Value'), 2.5)
 
+    def test_complete_record_bool_arrays_use_packed_word_alignment(self):
+        for length, words in ((32, 6), (33, 8), (64, 8)):
+            with self.subTest(length=length):
+                def configure(root):
+                    member = root.find('.//DataType[@Name="MessageFlagRecord"]/Members/Member[@Name="Flags"]')
+                    member.set('Dimension', str(length))
+                    for name in ('FlagRecordSource', 'FlagRecordReply'):
+                        values = root.find(f'.//Tag[@Name="{name}"]//ArrayMember[@Name="Flags"]')
+                        values.set('Dimensions', str(length))
+                        del values[length:]
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('SendFlagRecord', True)
+                engine.step()
+                self.assert_flags(engine, 'FlagRecordControl', EW=True, REQ_LEN=words)
+                engine.step()
+                engine.step()
+                reply = memory.read('FlagRecordReply')
+                self.assertEqual((reply['Batch'], reply['Marker']), (-7, 95))
+                self.assertEqual([i for i, flag in enumerate(reply['Flags']) if flag],
+                                 [i for i in (0, 31, 32, 63) if i < length])
+                self.assertEqual(reply['Flags'], memory.read('FlagRecordSource.Flags'))
+                self.assert_flags(engine, 'FlagRecordControl', DN=True, ER=False, DN_LEN=words)
+                self.assertIsNone(Catalog(engine.project).for_type('MessageFlagRecord'))
+
+    def test_omitted_or_readonly_bool_array_preserves_complete_record(self):
+        for case, error in (('omitted', 0x03), ('read_only', 0x0F)):
+            with self.subTest(case=case):
+                def configure(root):
+                    if case == 'omitted':
+                        values = root.find('.//Tag[@Name="FlagRecordSource"]//ArrayMember[@Name="Flags"]')
+                        values.remove(values.find('Element[@Index="[32]"]'))
+                    else:
+                        member = root.find('.//DataType[@Name="MessageFlagRecord"]/Members/Member[@Name="Flags"]')
+                        member.set('ExternalAccess', 'Read Only')
+
+                engine = self.engine(configure)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                saved = copy.deepcopy(memory.read('FlagRecordReply'))
+                memory.write('SendFlagRecord', True)
+                for _ in range(3):
+                    engine.step()
+                self.assertEqual(memory.read('FlagRecordReply'), saved)
+                self.assert_flags(engine, 'FlagRecordControl', DN=False, ER=True, ERR=error, REQ_LEN=8, DN_LEN=0)
+
     def test_complete_record_string_members_preserve_capacity_bytes_and_modeled_alignment(self):
         def configure(root):
             types = root.find('Controller/DataTypes')

@@ -79,6 +79,7 @@ class RecordCatalog:
     """Calculate aligned record sizes and leaf paths for in-process storage."""
 
     atom_codes = {}
+    pack_bool_arrays = True
 
     def __init__(self, project, atom_sizes, *, atom_alignments=None):
         self.project = project
@@ -154,7 +155,13 @@ class RecordCatalog:
                 raise ModelError('Wire member arrays require one dimension of 1..4096')
             count = dims[0] if dims else 1
             dtype = node.get('DataType', '')
-            if dtype.upper() in self.atom_sizes:
+            packed = self.pack_bool_arrays and bool(dims) and dtype.upper() == 'BOOL'
+            if packed:
+                dtype = 'BOOL'
+                code = None
+                size = 0
+                member_alignment = 4
+            elif dtype.upper() in self.atom_sizes:
                 dtype = dtype.upper()
                 code = self.atom_codes.get(dtype)
                 size = self.atom_sizes[dtype]
@@ -165,9 +172,10 @@ class RecordCatalog:
                 member_alignment = nested.alignment
                 depth = max(depth, 1 + nested.depth)
                 if depth > MAX_DEPTH: raise ModelError('Wire UDT nesting exceeds eight levels')
-            if dims: member_alignment = max(4, member_alignment)
+            if dims:
+                member_alignment = max(4, member_alignment)
             alignment = max(alignment, member_alignment); offset = aligned(offset, member_alignment)
-            occupied = aligned(size * count, member_alignment) if dims else size
+            occupied = aligned((count + 7) // 8 if packed else size * count, member_alignment) if dims else size
             if offset + occupied > MAX_BYTES: raise ModelError('Wire UDT exceeds 32768 bytes')
             members.append(Member(member_name, dtype, count, bool(dims), offset, code, size, hidden=is_host))
             offset += occupied
@@ -196,6 +204,11 @@ class RecordCatalog:
         for member in template.members:
             if member.hidden: continue
             member_ref = ref + '.' + member.name
+            if self.pack_bool_arrays and member.dtype == 'BOOL' and member.array:
+                start = base + member.offset
+                for index in range(member.count):
+                    yield start + index // 8, member.dtype, f'{member_ref}[{index}]', index % 8
+                continue
             nested = self.for_type(member.dtype) if member.dtype not in self.atom_sizes and member.bit is None else None
             size = member.element_size
             for index in range(member.count):
@@ -209,6 +222,7 @@ class RecordCatalog:
 
 class Catalog(RecordCatalog):
     atom_codes = {dtype: code for dtype, (code, _) in ATOMS.items()}
+    pack_bool_arrays = False
 
     def __init__(self, project):
         super().__init__(project, {dtype: struct.calcsize('<' + fmt) for dtype, (_, fmt) in ATOMS.items()})

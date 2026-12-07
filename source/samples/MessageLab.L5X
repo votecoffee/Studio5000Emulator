@@ -53,6 +53,13 @@
           <Member Name="Details" DataType="MessageTextFields" Dimension="0" />
         </Members>
       </DataType>
+      <DataType Name="MessageFlagRecord" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Batch" DataType="SINT" Dimension="0" />
+          <Member Name="Flags" DataType="BOOL" Dimension="64" />
+          <Member Name="Marker" DataType="INT" Dimension="0" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules>
       <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1">
@@ -300,6 +307,58 @@
       <Tag Name="LabelledRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
         <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="LabelledRecordSource" RemoteElement="LabelledRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
       </Tag>
+      <Tag Name="SendFlagRecord" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="FlagRecordSource" DataType="MessageFlagRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageFlagRecord">
+          <DataValueMember Name="Batch" DataType="SINT" Value="-7" />
+          <ArrayMember Name="Flags" DataType="BOOL" Dimensions="64">
+            <Element Index="[0]" Value="1" /> <Element Index="[1]" Value="0" /> <Element Index="[2]" Value="0" /> <Element Index="[3]" Value="0" />
+            <Element Index="[4]" Value="0" /> <Element Index="[5]" Value="0" /> <Element Index="[6]" Value="0" /> <Element Index="[7]" Value="0" />
+            <Element Index="[8]" Value="0" /> <Element Index="[9]" Value="0" /> <Element Index="[10]" Value="0" /> <Element Index="[11]" Value="0" />
+            <Element Index="[12]" Value="0" /> <Element Index="[13]" Value="0" /> <Element Index="[14]" Value="0" /> <Element Index="[15]" Value="0" />
+            <Element Index="[16]" Value="0" /> <Element Index="[17]" Value="0" /> <Element Index="[18]" Value="0" /> <Element Index="[19]" Value="0" />
+            <Element Index="[20]" Value="0" /> <Element Index="[21]" Value="0" /> <Element Index="[22]" Value="0" /> <Element Index="[23]" Value="0" />
+            <Element Index="[24]" Value="0" /> <Element Index="[25]" Value="0" /> <Element Index="[26]" Value="0" /> <Element Index="[27]" Value="0" />
+            <Element Index="[28]" Value="0" /> <Element Index="[29]" Value="0" /> <Element Index="[30]" Value="0" /> <Element Index="[31]" Value="1" />
+            <Element Index="[32]" Value="1" /> <Element Index="[33]" Value="0" /> <Element Index="[34]" Value="0" /> <Element Index="[35]" Value="0" />
+            <Element Index="[36]" Value="0" /> <Element Index="[37]" Value="0" /> <Element Index="[38]" Value="0" /> <Element Index="[39]" Value="0" />
+            <Element Index="[40]" Value="0" /> <Element Index="[41]" Value="0" /> <Element Index="[42]" Value="0" /> <Element Index="[43]" Value="0" />
+            <Element Index="[44]" Value="0" /> <Element Index="[45]" Value="0" /> <Element Index="[46]" Value="0" /> <Element Index="[47]" Value="0" />
+            <Element Index="[48]" Value="0" /> <Element Index="[49]" Value="0" /> <Element Index="[50]" Value="0" /> <Element Index="[51]" Value="0" />
+            <Element Index="[52]" Value="0" /> <Element Index="[53]" Value="0" /> <Element Index="[54]" Value="0" /> <Element Index="[55]" Value="0" />
+            <Element Index="[56]" Value="0" /> <Element Index="[57]" Value="0" /> <Element Index="[58]" Value="0" /> <Element Index="[59]" Value="0" />
+            <Element Index="[60]" Value="0" /> <Element Index="[61]" Value="0" /> <Element Index="[62]" Value="0" /> <Element Index="[63]" Value="1" />
+          </ArrayMember>
+          <DataValueMember Name="Marker" DataType="INT" Value="95" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="FlagRecordReply" DataType="MessageFlagRecord" TagType="Base">
+        <Data Format="Decorated"><Structure DataType="MessageFlagRecord">
+          <DataValueMember Name="Batch" DataType="SINT" Value="0" />
+          <ArrayMember Name="Flags" DataType="BOOL" Dimensions="64">
+            <Element Index="[0]" Value="0" /> <Element Index="[1]" Value="0" /> <Element Index="[2]" Value="0" /> <Element Index="[3]" Value="0" />
+            <Element Index="[4]" Value="0" /> <Element Index="[5]" Value="0" /> <Element Index="[6]" Value="0" /> <Element Index="[7]" Value="0" />
+            <Element Index="[8]" Value="0" /> <Element Index="[9]" Value="0" /> <Element Index="[10]" Value="0" /> <Element Index="[11]" Value="0" />
+            <Element Index="[12]" Value="0" /> <Element Index="[13]" Value="0" /> <Element Index="[14]" Value="0" /> <Element Index="[15]" Value="0" />
+            <Element Index="[16]" Value="0" /> <Element Index="[17]" Value="0" /> <Element Index="[18]" Value="0" /> <Element Index="[19]" Value="0" />
+            <Element Index="[20]" Value="0" /> <Element Index="[21]" Value="0" /> <Element Index="[22]" Value="0" /> <Element Index="[23]" Value="0" />
+            <Element Index="[24]" Value="0" /> <Element Index="[25]" Value="0" /> <Element Index="[26]" Value="0" /> <Element Index="[27]" Value="0" />
+            <Element Index="[28]" Value="0" /> <Element Index="[29]" Value="0" /> <Element Index="[30]" Value="0" /> <Element Index="[31]" Value="0" />
+            <Element Index="[32]" Value="0" /> <Element Index="[33]" Value="0" /> <Element Index="[34]" Value="0" /> <Element Index="[35]" Value="0" />
+            <Element Index="[36]" Value="0" /> <Element Index="[37]" Value="0" /> <Element Index="[38]" Value="0" /> <Element Index="[39]" Value="0" />
+            <Element Index="[40]" Value="0" /> <Element Index="[41]" Value="0" /> <Element Index="[42]" Value="0" /> <Element Index="[43]" Value="0" />
+            <Element Index="[44]" Value="0" /> <Element Index="[45]" Value="0" /> <Element Index="[46]" Value="0" /> <Element Index="[47]" Value="0" />
+            <Element Index="[48]" Value="0" /> <Element Index="[49]" Value="0" /> <Element Index="[50]" Value="0" /> <Element Index="[51]" Value="0" />
+            <Element Index="[52]" Value="0" /> <Element Index="[53]" Value="0" /> <Element Index="[54]" Value="0" /> <Element Index="[55]" Value="0" />
+            <Element Index="[56]" Value="0" /> <Element Index="[57]" Value="0" /> <Element Index="[58]" Value="0" /> <Element Index="[59]" Value="0" />
+            <Element Index="[60]" Value="0" /> <Element Index="[61]" Value="0" /> <Element Index="[62]" Value="0" /> <Element Index="[63]" Value="0" />
+          </ArrayMember>
+          <DataValueMember Name="Marker" DataType="INT" Value="0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="FlagRecordControl" DataType="MESSAGE" TagType="Base" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Write" LocalElement="FlagRecordSource" RemoteElement="FlagRecordReply" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0" /></Data>
+      </Tag>
       <Tag Name="SendGridRead" DataType="BOOL" TagType="Base"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="GridReadback" DataType="DINT" TagType="Base" Dimensions="2,3">
         <Data Format="Decorated"><Array DataType="DINT" Dimensions="2,3">
@@ -482,6 +541,7 @@
               <Rung Number="39" Type="N"><Text>XIC(SendTimeData)MSG(DurationWriteControl);</Text></Rung>
               <Rung Number="40" Type="N"><Text>XIC(SendTimedRecord)MSG(TimedRecordControl);</Text></Rung>
               <Rung Number="41" Type="N"><Text>XIC(SendLabelledRecord)MSG(LabelledRecordControl);</Text></Rung>
+              <Rung Number="42" Type="N"><Text>XIC(SendFlagRecord)MSG(FlagRecordControl);</Text></Rung>
             </RLLContent>
           </Routine>
         </Routines>
