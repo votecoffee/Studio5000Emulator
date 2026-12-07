@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from .windows_network import windows_interface
+from .ethernet_counters import CounterSnapshot
 from .ethernet_link import LinkSnapshot, linux_link
 from .tcpip_configuration import TcpIpConfiguration, linux_tcpip_configuration
 from .linux_network import linux_ipv4_addresses
@@ -157,6 +158,7 @@ class NetworkBinding:
     address: str
     interface: InterfaceSnapshot | None = None
     hostname: bytes | None = None
+    counters: CounterSnapshot | None = None
 
 
 def tcpip_class_attributes():

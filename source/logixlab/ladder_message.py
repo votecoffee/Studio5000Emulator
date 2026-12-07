@@ -5,6 +5,7 @@ import struct
 from dataclasses import dataclass, replace
 
 from . import software_clock, time_sync, wall_clock
+from .ethernet_counters import COUNTER_ATTRIBUTE_IDS
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
 from .identity import Identity, identity_class_attributes
 from .integer_math import CONTROLLERS
@@ -44,7 +45,8 @@ GENERIC_SINGLE_ATTRIBUTES = {
 NETWORK_SINGLE_ATTRIBUTES = {
     PORT_CLASS_ID: {instance: frozenset(port_attributes(instance)) for instance in (0, 1, 2)},
     TCPIP_CLASS_ID: {0: frozenset(tcpip_class_attributes()), 1: TCPIP_INTERFACE_ATTRIBUTES | {6}},
-    ETHERNET_LINK_CLASS_ID: {0: frozenset(ethernet_link_class_attributes()), 1: ETHERNET_LINK_ATTRIBUTES},
+    ETHERNET_LINK_CLASS_ID: {0: frozenset(ethernet_link_class_attributes()),
+                             1: ETHERNET_LINK_ATTRIBUTES | COUNTER_ATTRIBUTE_IDS},
 }
 GENERIC_BUFFER_TYPES = frozenset(('SINT', 'INT', 'DINT'))
 MAX_ATTRIBUTE_LIST = 32
@@ -995,6 +997,9 @@ def _generic_reply(engine, request, numbers, status_word):
         else:
             binding = engine.network_binding() if engine.network_binding else None
             values = ethernet_link_attributes(binding.interface if binding else None)
+            requested = numbers if request.service == 0x03 else (request.attribute,)
+            if binding and binding.counters and COUNTER_ATTRIBUTE_IDS.intersection(requested):
+                values.update(binding.counters.attributes())
             if (request.service == 0x0E and request.attribute in ETHERNET_LINK_ATTRIBUTES
                     and request.attribute not in values):
                 raise TransferError(0x0C)

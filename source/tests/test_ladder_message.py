@@ -10,6 +10,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
+from logixlab.ethernet_counters import CounterSnapshot
 from test_program_faults import add_fault_dint_array
 from logixlab.network_objects import InterfaceSnapshot, NetworkBinding, cip_string
 from logixlab.runtime import Engine
@@ -1362,7 +1363,7 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(bytes(reply[1:1 + len(expected)]), expected)
         self.assertEqual((reply[0], reply[1 + len(expected)]), (-9, None))
 
-    def test_generic_ethernet_link_list_reports_label_and_omits_driver_counters(self):
+    def test_generic_ethernet_link_list_reports_label_and_missing_driver_counters(self):
         def configure(root):
             control = root.find('.//Tag[@Name="IdentityListControl"]//MessageParameters')
             control.set('ObjectType', '16#F6')
@@ -1384,6 +1385,35 @@ class MessageTests(unittest.TestCase):
         reply = engine.memory.read('LinkReply')
         self.assertEqual(bytes(reply[1:1 + len(expected)]), expected)
         self.assertEqual((reply[0], reply[1 + len(expected)]), (-9, None))
+
+    def test_generic_ethernet_link_list_returns_both_published_counter_structures(self):
+        def configure(root):
+            control = root.find('.//Tag[@Name="IdentityListControl"]//MessageParameters')
+            control.attrib.update(ObjectType='16#F6', DestinationTag='CounterReply[1]')
+            request = root.find('.//Tag[@Name="IdentityListRequest"]//Array')
+            request.find('Element[@Index="[2]"]').set('Value', '5')
+            tags = root.find('./Controller/Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='CounterReply', TagType='Base',
+                                DataType='SINT', Dimensions='104')
+            saved = ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'Array',
+                                  DataType='SINT', Dimensions='104')
+            for index in (0, 103):
+                ET.SubElement(saved, 'Element', Index=f'[{index}]', Value='-9')
+
+        interface = InterfaceSnapshot('192.0.2.10', '255.255.255.0', name='eth0')
+        counters = CounterSnapshot(((1 << 32) + 9,) + (None,) * 10, tuple(range(12)))
+        binding = NetworkBinding(interface.address, interface, counters=counters)
+        engine = self.engine(configure, network_binding=lambda: binding)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SendIdentityList', True)
+        for _ in range(3):
+            engine.step()
+        expected = (struct.pack('<3H', 2, 4, 0) + struct.pack('<11I', 9, *([0] * 10))
+                    + struct.pack('<2H', 5, 0) + struct.pack('<12I', *range(12)))
+        reply = engine.memory.read('CounterReply')
+        self.assertEqual((reply[0], reply[-1]), (-9, -9))
+        self.assertEqual(bytes(value & 255 for value in reply[1:-1]), expected)
+        self.assert_flags(engine, 'IdentityListControl', DN=True, ER=False, DN_LEN=102)
 
     def test_generic_ethernet_link_class_inventory_remains_available_offline(self):
         def configure(root):

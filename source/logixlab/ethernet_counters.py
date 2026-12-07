@@ -24,6 +24,7 @@ MEDIA_NAMES = ('AlignmentErrors', 'FCSErrors', 'SingleCollisions', 'MultipleColl
                'FrameTooLongs', 'MACReceiveErrors')
 MAX_STATS = 4096
 CACHE_SECONDS = 1.0
+COUNTER_ATTRIBUTE_IDS = frozenset((4, 5))
 
 
 @dataclass(frozen=True)
@@ -137,8 +138,7 @@ class CounterCache:
     """Endpoint-owned; API descriptions and protocol reads share one snapshot."""
     def __init__(self):
         self.lock = threading.RLock()
-        self.name = None
-        self.snapshot = None
+        self._published = (None, None)
         self.queried = False
         self.updated = 0.0
         self.captured_at = None
@@ -146,20 +146,27 @@ class CounterCache:
     def read(self, name):
         with self.lock:
             now = time.monotonic()
-            if not self.queried or name != self.name or not 0 <= now-self.updated < CACHE_SECONDS:
-                self.name = name
-                self.snapshot = linux_counters(name)
+            sampled_name, snapshot = self._published
+            if not self.queried or name != sampled_name or not 0 <= now-self.updated < CACHE_SECONDS:
+                snapshot = linux_counters(name)
+                self._published = (name, snapshot)
                 self.queried = True
                 self.updated = time.monotonic()
-                self.captured_at = time.time() if self.snapshot is not None else None
-            return self.snapshot.attributes() if self.snapshot is not None else {}
+                self.captured_at = time.time() if snapshot is not None else None
+            return snapshot.attributes() if snapshot is not None else {}
+
+    def published_snapshot(self, name):
+        """Read the last completed sample without waiting on the driver."""
+        sampled_name, snapshot = self._published
+        return snapshot if sampled_name == name else None
 
     def description(self):
         with self.lock:
+            name, snapshot = self._published
             age = time.monotonic()-self.updated if self.queried else None
-            return {'queried': self.queried, 'available': self.snapshot is not None,
-                    'interface': self.name, 'captured_at': self.captured_at,
+            return {'queried': self.queried, 'available': snapshot is not None,
+                    'interface': name, 'captured_at': self.captured_at,
                     'age_seconds': age if age is not None and age >= 0 else None,
                     'stale': self.queried and not 0 <= age < CACHE_SECONDS,
                     'cache_seconds': CACHE_SECONDS, 'get_and_clear_authorized': False,
-                    'snapshot': self.snapshot.description() if self.snapshot is not None else None}
+                    'snapshot': snapshot.description() if snapshot is not None else None}

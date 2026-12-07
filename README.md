@@ -1417,7 +1417,8 @@ records connection, tag-read, upload, download-preparation and online-edit attem
 using private ACD copies and reports.
 The Linux appliance also exposes a documented subset of
 [Ethernet diagnostic counters](docs/ethernet-counters.md) from its virtual NIC
-driver, with unavailable diagnostic fields identified in the API.
+driver. Ladder MSG can read the latest cached counters without querying the
+driver during a scan. The API identifies unavailable fields and sample age.
 Read-only [native inventory discovery](docs/native-inventory.md) now covers
 source-checked empty I/O, alarm and Add-On Instruction catalogs.
 [Data Logging and native policy diagnostics](docs/native-session-policy.md)

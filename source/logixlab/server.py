@@ -240,7 +240,7 @@ class Application:
 
     def _network_binding(self):
         endpoint = self.endpoint
-        return endpoint.network_binding if endpoint is not None and endpoint.enabled else None
+        return endpoint.scan_network_binding() if endpoint is not None and endpoint.enabled else None
 
     def connectivity(self,trace=False):
         return self.endpoint.state(trace) if self.endpoint else {'enabled':False,'address':'127.0.0.1:44818','bind_address':'127.0.0.1',

@@ -353,10 +353,16 @@ state and administration state when the endpoint captured those fields.
 The label is a length byte followed by ASCII characters. Readings come
 from the startup snapshot and refresh on endpoint restart.
 
+Attributes 4 and 5 read the cached [interface and media counters](ethernet-counters.md)
+when the endpoint has published a sample for its bound adapter. A completed
+MSG uses the latest published sample and performs no driver I/O. The replies
+occupy 44 and 48 bytes respectively. The API reports the sample age and which
+counter fields lack a provider.
+
 A missing modeled field on a single read reports ERR 16#000C and
-preserves the reply buffer. An unavailable field in a list reports
-per-entry status 16#0014 and a list status of 16#000A. Driver counters
-are outside the ladder snapshot. See the
+preserves the reply buffer. Missing counter samples report ERR 16#0014 on
+a single read. An unavailable field in a list reports per-entry status
+16#0014 and a list status of 16#000A. See the
 [Ethernet Link field layout](connectivity.md#port-and-tcpip-interface-metadata).
 
 ## CIP Generic Controller change detection

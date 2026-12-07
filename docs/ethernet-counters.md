@@ -47,11 +47,17 @@ not establish complete Ethernet/CIP conformance.
 
 ## Sampling and access
 
-Only reads requesting attribute `4` or `5` invoke the counter provider. One
-sample supplies the entire attribute list, including repeated fields. A
-one-second cache limits driver calls; the API describes the last sample, its
-age and whether it is stale without querying the driver again. Driver and sysfs
-reads are close in time but do not form an atomic hardware snapshot.
+The endpoint attempts an initial sample when it binds an interface with a
+physical MAC address. EtherNet/IP reads requesting attribute `4` or `5` can
+refresh it. A single sample supplies the entire attribute list, including
+repeated fields. A one-second cache limits driver calls. The API describes the
+last sample, its age and whether it is stale. Driver and sysfs reads are close
+in time but do not form an atomic hardware snapshot.
+
+[Ladder MSG](ladder-message.md#cip-generic-ethernet-link-object) uses the
+latest published sample for the bound interface when a request completes.
+It uses that sample until a later endpoint read refreshes it and performs
+no driver I/O during the scan. An unsuccessful refresh withdraws the sample.
 
 Wire counters use the low 32 bits of observed 64-bit values. Inconsistent samples,
 unsupported drivers and provider failures leave the attributes unavailable;

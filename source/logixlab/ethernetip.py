@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 from collections import Counter, deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from .model import ModelError,operations
 from .identity import Identity, controller_status_word, identity_class_attributes
 from .templates import Catalog, MAX_BYTES
@@ -2131,7 +2131,8 @@ class Router:
                     exact(data,0);return 0,b''.join(attributes[n] for n in (1,2,3))
             elif instance==1 and path.class_id==0xF6:
                 attributes={}
-                if service==0x4C and path.attribute in (4,5):
+                counter_fields=ethernet_counters.COUNTER_ATTRIBUTE_IDS
+                if service==0x4C and path.attribute in counter_fields:
                     exact(data,0)
                     raise CIPError(0x0F,'Clearing Ethernet diagnostics is not authorized')
                 if service==0x0E:exact(data,0)
@@ -2140,12 +2141,12 @@ class Router:
                     need(data,2);count=struct.unpack_from('<H',data)[0];exact(data,2+2*count)
                     if not 1<=count<=32:raise CIPError(3,'Attribute count must be 1..32')
                     selected=set(struct.unpack_from('<'+'H'*count,data,2))
-                if (ETHERNET_LINK_ATTRIBUTES | {4,5}).intersection(selected):
+                if (ETHERNET_LINK_ATTRIBUTES | counter_fields).intersection(selected):
                     snapshot=self.endpoint.capture_interface()
                     attributes=ethernet_link_attributes(snapshot)
-                    if snapshot is not None and {4,5}.intersection(selected):
+                    if snapshot is not None and counter_fields.intersection(selected):
                         attributes.update(self.endpoint.ethernet_counters.read(snapshot.name))
-                    if service==0x0E and path.attribute not in attributes and path.attribute not in (4,5):
+                    if service==0x0E and path.attribute not in attributes and path.attribute not in counter_fields:
                         raise CIPError(0x0C,'Ethernet link attribute is unavailable on this interface')
             elif instance==1:
                 if service==0x0E:exact(data,0)
@@ -2528,7 +2529,16 @@ class Endpoint:
             hostname = cip_string(socket.gethostname())
         except (OSError, ValueError):
             hostname = None
+        if snapshot is not None and snapshot.mac is not None:
+            self.ethernet_counters.read(snapshot.name)
         self.network_binding = NetworkBinding(self.bind_address, snapshot, hostname)
+
+    def scan_network_binding(self):
+        binding = self.network_binding
+        if binding is None or binding.interface is None:
+            return binding
+        counters = self.ethernet_counters.published_snapshot(binding.interface.name)
+        return replace(binding, counters=counters) if counters is not None else binding
 
     def flash_leds(self,seconds):
         # Identification is independent of application tag-write permission.

@@ -98,16 +98,58 @@ class EthernetCounterTests(unittest.TestCase):
              patch('logixlab.ethernet_counters.time.monotonic',return_value=10):
             self.assertFalse(cache.description()['queried'])
             self.assertEqual(cache.read('test0'),snapshot.attributes())
+            self.assertIs(cache.published_snapshot('test0'), snapshot)
+            self.assertIsNone(cache.published_snapshot('test1'))
             self.assertEqual(cache.read('test0'),snapshot.attributes());provider.assert_called_once_with('test0')
             cache.read('test1');self.assertEqual(provider.call_count,2)
         with patch('logixlab.ethernet_counters.linux_counters',return_value=None) as provider,\
              patch('logixlab.ethernet_counters.time.monotonic',return_value=11):
             self.assertEqual(cache.read('test1'),{})
             self.assertEqual(cache.read('test1'),{});provider.assert_called_once()
+            self.assertIsNone(cache.published_snapshot('test1'))
             self.assertFalse(cache.description()['available']);self.assertIsNone(cache.description()['captured_at'])
         with patch('logixlab.ethernet_counters.linux_counters',return_value=snapshot) as provider,\
              patch('logixlab.ethernet_counters.time.monotonic',return_value=5):
             cache.read('test1');provider.assert_called_once()  # A backwards clock cannot retain a cached sample.
+
+    def test_ladder_uses_published_counters_without_driver_reads_in_scan(self):
+        initial = e1000e_snapshot(stats(), 9)
+        updated = e1000e_snapshot(dict(stats(), rx_bytes=(1 << 32) + 123), 9)
+        interface = InterfaceSnapshot('127.0.0.1', '255.0.0.0', name='test0',
+                                      mac=b'\x02\x00\x00\x00\x00\x01')
+        with tempfile.TemporaryDirectory() as folder:
+            app = Application(folder)
+            try:
+                app.command('demo', {'sample': 'MessageLab'})
+                with patch('logixlab.ethernetip.interface_snapshot', return_value=(interface, None)), \
+                     patch('logixlab.ethernet_counters.linux_counters', return_value=initial) as provider:
+                    app.command('connectivity-start', {'port': 0})
+                    provider.assert_called_once_with('test0')
+
+                memory = app.engine.memory
+                memory.write('LinkReadControl.Attribute', 4)
+                memory.write('SendLinkRead', True)
+                with patch('logixlab.ethernet_counters.linux_counters',
+                           side_effect=AssertionError('Scan called the driver')):
+                    app.command('step', {'count': 3})
+                self.assertEqual(bytes(value & 255 for value in memory.read('LinkReply')[:44]), initial.attributes()[4])
+                self.assertEqual(memory.read('LinkReadControl.DN_LEN'), 44)
+
+                with patch('logixlab.ethernet_counters.linux_counters', return_value=updated) as provider, \
+                     patch('logixlab.ethernet_counters.CACHE_SECONDS', 0):
+                    reply = app.endpoint.router.handle(bytes.fromhex('0e0320f624013004'), Session())
+                    self.assertEqual(reply[4:], updated.attributes()[4])
+                    provider.assert_called_once_with('test0')
+
+                memory.write('SendLinkRead', False)
+                app.command('step', {'count': 1})
+                memory.write('SendLinkRead', True)
+                with patch('logixlab.ethernet_counters.linux_counters',
+                           side_effect=AssertionError('Scan called the driver')):
+                    app.command('step', {'count': 3})
+                self.assertEqual(bytes(value & 255 for value in memory.read('LinkReply')[:44]), updated.attributes()[4])
+            finally:
+                app.close()
 
     def test_router_batches_are_cached_and_clear_setters_or_bad_reads_never_touch_host_state(self):
         with tempfile.TemporaryDirectory() as folder:
