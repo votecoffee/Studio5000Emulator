@@ -192,6 +192,45 @@ class NumericCopyTests(unittest.TestCase):
         def alias(root):E.SubElement(root.find('./Controller/Tags'),'Tag',Name='AliasSrc',TagType='Alias',AliasFor='Src')
         e=self.checked(['COP(AliasSrc[0],Src[1],2);'],source=[1,2,3],mutate=alias);e.step();self.assertEqual(e.memory.read('Src'),[1,1,1])
 
+    def test_large_flat_overlap_preserves_forward_order_and_rolls_back(self):
+        count = 2051
+        seed = [100, -8, None, 23, 37]
+        destination = [999] * count
+
+        def configure(root):
+            tags = root.find('./Controller/Tags')
+            E.SubElement(tags, 'Tag', Name='AliasSrc', TagType='Alias', AliasFor='Src')
+            source = tags.find('Tag[@Name="Src"]/Data/Array')
+            source.remove(source.find('Element[@Index="[2]"]'))
+            tag(tags, 'FaultDivisor', 'DINT', 0)
+
+        engine = self.checked(
+            ['MOV(555,Src[7]);', 'CPS(AliasSrc[0],Src[5],Length);', 'CPT(SpeedCommand,1/FaultDivisor);'],
+            source=[100, -8, 0, 23, 37, *destination, -1], source_dims=(count + 6,), mutate=configure)
+        memory = engine.memory
+        memory.write('Length', count)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms, engine.scheduler_description()))
+        with self.assertRaises(ModelError):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms, engine.scheduler_description()), before)
+        self.assertEqual(engine.changes, [])
+
+        memory.write('FaultDivisor', 1)
+        filled = (seed * (count // len(seed) + 1))[:count]
+        changes = engine.step()
+        self.assertEqual(memory.read('Src'), [*seed, *filled, -1])
+        rows = [(row['tag'], row['before'], row['after']) for row in changes if row['tag'].startswith('Src[')]
+        self.assertEqual(rows, [(f'Src[{index}]', 999, value) for index, value in enumerate(filled, 5)])
+        self.assertEqual(engine.changes, changes[:2000])
+
+    def test_same_type_copy_between_flat_and_multidimensional_arrays(self):
+        engine = self.checked(['COP(Src[1],Dst[0,1],3);', 'CPS(Dst[0,1],Src[0],3);'],
+                              source=[0, 1, 2, 3], source_dims=(4,), dest_type='DINT',
+                              dest=[99] * 6, dest_dims=(2, 3), st=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('Dst'), [[99, 1, 2], [3, 99, 99]])
+        self.assertEqual(engine.memory.read('Src'), [1, 2, 3, 3])
+
     def test_multidimensional_arrays_copy_row_major_from_selected_offsets(self):
         e=self.checked(['COP(Src[0,1,0],Dst[0,1],3);'],source=[0,0,1065353216,1073741824,-1071644672,0,0,0],source_dims=(2,2,2),dest=[0]*6,dest_dims=(2,3));e.step()
         self.assertEqual(e.memory.read('Dst'),[[0,1,2],[-2.5,0,0]])

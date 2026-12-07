@@ -60,8 +60,13 @@ copies require the profile above.
 Uniform same-type copies preserve the model's sequential forward propagation:
 copying array[0] to array[1] over overlapping elements replicates the first
 element through the destination. Backward copies read later source elements
-in order. Both COP and CPS use this behavior. Mixed numeric regions encode and
-validate their destination images before committing writes.
+in order. Both COP and CPS use this behavior. For flat arrays of the same type,
+the emulator writes the span through the scan journal. If the destination
+starts inside the source span, the cells preceding the destination repeat
+through the copy. Aliases use their resolved array, and omitted cells retain
+their position in the sequence. A later scan fault restores the full span.
+Mixed numeric regions encode and validate their destination images before
+committing writes.
 
 COP and CPS execute inside one model instruction. This does not establish
 native task/I/O interruption behavior, remote-client synchronization or a

@@ -27,6 +27,12 @@ class NumericWindow(NamedTuple):
     dtype: str
     member_types: tuple[str, ...] = ()
 
+    def element_paths(self, count=None):
+        paths = self.paths if count is None else self.paths[:count]
+        if isinstance(paths, range):
+            return ([index] for index in paths)
+        return paths
+
     @property
     def byte_size(self):
         if self.member_types:
@@ -286,8 +292,8 @@ def plan(engine,op,scope,count,*,ladder=False):
     requested=count*SIZES[dt]
     base_tag = ladder and scope not in memory.frames
     limit = min(requested, MAX_BYTES + 1)
-    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag)
-    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag)
+    source = numeric_window(memory, op.args[0], scope, limit, base_tag=base_tag, compact=st == dt)
+    dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=base_tag, compact=st == dt)
     size = min(requested, source.byte_size, dest.byte_size)
     if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
     return source,dest,size
@@ -336,11 +342,26 @@ def execute(engine, specification):
 
     source_count = source.count_for_bytes(size)
     dest_count = dest.count_for_bytes(size)
-    source_paths = source.paths[:source_count]
-    dest_paths = dest.paths[:dest_count]
+    memory = engine.memory
+    if isinstance(source.paths, range) and isinstance(dest.paths, range):
+        start = source.paths.start
+        target = dest.paths.start
+        array = memory.values[source.key]
+        distance = target - start
+        if source.key == dest.key and 0 < distance < source_count:
+            # A forward overlap reads its own writes after this initial seed.
+            seed = array[start:target]
+            repeats, remainder = divmod(source_count, distance)
+            values = seed * repeats + seed[:remainder]
+        else:
+            values = array[start:start + source_count]
+        memory.store_numeric_window(dest.key, target, values)
+        return
+
+    source_paths = source.element_paths(source_count)
+    dest_paths = dest.element_paths(dest_count)
     source_types = source.member_types[:source_count]
     dest_types = dest.member_types[:dest_count]
-    memory = engine.memory
 
     if (source.dtype == dest.dtype
             and all(kind == source.dtype for kind in source_types)
@@ -369,7 +390,7 @@ def execute(engine, specification):
 def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
     writes = []
     offset = 0
-    for path, kind in zip(dest.paths, dest.member_types or repeat(dest.dtype)):
+    for path, kind in zip(dest.element_paths(), dest.member_types or repeat(dest.dtype)):
         if offset == len(raw):
             break
         width = SIZES[kind]
@@ -403,7 +424,7 @@ def write_effects(engine,op,scope):
     if spec is None:key,parts,_=memory.region(op.args[1],count,scope)
     else:
         _, dest, size = spec
-        key, parts = dest.key, dest.paths[:dest.count_for_bytes(size)]
+        key, parts = dest.key, dest.element_paths(dest.count_for_bytes(size))
     parse_length = block_literal if available(memory.project) else literal
     try:parse_length(op.args[2]);static=True
     except ValueError:static=False

@@ -1314,6 +1314,7 @@ values across widths and preserve REAL and LREAL
 bit patterns, including NaN payloads and infinities, across mixed-type copies
 and partial destination writes. One-dimensional copies locate the requested
 window directly, including when it starts near the end of a large array.
+Matching flat arrays use a journaled bulk copy that preserves overlap behavior.
 Choose **Byte copy lab** to inspect a packed
 packet and see an integer bit pattern produce infinity.
 
