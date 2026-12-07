@@ -142,15 +142,18 @@ class ClippedFillTests(unittest.TestCase):
             for i in range(6):E.SubElement(array, 'Element', Index=f'[{i//3},{i%3}]', Value=str(i))
         e = self.checked(['FLL(Source,Fills[0,2],100000);'], value=128, mutate=matrix); e.step(); self.assertEqual(e.memory.read('Fills'), [[0, 1, -128], [-128, -128, -128]])
 
-    def test_member_array_stops_before_sibling_and_alias_keeps_that_boundary(self):
+    def test_member_array_in_record_with_bool_keeps_logical_bounds_through_alias(self):
         def member(root):
             controller = root.find('Controller'); types = controller.find('DataTypes'); dtype = E.SubElement(types, 'DataType', Name='Packet', Family='NoFamily', Class='User'); members = E.SubElement(dtype, 'Members')
             E.SubElement(members, 'Member', Name='Values', DataType='SINT', Dimension='3'); E.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
+            E.SubElement(members, 'Member', Name='Ready', DataType='BOOL', Dimension='0')
             tag = E.SubElement(controller.find('Tags'), 'Tag', Name='Packet1', DataType='Packet', TagType='Base'); record = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='Packet'); array = E.SubElement(record, 'ArrayMember', Name='Values', DataType='SINT', Dimensions='3')
             for i, value in enumerate((11, 22, 33)):E.SubElement(array, 'Element', Index=f'[{i}]', Value=str(value))
             E.SubElement(record, 'DataValueMember', Name='Guard', DataType='DINT', Value='777'); E.SubElement(controller.find('Tags'), 'Tag', Name='View', TagType='Alias', AliasFor='Packet1.Values')
+            E.SubElement(record, 'DataValueMember', Name='Ready', DataType='BOOL', Value='1')
         e = self.checked(['FLL(Source,View[1],100000);'], value=128, mutate=member); e.step()
         self.assertEqual(e.memory.read('Packet1.Values'), [11, -128, -128]); self.assertEqual(e.memory.read('Packet1.Guard'), 777)
+        self.assertIs(e.memory.read('Packet1.Ready'), True)
 
     @staticmethod
     def flat_dint_record(root):
@@ -390,16 +393,47 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet.Tail'), 0x3ff000003ff00000)
         self.assertEqual(memory.read('Fills'), [11, 22, 33, 44, 55])
 
-    def test_narrow_fill_keeps_logical_bounds_for_padded_member_arrays(self):
-        engine = self.checked(['FLL(0,ByteView,100000);'],
+    def test_narrow_fill_counts_padding_before_reaching_later_fields(self):
+        engine = self.checked(['FLL(Source,ByteView,Mask);'], value=0x78, count=2,
                               mutate=lambda root: narrow_record(root, padded='array end'))
         engine.step()
         memory = engine.memory
-        self.assertEqual(memory.read('Packet.Cells[0].Bytes'), [-1, 2, 0])
+        self.assertEqual(memory.read('Packet.Cells[0].Bytes'), [-1, 2, 0x78])
         self.assertEqual(memory.read('Packet.Cells[0].ByteGuard'), 4)
         self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x1122, -32767])
 
-    def test_nested_udt_with_a_narrow_member_keeps_logical_clipping(self):
+        memory.write('Mask', 7)
+        memory.values['source'] = None
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('Source', 0x78)
+        engine.step()
+        self.assertEqual(memory.read('Packet.Cells[0].ByteGuard'), 0x78)
+        self.assertEqual(memory.read('Packet.Cells[0].Words'), [0x1178, -32767])
+        self.assertEqual(memory.read('Packet.Cells[1].Bytes'), [-1, 2, 3])
+
+    def test_fill_crosses_padded_record_stride_at_a_multidimensional_row_boundary(self):
+        def padded(root):
+            self.flat_dint_array(root, shape=(2, 3))
+            schema = root.find(".//DataType[@Name='FlatDints']/Members/Member[@Name='Tail']")
+            schema.set('DataType', 'SINT')
+            tag = root.find(".//Tag[@Name='Packet1']")
+            for tail in tag.findall(".//DataValueMember[@Name='Tail']"):
+                tail.set('DataType', 'SINT')
+                tail.set('Value', '42')
+
+        engine = self.checked(['FLL(16#78,Packet1[0,2].Tail,5);'], mutate=padded)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('Packet1[0,2].Tail'), 0x78)
+        self.assertEqual(memory.read('Packet1[1,0].Head'), 0x178)
+        self.assertEqual(memory.read('Packet1[1,0].Values'), [311, 322, 333])
+        self.assertEqual(memory.read('Packet1[1,1].Head'), 407)
+
+    def test_st_fill_keeps_logical_clipping_for_padded_records(self):
         def mixed(root):
             self.nested_dint_record(root)
             schema = root.find(".//DataType[@Name='Envelope']/Members/Member[@Name='Tail']")
@@ -408,7 +442,8 @@ class ClippedFillTests(unittest.TestCase):
             saved.set('DataType', 'SINT')
             saved.set('Value', '99')
 
-        engine = self.checked(['FLL(Source,View,100000);'], value=143, mutate=mixed)
+        engine = self.st('FLL(Source,View,100000);', value=143, mutate=mixed)
+        self.assertEqual(engine.blockers, [])
         memory = engine.memory
         engine.step()
         self.assertEqual(memory.read('Packet1.Child.Next'), [144, 143])

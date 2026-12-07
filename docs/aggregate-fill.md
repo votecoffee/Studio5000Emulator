@@ -15,7 +15,7 @@ Source can also be a scalar SINT/INT/DINT tag whose executed value is zero.
 Length immediates accept decimal and grouped binary, octal and hexadecimal
 DINT forms. Constant sources are allowed. The [all-ones form](#all-ones-record-fills) has a
 narrower record profile. The [numeric record form](#unpadded-numeric-record-patterns)
-accepts SINT, INT, DINT and finite REAL patterns for unpadded UDTs. Length is scalar SINT/INT/DINT or an
+accepts SINT, INT, DINT and finite REAL patterns for aligned numeric UDTs. Length is scalar SINT/INT/DINT or an
 integer immediate in 0..100000.
 
 ## All-ones record fills
@@ -41,14 +41,17 @@ The source basis is installed v35 FLL help 14512, which describes unconverted
 structure patterns, and the [Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
 
 <a id="32-bit-record-patterns"></a>
+<a id="unpadded-numeric-record-patterns"></a>
 
-## Unpadded numeric record patterns
+## Aligned numeric record patterns
 
 Ladder FLL can repeat the bytes of a scalar SINT, INT, DINT or finite REAL
 across whole explicit UDT records. The
-[unpadded numeric layout](numeric-copies.md#ladder-mixed-width-udt-members)
+[aligned numeric layout](clipped-fills.md#aligned-numeric-udt-base-tags)
 supports 8-, 16-, 32- and 64-bit fields, including nested records and
-one-dimensional member arrays. Strings use their schema-based fill rules.
+one-dimensional member arrays. Field offsets include any padding so
+each field receives the pattern bytes at its declared position. Strings use
+their schema-based fill rules.
 The instruction counts whole selected
 elements and clips at the selected record array or member boundary. Aliases
 can address that storage. Scalar UDT destinations receive one record.

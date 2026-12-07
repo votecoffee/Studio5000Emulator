@@ -121,7 +121,7 @@ The overall record must also end on its required alignment boundary.
 
 For example, SINT[4] followed by INT[2] and LREAL occupies 16 contiguous
 bytes. A SINT[3] member array requires a padding byte even when the following
-scalar would otherwise fit. Padded records retain logical member bounds.
+scalar would otherwise fit. For COP/CPS, padded records retain logical member bounds.
 See Rockwell's
 [UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
 

@@ -66,7 +66,7 @@ of an FLL instruction's lazy reads.
 
 The window traverses adjacent rows in row-major order. [Oversized requests
 clip](clipped-fills.md) at the selected array or member boundary. Ladder fills in
-a [SINT, INT, DINT or REAL member of an unpadded UDT](clipped-fills.md#unpadded-numeric-udt-base-tags)
+a [SINT, INT, DINT or REAL member of an aligned numeric UDT](clipped-fills.md#aligned-numeric-udt-base-tags)
 can reach later numeric fields of different widths, including nested records.
 The fill repeats the selected member's converted pattern and preserves
 untouched bytes in a final partial field. If the source is omitted and the

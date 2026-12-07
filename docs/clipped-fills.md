@@ -11,15 +11,16 @@ For a five-element Values array, this fills elements 3 and 4. Earlier elements
 stay unchanged. A scalar destination receives one value even if the requested
 length is larger. Whole-array starts and fully selected one/two/three-dimensional
 starts use row-major order. Member arrays use their own boundary outside the
-unpadded ladder profile below.
+ladder base-tag profile below.
 
 <a id="flat-dint-base-tags"></a>
 <a id="32-bit-udt-base-tags"></a>
+<a id="unpadded-numeric-udt-base-tags"></a>
 
-## Unpadded numeric UDT base tags
+## Aligned numeric UDT base tags
 
 In v35 ControlLogix 5580 ladder, a fill can start at a SINT, INT, DINT or REAL
-member of an [unpadded numeric UDT](numeric-copies.md#ladder-mixed-width-udt-members).
+member of an explicit numeric UDT with a supported layout.
 It can reach later fields of any supported numeric width. The model supports
 eight levels of nested records, one-dimensional member arrays and up to three
 dimensions on the base-tag array. FLL follows declaration order for members
@@ -30,8 +31,16 @@ The model converts the source to the selected member's type once and repeats
 that byte pattern. Length times the starting member's width determines the
 requested byte count. For example, starting at a REAL member with source 1
 writes 1.0 there and writes 1065353216 to a following DINT reached by the
-fill. A fill starting at a SINT can end partway into a following INT, which
-keeps its high byte. Partially filled fields need known prior bytes.
+fill. Alignment padding counts toward the byte limit and shifts where
+the pattern reaches the next field. Padding has no tag value. A fill
+starting at a SINT can end partway into a following INT, which keeps its
+high byte. Partially filled fields need known prior bytes.
+
+For example, a SINT[3] member at a four-byte boundary has one byte of
+trailing padding. If a SINT guard follows it, a fill of length 2 starting
+in the last array element reaches that element and the padding. Length 3
+reaches the guard as well. When a record ends in padding, a fill must
+cross those bytes before it reaches the next record in an array.
 
 In a record with `Head`, `Values[3]` and `Tail`, `FLL(7,Packet.Values[1],3)`
 writes `Values[1]`, `Values[2]` and `Tail`. For a record array,
@@ -42,11 +51,10 @@ record's first value. An instruction starting at `Packet.Rows[i].Tail`
 can continue into the next nested row or the following enclosing member. The
 start may use a live index.
 
-The model combines the base-tag limit and array memory order from installed v35
-help topics 14512 and 14461 with the [numeric layout used by COP/CPS](numeric-copies.md#ladder-mixed-width-udt-members).
-Padded or unsupported layouts, AOIs and the emulator's ST extension use the
-logical member boundary. Native controller execution and partial effects remain
-unverified.
+The model uses the base-tag limit and array memory order from installed v35
+help topics 14512 and 14461 and the [Rockwell UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
+Layouts with unsupported fields, AOIs and the emulator's ST extension use the
+logical member boundary. Native controller execution and partial effects remain unverified.
 
 ## Operands and capture
 

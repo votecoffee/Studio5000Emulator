@@ -1,4 +1,5 @@
 """Bounded little-endian numeric COP/CPS regions, without aggregate ABI guesses."""
+from bisect import bisect_left
 from itertools import repeat
 import math
 import re
@@ -19,6 +20,7 @@ class RecordLayout(NamedTuple):
     fields: dict
     size: int
     alignment: int
+    padded: bool
 
 
 class NumericWindow(NamedTuple):
@@ -26,6 +28,7 @@ class NumericWindow(NamedTuple):
     paths: list[list[str | int]] | range
     dtype: str
     member_types: tuple[str, ...] = ()
+    member_offsets: tuple[int, ...] = ()
 
     def element_paths(self, count=None):
         paths = self.paths if count is None else self.paths[:count]
@@ -35,11 +38,15 @@ class NumericWindow(NamedTuple):
 
     @property
     def byte_size(self):
+        if self.member_offsets:
+            return self.member_offsets[-1] + SIZES[self.member_types[-1]]
         if self.member_types:
             return sum(SIZES[kind] for kind in self.member_types)
         return len(self.paths) * SIZES[self.dtype]
 
     def count_for_bytes(self, size):
+        if self.member_offsets:
+            return bisect_left(self.member_offsets, size)
         if not self.member_types:
             width = SIZES[self.dtype]
             return (size + width - 1) // width
@@ -159,6 +166,7 @@ def record_fields(project, dtype, layouts, depth):
     fields = {}
     offset = 0
     alignment = 4
+    padded = False
     for member in schema.findall('./Members/Member'):
         field = member.get('Name', '')
         extent = dimensions(member.get('Dimension', '0'))
@@ -174,38 +182,49 @@ def record_fields(project, dtype, layouts, depth):
             size = member_alignment = SIZES[children]
         else:
             size, member_alignment = children.size, children.alignment
+            padded |= children.padded
         if extent:
             member_alignment = max(4, member_alignment)
             size *= extent[0]
-        if offset % member_alignment or size % member_alignment:
-            return
+        start = offset + (-offset % member_alignment)
+        allocated = size + (-size % member_alignment)
+        padded |= start != offset or allocated != size
         alignment = max(alignment, member_alignment)
-        offset += size
-        fields[field] = children
-    # Member alignment and the array stride must both be free of padding.
-    if fields and offset % alignment == 0 and len({field.casefold() for field in fields}) == len(fields):
-        layout = RecordLayout(fields, offset, alignment)
+        offset = start + allocated
+        fields[field] = start, children
+    if fields and len({field.casefold() for field in fields}) == len(fields):
+        size = offset + (-offset % alignment)
+        layout = RecordLayout(fields, size, alignment, padded or size != offset)
         layouts[cache_key] = layout
         return layout
 
 
-def base_record_fields(memory, key):
+def base_record_fields(memory, key, *, allow_padding=False):
     tag = memory.project.tags[key]
     if tag.tag_class == 'Standard':
         layout = record_fields(memory.project, tag.dtype, {}, 8)
-        if isinstance(layout, RecordLayout):
+        if isinstance(layout, RecordLayout) and (allow_padding or not layout.padded):
             return layout
 
 
-def record_slots(value, schema, start, path=()):
+def record_slots(value, schema, start, path=(), offset=0):
     if isinstance(value, list):
+        if not value:
+            return
+        stride = SIZES[schema] if isinstance(schema, str) else schema.size
+        child = value[0]
+        while isinstance(child, list):
+            if not child:
+                return
+            stride *= len(child)
+            child = child[0]
         first = start[0] if start else 0
         for index in range(first, len(value)):
             child_start = start[1:] if index == first else ()
-            yield from record_slots(value[index], schema, child_start, path + (index,))
+            yield from record_slots(value[index], schema, child_start, path + (index,), offset + index * stride)
         return
     if isinstance(schema, str):
-        yield list(path), schema
+        yield list(path), schema, offset
         return
     fields = schema.fields
     if not isinstance(value, dict) or value.keys() != fields.keys():
@@ -215,26 +234,32 @@ def record_slots(value, schema, start, path=()):
     first = names.index(start[0]) if start else 0
     for index in range(first, len(names)):
         name = names[index]
+        member_offset, member = fields[name]
         child_start = start[1:] if index == first else ()
-        yield from record_slots(value[name], fields[name], child_start, path + (name,))
+        yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
 
 
-def record_window(memory, key, parts, dtype, length):
+def record_window(memory, key, parts, dtype, length, *, allow_padding=False):
     if not length or not any(isinstance(part, str) for part in parts):
         return
-    layout = base_record_fields(memory, key)
+    layout = base_record_fields(memory, key, allow_padding=allow_padding)
     if layout is None:
         return
 
     selected = []
-    for path, kind in record_slots(memory.values[key], layout, parts):
-        selected.append((path, kind))
-        length -= SIZES[kind]
-        if length <= 0:
+    for path, kind, offset in record_slots(memory.values[key], layout, parts):
+        if not selected:
+            start = offset
+        relative = offset - start
+        if relative >= length:
+            break
+        selected.append((path, kind, relative))
+        if relative + SIZES[kind] >= length:
             break
     if not selected or selected[0][0][:len(parts)] != parts or selected[0][1] != dtype:
         raise ModelError('Numeric window start does not match a declared record slot')
-    return selected
+    paths, members, offsets = zip(*selected)
+    return NumericWindow(key, list(paths), dtype, members, offsets if layout.padded else ())
 
 
 def logical_paths(parts, candidate, count, *, compact=False):
@@ -270,13 +295,13 @@ def prefix(memory,ref,scope,count,*,writable=False):
     return key, logical_paths(parts, candidate, count), dtype
 
 
-def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False):
+def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
+                   allow_padding=False):
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if base_tag:
-        slots = record_window(memory, key, parts, dtype, byte_length)
-        if slots is not None:
-            paths, members = zip(*slots)
-            return NumericWindow(key, list(paths), dtype, members)
+        window = record_window(memory, key, parts, dtype, byte_length, allow_padding=allow_padding)
+        if window is not None:
+            return window
     width = SIZES[dtype]
     count = (byte_length + width - 1) // width
     return NumericWindow(key, logical_paths(parts, candidate, count, compact=compact), dtype)
@@ -390,13 +415,13 @@ def execute(engine, specification):
 def store_numeric_bytes(memory, dest, raw, *, operation, omitted=None):
     writes = []
     offset = 0
-    for path, kind in zip(dest.element_paths(), dest.member_types or repeat(dest.dtype)):
-        if offset == len(raw):
+    for index, (path, kind) in enumerate(zip(dest.element_paths(), dest.member_types or repeat(dest.dtype))):
+        start = dest.member_offsets[index] if dest.member_offsets else offset
+        if start >= len(raw):
             break
         width = SIZES[kind]
-        start = offset
         chunk = raw[start:start + width]
-        offset += len(chunk)
+        offset = start + len(chunk)
         if omitted is not None:
             unknown_bytes = omitted.count(1, start, offset)
             if unknown_bytes:

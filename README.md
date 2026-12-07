@@ -594,14 +594,14 @@ an example for both queues and stacks.
 [Clipped numeric fills](docs/clipped-fills.md) let FLL stop oversized requests
 at the selected array boundary. Flat numeric arrays use a journaled bulk fill.
 An omitted integer or matching REAL source
-fills complete destination elements as unknown. Ladder [FLL starting at a numeric UDT member](docs/clipped-fills.md#unpadded-numeric-udt-base-tags)
-can repeat the converted byte pattern across unpadded fields of different
+fills complete destination elements as unknown. Ladder [FLL starting at a numeric UDT member](docs/clipped-fills.md#aligned-numeric-udt-base-tags)
+can repeat the converted byte pattern across aligned fields of different
 widths and preserve unwritten bytes in the final field. Ladder [COP/CPS](docs/numeric-copies.md#ladder-32-bit-udt-members)
 can span the same field types and clip at both the source and destination base tags.
 Ladder [64-bit COP/CPS](docs/numeric-copies.md#ladder-64-bit-udt-members) span
 LINT, ULINT and LREAL fields. [Naturally aligned mixed-width records](docs/numeric-copies.md#ladder-mixed-width-udt-members)
 can combine 8-, 16-, 32- and 64-bit fields when the layout needs no padding.
-For [whole unpadded numeric UDT records](docs/aggregate-fill.md#unpadded-numeric-record-patterns),
+For [whole aligned numeric UDT records](docs/aggregate-fill.md#aligned-numeric-record-patterns),
 ladder FLL repeats the SINT, INT, DINT or REAL source's byte pattern through every field.
 
 [Ladder FIND](docs/string-operations.md#find-search-suffixes) can return zero

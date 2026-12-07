@@ -400,16 +400,23 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Lengths[0]'), 4)
         self.assertEqual(e.memory.read('Lengths[1]'), 99)
 
-    def test_whole_record_nonzero_patterns_require_an_unpadded_layout(self):
+    def test_whole_record_patterns_use_real_offsets_after_member_padding(self):
         def padded(root):
             clipped.narrow_record(root, padded='array end')
 
-        e = self.engine(['FLL(1,Packet,1);'], padded)
-        self.assertTrue(any('integer zero or -1 only' in entry for entry in e.blockers), e.blockers)
-        e = self.checked(['FLL(0,Packet,1);'], padded)
-        e.step()
-        self.assertEqual(e.memory.read('Packet.Cells[0].ByteGuard'), 0)
-        self.assertEqual(e.memory.read('Packet.Cells[0].Double'), 0.0)
+        for pattern in (0, 0x12345678):
+            with self.subTest(pattern=pattern):
+                engine = self.checked([f'FLL({pattern},Packet.Cells[0],1);'], padded)
+                memory = engine.memory
+                second = copy.deepcopy(memory.read('Packet.Cells[1]'))
+                engine.step()
+                cell = memory.read('Packet.Cells[0]')
+                self.assertEqual(cell['Bytes'], [0x78, 0x56, 0x34] if pattern else [0, 0, 0])
+                self.assertEqual(cell['ByteGuard'], pattern & 255)
+                self.assertEqual(cell['Words'], [pattern & 0xffff, pattern >> 16])
+                self.assertEqual(struct.pack('<d', cell['Double']), struct.pack('<II', pattern, pattern))
+                self.assertEqual(memory.read('Packet.Cells[1]'), second)
+                self.assertEqual(memory.read('Packet.Tail'), 999)
 
     def test_whole_word_record_pattern_remains_ladder_only(self):
         def fixture(root):

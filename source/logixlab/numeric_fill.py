@@ -67,7 +67,7 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (base_tag and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and base_record_fields(memory, key))
+                                and base_record_fields(memory, key, allow_padding=True))
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -81,7 +81,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         raise ModelError('Numeric FLL length must be an integer in 0..100000')
     # Capture the complete target window and source before writing.
     byte_length = count * SIZES[dtype]
-    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag, compact=True)
+    window = numeric_window(memory, op.args[1], scope, byte_length, writable=True, base_tag=base_tag,
+                            compact=True, allow_padding=True)
     if not count:
         return True
 
@@ -183,25 +184,25 @@ def all_ones_value(project, dtype, template):
 def fill_record_pattern(template, layout, image):
     pattern_width = len(image)
     repeated = image * (1 + max(SIZES.values()) // pattern_width)
-    phase = 0
     # Decode each type and pattern position once, even for large member arrays.
     values = {}
 
-    def fill(value, fields):
-        nonlocal phase
+    def fill(value, fields, offset):
         if isinstance(value, list):
-            return [fill(item, fields) for item in value]
+            stride = SIZES[fields] if isinstance(fields, str) else fields.size
+            return [fill(item, fields, offset + index * stride) for index, item in enumerate(value)]
         if isinstance(fields, str):
             dtype = fields
             width = SIZES[dtype]
+            phase = offset % pattern_width
             key = dtype, phase
             if key not in values:
                 values[key] = decode(repeated[phase:phase + width], dtype, allow_nonfinite=True)
-            phase = (phase + width) % pattern_width
             return values[key]
-        return {name: fill(value[name], child) for name, child in fields.fields.items()}
+        return {name: fill(value[name], child, offset + member_offset)
+                for name, (member_offset, child) in fields.fields.items()}
 
-    return fill(template, layout)
+    return fill(template, layout, 0)
 
 
 def scalar_count(value):
@@ -269,7 +270,7 @@ def aggregate_description(project):
     return dict(available=project.version=='35' and project.processor.upper() in CONTROLLERS,language='RLL',instructions=['FLL'],
                 source='Scalar SINT/INT/DINT zero or -1; any SINT/INT/DINT or finite REAL pattern in qualified ladder UDTs; length is a SINT/INT/DINT tag or bounded decimal/grouped radix DINT immediate',
                 word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
-                mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern that repeats through each selected unpadded numeric UDT record',
+                mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',
@@ -300,8 +301,8 @@ def description(project):
                 floating_image='A REAL-to-REAL fill retains signed zeros, infinities and NaN payloads, including patterned writes across qualified numeric fields.',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
-                clipping_boundary='Selected logical numeric array/member or scalar, with unpadded numeric base-record traversal in ladder',
-                mixed_width_udt='Ladder FLL repeats the converted starting element image across unpadded numeric fields and preserves unwritten bytes in a partially filled field',
+                clipping_boundary='Selected logical numeric array/member or scalar, with aligned numeric base-record traversal in ladder',
+                mixed_width_udt='Ladder FLL repeats the converted starting element image across aligned numeric fields and preserves unwritten bytes in a partially filled field',
                 udt_base_record='Ladder DINT or REAL starts in explicit DINT/UDINT/REAL UDTs repeat the selected element image through the clipped base-tag window',
                 dint_base_record='An explicit DINT-only UDT including nested members, or an array of such records, follows member declaration order and row-major record order to the base-tag boundary; aliases use the backing tag',
                 st_for_effects='Complete clipped static window; dynamic/alias selections conservatively cover the member and enclosing parent arrays',

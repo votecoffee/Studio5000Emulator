@@ -2156,12 +2156,12 @@ initial and held enables, and table-start, row and source faults.
 The [ladder and Structured Text qualification gates](#2-languages-and-aois)
 remain open.
 
-[Ladder FLL](clipped-fills.md#unpadded-numeric-udt-base-tags) accepts SINT,
-INT, DINT and REAL member starts in unpadded numeric records. It repeats the
-converted byte pattern across mixed-width fields and preserves unwritten bytes
+[Ladder FLL](clipped-fills.md#aligned-numeric-udt-base-tags) accepts SINT,
+INT, DINT and REAL member starts in aligned numeric records. It repeats the
+converted byte pattern across padding and mixed-width fields and preserves unwritten bytes
 when the fill ends inside a field.
-[Whole-record ladder FLL](aggregate-fill.md#unpadded-numeric-record-patterns)
-repeats an unconverted SINT, INT, DINT or REAL pattern over selected unpadded
+[Whole-record ladder FLL](aggregate-fill.md#aligned-numeric-record-patterns)
+repeats an unconverted SINT, INT, DINT or REAL pattern over selected aligned
 numeric UDT records and clips to the selected record array or member boundary.
 [Ladder COP/CPS](numeric-copies.md#ladder-32-bit-udt-members) can span explicit
 DINT, UDINT and REAL fields in either operand. Mixed-type transfers read the
