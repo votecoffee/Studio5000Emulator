@@ -444,7 +444,7 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
 supported `GSV` and `SSV` attributes, [`AVE` and `STD`](array-statistics.md),
 [`SRT`](array-sort.md), `FAL`, `FSC`, [`FBC` and `DDT`](file-bit-compare.md),
-and `DTR`.
+`DTR`, [`PID`](ladder-pid.md), and [`ALMD` and `ALMA`](ladder-alarm.md).
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -496,6 +496,13 @@ offsets and bit updates. False and held calls can skip absent data arrays, and
 a comparison with no mismatch skips an absent result array. Both CONTROL
 addresses are required. `DTR` leaves the reference intact on a null operand
 fault, including on a false rung that would refresh the reference.
+
+`PID` resolves the required operands before changing the record, control
+variable or solver history. A valid retry resumes from the last completed
+sample. `ALMD` and `ALMA` preserve their records, pending commands and
+qualification history when they reach a null operand. On a false rung, PID
+and ALMA need only the record address. ALMD can evaluate its command operands
+on either rung state.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
 calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,

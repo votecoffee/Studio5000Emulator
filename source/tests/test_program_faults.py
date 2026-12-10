@@ -148,13 +148,13 @@ def nested_aoi_array_fault_fixture(root, *, clear=True, bad_call_operand=False,
 
 def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Optional[0],Scaled)',
                            false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);',
-                           optional_dtype='DINT', record_dtype=None, extra_bindings=()):
+                           optional_dtype='DINT', record_dtype=None, extra_bindings=(), scalar_bindings=()):
     nested_aoi_array_fault_fixture(root, clear=clear, work=work, fault_code=95, handler_tail=handler_tail)
     bindings = [('Optional', optional_dtype, '0')]
     if record_dtype:
         add_fault_record_array(root, record_dtype)
         bindings.append(('RecordData', record_dtype, 'LabRecords'))
-    bind_nested_aoi_inouts(root, *bindings, *extra_bindings)
+    bind_nested_aoi_inouts(root, *bindings, *extra_bindings, scalars=scalar_bindings)
     definitions = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
     for definition in definitions:
         definition.find('./Parameters/Parameter[@Name="Optional"]').set('CanBeNull', 'true')
@@ -168,10 +168,14 @@ def switch_aoi_nullable_record_fixture(root, dtype, work, *, optional_dtype=None
     aoi_null_fault_fixture(root, work='MOV(1,Scaled)', false_logic=True, false_work=work,
                            optional_dtype=optional_dtype or dtype, record_dtype=dtype,
                            handler_tail=None, extra_bindings=extra_bindings)
+    switch_aoi_call_binding(root, actual, 'LabRecords', *(tag for _, _, tag in extra_bindings))
+
+
+def switch_aoi_call_binding(root, actual, *other_tags):
     content = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
     content.clear()
-    records = ','.join(('LabRecords', *(tag for _, _, tag in extra_bindings)))
-    call = 'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{},' + records + ');'
+    arguments = ','.join(('{}', *other_tags))
+    call = f'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{arguments});'
     lines = ('XIC(StartPB)JMP(NullCall);', call.format(actual), 'JMP(EndCalls);',
              'LBL(NullCall)' + call.format('0'), 'LBL(EndCalls)MOV(91,SpeedSetpoint);')
     for index, text in enumerate(lines):
@@ -778,6 +782,21 @@ def nested_aoi_stateful_fault_fixture(root, mnemonic, work):
     record = add_stateful_recovery_tags(root, mnemonic)
     arrays = (('Outputs', 'DINT', 'LabOutputs'),) if mnemonic == 'PID' else ()
     bind_nested_aoi_inouts(root, *arrays, scalars=(('RecordData', record.get('DataType'), record.get('Name')),))
+
+
+def switch_aoi_nullable_stateful_fixture(root, mnemonic, work, *, record_operand=False):
+    record = add_stateful_recovery_tags(root, mnemonic)
+    name = record.get('Name')
+    arrays = (('Outputs', 'DINT', 'LabOutputs'),) if mnemonic == 'PID' else ()
+    scalars = () if record_operand else (('RecordData', record.get('DataType'), name),)
+    aoi_null_fault_fixture(root, work='MOV(1,Scaled)', false_logic=True, false_work=work, handler_tail=None,
+                           optional_dtype=record.get('DataType') if record_operand else 'DINT',
+                           extra_bindings=arrays, scalar_bindings=scalars)
+    if record_operand:
+        for parameter in root.findall('.//Parameter[@Name="Optional"]'):
+            parameter.attrib.pop('Dimensions')
+    actual = name if record_operand else 'LabOutputs' if mnemonic == 'PID' else 'LabValues'
+    switch_aoi_call_binding(root, actual, *(tag for _, _, tag in (*arrays, *scalars)))
 
 
 def add_fault_pid_array(root):
@@ -3254,6 +3273,116 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabRecords[0].DN'))
                     self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
                     self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_code_95_from_null_pid_output_preserves_integral_until_retry(self):
+        work = 'PID(RecordData,Samples[1],0,Optional[0],0,0,0)'
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_stateful_fixture(root, 'PID', work))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabValues[1]', 12)
+        engine.step()
+        before = copy.deepcopy((memory.read('Loop'), engine.last_timer))
+        self.assertEqual(memory.read('LabOutputs'), [57, 88])
+        self.assertEqual(memory.read('Loop.DATA[0]'), 19)
+
+        memory.write('StartPB', True)
+        engine.step()
+        fault = engine.last_cleared_program_fault
+        self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+        self.assertIn('AOI:LabWrapper/EnableInFalse, PID:', fault['detail'])
+        self.assertEqual((memory.read('Loop'), engine.last_timer), before)
+        self.assertEqual(memory.read('LabOutputs'), [57, 88])
+
+        memory.write('StartPB', False)
+        engine.step()
+        self.assertEqual(memory.read('LabOutputs'), [76, 88])
+        self.assertEqual(memory.read('Loop.DATA[0]'), 38)
+
+    def test_code_95_from_null_alarm_operands_preserves_commands_and_qualification(self):
+        for opcode, work in (
+            ('ALMD', 'ALMD(RecordData,Optional[0].0,0,0,0)'),
+            ('ALMA', 'ALMA(RecordData,Optional[0],0,0,0)'),
+        ):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_stateful_fixture(root, opcode, work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                if opcode == 'ALMD':
+                    tag = 'MotorAlarm'
+                    for _ in range(3):
+                        engine.step()
+                    self.assertTrue(memory.read(f'{tag}.InAlarmUnack'))
+                    memory.write(f'{tag}.OperAck', True)
+                else:
+                    tag = 'PressureAlarm'
+                    memory.write('LabValues[0]', 90)
+                    engine.step()
+                    self.assertFalse(memory.read(f'{tag}.HInAlarm'))
+                    self.assertIsNotNone(engine.last_timer[('ALMA', tag.lower())].high)
+                before = copy.deepcopy((memory.read(tag), engine.last_timer))
+
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual((memory.read(tag), engine.last_timer), before)
+
+                memory.write('StartPB', False)
+                engine.step()
+                if opcode == 'ALMD':
+                    self.assertTrue(memory.read(f'{tag}.Acked'))
+                    self.assertFalse(memory.read(f'{tag}.OperAck'))
+                    self.assertEqual(memory.read(f'{tag}.AlarmCount'), 1)
+                else:
+                    self.assertTrue(memory.read(f'{tag}.HInAlarm'))
+                    self.assertEqual(memory.read(f'{tag}.HAlarmCount'), 1)
+
+    def test_false_stateful_instructions_still_require_the_record_address(self):
+        cases = (
+            ('PID', 'Loop', 'EN', 'AFI()PID(Optional,Samples[1],0,Outputs[0],0,0,0)'),
+            ('ALMD', 'MotorAlarm', 'EnableOut', 'AFI()ALMD(Optional,0,0,0,0)'),
+            ('ALMA', 'PressureAlarm', 'EnableOut', 'AFI()ALMA(Optional,Samples[0],0,0,0)'),
+        )
+        for opcode, tag, flag, work in cases:
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_stateful_fixture(
+                    root, opcode, work, record_operand=True))
+                self.assertEqual(engine.blockers, [])
+                engine.enter_run()
+                memory = engine.memory
+                memory.write(f'{tag}.{flag}', True)
+                before = copy.deepcopy((memory.read(tag), engine.last_timer))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code']), (4, 95))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual((memory.read(tag), engine.last_timer), before)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertFalse(memory.read(f'{tag}.{flag}'))
+
+    def test_false_pid_and_alma_skip_null_data_operands(self):
+        cases = (
+            ('PID', 'Loop', 'EN', 'AFI()PID(RecordData,Samples[1],0,Optional[0],0,0,0)'),
+            ('ALMA', 'PressureAlarm', 'EnableOut', 'AFI()ALMA(RecordData,Optional[0],0,0,0)'),
+        )
+        for opcode, tag, flag, work in cases:
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_stateful_fixture(root, opcode, work))
+                self.assertEqual(engine.blockers, [])
+                engine.enter_run()
+                memory = engine.memory
+                memory.write(f'{tag}.{flag}', True)
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertIsNone(engine.last_cleared_program_fault)
+                self.assertFalse(memory.read(f'{tag}.{flag}'))
+                self.assertFalse(engine.last_timer)
 
     def test_code_95_from_null_bit_diagnostic_preserves_state_until_retry(self):
         bindings = {
