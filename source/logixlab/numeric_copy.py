@@ -9,6 +9,7 @@ from .integer_math import CONTROLLERS, dint_radix
 from .model import (CONTROL_STATUS_FLAGS, INT_BITS, LADDER_RECORD_TYPES, ModelError,
                     TIMER_COUNTER_STATUS_FLAGS, coerce, dimensions, literal)
 from .real_math import real
+from .st_literals import RADIX
 from .time_values import TYPES as TEMPORAL_TYPES
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
@@ -18,6 +19,12 @@ FIELD_SIZES = {**SIZES, 'BOOL': 1}  # A packed group occupies one byte.
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
+
+_STATIC_INDEX = rf'\s*(?:\d+|{RADIX})\s*'
+_STATIC_REFERENCE = re.compile(
+    r'(?:Program:(\w+)\.)?([A-Za-z_]\w*)'
+    rf'((?:\[{_STATIC_INDEX}(?:,{_STATIC_INDEX})*\]|\.\w+|\.\[{_STATIC_INDEX}\])*)'
+)
 
 
 class RecordLayout(NamedTuple):
@@ -99,8 +106,7 @@ def static_reference(memory, ref, scope, *, follow_aliases=False, follow_binding
     seen = set()
     seen_bindings = set()
     while True:
-        match = re.fullmatch(
-            r'(?:Program:(\w+)\.)?([A-Za-z_]\w*)((?:\[\s*\d+(?:\s*,\s*\d+)*\s*\]|\.\w+)*)', ref)
+        match = _STATIC_REFERENCE.fullmatch(ref)
         if not match:
             return False
         owner, name, suffix = match.groups()

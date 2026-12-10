@@ -163,6 +163,20 @@ class AOIPIDTests(unittest.TestCase):
         self.assertTrue(any('operands cannot overlap its record' in blocker for blocker in engine.blockers),
                         engine.blockers)
 
+    def test_fixed_indexed_pid_inhold_bit_inside_its_record_blocks_load(self):
+        def overlap(root):
+            bind_pid_bank_output(root, fixed=True)
+            for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+                rung.text = rung.text.replace(',SelectedPID,PIDBank[0].OUT,', ',SelectedPID,CVA,')
+            for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                rung.text = rung.text.replace('PID(State,PV,Tieback,CV,0,Inhold,',
+                                              'PID(State,PV,Tieback,CV,0,State.CTL.[2#1],')
+
+        engine = self.engine(overlap)
+        self.assertTrue(any(b.startswith('MainProgram/MainRoutine, rung 0:') and
+                            'PID: PID process/control/tieback/inhold operands cannot overlap' in b
+                            for b in engine.blockers), engine.blockers)
+
     def test_own_record_overlap_inside_inout_is_blocked(self):
         def overlap(root):
             for node in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):node.text=node.text.replace('Tieback,CV,0','Tieback,State.OUT,0')

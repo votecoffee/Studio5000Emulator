@@ -25,7 +25,7 @@ def bind_grid(root, *, scalar_instruction=None):
                               .replace('STD(Samples[Index],0,', f'STD({std_source},0,'))
 
 
-def bind_statistics_result(root, *, fixed=False):
+def bind_statistics_result(root, *, fixed=False, literals=('1', '0')):
     bind_grid(root)
     definition = root.find('.//AddOnInstructionDefinition')
     E.SubElement(definition.find('Parameters'), 'Parameter', Name='Result', DataType='DINT',
@@ -37,8 +37,8 @@ def bind_statistics_result(root, *, fixed=False):
     selector = E.SubElement(tags, 'Tag', Name='ResultRow', DataType='DINT', TagType='Base')
     E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'),
                  'DataValue', DataType='DINT', Value='1')
-    row = '1' if fixed else 'ResultRow'
-    E.SubElement(tags, 'Tag', Name='SelectedResult', TagType='Alias', AliasFor=f'GridA[{row},0]')
+    row = literals[0] if fixed else 'ResultRow'
+    E.SubElement(tags, 'Tag', Name='SelectedResult', TagType='Alias', AliasFor=f'GridA[{row},{literals[1]}]')
     result_b = E.SubElement(tags, 'Tag', Name='OutsideResult', DataType='DINT', TagType='Base')
     E.SubElement(E.SubElement(result_b, 'Data', Format='Decorated'),
                  'DataValue', DataType='DINT', Value='0')
@@ -92,12 +92,14 @@ class AOIStatisticsTests(unittest.TestCase):
         self.assertEqual(e.memory.read('GridA'), [[2, 4, 6], [8, 10, 12]])
 
     def test_fixed_ave_result_overlap_inside_a_bound_row_blocks_load(self):
-        engine = self.engine(lambda root: bind_statistics_result(root, fixed=True))
-        self.assertTrue(any('AVE: Statistics destination must not overlap' in b
-                            for b in engine.blockers), engine.blockers)
+        for literals in (('1', '0'), ('16#0000 0001', '2#0')):
+            with self.subTest(literals=literals):
+                engine = self.engine(lambda root: bind_statistics_result(root, fixed=True, literals=literals))
+                self.assertTrue(any('AVE: Statistics destination must not overlap' in b
+                                    for b in engine.blockers), engine.blockers)
 
     def test_caller_indexed_ave_result_checks_the_live_row(self):
-        engine = self.checked(bind_statistics_result)
+        engine = self.checked(lambda root: bind_statistics_result(root, literals=('1', '2#0')))
         self.write(engine, ResultRow=0, Calculate=True)
         engine.step()
         self.assertEqual(engine.memory.read('GridA[0,0]'), 9)

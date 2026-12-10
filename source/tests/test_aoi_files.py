@@ -254,6 +254,9 @@ class AOIFileTests(unittest.TestCase):
         for partial, index, message in (
                 ('CalcA', '0', 'saved hidden progress'),
                 ('FindA', '0', 'saved hidden progress'),
+                ('CalcA', '16#0000 0000', 'saved hidden progress'),
+                ('FindA', '8#0', 'saved hidden progress'),
+                ('CalcA', '2#10', 'outside bounds'),
                 ('CalcA', '2', 'outside bounds')):
             with self.subTest(partial=partial, index=index):
                 engine = self.engine(lambda root: select_file_controls(root, partial=partial, index=index))

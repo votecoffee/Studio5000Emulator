@@ -20,8 +20,11 @@ unsuffixed binary, octal and hexadecimal DINT words with space or underscore
 grouping. Short words zero-fill. Full 32-bit words use signed DINT
 interpretation, so `16#FFFF FFFF` works as a −1 offset. Arithmetic and
 bounds checks still apply. A single radix word used as an index is checked
-during preflight, like a decimal index. Tag-based expressions check their
-result when reached.
+during preflight, like a decimal index. Static address checks also recognize
+these literals in fixed array and bit selectors, including within AOI
+bindings. This catches fixed operand overlaps and checks the saved state of a
+CONTROL selected by an incremental file instruction. Tag-based expressions
+check their result when reached.
 
 ```text
 Value := Table[Index + 16#FFFF FFFF];

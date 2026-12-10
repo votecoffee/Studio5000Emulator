@@ -490,7 +490,8 @@ subscripts reuse parsed syntax and read each operand once per evaluation.
 **Bit lab**
 demonstrates lazy operands and rollback. Enable `RunStRadixIndex` in **Integer lab**
 to try [grouped signed DINT words](docs/array-index-expressions.md#signed-radix-words-in-subscripts)
-as array offsets, masks and indirect bit indices. Eligible ladder instructions
+as array offsets, masks and indirect bit indices. Fixed radix indices take part
+in load-time overlap and incremental CONTROL checks. Eligible ladder instructions
 can route [array subscript overflow](docs/controller-handlers.md#recover-an-array-subscript-overflow)
 to a Type 4 Code 20 fault handler. When the controller export enables minor
 overflow reporting, ladder logic can also test `S:MINOR` during that scan.

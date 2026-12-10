@@ -93,16 +93,18 @@ class AOISequencerTests(unittest.TestCase):
         self.assertEqual(self.snapshot(engine), before)
 
     def test_fixed_sqo_destination_inside_bound_row_blocks_load(self):
-        def overlap(root):
-            bind_table_rows(root)
-            for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
-                rung.text = rung.text.replace('SQO(Table[Index]', 'SQO(Table[0]')
-            for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
-                rung.text = rung.text.replace(',OutputsA);', ',PatternsA[0,5]);')
+        for index in ('0', '16#0000 0000'):
+            with self.subTest(index=index):
+                def overlap(root):
+                    bind_table_rows(root)
+                    for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                        rung.text = rung.text.replace('SQO(Table[Index]', f'SQO(Table[{index}]')
+                    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+                        rung.text = rung.text.replace(',OutputsA);', ',PatternsA[0,5]);')
 
-        engine = self.engine(overlap)
-        self.assertTrue(any('SQO: SQO destination must not share the selected table' in b
-                            for b in engine.blockers), engine.blockers)
+                engine = self.engine(overlap)
+                self.assertTrue(any('SQO: SQO destination must not share the selected table' in b
+                                    for b in engine.blockers), engine.blockers)
 
     def test_bound_matrix_sqo_destination_may_use_only_a_disjoint_row(self):
         for row in (0, 1):
