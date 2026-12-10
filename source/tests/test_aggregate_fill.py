@@ -483,16 +483,21 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet1[0,0].Tail'), 999)
         self.assertEqual(memory.read('Packet1[1,1].Lead'), 3001)
 
-    def test_whole_record_word_pattern_clips_to_selected_member_array(self):
+    def test_whole_record_word_pattern_reaches_later_members_within_the_budget(self):
         e = self.checked(['FLL(-1,Packet1.Rows[1],100000);'],
                          clipped.ClippedFillTests.mixed_word_record)
-        e.instruction_limit = 12
+        e.instruction_limit = 2
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'scalar-member budget'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        e.instruction_limit = 100000
         e.step()
         self.assertEqual(e.memory.read('Packet1.Rows[1].Values'), [0xffffffff] * 3)
         self.assertTrue(math.isnan(e.memory.read('Packet1.Rows[1].Next[0]')))
         self.assertEqual(e.memory.read('Packet1.Rows[1].Tail'), -1)
         self.assertEqual(e.memory.read('Packet1.Rows[0].Head'), 207)
-        self.assertEqual(e.memory.read('Packet1.Tail'), 999)
+        self.assertEqual(e.memory.read('Packet1.Tail'), -1)
 
     def test_whole_mixed_width_record_follows_the_source_pattern_across_fields(self):
         e = self.checked(['FLL(16#1234_5678,Packet,1);'], clipped.narrow_record)
@@ -552,7 +557,61 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Packet.Cells[1].Marker'), 0x04040404)
         self.assertEqual(struct.pack('<d', memory.read('Packet.Cells[1].Double')), bytes([4] * 8))
         self.assertEqual(memory.read('Packet.Cells[0].Marker'), 777)
-        self.assertEqual(memory.read('Packet.Tail'), 999)
+        self.assertEqual(memory.read('Packet.Tail'), 0x0404040404040404)
+
+    @staticmethod
+    def timed_member_window(root):
+        controller = root.find('Controller')
+        types = controller.find('DataTypes')
+        leaf = E.SubElement(E.SubElement(types, 'DataType', Name='FillWord', Class='User'), 'Members')
+        E.SubElement(leaf, 'Member', Name='Value', DataType='DINT', Dimension='0')
+        fields = E.SubElement(E.SubElement(types, 'DataType', Name='TimedEvent', Class='User'), 'Members')
+        for name, kind, extent in (('Head', 'DINT', '0'), ('Rows', 'FillWord', '2'),
+                                   ('Stamp', 'DT', '0'), ('Tail', 'DINT', '0')):
+            E.SubElement(fields, 'Member', Name=name, DataType=kind, Dimension=extent)
+
+        tags = controller.find('Tags')
+        tag = E.SubElement(tags, 'Tag', Name='EventPacket', DataType='TimedEvent', TagType='Base')
+        record = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='TimedEvent')
+        for name, kind, value in (('Head', 'DINT', '77'), ('Stamp', 'DT', '1767225600000001'),
+                                  ('Tail', 'DINT', '99')):
+            E.SubElement(record, 'DataValueMember', Name=name, DataType=kind, Value=value)
+        rows = E.SubElement(record, 'ArrayMember', Name='Rows', DataType='FillWord', Dimensions='2')
+        for index, value in enumerate(('111', '222')):
+            row = E.SubElement(E.SubElement(rows, 'Element', Index=f'[{index}]'), 'Structure', DataType='FillWord')
+            E.SubElement(row, 'DataValueMember', Name='Value', DataType='DINT', Value=value)
+        E.SubElement(tags, 'Tag', Name='LastRow', TagType='Alias', AliasFor='EventPacket.Rows[1]')
+
+    def test_whole_record_fill_counts_padding_and_preserves_unwritten_date_bytes(self):
+        e = self.checked(['MOV(71,SpeedCommand);', 'FLL(Zeros[0],LastRow,Lengths[0]);'], self.timed_member_window)
+        memory = e.memory
+        memory.write('Lengths[0]', 4)
+        memory.write('Zeros[0]', -1)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'DT requires exact ticks'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('Lengths[0]', 3)
+        memory.store('zeros', [0], None)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('Zeros[0]', -1)
+        e.step()
+        self.assertEqual(memory.read('EventPacket'), {
+            'Head': 77, 'Rows': [{'Value': 111}, {'Value': -1}],
+            'Stamp': 1767225600000001 | 0xffffffff, 'Tail': 99,
+        })
+        memory.write('Lengths[0]', 100000)
+        memory.write('Zeros[0]', 5)
+        e.step()
+        self.assertEqual(memory.read('EventPacket'), {
+            'Head': 77, 'Rows': [{'Value': 111}, {'Value': 5}],
+            'Stamp': 0x0000000500000005, 'Tail': 5,
+        })
 
     def test_ladder_copy_from_custom_string_length_reaches_backing_bytes(self):
         e = self.checked(['COP(CustomTexts[0].LEN,Lengths[0],2);'])
@@ -728,7 +787,7 @@ class AggregateFillTests(unittest.TestCase):
         memory.write('Records[1].Flags[0]', True)
         self.assertIsNone(memory.read('Records[2].Flags')[0])
 
-    def test_whole_udt_fill_includes_nested_custom_string_and_clips_to_selected_row(self):
+    def test_whole_udt_fill_crosses_a_row_containing_a_custom_string(self):
         from test_numeric_copy import NumericCopyTests
 
         engine = self.checked(['FLL(3,Catalog.Rows[1],100000);'], NumericCopyTests.nested_string_packets)
@@ -739,7 +798,7 @@ class AggregateFillTests(unittest.TestCase):
             'Code': 3, 'Label': {'LEN': 3, 'DATA': [3, 0, 0, 0, 3]}, 'Result': 3,
         })
         self.assertEqual(memory.read('Catalog.Rows[0]'), guard)
-        self.assertEqual(memory.read('Catalog.Tail'), 777)
+        self.assertEqual(memory.read('Catalog.Tail'), 3)
 
     def test_string_consumer_fault_rolls_back_out_of_range_raw_length(self):
         engine = self.checked(['FLL(Zeros[0],Texts[0],1);', 'MOV(Texts[0],Texts[1]);'])

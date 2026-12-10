@@ -4,8 +4,9 @@ import math
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, UnknownValueError, coerce, unknown_shape
 from .numeric_copy import (
-    SIZES, PackedBoolArray, PackedBoolBit, block_literal, decode, encode,
-    location, numeric_window, prefix, record_base, record_fields, static_reference, store_numeric_bytes,
+    SIZES, PackedBoolArray, PackedBoolBit, PackedBoolByte, block_literal, decode, encode,
+    location, logical_paths, numeric_window, prefix, record_base, record_fields, record_window,
+    static_reference, store_numeric_bytes,
 )
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
@@ -49,6 +50,15 @@ def converted(value, source_type, destination_type, *, ladder=False):
         result, _ = round_real_to_narrow_signed(value, destination_type)
         return result
     return coerce(value, destination_type)
+
+
+def fill_byte_window(memory, window, requested, image):
+    size = min(requested, window.byte_size)
+    if image is None:
+        store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\xff' * size)
+    else:
+        repetitions = (size + len(image) - 1) // len(image)
+        store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
 
 
 def handle(engine, op, scope, *, execute=False, kind=None):
@@ -98,13 +108,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
     if isinstance(window.paths, range):
         memory.store_numeric_window(window.key, window.paths.start, [value] * len(window.paths))
     elif any(kind != window.dtype for kind in window.member_types):
-        size = min(byte_length, window.byte_size)
-        if value is None:
-            store_numeric_bytes(memory, window, bytes(size), operation='FLL', omitted=b'\xff' * size)
-        else:
-            image = encode(value, window.dtype, allow_nonfinite=True)
-            repetitions = (size + len(image) - 1) // len(image)
-            store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
+        image = None if value is None else encode(value, window.dtype, allow_nonfinite=True)
+        fill_byte_window(memory, window, byte_length, image)
     else:
         for path in window.paths:
             memory.store(window.key, path, value)
@@ -220,6 +225,12 @@ def scalar_count(value):
     return 1
 
 
+def charge_record_fill(engine, members):
+    engine.budget -= members
+    if engine.budget < 0:
+        raise ModelError('Aggregate FLL scalar-member budget exceeded')
+
+
 def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     project=engine.project
     if project.version!='35' or project.processor.upper() not in CONTROLLERS:return False
@@ -257,7 +268,8 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     if not execute:return True
     if count is None:count=memory.read(op.args[2],scope)
     if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Aggregate FLL length must be an integer in 0..100000')
-    key,paths,_=prefix(memory,op.args[1],scope,count,writable=True)
+    key, parts, _, candidate = location(memory, op.args[1], scope, writable=True)
+    paths = logical_paths(parts, candidate, count)
     if count:
         if source is None:
             try:
@@ -268,8 +280,19 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
                 # An omitted cell can fill a record, but its live address must resolve.
                 memory.resolve(op.args[0], scope)
         if layout:
-            pattern = (unknown_shape(template) if source is None
-                       else fill_record_pattern(template, layout, encode(source, source_type)))
+            image = None if source is None else encode(source, source_type)
+            if count > len(paths) and any(isinstance(part, str) for part in parts):
+                # A structure member can start a byte fill across its parent layout.
+                root, base_layout = record_base(memory, key, op.args[1], scope, temporal_fields=True)
+                if base_layout is not None and any(isinstance(part, str) for part in parts[len(root):]):
+                    requested = count * layout.size
+                    window = record_window(memory, key, parts, dtype, requested, root=root, layout=base_layout)
+                    charge_record_fill(engine, sum(
+                        len(path.bits) if isinstance(path, PackedBoolByte) else 1 for path in window.paths
+                    ))
+                    fill_byte_window(memory, window, requested, image)
+                    return True
+            pattern = unknown_shape(template) if image is None else fill_record_pattern(template, layout, image)
         else:
             if type(source) is not int or source not in (0, -1):
                 raise ModelError('Aggregate FLL supports integer zero or -1 only')
@@ -277,8 +300,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
                 pattern = ones_pattern if ones_pattern is not None else all_ones_value(project, dtype, template)
             else:
                 pattern = template if dtype == 'CONTROL' else zero_value(template)
-        engine.budget-=len(paths)*scalar_count(pattern)
-        if engine.budget<0:raise ModelError('Aggregate FLL scalar-member budget exceeded')
+        charge_record_fill(engine, len(paths) * scalar_count(pattern))
         for path in paths:memory.store(key,path,pattern)
     return True
 
@@ -292,9 +314,10 @@ def aggregate_description(project):
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
                 temporal_pattern='Qualified whole ladder UDTs can include TIME32, TIME, LTIME, DT and LDT. Exact decoded tick values must fit their declared ranges before any record is stored.',
+                ladder_member_span='A qualified whole structure member can start a byte fill across later fields. Length uses the starting structure size and clips at the resolved base tag.',
                 omitted_source='An omitted scalar source fills all represented fields of a qualified byte-layout record as unknown after resolving the source address.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
-                ladder_aoi_patterns='Qualified whole records inside ladder AOIs use the same byte patterns on Local and writable InOut operands, clipped to the selected region.',
+                ladder_aoi_patterns='Qualified whole records inside ladder AOIs use the same byte patterns on Local and writable InOut operands, clipped to their bound storage.',
                 zero='Typed values built from declared schema; full records establish unknowns, including BOOL/REAL/LREAL/time/date members and unused string DATA',
                 pid=dict(pattern='Zero only: CTL and every represented REAL field/DATA element receive typed zero',
                     history='Retain private solver history until ordinary INI/Run reinitialization; cleared INI resets it on the next PID invocation',
@@ -305,9 +328,9 @@ def aggregate_description(project):
                 control='Top-level CONTROL zero retains its existing logical-default reset; nested zero CONTROL members are zeroed; -1 sets flags and signed fields to all ones',
                 selection='Structural preflight; false/prescan skip live operands; true captures length, complete window and source pattern before stores',
                 zero_length='Validate live destination, skip source value and its live index',
-                clipping=True,clipping_boundary='Selected logical array/member or scalar; no crossing sibling members',
+                clipping=True,clipping_boundary='Aligned ladder member patterns can reach the end of a qualified base tag. Logical fills clip to the selected array/member or scalar.',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
-                work='One instruction-budget unit per actual scalar member filled; logical clipping, no native byte clipping',
+                work='One instruction-budget unit per represented scalar member filled.',
                 remaining=['Other record layouts and wider source patterns, nonzero PID fills, other operational/AOI aggregate records, packed ABI and native faults/partial effects',
                            'Native scan/lifecycle/clock/internal-history reset parity and other profiles/languages'],native_runtime_parity=False)
 

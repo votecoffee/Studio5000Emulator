@@ -52,9 +52,9 @@ across whole explicit UDT records. The
 supports 8-, 16-, 32- and 64-bit fields, including nested records and
 one-dimensional member arrays. Field offsets include any padding so
 each field receives the pattern bytes at its declared position.
-The instruction counts whole selected
-elements and clips at the selected record array or member boundary. Aliases
-can address that storage. Scalar UDT destinations receive one record.
+Length counts elements of the starting structure. The resulting byte span
+clips at the qualified base tag. Aliases can address that storage.
+A standalone scalar UDT receives one record.
 
 `FLL(16#3F80_0000,Records[1],2)` writes pattern `0x3F800000` to each field in the
 two reached records. Their REAL fields read as 1.0. Their DINT and UDINT fields
@@ -64,12 +64,25 @@ they receive `16#78`, `16#56` and `16#1234`. Dynamic lengths and sources
 are captured before the first store. The
 existing scalar-member budget and scan rollback apply.
 
+### Starting at a nested record
+
+A ladder fill starting at a whole structure member can pass the end of
+that member or member array when the parent has a qualified byte layout.
+The requested span is Length times the starting record size, including
+its padding. Alignment bytes consume part of the span. A final partial
+field keeps its remaining bytes and needs those bytes to be known.
+An omitted pattern sets fully covered fields unknown. If it reaches only
+part of a field, the advance faults and rolls back. Logical fallback
+fills still clip to the selected record or array.
+[Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
+
 ### Ladder AOI Local and InOut patterns
 
 Within a ladder Add-On Instruction, a qualified whole-record fill can
 repeat the byte pattern into an AOI Local or a writable InOut record.
 An InOut fill updates the caller's backing tag. A Local fill updates the
-selected instance. Length clips at the selected record array or member.
+selected instance. The byte span clips at the storage bound to the Local
+or InOut operand.
 For example, a two-element Local array with a fill starting at element 1
 receives one record even if the requested Length is larger.
 [Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
@@ -88,8 +101,8 @@ For example, a DINT source with bytes `01 03 40 80` sets array flags
 0, 8, 9, 22 and 31 in the first word of an aligned BOOL array. In a
 33-element BOOL array, flag 32 receives bit 0 of the next word.
 
-Length counts whole records and clips at the selected array or member
-boundary. Each filled record has its own storage.
+Length uses the starting record size, and the fill clips at the bound
+base tag. Each filled record has its own storage.
 
 ### TIMER, COUNTER and CONTROL patterns
 
@@ -109,8 +122,8 @@ counter and queue instructions read the filled values when they next execute.
 
 In ladder, a whole STRING or qualified custom string receives the repeated
 source bytes in its DINT LEN and every SINT in DATA. This includes strings
-inside a qualified UDT. Length counts complete destination records and clips
-at the selected scalar, array or member boundary. The layout includes
+inside a qualified UDT. Length uses the starting string record size, and the
+fill clips at the qualified base tag. The layout includes
 alignment bytes, which have no represented tag values.
 
 `FLL(3,Labels[1],1)` sets LEN to 3 and the first four DATA bytes to
@@ -140,7 +153,8 @@ scalar SINT, INT, DINT or finite REAL. The layout uses the
 [same field widths and alignment as ladder COP and CPS](numeric-copies.md#time-and-date-fields-inside-ladder-udts).
 For example, `FLL(5,Events[1],2)` places `0x0000000500000005` in aligned
 eight-byte time or date fields in the selected records, in each field's
-own tick unit. Length counts records and clips to the selected region.
+own tick unit. Length uses the starting record size and clips at the
+qualified base tag.
 
 Each decoded tick value must fit its declared type before any record is
 stored. An all-ones pattern is valid for signed durations. It is outside
@@ -197,7 +211,7 @@ explicit basic UDTs. Explicit DINT LEN/SINT DATA user strings are included.
 PID is included only in the zero profile above. Other operational records, AOI
 instance aggregates and unresolved member schemas remain excluded. Schema nesting is limited to 32 levels.
 
-Fills replace complete logical records, including all string DATA entries.
+Logical fills replace complete records, including all string DATA entries.
 TIMER/COUNTER fields receive typed zero/false values. Top-level CONTROL retains
 its existing logical-default FLL result; nested CONTROL members receive typed
 zeros. This preserves the prior CONTROL contract. Each filled element owns its
@@ -206,9 +220,10 @@ values, including unknowns.
 
 Whole arrays and selected elements, row-major multidimensional traversal,
 member regions, aliases and existing AOI local/InOut bindings use canonical
-storage. Oversized lengths stop at the selected logical region, including a
-scalar record. See [clipped aggregate operations](clipped-aggregates.md). Native
-base-tag byte clipping, cross-member traversal and packed layouts are unqualified.
+storage. Oversized lengths stop at the selected logical region for
+[logical aggregate operations](clipped-aggregates.md). Aligned ladder fills
+can follow the [qualified base-tag layout](#starting-at-a-nested-record).
+Native packed layouts and partial effects remain unverified.
 
 Structural preflight checks declared schemas, types, permissions, index grammar
 and literal bounds without reading saved source/length values or dynamic indices.

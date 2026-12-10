@@ -68,9 +68,19 @@ class ClippedAggregateTests(unittest.TestCase):
         tag=E.SubElement(root.find('./Controller/Tags'),'Tag',Name='Boxed',DataType='Box',TagType='Base');record=E.SubElement(E.SubElement(tag,'Data',Format='Decorated'),'Structure',DataType='Box');E.SubElement(record,'ArrayMember',Name='Cells',DataType='FillCell',Dimensions='3');E.SubElement(record,'DataValueMember',Name='Guard',DataType='DINT',Value='999')
         E.SubElement(root.find('./Controller/Tags'),'Tag',Name='View',DataType='FillCell',TagType='Alias',AliasFor='Boxed.Cells')
 
-    def test_member_aliases_clip_without_crossing_sibling_members(self):
-        e=self.checked(['COP(Records[2],View[1],100000);','FLL(0,View[2],100000);'],self.members);e.step()
-        self.assertEqual(e.memory.read('Boxed.Cells[1].Count'),777);self.assertIsNone(e.memory.read('Boxed.Cells')[0]['Count']);self.assert_cell_zero(e.memory.read('Boxed.Cells[2]'));self.assertEqual(e.memory.read('Boxed.Guard'),999)
+    def test_member_aliases_use_each_instructions_destination_boundary(self):
+        copy_engine = self.checked(['COP(Records[2],View[1],100000);'], self.members)
+        copy_engine.step()
+        self.assertEqual(copy_engine.memory.read('Boxed.Cells[1].Count'), 777)
+        self.assertEqual(copy_engine.memory.read('Boxed.Guard'), 999)
+
+        fill_engine = self.checked(['FLL(0,View[2],100000);'], self.members)
+        fill_engine.memory.write('Boxed.Cells[1].Count', 777)
+        fill_engine.step()
+        self.assertIsNone(fill_engine.memory.read('Boxed.Cells')[0]['Count'])
+        self.assertEqual(fill_engine.memory.read('Boxed.Cells[1].Count'), 777)
+        self.assert_cell_zero(fill_engine.memory.read('Boxed.Cells[2]'))
+        self.assertEqual(fill_engine.memory.read('Boxed.Guard'), 0)
 
     def test_lengths_indices_and_forward_overlap_are_captured_before_stores(self):
         e=self.checked(['COP(Records[0],Records[1],Records[1].Count);']);e.memory.write('Records[0].Count',7);e.memory.write('Records[1].Count',100000);e.step();self.assertEqual([r['Count'] for r in e.memory.read('Records')],[7,7,7])
@@ -123,4 +133,7 @@ class ClippedAggregateTests(unittest.TestCase):
     def test_reports_keep_logical_clipping_separate_from_native_byte_layouts(self):
         e=self.checked(['NOP();']);report=e.report()
         for name in ('aggregate_copy','aggregate_fill'):
-            self.assertTrue(report[name]['clipping']);self.assertIn('logical',report[name]['clipping_boundary']);self.assertFalse(report[name]['native_runtime_parity'])
+            self.assertTrue(report[name]['clipping'])
+            self.assertIn('logical', report[name]['clipping_boundary'].lower())
+            self.assertFalse(report[name]['native_runtime_parity'])
+        self.assertIn('base tag', report['aggregate_fill']['clipping_boundary'])

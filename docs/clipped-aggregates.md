@@ -1,7 +1,7 @@
 # Clipped aggregate operations
 
-For the v35 L81E–L85E software profile, oversized matching COP/CPS and zero FLL
-stop at the selected logical array/member or scalar. A copy stops at the shorter
+For the v35 L81E–L85E software profile, oversized matching COP/CPS and logical
+zero FLL stop at the selected array/member or scalar. A copy stops at the shorter
 remaining source or destination. Complete TIMER, COUNTER, CONTROL, STRING,
 explicit user strings and nested basic UDT records retain their existing
 [copy](aggregate-copies.md) and [zero-fill](aggregate-fill.md) rules.
@@ -15,11 +15,13 @@ CPS(Records[2],Synced[1],100000);
 For three-element arrays, the fill changes only Records[2]; each copy writes
 only destination element 1 because just one source element remains. Destination
 elements 0 and 2 retain their previous values. A scalar accepts one record.
-Multidimensional arrays traverse row-major; a selected member array stops before
-its sibling members. These are logical boundaries, without inferred native ABI.
+Multidimensional arrays traverse row-major. A logical transfer into a member
+array stops before its sibling members.
+[Aligned ladder FLL](aggregate-fill.md#starting-at-a-nested-record) can also
+start at a nested record and follow the qualified base-tag byte span.
 
 The [all-ones integral record form](aggregate-fill.md#all-ones-record-fills) uses
-the same clipped logical destination window and scalar-work budget as zero fills.
+the same clipped window and scalar-work budget as zero fills in the logical profile.
 
 ## Captured operands and work
 
@@ -64,8 +66,8 @@ See [DataLab.L5X](../source/samples/DataLab.L5X) and
 [focused tests](../source/tests/test_clipped_aggregates.py).
 
 Installed v35 help 14512 (FLL) and 14516 (COP/CPS) describe byte-count clipping
-at native base-tag ends, with source limits for 5580 copies. This software profile
-clips logical complete records within the selected region. Packed layouts,
-cross-member/base-tag traversal, mixed or operational/AOI aggregate schemas,
+at native base-tag ends, with source limits for 5580 copies. The logical profile
+clips complete records within the selected region. Native packed layouts,
+mixed or operational/AOI aggregate schemas,
 private instruction histories, CPS synchronization and native fault/lifecycle
 equivalence remain unqualified. FBD/SFC and other controller profiles are unchanged.
