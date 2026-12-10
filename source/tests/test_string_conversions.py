@@ -352,8 +352,10 @@ class StringConversionTests(unittest.TestCase):
 
     def test_invalid_source_len_or_active_bytes_fault_and_inactive_tail_is_not_read(self):
         for name in ('LOWER','UPPER','STOR'):
-            for length in (-1,83,None):
-                e=self.checked([f'{name}(SourceA,{"RealDest" if name=="STOR" else "Dest"});']);e.memory.values['sourcea']['LEN']=length
+            destination = 'RealDest' if name == 'STOR' else 'Dest'
+            for st, length in ((False, -1), (False, None), (name != 'STOR', 83)):
+                e = self.checked([f'{name}(SourceA,{destination});'], st=st)
+                e.memory.values['sourcea']['LEN'] = length
                 with self.assertRaises(ModelError):e.step()
             e=self.checked([f'{name}(SourceA,{"RealDest" if name=="STOR" else "Dest"});']);e.memory.values['sourcea']['DATA'][0]=None
             with self.assertRaisesRegex(ModelError,'unknown'):e.step()
@@ -402,15 +404,16 @@ class StringConversionTests(unittest.TestCase):
                         self.assertTrue(memory.read('RunLatch'))
                         self.assertEqual(memory.read('SpeedCommand'), 77)
                         memory.write('SourceA.LEN', 83)
-                        with self.assertRaisesRegex(ModelError, f'{name}: Type 4 Code 51:'):
-                            engine.step()
+                        engine.step()
+                        self.assertTrue(memory.read('RunLatch'))
+                        self.assertEqual(memory.read('Alias'), original)
 
                     memory.write('SourceA.LEN', 16)
                     before = copy.deepcopy(memory.values)
                     with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
                         engine.step()
                     self.assertEqual(memory.values, before)
-                    self.assertEqual((engine.time_ms, engine.scan_count), (0, 0) if st else (10, 1))
+                    self.assertEqual((engine.time_ms, engine.scan_count), (0, 0) if st else (20, 2))
                     memory.write('SourceA.DATA[0]', ord('A'))
                     engine.step()
                     self.assertEqual(memory.string('Alias'), expected)

@@ -98,7 +98,7 @@ class DeleteWindowTests(unittest.TestCase):
 
     def test_invalid_ranges_lengths_and_required_unknown_metadata_still_fault(self):
         for tag, value in (('Start', 0), ('Start', 83), ('Start', 10), ('Qty', 0), ('Qty', -1), ('Qty', 10),
-                           ('Start', None), ('Qty', None), ('SourceA.LEN', -1), ('SourceA.LEN', 83), ('SourceA.LEN', None)):
+                           ('Start', None), ('Qty', None), ('SourceA.LEN', -1), ('SourceA.LEN', None)):
             with self.subTest(tag=tag, value=value):
                 e = self.checked(['DELETE(SourceA,Qty,Start,Dest);'])
                 if value is None:
@@ -123,9 +123,11 @@ class DeleteWindowTests(unittest.TestCase):
         self.assertEqual(e.memory.read('SpeedCommand'), 77)
 
     def test_zero_quantity_still_checks_source_length_before_the_range(self):
-        e = self.checked(['DELETE(SourceA,0,1,Dest);'])
+        e = self.checked(['DELETE(SourceA,0,1,Dest);', 'XIC(S:MINOR)OTE(RunLatch);'])
         e.memory.write('SourceA.LEN', 83)
-        self.fault(e, 'DELETE: Type 4 Code 51:.*LEN')
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
         e.memory.write('SourceA.LEN', 9)
         self.fault(e, 'DELETE: Type 4 Code 56:.*positive quantity')
 

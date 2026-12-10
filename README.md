@@ -456,6 +456,8 @@ ladder AOIs, with the minor record attributed to the calling Program.
 Standalone comparisons can use partially exported strings when lengths or the first differing byte
 settle the result. MID, DELETE, LOWER, UPPER, DTOS and RTOS also continue
 with Code 52 when a result does not fit, preserving the destination.
+MID, DELETE, LOWER, UPPER, FIND and INSERT likewise preserve their result
+and continue when a source LEN produces Code 51.
 [Aggregate LEDStatus](docs/gsv-configuration.md#simulated-module-ledstatus)
 summarizes a complete simulated module inventory.
 

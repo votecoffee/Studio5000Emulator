@@ -262,8 +262,10 @@ class StringOperationTests(unittest.TestCase):
         for st in (False, True):
             with self.subTest(structured_text=st):
                 prefix = 'SpeedCommand := 77;' if st else 'MOV(77,SpeedCommand);'
-                engine = self.checked([prefix, 'INSERT(SourceA,SourceB,Start,Alias);'],
-                                      st=st, mutate=self.custom_strings)
+                logic = [prefix, 'INSERT(SourceA,SourceB,Start,Alias);']
+                if not st:
+                    logic.append('XIC(S:MINOR)OTE(RunLatch);')
+                engine = self.checked(logic, st=st, mutate=self.custom_strings)
                 memory = engine.memory
                 memory.write('SourceA', 'ABCDEFGHIJKLMNO')
                 memory.write('SourceB', 'XY')
@@ -272,10 +274,11 @@ class StringOperationTests(unittest.TestCase):
                 memory.store(key, parts, None)
                 if not st:
                     memory.write('SourceB.LEN', 83)
-                    before = copy.deepcopy(memory.values)
-                    with self.assertRaisesRegex(ModelError, 'INSERT: Type 4 Code 51:.*SourceB'):
-                        engine.step()
-                    self.assertEqual(memory.values, before)
+                    original = copy.deepcopy(memory.read('Alias'))
+                    engine.step()
+                    self.assertEqual(memory.read('Alias'), original)
+                    self.assertTrue(memory.read('RunLatch'))
+                    self.assertEqual(memory.read('SpeedCommand'), 77)
                     memory.write('SourceB.LEN', 2)
                 before = copy.deepcopy(memory.values)
                 diagnostic = 'unknown active DATA' if st else '17 exceeds capacity 16'
@@ -288,7 +291,7 @@ class StringOperationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
                     engine.step()
                 self.assertEqual(memory.values, before)
-                self.assertEqual((engine.time_ms, engine.scan_count), (0, 0))
+                self.assertEqual((engine.time_ms, engine.scan_count), (0, 0) if st else (10, 1))
                 memory.write('SourceA.DATA[0]', ord('A'))
                 engine.step()
                 self.assertEqual(memory.string('Alias'), 'AXBCDEFGHIJKLMNO')
@@ -306,9 +309,10 @@ class StringOperationTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'unknown'):e.step()
         self.assertIsNone(e.memory.values['sourcea']['DATA'][3])
 
-    def test_invalid_source_len_and_unknown_position_fault_without_outputs(self):
-        for length in (-1,83,None):
-            e=self.checked(['FIND(SourceA,Search,Start,Result);']);e.memory.values['sourcea']['LEN']=length
+    def test_unhandled_source_lengths_and_unknown_positions_preserve_outputs(self):
+        for st, length in ((False, -1), (False, None), (True, 83)):
+            e = self.checked(['FIND(SourceA,Search,Start,Result);'], st=st)
+            e.memory.values['sourcea']['LEN'] = length
             with self.assertRaisesRegex(ModelError,'LEN'):e.step()
             self.assertEqual(e.memory.read('Result'),99)
         e=self.checked(['INSERT(SourceA,SourceB,Start,Dest);']);e.memory.values['start']=None

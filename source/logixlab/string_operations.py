@@ -7,7 +7,8 @@ INSTRUCTIONS = frozenset(('FIND', 'INSERT', 'DELETE'))
 INTEGERS = frozenset(('SINT', 'INT', 'DINT'))
 STRING_LENGTH_FAULT = 51
 STRING_DESTINATION_FAULT = 52
-_SOURCE_LENGTH_FAULT_OPS = INSTRUCTIONS | {'CONCAT', 'MID', 'LOWER', 'UPPER', 'STOD', 'STOR'}
+_SOURCE_LENGTH_CONTINUATION_OPS = INSTRUCTIONS | {'MID', 'LOWER', 'UPPER'}
+_SOURCE_LENGTH_FAULT_OPS = _SOURCE_LENGTH_CONTINUATION_OPS | {'CONCAT', 'STOD', 'STOR'}
 _OUTPUT_CAPACITY_CODES = dict.fromkeys(
     ('MID', 'DELETE', 'LOWER', 'UPPER', 'DTOS', 'RTOS'), STRING_DESTINATION_FAULT,
 ) | {'CONCAT': STRING_LENGTH_FAULT}
@@ -24,6 +25,11 @@ def fault_code(opcode, error):
     if isinstance(error, StringPositionError) and opcode in INSTRUCTIONS | {'MID'}:
         return 56
     return None
+
+
+def continues_after_fault(opcode, code):
+    return (code == STRING_DESTINATION_FAULT
+            or code == STRING_LENGTH_FAULT and opcode in _SOURCE_LENGTH_CONTINUATION_OPS)
 
 
 def string_operand(memory, ref, scope, *, destination=False):
@@ -180,12 +186,12 @@ def execute(engine, op, scope):
         result = memory.string_without(a[0], start, quantity, scope, destination=checked_dest)
         memory.write_string(a[3], result, scope)
         return
-    scheduled_ladder = scheduled_ladder_context(engine, scope)
     if op.name == 'FIND':
-        result = memory.string_find(a[0], a[1], start, scope, allow_partial=scheduled_ladder)
+        result = memory.string_find(a[0], a[1], start, scope,
+                                    allow_partial=scheduled_ladder_context(engine, scope))
         memory.write(a[3], result, scope)
         return
-    if scheduled_ladder:
+    if scheduled_ladder_context(engine, scope, allow_aois=True):
         result = memory.insert_strings(a[0], a[1], start, a[3], scope)
     else:
         source = memory.string(a[0], scope)
@@ -239,7 +245,7 @@ def description():
                     selection='False/prescan skip live operands; enabled calls retain runtime address, active-LEN/DATA, range and capacity checks',
                     writes='Complete logical string writes establish unknown LEN/active DATA while preserving unused bytes and other elements',
                     array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips the instruction result write',
-                    capacity_diagnostics='Scheduled ladder CONCAT, including AOIs, continues with Type 4 Code 51 on invalid oversized LEN or output clipping. Scheduled ladder MID, DELETE, LOWER, UPPER, DTOS and RTOS preserve the destination and continue on Code 52. MID, DELETE, LOWER and UPPER check capacity before reading selected bytes.',
+                    capacity_diagnostics='Scheduled ladder CONCAT, including AOIs, continues with Type 4 Code 51 on invalid oversized LEN or output clipping. Scheduled ladder MID, DELETE, LOWER, UPPER, DTOS and RTOS preserve the destination and continue on Code 52. MID, DELETE, LOWER and UPPER check capacity before reading selected bytes. These four instructions plus FIND and INSERT also preserve the result and continue when an oversized source LEN produces Code 51.',
                     position_diagnostics='Ladder FIND, INSERT, MID and DELETE report Type 4 Code 56 for documented invalid ranges, including zero DELETE quantity, and roll back the advance',
                     comparisons='Scheduled ladder CMP can decide string relations from valid lengths or a decisive byte; both logical operands remain required',
                     excluded='New algorithms, empty-search edge behavior, broader types/encoding/controller rules and native status/fault/lifecycle parity',

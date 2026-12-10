@@ -195,6 +195,11 @@ their existing checks.
 
 Standalone string comparisons in scheduled Standard ladder record Code 51
 and produce the rung result described [below](#ladder-string-comparison-literals).
+MID, DELETE, LOWER, UPPER, FIND and INSERT also report Code 51 and continue
+the rung when a source LEN exceeds its declared DATA capacity. The emulator
+keeps the previous destination, including FIND's numeric result. This also
+applies in scheduled AOI Logic and EnableInFalse. A later scan fault rolls
+back the minor fault record. Native result behavior remains unverified.
 In scheduled Standard ladder, including AOI Logic and EnableInFalse, MID and
 DELETE validate the source LEN and selection before checking whether the
 result fits. LOWER and UPPER make the same check using the validated source
@@ -206,12 +211,11 @@ For all six instructions the emulator reports Code 52 in the calling Program,
 preserves destination LEN and DATA, and continues with the incoming rung
 condition. A later scan error rolls back the minor fault record. The native
 destination write behavior for Code 52 has yet to be verified.
-Scheduled Standard ladder INSERT validates both source lengths and checks
-their combined size against destination capacity before reading active bytes.
-An invalid oversized source LEN produces Code 51. An oversized result uses
-the emulator's existing capacity error. Results that fit still require all
-active bytes from both inputs.
-Other diagnosed faults in the table roll back the advance unless covered above. Type 4 Code 53 covers
+Scheduled Standard ladder INSERT, including AOIs, validates both source
+lengths and combined result capacity before reading active bytes. An oversized
+result uses a capacity error. Results that fit still require all active bytes
+from both inputs.
+Other diagnosed faults in the table roll back the advance. Type 4 Code 53 covers
 well-formed numeric input. Code 56 covers errors
 encountered during execution. Invalid MID immediates can still block the project
 in preflight. An empty FIND search and INSERT beyond active LEN plus one

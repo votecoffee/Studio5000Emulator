@@ -1378,10 +1378,10 @@ class Engine:
                             and node.name in _AOI_PRESCAN_OMITTED_INDEX_OPS):
                         raise OmittedPrescanAddress(f'{self._executing_routine.key}, {node.name}: {error}') from error
                     code = string_operations.fault_code(node.name, error)
-                    if (code == string_operations.STRING_DESTINATION_FAULT
+                    if (string_operations.continues_after_fault(node.name, code)
                             and string_operations.scheduled_ladder_context(self, scope, allow_aois=True)
                             and self._record_instruction_minor_fault(code)):
-                        # These instructions check capacity before writing the result.
+                        # These instructions detect the fault before writing the result.
                         power = incoming
                     elif code is not None and comparisons.available(self.project):
                         raise ModelError(f'{node.name}: Type 4 Code {code}: {error}') from error
