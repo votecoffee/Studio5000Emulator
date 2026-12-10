@@ -88,8 +88,9 @@ fills still clip to the selected record or array.
 Within a ladder Add-On Instruction, a qualified whole-record fill can
 repeat the byte pattern into an AOI Local or a writable InOut record.
 An InOut fill updates the caller's backing tag. A Local fill updates the
-selected instance. The byte span clips at the storage bound to the Local
-or InOut operand.
+selected instance. Logical and byte-pattern fills clip at the storage bound
+to the Local or InOut operand. A scalar binding to one array element fills
+that record alone.
 For example, a two-element Local array with a fill starting at element 1
 receives one record even if the requested Length is larger.
 [Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).

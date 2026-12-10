@@ -273,7 +273,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     if not execute:return True
     if count is None:count=memory.read(op.args[2],scope)
     if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Aggregate FLL length must be an integer in 0..100000')
-    key, parts, _, candidate = location(memory, op.args[1], scope, writable=True)
+    key, parts, _, candidate = location(memory, op.args[1], scope, writable=True, within_binding=True)
     paths = logical_paths(parts, candidate, count)
     if count:
         if source is None:

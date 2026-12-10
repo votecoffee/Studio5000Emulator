@@ -164,11 +164,14 @@ def preflight(engine,op,scope,*,ladder=False):
     return True
 
 
-def location(memory,ref,scope,*,writable=False):
+def location(memory,ref,scope,*,writable=False,within_binding=False):
     key,parts,dtype=(memory.check_writable if writable else memory.resolve)(ref,scope)
     if key is None or any(isinstance(p,tuple) for p in parts):raise ModelError('Numeric copy operands must be declared non-bit tags')
-    value=memory.values[key];candidate=None
-    for i,part in enumerate(parts):
+    binding = memory.resolve_operand_binding(ref, scope) if within_binding else None
+    root = binding[1] if binding else []
+    value = memory.at(key, root, mutable=False)
+    candidate = None
+    for i, part in enumerate(parts[len(root):], start=len(root)):
         if isinstance(value,dict):candidate=None
         if isinstance(value,list) and candidate is None:candidate=(parts[:i],value)
         value=value[part]
@@ -311,9 +314,9 @@ def base_record_fields(memory, key, dtype=None, *, temporal_fields=False):
 
 
 def record_base(memory, key, ref, scope, *, temporal_fields=False):
-    if scope in memory.frames:
-        name = ref.split('.', 1)[0].split('[', 1)[0].strip()
-        _, root, dtype = memory.resolve(name, scope)
+    binding = memory.resolve_operand_binding(ref, scope)
+    if binding:
+        _, root, dtype = binding
         return root, base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
     return [], base_record_fields(memory, key, temporal_fields=temporal_fields)
 

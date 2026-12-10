@@ -225,6 +225,22 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before)
 
     @classmethod
+    def scalar_inout_fill_logic(cls, root):
+        cls.aoi_logic(root)
+        definition = root.find('Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]')
+        definition.find('Parameters/Parameter[@Name="Buffer"]').attrib.pop('Dimensions')
+        definition.find('Routines/Routine/RLLContent/Rung/Text').text = 'FLL(3,Buffer,100000);'
+
+    def test_aoi_scalar_record_fill_leaves_adjacent_array_elements_intact(self):
+        engine = self.checked(['FillWorker(First,Records[1],0);'], self.scalar_inout_fill_logic)
+        memory = engine.memory
+        before = copy.deepcopy(memory.read('Records'))
+        engine.step()
+        self.assertEqual(memory.read('Records[1].Count'), 3)
+        self.assertEqual(memory.read('Records[0]'), before[0])
+        self.assertEqual(memory.read('Records[2]'), before[2])
+
+    @classmethod
     def aoi_pattern_logic(cls, root):
         cls.aoi_logic(root)
         controller = root.find('Controller')

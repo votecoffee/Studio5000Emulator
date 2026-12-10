@@ -1232,6 +1232,12 @@ class Memory:
             out.append('['+','.join(map(str,values))+']');pos=end
         return ''.join(out)
 
+    def resolve_operand_binding(self, ref, scope):
+        """Resolve the formal AOI operand before applying its member or index selectors."""
+        if scope in self.frames:
+            formal = ref.split('.', 1)[0].split('[', 1)[0]
+            return self.resolve(formal, scope)
+
     def resolve(self, ref, scope="", seen=()):
         ref = ref.strip()
         scope_key = scope.lower()

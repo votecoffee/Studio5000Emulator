@@ -704,6 +704,8 @@ can follow the aligned byte span and propagate forward through padding and
 partial fields within a shared layout, including overlapping AOI InOut
 bindings. A supported record array inside a UDT with an unavailable layout
 can also supply or receive its own bounded byte span.
+Whole-record copies and fills through a scalar AOI InOut stay within its bound
+record, including when the caller passes an array element.
 
 [All-ones record fills](docs/aggregate-fill.md#all-ones-record-fills) add `FLL(-1,...)`
 for integral/Boolean records, with exact unsigned fields and existing clipping/rollback.

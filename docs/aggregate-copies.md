@@ -119,6 +119,8 @@ skip these live operands. Existing ST FOR destination protections remain.
 
 Reached logical copies capture Length and complete source/destination windows
 before writing. The count clips to the shorter remaining logical region.
+Each AOI operand uses its binding as the outer boundary. A scalar InOut
+bound to one caller array element supplies or receives at most that record.
 A read-only source array requires no rollback snapshot. Each destination store journals
 the written tag and detaches the installed record. See
 [clipped aggregate operations](clipped-aggregates.md), including ST FOR effects.

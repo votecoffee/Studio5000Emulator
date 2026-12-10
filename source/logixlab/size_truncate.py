@@ -22,10 +22,8 @@ def shape(memory, ref, scope):
     key, parts, dtype = memory.resolve(ref, scope)
     if key is None or any(isinstance(part, tuple) for part in parts):
         raise ModelError('SIZE source must address an array or scalar string')
-    bound_root = []
-    if scope in memory.frames:
-        formal = ref.split('.', 1)[0].split('[', 1)[0]
-        _, bound_root, _ = memory.resolve(formal, scope)
+    binding = memory.resolve_operand_binding(ref, scope)
+    bound_root = binding[1] if binding else []
     value = memory.at(key, bound_root, mutable=False)
     parts = parts[len(bound_root):]
     array = None

@@ -383,6 +383,33 @@ class AggregateCopyTests(unittest.TestCase):
             E.SubElement(value, 'DataValueMember', Name=name, DataType=dtype, Value='0')
 
     @classmethod
+    def scalar_record_copy_logic(cls, root, *, scalar_destination=True):
+        if scalar_destination:
+            bindings = [('Source', 'FillCell', 3), ('Target', 'FillCell', 0)]
+            text = 'CPS(Source[0],Target,Count);'
+        else:
+            bindings = [('Source', 'FillCell', 0), ('Target', 'FillCell', 3)]
+            text = 'COP(Source,Target[0],Count);'
+        cls.bound_copy_logic(root, bindings, text)
+
+    def test_aoi_scalar_record_copy_clips_either_operand_to_one_record(self):
+        cases = (
+            (True, 'Records,CopyRecords[1]', [90, 11, 92]),
+            (False, 'Records[1],CopyRecords', [22, 91, 92]),
+        )
+        for scalar_destination, operands, expected in cases:
+            with self.subTest(scalar_destination=scalar_destination):
+                engine = self.checked(
+                    [f'BoundCopy(Worker,{operands},CopyLength);'],
+                    lambda root: self.scalar_record_copy_logic(root, scalar_destination=scalar_destination))
+                memory = engine.memory
+                for index, value in enumerate((11, 22, 33)):
+                    memory.write(f'Records[{index}].Count', value)
+                    memory.write(f'CopyRecords[{index}].Count', 90 + index)
+                engine.step()
+                self.assertEqual([row['Count'] for row in memory.read('CopyRecords')], expected)
+
+    @classmethod
     def aoi_nested_binding_copy(cls, root, *, source_is_envelope=True):
         cls.matching_overlap_records(root)
         controller = root.find('Controller')

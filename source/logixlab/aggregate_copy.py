@@ -98,8 +98,8 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
         raise ModelError('Aggregate COP/CPS length must be an integer in 0..100000')
     # Capture all addresses before writing, including indices/lengths stored
     # inside the copied records. Values retain sequential overlap propagation.
-    source_location = location(memory, op.args[0], scope)
-    dest_location = location(memory, op.args[1], scope, writable=True)
+    source_location = location(memory, op.args[0], scope, within_binding=True)
+    dest_location = location(memory, op.args[1], scope, writable=True, within_binding=True)
     sk, source_parts, _, source_array = source_location
     dk, dest_parts, _, dest_array = dest_location
     sources = logical_paths(source_parts, source_array, count)
