@@ -40,6 +40,13 @@ elements. No operation crosses into adjacent members. Input tables
 may be constant outside AOIs; SQL targets must be writable. Existing AOI InOut
 bindings require writable actuals even for a read-only instruction use.
 
+The emulator supports a matrix row such as `Matrix[1]` as a one-dimensional
+AOI table binding. The AOI's starting index selects a column within that row,
+and CONTROL.POS offsets from that column within the same row. SQO/SQI set ER
+when the resulting column exceeds the row, and SQL faults using the
+selected-member recovery rules. Native Studio 5000 acceptance of the row
+binding remains unverified.
+
 ### SQO destinations in shared records
 
 SQO can write a separate member of the UDT that contains the table, including
@@ -51,7 +58,9 @@ A selected output inside the active table array faults and rolls back the scan,
 including when the destination points outside the configured LEN window. Fixed
 table members can be checked during preflight. For tables inside arrays of
 records, the emulator checks the live addresses when SQO selects the output.
-A zero mask still skips the destination. Native shared-record behavior remains
+With a bound matrix row, SQO may write to a different row of the same
+matrix. Its destination is checked against the entire bound row.
+A zero mask skips the destination. Native shared-storage behavior remains
 unverified.
 
 ## Scope and AOI lifecycle

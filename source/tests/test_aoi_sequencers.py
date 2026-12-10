@@ -10,6 +10,23 @@ from logixlab.runtime import Engine
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/AOISequencerLab.L5X'
 
 
+def bind_table_rows(root):
+    tags = root.find('./Controller/Tags')
+    tags.find("Tag[@Name='PatternView']").set('Dimensions', '2,6')
+    for name, bound_row in (('PatternsA', 0), ('LearnedA', 0), ('PatternsB', 1), ('LearnedB', 1)):
+        tag = tags.find(f"Tag[@Name='{name}']")
+        tag.set('Dimensions', '2,6')
+        array = tag.find('Data/Array')
+        array.set('Dimensions', '2,6')
+        for column, element in enumerate(list(array)):
+            element.set('Index', f'[{bound_row},{column}]')
+            E.SubElement(array, 'Element', Index=f'[{1 - bound_row},{column}]', Value=str(700 + column))
+
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = (rung.text.replace(',PatternView,LearnedA,', ',PatternView[0],LearnedA[0],')
+                              .replace(',PatternsB,LearnedB,', ',PatternsB[1],LearnedB[1],'))
+
+
 class AOISequencerTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -38,6 +55,63 @@ class AOISequencerTests(unittest.TestCase):
         self.assertTrue(e.memory.read('DriverA.Matched'));self.assertTrue(e.memory.read('DriverB.Matched'))
         self.assertEqual((e.memory.read('LearnedA[2]'),e.memory.read('LearnedB[3]'),e.memory.read('DriverA.Scratch[2]'),e.memory.read('DriverB.Scratch[3]')),(11,22,11,22))
         self.assertEqual((e.memory.read('SequenceA.POS'),e.memory.read('TeachA.POS'),e.memory.read('DriverA.LocalState.POS')),(1,1,1))
+
+    def test_bound_matrix_rows_support_output_comparison_and_teaching(self):
+        engine = self.checked(bind_table_rows)
+        self.pulse(engine)
+        memory = engine.memory
+        self.assertEqual((memory.read('OutputsA'), memory.read('OutputsB')), (0x120001, 0x340008))
+        self.assertTrue(memory.read('DriverA.Matched'))
+        self.assertTrue(memory.read('DriverB.Matched'))
+        self.assertEqual((memory.read('LearnedA[0,2]'), memory.read('LearnedB[1,3]')), (11, 22))
+        self.assertEqual(memory.read('LearnedA[1]'), list(range(700, 706)))
+        self.assertEqual(memory.read('LearnedB[0]'), list(range(700, 706)))
+
+    def test_bound_matrix_row_read_overrun_sets_error_without_using_neighbor(self):
+        engine = self.checked(bind_table_rows)
+        engine.step()
+        self.write(engine, Step=True, IndexA=5, FeedbackA=700 & 0xff)
+        engine.step()
+        memory = engine.memory
+        self.assertTrue(memory.read('SequenceA.ER'))
+        self.assertFalse(memory.read('DriverA.Matched'))
+        self.assertEqual(memory.read('OutputsA'), 0x120000)
+        self.assertEqual(memory.read('OutputsB'), 0x340008)
+
+    def test_bound_matrix_row_teach_overrun_rolls_back_prior_output(self):
+        def use_last_column(root):
+            bind_table_rows(root)
+            for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                rung.text = rung.text.replace('SQL(Learned[Index]', 'SQL(Learned[5]')
+
+        engine = self.checked(use_last_column)
+        engine.step()
+        self.write(engine, Step=True, Teach=True)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'SQL position exceeds the selected table boundary'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_bound_matrix_sqo_destination_may_use_only_a_disjoint_row(self):
+        for row in (0, 1):
+            with self.subTest(row=row):
+                def set_output(root):
+                    bind_table_rows(root)
+                    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+                        rung.text = rung.text.replace(',OutputsA);', f',PatternsA[{row},0]);')
+
+                engine = self.checked(set_output)
+                engine.step()
+                self.write(engine, Step=True)
+                if row == 0:
+                    before = self.snapshot(engine)
+                    with self.assertRaisesRegex(ModelError, 'SQO destination must not share the selected table'):
+                        engine.step()
+                    self.assertEqual(self.snapshot(engine), before)
+                else:
+                    engine.step()
+                    self.assertEqual(engine.memory.read('PatternsA[1]'), [513, 701, 702, 703, 704, 705])
+                    self.assertTrue(engine.memory.read('DriverA.Matched'))
 
     def test_held_calls_reapply_outputs_and_teach_new_values(self):
         e=self.checked();self.pulse(e);self.write(e,ValueA=33,ValueB=44);e.step()

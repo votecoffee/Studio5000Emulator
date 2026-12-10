@@ -1123,7 +1123,9 @@ can address a disjoint member of the UDT that holds the selected pattern table.
 allow queue data and output in separate members of the same UDT.
 [Sequencer references and AOIs](docs/sequencer-references.md)
 add alias/indirect starts, caller-scope indices and independent InOut/local tables.
-One-dimensional tables resolve the current row directly, including at large
+When a matrix row is bound as a one-dimensional AOI table, SQO, SQI and SQL
+keep the CONTROL.POS offset within that row.
+One-dimensional tables resolve the current entry directly, including at large
 CONTROL.POS values.
 Choose **AOI sequencer lab** to exercise masked outputs, teaching and feedback
 through two instances.

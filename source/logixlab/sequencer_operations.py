@@ -26,10 +26,13 @@ def starting_array(memory, ref, scope, *, writable=False, structural=False):
             value = value[part]
         if not isinstance(value, list) and not within_array:
             raise ModelError('Sequencer table must address an array')
-        controls.require_aoi_array_start(memory, ref, scope, parts, value,
-                                        'AOI sequencers require a selected element of a one-dimensional array')
-        memory.region(ref,0,scope)
-        return key,parts,dtype
+        boundary = controls.require_aoi_array_start(
+            memory, ref, scope, parts, value,
+            'AOI sequencers require a selected element of a one-dimensional array',
+            within_binding=True,
+        )
+        memory.region(ref, 0, scope, within_binding=True)
+        return key, parts, controls.array_member_path(parts, boundary=boundary)
     finally:memory.structural=previous
 
 
@@ -47,7 +50,7 @@ def _validate(memory, op, scope):
     if a[control_index + 1:] != ['?', '?']:
         raise ModelError('Sequencer LEN/POS use neutral-text ?,? and saved CONTROL values')
     controls.control(memory, a[control_index], scope, mutable=False)
-    key, parts, _ = starting_array(memory, a[0], scope, writable=op.name == 'SQL', structural=True)
+    key, parts, table_array = starting_array(memory, a[0], scope, writable=op.name == 'SQL', structural=True)
     ck, cp, _ = memory.resolve(a[control_index], scope)
     if ck == key and (parts[:len(cp)] == cp or cp[:len(parts)] == parts):
         raise ModelError('Sequencer table and CONTROL cannot overlap')
@@ -57,16 +60,15 @@ def _validate(memory, op, scope):
         if op.name=='SQO' and width!=32:
             raise ModelError('SQO requires a scalar writable DINT destination')
         if op.name == 'SQO':
-            output_address(memory, a[2], scope, key, parts)
+            output_address(memory, a[2], scope, key, table_array)
 
 
-def output_address(memory, ref, scope, table_key, table_parts):
+def output_address(memory, ref, scope, table_key, table_array):
     key, parts, _ = memory.check_writable(ref, scope)
     if key == table_key:
-        boundary = controls.array_member_path(table_parts)
         # Preflight uses placeholder indices for indirect parent records.
-        deferred = memory.structural and any(isinstance(part, int) for part in boundary)
-        if not deferred and parts[:len(boundary)] == boundary:
+        deferred = memory.structural and any(isinstance(part, int) for part in table_array)
+        if not deferred and parts[:len(table_array)] == table_array:
             raise ModelError('SQO destination must not share the selected table array storage')
     return key, parts
 
@@ -170,13 +172,12 @@ def _execute_powered(memory, op, scope, obj, set_control):
     # LEN counts cyclic rows 1..LEN; row zero is retained for startup.
     if length + 1 > controls.MAX_ELEMENTS:
         raise ModelError('Sequencer table exceeds the 4096-element software limit')
-    _, table_parts, _ = starting_array(memory, a[0], scope, writable=n == 'SQL')
+    _, _, table_array = starting_array(memory, a[0], scope, writable=n == 'SQL')
     try:
-        key, paths, _ = memory.region(a[0], 1, scope, offset=position)
+        key, paths, _ = memory.region(a[0], 1, scope, offset=position, within_binding=True)
     except BlockExtentError as error:
         if n == 'SQL':
-            member = any(isinstance(part, str) for part in table_parts)
-            fault = MemberRowExtentError if member else ArrayBoundsError
+            fault = MemberRowExtentError if table_array else ArrayBoundsError
             raise fault('SQL position exceeds the selected table boundary (Type 4 Code 20)') from error
         set_control(ER=True)
         return n == 'SQO'
@@ -196,7 +197,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
         # Every bit in the declared mask width could be selected.
         try:
             if n == 'SQO':
-                output_address(memory, a[2], scope, key, table_parts)
+                output_address(memory, a[2], scope, key, table_array)
             matches = row_matches(memory, key, paths[0], a[2], scope, (1 << width) - 1)
         except ModelError:
             # A known zero mask would skip this operand altogether.
@@ -214,7 +215,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
         if not full_mask:
             raise
         source = None
-    output_key, output_parts = output_address(memory, a[2], scope, key, table_parts)
+    output_key, output_parts = output_address(memory, a[2], scope, key, table_array)
     if source is None:
         memory.store(output_key, output_parts, None)
         return True
@@ -243,7 +244,7 @@ def description():
                 omitted_mask='SQI matches and SQO retains its output when the reached row agrees with every bit the omitted mask could select.',
                 sqi_omitted_comparison='Matching address yields equality. A known row with conflicting selected sign bits cannot match an omitted signed narrow source.',
                 control_selection='Runtime requires the actual CONTROL address. SQO/SQL set EN during prescan when the index is available. Held true calls consume live data without advancing again.',
-                aoi='RLL bodies with exact one-dimensional InOut/local DINT arrays and selected element starts; disjoint instance members allowed; existing Prescan/EnableInFalse/binding rollback rules',
+                aoi='RLL bodies with one-dimensional InOut/local DINT arrays, including bound matrix rows; disjoint destinations allowed; existing Prescan/EnableInFalse/binding rollback rules',
                 array_recovery='Reached subscripts and SQL row overruns can raise Type 4 Code 20. Original CONTROL fields are restored, with ER set for SQL member row overruns.',
                 invalid_state='ER with data retained for modeled invalid CONTROL states and SQI/SQO row overruns',
                 native_scan_parity=False, native_control_layout=False,
