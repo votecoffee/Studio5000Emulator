@@ -81,18 +81,20 @@ structure. The copy clips at the shorter remaining base-tag span. An AOI
 operand uses its resolved storage boundary.
 
 A Length of three at a four-byte record requests twelve bytes. That span
-can reach four bytes of an aligned eight-byte date field after padding. The emulator
-retains the other four bytes and validates the completed value. A fully
+can reach four bytes of an aligned eight-byte date field after padding.
+The emulator retains the other four bytes and validates the completed value. A fully
 covered omitted source field transfers as unknown. A partly omitted field
 or an invalid decoded value faults and rolls back the advance.
-When both operands share one backing tag, the extended span requires
-complete fields at matching relative offsets, with the same types and
-packed bit positions. Each field is read in order. A forward overlap can
-read values written earlier in the copy, including omitted fields and
-packed flags. A backward copy reads the later records before changing
-them. Same-tag spans with differing field layouts or partial fields use
-the logical region. Copies within the selected matching records also
-use that region.
+
+When both operands share the same resolved layout, forward overlap repeats
+the source bytes before the destination start. This carries earlier writes
+through alignment gaps and into differently aligned or partial fields.
+A backward copy reads the original source bytes. Both directions preserve
+omitted bytes and apply the destination field checks before storing.
+
+An extended copy between separate bindings in the same backing tag uses
+matching complete fields at equal relative offsets. Copies confined to the
+selected matching records use the logical region.
 [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ## Logical selection and complete records

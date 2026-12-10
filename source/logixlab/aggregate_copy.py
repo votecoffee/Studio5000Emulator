@@ -35,12 +35,16 @@ def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
         if clipped <= logical_bytes:
             return False
     source_window, dest_window = windows
-    if (source_window.key == dest_window.key
-            and not copies_complete_slots(source_window, dest_window, clipped,
-                                          source_window.count_for_bytes(clipped),
-                                          dest_window.count_for_bytes(clipped))):
-        return False
-    execute_byte_copy(engine, (source_window, dest_window, clipped))
+    forward_distance = 0
+    if source_window.key == dest_window.key:
+        source_root, dest_root = (entry[3] for entry in layouts)
+        if source_root == dest_root:
+            forward_distance = dest_window.base_offset - source_window.base_offset
+        elif not copies_complete_slots(source_window, dest_window, clipped,
+                                       source_window.count_for_bytes(clipped),
+                                       dest_window.count_for_bytes(clipped)):
+            return False
+    execute_byte_copy(engine, (source_window, dest_window, clipped), forward_distance=forward_distance)
     return True
 
 
@@ -133,12 +137,12 @@ def description(project):
                 selection='Structural preflight; false/prescan skip saved lengths, values and dynamic indices',
                 execution='Capture length and clipped source/destination windows before sequential stores; copy the minimum remaining element count',
                 clipping=True,clipping_boundary='Logical copies clip to the selected array, member or scalar. Reached ladder byte spans clip at both qualified base tags.',
-                ladder_member_span='Matching ladder copies can extend beyond a structure member using aligned bytes and the starting record size. Same-tag spans require matching complete slots.',
+                ladder_member_span='Matching ladder copies can extend beyond a structure member using aligned bytes and the starting record size.',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 zero_length='Resolve both live addresses without reading record values',
                 unknowns='Copy logical unknowns, full records and all string DATA; each destination owns independent storage',
-                overlap='Forward sequential propagation for both instructions, including matching complete slots in same-tag ladder byte spans',
+                overlap='Forward sequential propagation for logical records and same-root ladder byte spans, including bytes going into partial or differently aligned fields.',
                 work='Logical copies charge per represented scalar. Extended ladder spans charge per copied byte. Both use whole-advance rollback.',
-                remaining=['Other packed layouts, mixed aggregate types and raw same-tag aggregate spans with differing or partial slots',
+                remaining=['Other packed layouts, mixed aggregate types and raw aggregate spans across different bindings on a shared backing tag',
                            'Other operational/AOI aggregate schemas, private instruction-history transfer and native synchronization/fault/lifecycle parity'],
                 native_runtime_parity=False)

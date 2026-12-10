@@ -48,6 +48,7 @@ class NumericWindow(NamedTuple):
     member_types: tuple[str, ...] = ()
     member_offsets: tuple[int, ...] = ()
     byte_extent: int | None = None
+    base_offset: int = 0  # Relative to the resolved layout root.
 
     def element_paths(self, count=None):
         paths = self.paths if count is None else self.paths[:count]
@@ -390,8 +391,9 @@ def record_window(memory, key, parts, dtype, length, *, root, layout):
         raise ModelError('Numeric window start does not match a declared record slot')
     paths, members, offsets = zip(*selected)
     if layout.padded:
-        return NumericWindow(key, list(paths), dtype, members, offsets, record_span(value, layout.size) - start)
-    return NumericWindow(key, list(paths), dtype, members)
+        return NumericWindow(key, list(paths), dtype, members, offsets,
+                             record_span(value, layout.size) - start, base_offset=start)
+    return NumericWindow(key, list(paths), dtype, members, base_offset=start)
 
 
 def logical_paths(parts, candidate, count, *, compact=False):
@@ -545,7 +547,7 @@ def copies_complete_slots(source, dest, size, source_count, dest_count):
             and all(kind == dest.dtype for kind in dest_types))
 
 
-def execute(engine, specification):
+def execute(engine, specification, *, forward_distance=0):
     source, dest, size = specification
     engine.budget -= size
     if engine.budget < 0:
@@ -585,32 +587,41 @@ def execute(engine, specification):
                 memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
+    image_size = forward_distance if 0 < forward_distance < size else size
+    if image_size < size:
+        source_count = source.count_for_bytes(image_size)
+        source_paths = source.element_paths(source_count)
     source_types = source.member_types[:source_count]
-    source_offsets = source.member_offsets[:source_count]
-    raw = bytearray(size)
+    raw = bytearray(image_size)
     # One mask per byte also preserves omitted bits within a packed BOOL group.
-    omitted = bytearray(b'\xff' * size) if source.member_offsets else None
+    omitted = bytearray(b'\xff' * image_size) if source.member_offsets else None
     offset = 0
     for index, (path, kind) in enumerate(zip(source_paths, source_types or repeat(source.dtype))):
         start = source.member_offsets[index] if source.member_offsets else offset
-        offset = min(start + FIELD_SIZES[kind], size)
+        offset = min(start + FIELD_SIZES[kind], image_size)
         width = offset - start
         if isinstance(path, PackedBoolByte):
             raw[start], missing = read_packed_bool_byte(memory, source.key, path)
             if missing and omitted is None:
-                omitted = bytearray(size)
+                omitted = bytearray(image_size)
             if omitted is not None:
                 omitted[start] = missing
             continue
         value = memory.at(source.key, path, mutable=False)
         if value is None:
             if omitted is None:
-                omitted = bytearray(size)
+                omitted = bytearray(image_size)
             omitted[start:offset] = b'\xff' * width
         else:
             raw[start:offset] = encode(value, kind, allow_nonfinite=True)[:width]
             if source.member_offsets:
                 omitted[start:offset] = bytes(width)
+    if image_size < size:
+        # Forward writes supply the bytes read again after the initial overlap distance.
+        repeats, remainder = divmod(size, image_size)
+        raw = raw * repeats + raw[:remainder]
+        if omitted is not None:
+            omitted = omitted * repeats + omitted[:remainder]
     store_numeric_bytes(memory, dest, raw, operation='numeric-copy', omitted=omitted)
 
 

@@ -246,10 +246,46 @@ class AggregateCopyTests(unittest.TestCase):
         expected_first = {**second, 'Head': first['Head'], 'Rows': [first['Rows'][0], second['Rows'][1]]}
         self.assertEqual(e.memory.read('EventPacket'), [expected_first, third, third])
 
-    def test_same_tag_copy_with_mismatched_slots_uses_the_logical_record_span(self):
-        e = self.checked(['COP(EventPacket[0].Rows[0],LastRow,3);'], self.matching_overlap_records)
+    def test_same_tag_copy_propagates_bytes_into_a_differently_aligned_partial_field(self):
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                e = self.checked([f'{op}(EventPacket[0].Rows[0],LastRow,3);'], self.matching_overlap_records)
+                expected = copy.deepcopy(e.memory.read('EventPacket'))
+                expected[0]['Rows'][1] = expected[0]['Rows'][0]
+                expected[0]['Stamp'] = (expected[0]['Stamp'] & ~0xffffffff) | 111
+                e.step()
+                self.assertEqual(e.memory.read('EventPacket'), expected)
+
+    def test_same_tag_partial_span_rollback_on_unknown_bytes_and_invalid_dates(self):
+        e = self.checked(['MOV(55,SpeedCommand);', 'CPS(EventPacket[0].Rows[0],LastRow,Lengths[0]);'],
+                         self.matching_overlap_records)
+        memory = e.memory
+        memory.write('Lengths[0]', 4)
+        memory.write('EventPacket[0].Rows[0].Value', -1)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'DT requires exact ticks'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('Lengths[0]', 3)
+        memory.store('eventpacket', [0, 'Rows', 0, 'Value'], None)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('Lengths[0]', 4)
+        e.step()
+        self.assertIsNone(memory.read('EventPacket[0]')['Stamp'])
+        self.assertIsNone(memory.read('EventPacket[0]')['Rows'][1]['Value'])
+        self.assertEqual(memory.read('EventPacket[0].Tail'), 99)
+
+    def test_same_tag_backward_bytes_read_original_fields_and_padding(self):
+        e = self.checked(['COP(LastRow,EventPacket[0].Rows[0],4);'], self.matching_overlap_records)
         expected = copy.deepcopy(e.memory.read('EventPacket'))
-        expected[0]['Rows'][1] = expected[0]['Rows'][0]
+        original_stamp = expected[0]['Stamp']
+        expected[0]['Rows'] = [expected[0]['Rows'][1], {'Value': None}]
+        expected[0]['Stamp'] = (original_stamp & ~0xffffffff) | (original_stamp >> 32)
         e.step()
         self.assertEqual(e.memory.read('EventPacket'), expected)
 

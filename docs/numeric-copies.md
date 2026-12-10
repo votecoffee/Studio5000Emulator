@@ -250,9 +250,10 @@ complete fields with identical byte offsets and declared bit positions,
 COP and CPS copy forward through the span. A copy from the first record's
 numeric member to the same member of the second record can initialize
 successive records with the first record's values. This also applies to
-BOOL member arrays and explicit BIT hosts. Spans with different layouts,
-partial fields, or different base tags capture the source before writing.
-Matching whole UDTs follow the [matching aggregate rules](aggregate-copies.md).
+BOOL member arrays and explicit BIT hosts. Numeric member copies with
+different layouts or partial fields capture the source before writing.
+Matching whole UDTs follow the [matching aggregate rules](aggregate-copies.md),
+including byte propagation in an extended copy with a shared layout.
 
 ## Packed BOOL member arrays in ladder
 
