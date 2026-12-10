@@ -564,7 +564,9 @@ instruction fault is independent of `ReportMinorOverflow`. MID, DELETE, LOWER,
 UPPER, DTOS and RTOS report Code 52 the same way when the result does not fit.
 The emulator retains the destination and continues the rung. MID, DELETE,
 LOWER, UPPER, FIND and INSERT use the same continuation when a source LEN
-produces Code 51, retaining the previous result.
+produces Code 51, retaining the previous result. FIND, INSERT, MID and DELETE
+also record Code 56 for the qualified position and quantity errors and
+continue the rung with the prior result.
 
 If a runtime index starts within a DINT array tag but fewer than 11 elements
 remain, GSV leaves the whole destination intact and records Type 4, Code 7 in

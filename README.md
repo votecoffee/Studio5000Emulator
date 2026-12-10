@@ -624,7 +624,7 @@ ladder FLL repeats the SINT, INT, DINT or REAL source's byte pattern through eve
 [Ladder FIND](docs/string-operations.md#find-search-suffixes) can return zero
 from partially exported strings when no match is possible. A reached ladder
 [DELETE](docs/string-operations.md#ladder-capacity-diagnostics) with zero quantity
-reports Type 4 Code 56 and rolls back the scan.
+reports Type 4 Code 56. The simulator preserves the destination and continues the rung.
 
 [Integer CPT, CMP, FAL and FSC](docs/integer-expressions.md#integer-arithmetic-with-omitted-operands)
 can resolve selected arithmetic and bitwise operations on omitted integer tags.

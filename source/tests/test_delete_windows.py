@@ -96,9 +96,8 @@ class DeleteWindowTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Record.Text'), before)
         self.assertTrue(e.memory.read('RunLatch'))
 
-    def test_invalid_ranges_lengths_and_required_unknown_metadata_still_fault(self):
-        for tag, value in (('Start', 0), ('Start', 83), ('Start', 10), ('Qty', 0), ('Qty', -1), ('Qty', 10),
-                           ('Start', None), ('Qty', None), ('SourceA.LEN', -1), ('SourceA.LEN', None)):
+    def test_negative_lengths_and_required_unknown_metadata_still_fault(self):
+        for tag, value in (('Start', None), ('Qty', None), ('SourceA.LEN', -1), ('SourceA.LEN', None)):
             with self.subTest(tag=tag, value=value):
                 e = self.checked(['DELETE(SourceA,Qty,Start,Dest);'])
                 if value is None:
@@ -109,14 +108,16 @@ class DeleteWindowTests(unittest.TestCase):
                 self.fault(e, 'DELETE|LEN|Unknown')
 
     def test_zero_quantity_faults_before_reading_bytes_and_retries_when_corrected(self):
-        e = self.checked(['MOV(77,SpeedCommand);',
-                          'XIC(StartPB)DELETE(SourceA,Qty,4,Dest);'])
+        e = self.checked(['MOV(77,SpeedCommand);', 'XIC(StartPB)DELETE(SourceA,Qty,4,Dest);',
+                          'XIC(S:MINOR)OTE(RunLatch);'])
         e.memory.write('Qty', 0)
         self.unknown(e, 3, 3)
         e.step()
         self.assertEqual(e.memory.string('Dest'), 'TAIL')
         e.memory.write('StartPB', True)
-        self.fault(e, 'DELETE: Type 4 Code 56:.*positive quantity')
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
         e.memory.write('Qty', 3)
         e.step()
         self.assertEqual(e.memory.string('Dest'), 'ABCABC')
@@ -129,7 +130,9 @@ class DeleteWindowTests(unittest.TestCase):
         self.assertTrue(e.memory.read('RunLatch'))
         self.assertEqual(e.memory.string('Dest'), 'TAIL')
         e.memory.write('SourceA.LEN', 9)
-        self.fault(e, 'DELETE: Type 4 Code 56:.*positive quantity')
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
 
     def test_false_ladder_and_unreached_st_skip_unknown_metadata(self):
         for st, text in ((False, 'AFI()DELETE(SourceA,Qty,Start,Dest);'),

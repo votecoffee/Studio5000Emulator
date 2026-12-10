@@ -97,8 +97,9 @@ FIND searches active source bytes beginning at Start. Source bytes before
 Start and inactive DATA may be unknown. Both LEN values must be known, valid
 and nonzero.
 
-Scheduled ladder reports Type 4 Code 56 for a known empty source after
-checking the lengths, even when the search DATA is incomplete.
+Scheduled ladder, including AOIs, reports Type 4 Code 56 for a known empty
+source after checking the lengths. The rung continues with the prior FIND
+result, even when the search DATA is incomplete.
 
 In a scheduled Standard v35 ControlLogix 5580 ladder Program, FIND can rule out
 a candidate when two corresponding known bytes differ. An incomplete search
@@ -148,8 +149,9 @@ The gate defaults false, preserving the original example's normal scan.
 
 The range basis is installed v35 DELETE help 14566 and the published
 [Rockwell DELETE reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/ascii-string-instructions/string-delete--delete-.html).
-A reached call with zero quantity reports Type 4 Code 56 in v35 ladder.
-The scan restores the destination and earlier writes. See [focused cases](../source/tests/test_delete_windows.py).
+A reached call with zero quantity reports Type 4 Code 56 in scheduled v35
+ladder. The destination and any earlier writes survive the fault.
+See [focused cases](../source/tests/test_delete_windows.py).
 
 ## MID copy windows
 
@@ -157,9 +159,10 @@ The scan restores the destination and earlier writes. See [focused cases](../sou
 within the source's declared DATA capacity and the entire requested window
 within the active LEN. Qty zero writes an empty string and still checks the
 source LEN and Start. MID reads only the selected DATA bytes, so an export
-may omit other bytes. Missing selected bytes or an invalid range roll back the
-advance. Aliased destinations use the selected source bytes from before the
-write. See installed v35 help 14579 and the [MID reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/ascii-string-instructions/middle-string--mid-.html).
+may omit other bytes. Missing selected bytes roll back the advance. Scheduled
+ladder reports Code 56 for a reached invalid range, preserves the destination
+and continues the rung. Aliased destinations use the selected source bytes
+from before the write. See installed v35 help 14579 and the [MID reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/ascii-string-instructions/middle-string--mid-.html).
 
 In String Lab, set `MidWindow` true and step. The default `MidStart=2` and
 `MidQty=2` copy `BC` into `MidDest` from a partially populated source.
@@ -215,11 +218,12 @@ Scheduled Standard ladder INSERT, including AOIs, validates both source
 lengths and combined result capacity before reading active bytes. An oversized
 result uses a capacity error. Results that fit still require all active bytes
 from both inputs.
-Other diagnosed faults in the table roll back the advance. Type 4 Code 53 covers
-well-formed numeric input. Code 56 covers errors
-encountered during execution. Invalid MID immediates can still block the project
-in preflight. An empty FIND search and INSERT beyond active LEN plus one
-inside declared DATA retain their existing diagnostics.
+In scheduled ladder, including AOIs, FIND, INSERT, MID and DELETE report
+Code 56 for the position and quantity cases listed above. The simulator
+retains the prior result and rung condition and records the fault in the
+calling Program. Invalid MID immediates can still block preflight.
+Type 4 Code 53 describes a well-formed numeric input outside the destination
+range. Those conversion faults roll back the advance.
 Major Fault Handlers are reserved for the separately modeled major faults.
 The code table uses installed Studio 5000 v35 help topics 14548, 14549,
 14561-14564, 14566-14568, 14570 and 14579. Native parity for the modeled CONCAT path remains unverified.
@@ -228,13 +232,11 @@ and the [MID reference](https://www.rockwellautomation.com/en-us/docs/studio-500
 
 ## Remaining cases and faults
 
-Empty FIND sources are invalid. Empty search strings and INSERT positions
-beyond active length plus one remain unqualified and are rejected when reached. These restrictions are explicit emulator scope and do
-not define native controller edge behavior.
+Empty FIND search strings and INSERT positions beyond active length plus one
+are outside the qualified software behavior and roll back the scan when reached.
 
-Unknown required bytes or lengths, invalid ranges, FIND result overflow and
-result-capacity errors outside the scheduled ladder Code 51 and 52 paths
-roll back the advance. Earlier data, AOI writes, time and scheduler state are restored. Native
+Unknown required bytes or lengths, FIND result overflow and errors outside
+the scheduled ladder continuation paths roll back the advance. Earlier data, AOI writes, time and scheduler state are restored. Native
 minor-fault records, continuation and math/status behavior are separate work.
 See [LOWER/UPPER and STOR/RTOS](string-conversions.md) for case and REAL
 conversions. FBD execution and broader conversion/encoding behavior remain unfinished.

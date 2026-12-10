@@ -182,13 +182,23 @@ class StringOperationTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Result'),4)
         self.assertEqual(e.memory.string('SourceA'),'ABC123ABC');self.assertEqual(e.memory.string('SourceB'),'123')
 
-    def test_find_empty_source_or_search_faults_and_false_rung_skips(self):
-        for tag in ('SourceA','Search'):
-            e=self.checked(['FIND(SourceA,Search,1,Result);']);e.memory.write(tag,'')
-            with self.assertRaisesRegex(ModelError,'nonempty'):e.step()
-            self.assertEqual(e.memory.read('Result'),99)
-        e=self.checked(['AFI()FIND(SourceA,Search,1,Result);']);e.memory.write('SourceA','');e.step()
-        self.assertEqual(e.memory.read('Result'),99)
+    def test_find_empty_source_records_minor_fault_and_empty_search_still_faults(self):
+        e = self.checked(['FIND(SourceA,Search,1,Result);', 'XIC(S:MINOR)OTE(RunLatch);'])
+        e.memory.write('SourceA', '')
+        e.step()
+        self.assertEqual(e.memory.read('Result'), 99)
+        self.assertTrue(e.memory.read('RunLatch'))
+
+        e.memory.write('SourceA', 'ABC')
+        e.memory.write('Search', '')
+        with self.assertRaisesRegex(ModelError, 'nonempty'):
+            e.step()
+
+        e = self.checked(['AFI()FIND(SourceA,Search,1,Result);', 'XIC(S:MINOR)OTE(RunLatch);'])
+        e.memory.write('SourceA', '')
+        e.step()
+        self.assertEqual(e.memory.read('Result'), 99)
+        self.assertFalse(e.memory.read('RunLatch'))
 
     def test_find_result_can_establish_unknown_and_reject_narrow_overflow(self):
         e=self.checked(['FIND(SourceA,Search,1,Result);']);e.memory.values['result']=None;e.step()
@@ -300,10 +310,10 @@ class StringOperationTests(unittest.TestCase):
     def test_ranges_rechecked_on_execution_and_unknown_data_not_zeroed(self):
         for instruction,value in (('FIND(SourceA,Search,Start,Result);',0),('FIND(SourceA,Search,Start,Result);',83),
                                   ('INSERT(SourceA,SourceB,Start,Dest);',11),('DELETE(SourceA,Qty,Start,Dest);',8)):
-            e=self.checked([instruction]);e.memory.write('Start',value)
+            e=self.checked([instruction], st=True);e.memory.write('Start',value)
             with self.assertRaises(ModelError):e.step()
         for quantity in (0,-1,10):
-            e=self.checked(['DELETE(SourceA,Qty,1,Dest);']);e.memory.write('Qty',quantity)
+            e=self.checked(['DELETE(SourceA,Qty,1,Dest);'], st=True);e.memory.write('Qty',quantity)
             with self.assertRaises(ModelError):e.step()
         e=self.checked(['DELETE(SourceA,3,1,Dest);']);e.memory.values['sourcea']['DATA'][3]=None
         with self.assertRaisesRegex(ModelError,'unknown'):e.step()
@@ -468,9 +478,12 @@ class StringOperationTests(unittest.TestCase):
                 self.assertEqual(len(engine.memory.read('Text.DATA')), capacity)
 
     def test_full_source_append_beyond_capacity_and_invalid_indirect_index_fault(self):
-        e=self.checked(['INSERT(SourceA,SourceB,Start,Dest);'])
-        e.memory.write('SourceA','A'*82);e.memory.write('Start',83)
-        with self.assertRaisesRegex(ModelError,'DATA capacity'):e.step()
+        e = self.checked(['INSERT(SourceA,SourceB,Start,Dest);', 'XIC(S:MINOR)OTE(RunLatch);'])
+        e.memory.write('SourceA', 'A' * 82)
+        e.memory.write('Start', 83)
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
         e=self.checked(['FIND(Texts[Index],Search,1,Result);'],mutate=self.custom_strings)
         e.memory.write('Index',2)
         with self.assertRaises(ModelError):e.step()

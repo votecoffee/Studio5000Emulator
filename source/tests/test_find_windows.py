@@ -155,17 +155,20 @@ class FindWindowTests(unittest.TestCase):
                 e.memory.write('SourceA', '')
                 e.memory.write('Search', 'AB')
                 self.unknown(e, 1, 1, 'search')
-                expected_error = 'unknown active DATA' if st else 'FIND: Type 4 Code 56:.*nonempty source'
-                self.fault(e, expected_error)
+                if st:
+                    self.fault(e, 'unknown active DATA')
+                else:
+                    before = e.memory.read('Result')
+                    e.step()
+                    self.assertEqual(e.memory.read('Result'), before)
                 e.memory.write('SourceA', 'AB')
                 e.memory.write('Search.DATA[1]', ord('B'))
                 e.step()
                 self.assertEqual(e.memory.read('Result'), 1)
 
     def test_unknown_invalid_and_empty_metadata_still_fault_atomically(self):
-        for ref, value in (('Start', 0), ('Start', 83), ('Start', None),
-                           ('SourceA.LEN', -1), ('SourceA.LEN', 83), ('SourceA.LEN', None),
-                           ('SourceA.LEN', 0), ('Search.LEN', 0), ('Search.LEN', 83), ('Search.LEN', None)):
+        for ref, value in (('Start', None), ('SourceA.LEN', -1), ('SourceA.LEN', None),
+                           ('Search.LEN', 0), ('Search.LEN', None)):
             with self.subTest(ref=ref, value=value):
                 e = self.checked(['MOV(77,SpeedCommand);', 'FIND(SourceA,Search,Start,Result);'])
                 e.memory.write('Start', 7)

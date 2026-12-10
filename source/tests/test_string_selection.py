@@ -150,10 +150,9 @@ class StringSelectionTests(unittest.TestCase):
 
                     if not st:
                         memory.write('Qty', 19)
-                        before = self.snapshot(engine)
-                        with self.assertRaisesRegex(ModelError, f'{name}: Type 4 Code 56:'):
-                            engine.step()
-                        self.assertEqual(self.snapshot(engine), before)
+                        engine.step()
+                        self.assertEqual(memory.read('Alias'), original)
+                        self.assertTrue(memory.read('RunLatch'))
                         memory.write('Qty', exact_quantity)
 
                     memory.write('TextCells[0].DATA[0]', ord('A'))
@@ -235,10 +234,19 @@ class StringSelectionTests(unittest.TestCase):
         self.assertTrue(m.read('RunLatch'))
 
     def test_mid_dynamic_positions_are_runtime_values_and_immediate_bounds_stay_static(self):
-        e=self.checked(['XIC(StartPB)MID(SourceA,Qty,Start,TextResults[0]);'],mutate=lambda root:root.find('./Controller/Tags/Tag[@Name="Start"]/Data/DataValue').set('Value','0'))
-        e.step();e.memory.write('StartPB',True);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'MID range'):e.step()
-        self.assertEqual(self.snapshot(e),before);e.memory.write('Start',1);e.step();self.assertEqual(e.memory.string('TextResults[0]'),'ABC')
+        e = self.checked(['XIC(StartPB)MID(SourceA,Qty,Start,TextResults[0]);',
+                          'XIC(S:MINOR)OTE(RunLatch);'],
+                         mutate=lambda root: root.find('./Controller/Tags/Tag[@Name="Start"]/Data/DataValue').set('Value', '0'))
+        e.step()
+        self.assertFalse(e.memory.read('RunLatch'))
+        e.memory.write('StartPB', True)
+        e.step()
+        self.assertIsNone(e.memory.read('TextResults[0]')['LEN'])
+        self.assertTrue(e.memory.read('RunLatch'))
+        e.memory.write('Start', 1)
+        e.step()
+        self.assertEqual(e.memory.string('TextResults[0]'), 'ABC')
+        self.assertFalse(e.memory.read('RunLatch'))
         for text in ('MID(SourceA,-1,1,Dest);','MID(SourceA,1,0,Dest);','MID(SourceA,1.0,1,Dest);'):
             self.assertTrue(self.engine(['AFI()'+text]).blockers)
         e=self.checked(['MID(SourceA,Numbers[0],Numbers[1],TextResults[0]);']);before=self.snapshot(e)
@@ -316,21 +324,25 @@ class StringSelectionTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('TextResults[0].DATA[0]'), ord('B'))
 
     def test_mid_start_bounds_apply_even_to_a_zero_length_window(self):
-        e = self.checked(['MOV(77,Count);', 'MID(SourceA,0,Start,Dest);'])
+        e = self.checked(['MOV(77,Count);', 'MID(SourceA,0,Start,Dest);', 'XIC(S:MINOR)OTE(RunLatch);'])
         e.memory.write('SourceA', 'A' * 82)
         e.memory.write('Start', 83)
-        before = self.snapshot(e)
-        with self.assertRaisesRegex(ModelError, 'MID range.*DATA bounds'):
-            e.step()
-        self.assertEqual(self.snapshot(e), before)
+        e.step()
+        self.assertEqual(e.memory.string('Dest'), 'TAIL')
+        self.assertTrue(e.memory.read('RunLatch'))
+        self.assertEqual(e.memory.read('Count'), 77)
         e.memory.write('Start', 82)
         e.step()
         self.assertEqual(e.memory.string('Dest'), '')
         self.assertTrue(self.engine(['AFI()MID(SourceA,0,83,Dest);']).blockers)
 
     def test_capacity_and_later_fault_restore_lengths_data_numeric_results_and_schedule(self):
-        e=self.checked(['CONCAT(SourceA,SourceB,TextResults[0]);','STOD(SourceA,Numbers[0]);','DELETE(TextResults[0],99,1,TextResults[0]);']);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'DELETE'):e.step()
+        e = self.checked(['CONCAT(SourceA,SourceB,TextResults[0]);', 'STOD(SourceA,Numbers[0]);',
+                          'CPT(RealCells[0],1/Limit);'])
+        e.memory.write('Limit', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
         self.assertEqual(self.snapshot(e),before)
         e=self.checked(['CONCAT(SourceA,SourceB,TextResults[0]);'],st=True);e.memory.write('SourceA','A'*82);before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'exceeds capacity'):e.step()
