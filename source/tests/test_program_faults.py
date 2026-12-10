@@ -3356,6 +3356,40 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabValues[1].7'))
                     self.assertIsNone(engine.last_cleared_program_fault)
 
+    def test_numeric_string_conversions_in_aois_use_decisive_prefixes(self):
+        cases = (
+            ('STOD(TextSource[1],Positions[0])', 'LabPositions[0]', '.', -12),
+            ('STOR(TextSource[1],RealValues[0])', 'LabReals[0]', ' ', -12.5),
+        )
+        for instruction, result, delimiter, corrected in cases:
+            for false_logic in (False, True):
+                with self.subTest(instruction=instruction, enable_in_false=false_logic):
+                    self.setUp()
+                    engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+                        root, instruction + 'OTL(Samples[1].7)', false_logic=false_logic))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    memory.write('StartPB', not false_logic)
+                    memory.write('LabText[1].LEN', 4)
+                    memory.write('LabText[1].DATA[0]', ord('7'))
+                    memory.write('LabText[1].DATA[1]', ord(delimiter))
+                    self.assertIsNone(memory.read('LabText[1]', mutable=False)['DATA'][2])
+                    engine.step()
+                    self.assertEqual(memory.read(result), 7)
+                    self.assertTrue(memory.read('LabValues[1].7'))
+                    self.assertEqual(memory.read('StringMinorCount'), 0)
+                    self.assertIsNone(memory.read('LabText[1]', mutable=False)['DATA'][2])
+
+                    memory.write('LabText[1].DATA[1]', ord('8'))
+                    before = copy.deepcopy(memory.values)
+                    with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+                        engine.step()
+                    self.assertEqual(memory.values, before)
+
+                    memory.write('LabText[1]', '-12.5')
+                    engine.step()
+                    self.assertEqual(memory.read(result), corrected)
+
     def test_stod_conversion_fault_still_requires_a_live_destination(self):
         work = 'STOD(TextSource[0],Samples[Index])'
         engine = self.engine(mutate=lambda root: nested_aoi_string_fault_fixture(root, work))

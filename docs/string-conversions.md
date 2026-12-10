@@ -114,7 +114,9 @@ unverified. [Rockwell math status flags](https://www.rockwellautomation.com/en-i
 
 In a scheduled Standard v35 ControlLogix 5580 ladder Program, STOD and STOR
 can use the known bytes before the first missing active DATA byte if they
-already establish the first numeric group. A known delimiter can end the group.
+already establish the first numeric group. This includes ladder AOI Logic and
+EnableInFalse routines, including nested calls with InOut string bindings.
+A known delimiter can end the group.
 For STOD, a decimal point following the integer digits also establishes the
 whole-number part, as in `WT=-12.` followed by unknown bytes.
 

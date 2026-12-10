@@ -131,7 +131,7 @@ def format_real(value):
 
 def numeric_text(engine, ref, scope):
     memory = engine.memory
-    if scheduled_ladder_context(engine, scope):
+    if scheduled_ladder_context(engine, scope, allow_aois=True):
         return memory.string_known_prefix(ref, scope)
     return memory.string(ref, scope), True
 
@@ -157,7 +157,7 @@ def description():
                 case='ASCII A-Z/a-z only; other single-byte characters and embedded NUL preserved',
                 stod='Whole-number part of the first signed decimal run; a leading decimal point gives zero',
                 stor='First signed decimal run rounded directly to binary32, ties to even. Prefix/delimiters skipped; no-digit/malformed/exponent input blocked.',
-                numeric_selection='Scheduled ladder STOD and STOR use the known source prefix when it determines the first number and its conversion. Unknown bytes that can affect the result still roll back the advance.',
+                numeric_selection='Scheduled ladder STOD and STOR, including AOIs, use the known source prefix when it determines the first number and its conversion. Unknown bytes that can affect the result still roll back the advance.',
                 rtos='Software fixed notation, nine significant digits, finite binary32 round-trip including signed zero',
                 dtos_real='Scalar REAL tag rounds to signed DINT (ties to even) before decimal text formatting',
                 operands='Scalar tags, including aliases, array elements and UDT members; no immediate/expression operands',
