@@ -2,7 +2,7 @@
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .numeric_copy import (
-    block_literal, enclosing_record_base, execute as execute_byte_copy, location, logical_paths,
+    block_literal, execute as execute_byte_copy, ladder_record_base, location, logical_paths,
     nested_record_offset, operand_size, prefix, record_fields, record_window, static_reference,
 )
 from .numeric_fill import aggregate_template, scalar_count, MAX_ELEMENTS, AGGREGATE_SCALARS
@@ -13,8 +13,9 @@ def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
     memory = engine.memory
     layouts = []
     nested = False
-    for ref, (key, parts, dtype, _) in zip(op.args[:2], operands):
-        root, layout = enclosing_record_base(memory, key, parts, ref, scope, temporal_fields=True)
+    for ref, operand in zip(op.args[:2], operands):
+        key, parts, dtype, _ = operand
+        root, layout = ladder_record_base(memory, ref, scope, operand, temporal_fields=True)
         if layout is None:
             return False
         nested |= any(isinstance(part, str) for part in parts[len(root):])

@@ -697,7 +697,8 @@ for basic records, strings and nested UDTs.
 [Matching ladder copies from nested records](docs/aggregate-copies.md#ladder-copies-starting-at-nested-records)
 can follow the aligned byte span and propagate forward through padding and
 partial fields within a shared layout, including overlapping AOI InOut
-bindings.
+bindings. A supported record array inside a UDT with an unavailable layout
+can also supply or receive its own bounded byte span.
 
 [All-ones record fills](docs/aggregate-fill.md#all-ones-record-fills) add `FLL(-1,...)`
 for integral/Boolean records, with exact unsigned fields and existing clipping/rollback.

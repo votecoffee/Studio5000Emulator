@@ -56,6 +56,51 @@ class AggregateCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Wrapped.Loop.CTL'), 13)
         self.assertEqual(memory.read('Wrapped.Guard'), 801)
 
+    @staticmethod
+    def matching_nested_arrays(root):
+        NumericCopyTests.qualified_payload_with_pid(root)
+        controller = root.find('Controller')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='LooseEnvelope', Class='User')
+        members = E.SubElement(schema, 'Members')
+        for field, dtype, dimension in [('Rows', 'TextRow', '2'), ('Loop', 'PID', '0'), ('Guard', 'DINT', '0')]:
+            E.SubElement(members, 'Member', Name=field, DataType=dtype, Dimension=dimension)
+        tags = controller.find('Tags')
+        for name in ('Loose', 'CopyLoose'):
+            envelope = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType='LooseEnvelope')
+            value = E.SubElement(E.SubElement(envelope, 'Data', Format='Decorated'),
+                                 'Structure', DataType='LooseEnvelope')
+            E.SubElement(value, 'DataValueMember', Name='Guard', DataType='DINT', Value='999')
+            E.SubElement(tags, 'Tag', Name=name + 'Rows', TagType='Alias', AliasFor=name + '.Rows')
+
+    def test_matching_nested_array_copy_uses_independent_layout_on_either_side(self):
+        engine = self.checked([
+            'COP(LooseRows,Wrapped.Payload.Rows[1],100000);',
+            'CPS(Wrapped.Payload.Rows[1],CopyLooseRows,100000);',
+        ], self.matching_nested_arrays)
+        memory = engine.memory
+        for index, code, label, result in [(0, 20, 'First', 32), (1, 3, 'Other', 777)]:
+            row = f'Loose.Rows[{index}]'
+            memory.write(row + '.Code', code)
+            memory.write(row + '.Label', label)
+            memory.write(row + '.Result', result)
+        memory.write('Wrapped.Payload.Caption.LEN', 0)
+        memory.write('Wrapped.Payload.Caption.DATA[16]', 90)
+        memory.write('Loose.Loop.CTL', 11)
+        memory.write('Wrapped.Loop.CTL', 12)
+        memory.write('CopyLoose.Loop.CTL', 13)
+        first_row = copy.deepcopy(memory.read('Wrapped.Payload.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[1]'), memory.read('Loose.Rows[0]'))
+        self.assertEqual(memory.read('Wrapped.Payload.Caption.LEN'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Caption.DATA[16]'), 90)
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[0]'), first_row)
+        self.assertEqual(memory.read('CopyLoose.Rows'), memory.read('Loose.Rows'))
+        self.assertEqual(memory.read('Loose.Loop.CTL'), 11)
+        self.assertEqual(memory.read('Wrapped.Loop.CTL'), 12)
+        self.assertEqual(memory.read('CopyLoose.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Wrapped.Guard'), 801)
+        self.assertEqual(memory.read('CopyLoose.Guard'), 999)
+
     def test_full_records_copy_unknowns_without_consuming_them_and_own_storage(self):
         for op in ('COP', 'CPS'):
             e = self.checked([f'{op}(Records[0],CopyRecords[1],1);'])

@@ -319,6 +319,19 @@ def enclosing_record_base(memory, key, parts, ref, scope, *, temporal_fields=Fal
     return root, None
 
 
+def ladder_record_base(memory, ref, scope, operand, *, temporal_fields=False):
+    """Use an enclosing layout or the selected record's independent extent."""
+    key, parts, dtype, candidate = operand
+    root, layout = enclosing_record_base(memory, key, parts, ref, scope, temporal_fields=temporal_fields)
+    if layout is None and dtype not in FORMATS:
+        layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+        if layout is not None:
+            # Use the record's array only when it stays inside the bound root.
+            array_root = candidate[0] if candidate is not None else parts
+            root = array_root if array_root[:len(root)] == root else parts
+    return root, layout
+
+
 def operand_size(memory, key, dtype, *, records=False):
     if dtype in FORMATS:
         return SIZES[dtype]
@@ -456,18 +469,13 @@ def prefix(memory,ref,scope,count,*,writable=False):
 
 def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=False, compact=False,
                    temporal_fields=False):
-    key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
+    operand = location(memory, ref, scope, writable=writable)
+    key, parts, dtype, candidate = operand
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
     # A frame can bind a scalar element within an otherwise flat array.
     if base_tag and (dtype not in FORMATS or scope in memory.frames or any(isinstance(part, str) for part in parts)):
-        root, layout = enclosing_record_base(memory, key, parts, ref, scope, temporal_fields=temporal_fields)
-        if layout is None and dtype not in FORMATS:
-            layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
-            if layout is not None:
-                # Use the record's array only when it stays inside the bound root.
-                array_root = candidate[0] if candidate is not None else parts
-                root = array_root if array_root[:len(root)] == root else parts
+        root, layout = ladder_record_base(memory, ref, scope, operand, temporal_fields=temporal_fields)
         if layout is not None:
             return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
         if candidate is not None and candidate[0][:len(root)] != root:

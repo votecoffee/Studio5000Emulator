@@ -79,8 +79,11 @@ ladder copy can continue beyond a selected
 structure member or member array. Length counts elements of the destination
 structure. Each operand uses its outermost qualified enclosing layout,
 which can be a nested record inside a parent whose layout is unavailable.
-The copy clips at the shorter remaining span. An AOI operand stays
-within its resolved storage boundary.
+When no enclosing layout is available, the selected record or array of
+records supplies its own span. For example, an aliased two-element array
+inside a UDT with a PID can supply two records to a matching copy starting
+at a member of a supported structure. The copy clips at the shorter
+remaining span. An AOI operand stays within its resolved storage boundary.
 
 A Length of three at a four-byte record requests twelve bytes. That span
 can reach four bytes of an aligned eight-byte date field after padding.
