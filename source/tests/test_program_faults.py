@@ -163,12 +163,15 @@ def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Opt
         set_aoi_false_routine(wrapper, f'MOV(7,Result){false_work}MOV(100,Result);')
 
 
-def switch_aoi_nullable_record_fixture(root, dtype, work, *, optional_dtype=None, actual='LabRecords'):
+def switch_aoi_nullable_record_fixture(root, dtype, work, *, optional_dtype=None,
+                                       actual='LabRecords', extra_bindings=()):
     aoi_null_fault_fixture(root, work='MOV(1,Scaled)', false_logic=True, false_work=work,
-                           optional_dtype=optional_dtype or dtype, record_dtype=dtype, handler_tail=None)
+                           optional_dtype=optional_dtype or dtype, record_dtype=dtype,
+                           handler_tail=None, extra_bindings=extra_bindings)
     content = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
     content.clear()
-    call = 'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{},LabRecords);'
+    records = ','.join(('LabRecords', *(tag for _, _, tag in extra_bindings)))
+    call = 'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{},' + records + ');'
     lines = ('XIC(StartPB)JMP(NullCall);', call.format(actual), 'JMP(EndCalls);',
              'LBL(NullCall)' + call.format('0'), 'LBL(EndCalls)MOV(91,SpeedSetpoint);')
     for index, text in enumerate(lines):
@@ -571,10 +574,11 @@ def bit_input_extent_fault_fixture(root, name, operand):
     set_fault_instruction(root, f'{name}({source},{reference},LabResults[0],LabRecords[0],?,?,LabRecords[1],?,?)')
 
 
-def add_array_calculation_tags(root):
+def add_array_calculation_tags(root, *, include_control=True):
     from logixlab.control_operations import default
 
-    add_fault_record_array(root,'CONTROL',**(default()|dict(LEN=3)))
+    if include_control:
+        add_fault_record_array(root,'CONTROL',**(default()|dict(LEN=3)))
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LabQueue',[99,6,2,4,77])
     tag = ET.SubElement(tags,'Tag',Name='LabStats',TagType='Base',DataType='REAL',Dimensions='2')
@@ -589,6 +593,15 @@ def nested_aoi_array_calculation_fixture(root, work, *, window='LabQueue', **fau
     bind_nested_aoi_inouts(root, ('RecordData', 'CONTROL', 'LabRecords'),
                            ('Window', 'DINT', window),
                            ('StatsResult', 'REAL', 'LabStats'))
+
+
+def switch_aoi_nullable_statistics_fixture(root, work, operand):
+    add_array_calculation_tags(root, include_control=False)
+    dtype, actual = {'source': ('DINT', 'LabQueue'), 'result': ('REAL', 'LabStats'),
+                     'control': ('CONTROL', 'LabRecords')}[operand]
+    switch_aoi_nullable_record_fixture(
+        root, 'CONTROL', work, optional_dtype=dtype, actual=actual,
+        extra_bindings=(('Window', 'DINT', 'LabQueue'), ('StatsResult', 'REAL', 'LabStats')))
 
 
 def nested_aoi_file_cursor_fault_fixture(root, work, member, *, fault_code=21):
@@ -3095,6 +3108,79 @@ class ProgramFaultTests(unittest.TestCase):
         engine.step()
         self.assertIsNone(engine.last_cleared_program_fault)
         self.assertEqual(engine.memory.read('SpeedSetpoint'), 91)
+
+    def test_code_95_from_null_statistics_operands_preserves_result_and_control(self):
+        cases = (('AVE', 'source', 3), ('STD', 'source', 3), ('AVE', 'result', 3),
+                 ('STD', 'result', 3), ('AVE', 'control', 3), ('STD', 'result', 5))
+        for opcode, operand, length in cases:
+            with self.subTest(opcode=opcode, operand=operand, length=length):
+                self.setUp()
+                source = 'Optional[1]' if operand == 'source' else 'Window[1]'
+                result = 'Optional[0]' if operand == 'result' else 'StatsResult[0]'
+                control = 'Optional[0]' if operand == 'control' else 'RecordData[0]'
+                work = f'{opcode}({source},0,{result},{control},?,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_statistics_fixture(root, work, operand))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for member, value in (('LEN', length), ('POS', 0), ('EN', False), ('DN', False), ('ER', False)):
+                    memory.write(f'LabRecords[0].{member}', value)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
+                self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+                memory.write('LabRecords[0].LEN', 3)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read('LabStats'), [4.0 if opcode == 'AVE' else 2.0, 22.0])
+                self.assertEqual(memory.read('LabRecords[0].POS'), 3)
+                self.assertTrue(memory.read('LabRecords[0].DN'))
+
+    def test_code_95_from_null_sort_preserves_array_for_retry(self):
+        work = 'SRT(Optional[1],0,RecordData[0],?,?)'
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_statistics_fixture(root, work, 'source'))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for member, value in (('LEN', 3), ('POS', 0), ('EN', False), ('DN', False), ('ER', False)):
+            memory.write(f'LabRecords[0].{member}', value)
+        before = copy.deepcopy(memory.read('LabRecords'))
+        memory.write('StartPB', True)
+        engine.step()
+        fault = engine.last_cleared_program_fault
+        self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+        self.assertIn('AOI:LabWrapper/EnableInFalse, SRT:', fault['detail'])
+        self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
+        self.assertEqual(memory.read('LabRecords'), before)
+        memory.write('StartPB', False)
+        engine.step()
+        self.assertEqual(memory.read('LabQueue'), [99, 2, 4, 6, 77])
+        self.assertEqual(memory.read('LabRecords[0].POS'), 0)
+        self.assertTrue(memory.read('LabRecords[0].DN'))
+
+    def test_false_and_held_array_operations_skip_null_array(self):
+        for opcode, call in (('AVE', 'AVE(Optional[1],0,StatsResult[0],RecordData[0],?,?)'),
+                             ('STD', 'STD(Optional[1],0,StatsResult[0],RecordData[0],?,?)'),
+                             ('SRT', 'SRT(Optional[1],0,RecordData[0],?,?)')):
+            for held in (False, True):
+                with self.subTest(opcode=opcode, held=held):
+                    self.setUp()
+                    work = call if held else 'XRP(Optional)' + call
+                    engine = self.engine(mutate=lambda root: switch_aoi_nullable_statistics_fixture(root, work, 'source'))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    for member, value in (('LEN', 3), ('POS', 0), ('EN', True), ('DN', True), ('ER', False)):
+                        memory.write(f'LabRecords[0].{member}', value)
+                    memory.write('StartPB', True)
+                    engine.step()
+                    self.assertIsNone(engine.last_cleared_program_fault)
+                    self.assertIs(memory.read('LabRecords[0].EN'), held)
+                    self.assertIs(memory.read('LabRecords[0].DN'), held)
+                    self.assertEqual(memory.read('LabStats'), [11.0, 22.0])
+                    self.assertEqual(memory.read('LabQueue'), [99, 6, 2, 4, 77])
 
     def test_code_95_from_null_timer_preserves_last_execution(self):
         for opcode in ('TON', 'TOF', 'RTO'):

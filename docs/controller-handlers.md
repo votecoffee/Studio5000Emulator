@@ -442,7 +442,8 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [`MVM` and `BTD`](bit-transfer.md), [`FRD`, `TOD` and `SWPB`](numeric-conversions.md),
 [`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md),
 [`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
-and supported `GSV` and `SSV` attributes.
+supported `GSV` and `SSV` attributes, [`AVE` and `STD`](array-statistics.md),
+and [`SRT`](array-sort.md).
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -473,6 +474,13 @@ destination leaves the write window intact. A null `SSV` source leaves the
 setting intact. A completed clock `SSV` survives a later fault that a handler
 clears in the same normal scan. An authored prescan that faults discards
 the staged clock change. [WallClockTime setter behavior](wall-clock-set.md)
+
+`AVE`, `STD` and ladder `SRT` preserve the result, sort window and CONTROL
+state when they reach a null operand. A fresh statistics instruction with
+an oversized source window still checks the result address before latching
+the extent error. A null result raises Code 95 before that latch changes.
+False or inhibited calls skip data operands while keeping the instruction's
+CONTROL rules.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
 calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,

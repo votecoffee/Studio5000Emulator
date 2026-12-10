@@ -12,6 +12,12 @@ SINT/INT/DINT/REAL results; STD requires a writable REAL result.
 Scans use live CONTROL.LEN/POS. See [CONTROL import initialization](control-operations.md#literal-len-and-pos-on-import) and
 [implementation](../source/logixlab/array_statistics.py).
 
+In ladder AOI Logic or EnableInFalse, a reached null InOut can raise
+[Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access)
+before changing the result or CONTROL. False or EN/DN/ER-inhibited calls
+can skip null sample and result operands. Their CONTROL operand still
+follows the applicable rung rules.
+
 ## Dimension and calculation
 
 Use a fully subscripted element in a one-, two- or three-dimensional

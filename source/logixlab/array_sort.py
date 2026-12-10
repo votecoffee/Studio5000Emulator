@@ -3,7 +3,7 @@ import math
 
 from . import array_statistics as geometry, control_operations as controls
 from .integer_math import CONTROLLERS, integer_bounds
-from .model import INT_BITS, ModelError, coerce
+from .model import INT_BITS, ModelError, NullInOutReferenceError, coerce
 
 INSTRUCTIONS = frozenset(('SRT',))
 
@@ -50,8 +50,13 @@ def ordered_window(memory, key, paths, dtype):
     return sorted(value if math.isinf(value) else coerce(value, dtype) for value in values)
 
 
-def execute(memory, op, power, scope):
-    validate(memory, op, scope)
+def execute(memory, op, power, scope, *, ladder=True):
+    try:
+        validate(memory, op, scope)
+    except NullInOutReferenceError:
+        # False and latched ladder calls can skip the live array operand.
+        if not ladder:
+            raise
     ck, cp, control_type = memory.check_writable(op.args[2], scope)
     obj = controls.control_at(memory, ck, cp, control_type, mutable=False)
     if not power:
@@ -82,8 +87,8 @@ def execute(memory, op, power, scope):
 
 
 def execute_st(memory, op, scope):
-    execute(memory, op, False, scope)
-    return execute(memory, op, True, scope)
+    execute(memory, op, False, scope, ladder=False)
+    return execute(memory, op, True, scope, ladder=False)
 
 
 def description():

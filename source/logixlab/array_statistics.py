@@ -3,7 +3,7 @@ import math
 
 from . import control_operations as controls
 from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, dint_radix, integer_bounds
-from .model import ArrayBoundsError, INT_BITS, ModelError, UnknownValueError, coerce, literal
+from .model import ArrayBoundsError, INT_BITS, ModelError, NullInOutReferenceError, UnknownValueError, coerce, literal
 from .numeric_copy import reference_inside_record
 from .numeric_storage import round_real_to_narrow_signed
 from .real_math import real
@@ -170,7 +170,12 @@ def standard_deviation(values):
 
 
 def execute(memory, op, power, scope):
-    validate(memory, op, scope)
+    try:
+        validate(memory, op, scope)
+    except NullInOutReferenceError:
+        # Load-time validation checks the formal shape. False and latched
+        # calls can skip the live array and result operands.
+        pass
     ck, cp, control_type = memory.check_writable(op.args[3], scope)
     obj = controls.control_at(memory, ck, cp, control_type, mutable=False)
     if not power:

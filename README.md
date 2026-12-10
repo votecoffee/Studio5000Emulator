@@ -295,7 +295,7 @@ give AOI logic read-only access to referenced caller data.
 [Nullable AOI InOut parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
 accept a matching tag or literal `0`. Ladder `XRP` and `XRN` guard accesses based
 on whether the caller supplied a reference. Supported ladder instructions,
-including queues, sequencers, string operations, `GSV` and `SSV`, report
+including queues, sequencers, string operations and array statistics, report
 reached null operands through
 [Type 4 Code 95 fault recovery](docs/controller-handlers.md#recover-a-null-aoi-inout-access).
 [One-dimensional InOut arrays](docs/aoi-constants.md#one-dimensional-inout-arrays)

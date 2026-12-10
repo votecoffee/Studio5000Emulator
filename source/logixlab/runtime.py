@@ -65,6 +65,7 @@ AOI_NULL_FAULT_RECOVERY_OPS = (
     | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | control_operations.INSTRUCTIONS
     | sequencer_operations.INSTRUCTIONS | bit_transfer.INSTRUCTIONS | numeric_conversions.INSTRUCTIONS
     | string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
+    | array_statistics.INSTRUCTIONS | array_sort.INSTRUCTIONS
     | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN', 'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES',
        'CONCAT', 'MID', 'DTOS', 'STOD', 'GSV', 'SSV'}
 )
