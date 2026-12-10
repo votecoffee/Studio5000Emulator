@@ -322,7 +322,8 @@ In scheduled Standard v35 5580 ladder, each tag-to-tag string relation in
 `CMP` validates both lengths. Equality and inequality can decide unequal
 lengths immediately. The six relations can stop at the first differing unsigned
 byte, and ordering can use length once the shorter prefix matches. This works
-in expressions that also contain qualified numeric comparisons.
+in expressions that also contain qualified numeric comparisons and in ladder
+AOI Logic and EnableInFalse routines.
 
 If a missing byte can change the relation, the scan rolls back. Both sides of
 Boolean operators still run and can cause rollback. Invalid string lengths

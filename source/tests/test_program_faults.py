@@ -699,8 +699,14 @@ def add_string_recovery_tags(root):
         ET.SubElement(array,'Element',Index=f'[{index}]',Value=value)
 
 
-def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False, short_result=False):
-    nested_aoi_string_fault_fixture(root, work)
+def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False, short_result=False,
+                             file_search=False):
+    extra_bindings = ()
+    if file_search:
+        initial = dict.fromkeys(('EN', 'EU', 'DN', 'EM', 'ER', 'UL', 'IN', 'FD'), False)
+        add_fault_record_array(root, 'CONTROL', LEN=2, POS=0, **initial)
+        extra_bindings = (('RecordData', 'CONTROL', 'LabRecords'),)
+    nested_aoi_string_fault_fixture(root, work, extra_bindings=extra_bindings)
     controller = root.find('Controller')
     controller.set('ReportMinorOverflow', 'false')
     tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='StringMinorCount',
@@ -737,12 +743,12 @@ def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False,
         ET.SubElement(rung, 'Text').text = text
 
 
-def nested_aoi_string_fault_fixture(root, work, *, optional_dtype=None):
+def nested_aoi_string_fault_fixture(root, work, *, optional_dtype=None, extra_bindings=()):
     add_string_recovery_tags(root)
     bindings = (('TextSource', 'STRING', 'LabText'),
                 ('TextResult', 'STRING', 'LabTextResults'),
                 ('Positions', 'DINT', 'LabPositions'),
-                ('RealValues', 'REAL', 'LabReals'))
+                ('RealValues', 'REAL', 'LabReals'), *extra_bindings)
     if optional_dtype:
         aoi_null_fault_fixture(root, work=work, optional_dtype=optional_dtype, extra_bindings=bindings)
     else:
@@ -3389,6 +3395,64 @@ class ProgramFaultTests(unittest.TestCase):
                     memory.write('LabText[1]', '-12.5')
                     engine.step()
                     self.assertEqual(memory.read(result), corrected)
+
+    def test_aoi_cmp_uses_decisive_string_lengths_and_bytes(self):
+        work = 'CMP(TextSource[1]<>TextResult[0])OTL(Samples[1].7)'
+        for false_logic in (False, True):
+            with self.subTest(enable_in_false=false_logic):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+                    root, work, false_logic=false_logic))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('StartPB', not false_logic)
+                memory.write('LabText[1].LEN', 4)
+                memory.write('LabTextResults[0]', 'XYZZ')
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                for target in ('XY', 'XZZZ'):
+                    memory.write('LabValues[1].7', False)
+                    memory.write('LabTextResults[0]', target)
+                    engine.step()
+                    self.assertTrue(memory.read('LabValues[1].7'))
+                    self.assertEqual(memory.read('StringMinorCount'), 0)
+                    self.assertIsNone(memory.read('LabText[1].DATA')[2])
+
+    def test_aoi_fsc_partial_strings_preserve_first_match_order(self):
+        for mode in ('ALL', '2'):
+            for false_logic in (False, True):
+                with self.subTest(mode=mode, enable_in_false=false_logic):
+                    work = f'FSC(RecordData[0],?,?,{mode},TextSource[1-RecordData[0].POS]=TextResult[0])'
+                    self.setUp()
+                    engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+                        root, work + 'OTL(Samples[1].7)', false_logic=false_logic, file_search=True))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    memory.write('StartPB', not false_logic)
+                    memory.write('LabText[1].LEN', 4)
+                    memory.write('LabText[0]', 'XYZZ')
+                    memory.write('LabTextResults[0]', 'XYZZ')
+                    before = copy.deepcopy(memory.values)
+                    with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+                        engine.step()
+                    self.assertEqual(memory.values, before)
+                    self.assertEqual(engine.scan_count, 0)
+
+                    memory.write('LabText[0]', 'XY')
+                    memory.write('LabTextResults[0]', 'XY')
+                    engine.step()
+                    control = memory.read('LabRecords[0]')
+                    self.assertEqual(control['POS'], 1)
+                    self.assertTrue(control['FD'])
+                    self.assertTrue(control['IN'])
+                    self.assertTrue(control['DN'])
+                    self.assertTrue(memory.read('LabValues[1].7'))
+                    self.assertEqual(memory.read('StringMinorCount'), 0)
+                    self.assertIsNone(memory.read('LabText[1].DATA')[2])
 
     def test_stod_conversion_fault_still_requires_a_live_destination(self):
         work = 'STOD(TextSource[0],Samples[Index])'

@@ -42,7 +42,7 @@ def execute(engine, op, power, scope):
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
     previous = obj.copy()
     update_control = partial(controls.store_fields, memory, key, parts, obj)
-    partial_strings = string_operations.scheduled_ladder_context(engine, scope)
+    partial_strings = string_operations.scheduled_ladder_context(engine)
 
     def compare():
         return expression.evaluate(memory, scope, allow_nonfinite_relations=True,
@@ -99,7 +99,7 @@ def description():
                 floating_selection='Direct REAL and LREAL relations use CMP rules for NaN, signed infinity and omitted values. Arithmetic still requires finite values, and ambiguous values or eager sibling faults stop the search.',
                 integer_selection='Direct integer relations can use an omitted tag range or a shared resolved cell. Ambiguous comparisons preserve first-match order by faulting the advance.',
                 omitted_integer_arithmetic='Fixed integer results can use omitted direct tag operands inside a search condition. Other arithmetic and Boolean operands are still evaluated.',
-                string_selection='Scheduled ladder compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',
+                string_selection='Scheduled ladder, including AOIs, compares each reached element using only valid lengths and bytes needed for its relation. Unresolved strings and other required operands still fault.',
                 binary64=dict(selection='LREAL source or floating L/l literal',
                     modes=['ALL','positive DINT immediate','INC'],
                     calculation='Use the bounded binary64 comparison evaluator per reached element, including eager BOOL composition',

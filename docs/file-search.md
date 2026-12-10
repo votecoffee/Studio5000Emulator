@@ -77,6 +77,7 @@ and constant source arrays are supported; CONTROL must be writable.
 
 In a scheduled Standard v35 5580 ladder Program, each reached FSC string-tag
 relation can use the lengths or first differing byte to decide the result.
+This includes ladder AOI Logic and EnableInFalse routines.
 For example, an equality search can skip a row of a different length even
 when some of its bytes are missing. If missing bytes could change the outcome
 at the current position, the advance rolls back so the search cannot skip a

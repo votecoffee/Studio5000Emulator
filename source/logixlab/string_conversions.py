@@ -81,7 +81,7 @@ def write_integer(engine, source, ref, scope):
         except ModelError as error:
             raise StringNumericRangeError(str(error)) from error
     except (StringLengthError, StringNumericRangeError) as error:
-        if not scheduled_ladder_context(engine, scope, allow_aois=True):
+        if not scheduled_ladder_context(engine):
             raise
         # STOD clears its destination before conversion. A missing or
         # out-of-bounds destination must still fault before that write.
@@ -131,7 +131,7 @@ def format_real(value):
 
 def numeric_text(engine, ref, scope):
     memory = engine.memory
-    if scheduled_ladder_context(engine, scope, allow_aois=True):
+    if scheduled_ladder_context(engine):
         return memory.string_known_prefix(ref, scope)
     return memory.string(ref, scope), True
 
@@ -146,7 +146,7 @@ def execute(engine, op, scope):
         text, complete = numeric_text(engine, source, scope)
         memory.write(dest, parse_real(text, complete=complete), scope, math_result=True)
     else:
-        checked_dest = dest if scheduled_ladder_context(engine, scope, allow_aois=True) else None
+        checked_dest = dest if scheduled_ladder_context(engine) else None
         text = memory.string(source, scope, destination=checked_dest)
         memory.write_string(dest, text.translate(LOWER if op.name == 'LOWER' else UPPER), scope)
 

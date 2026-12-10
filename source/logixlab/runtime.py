@@ -1379,7 +1379,7 @@ class Engine:
                         raise OmittedPrescanAddress(f'{self._executing_routine.key}, {node.name}: {error}') from error
                     code = string_operations.fault_code(node.name, error)
                     if (string_operations.continues_after_fault(node.name, code)
-                            and string_operations.scheduled_ladder_context(self, scope, allow_aois=True)
+                            and string_operations.scheduled_ladder_context(self)
                             and self._record_instruction_minor_fault(code)):
                         # These instructions detect the fault before writing the result.
                         power = incoming
