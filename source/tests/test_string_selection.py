@@ -219,6 +219,39 @@ class StringSelectionTests(unittest.TestCase):
                 self.assertFalse(m.read('MotorRunning'))
                 self.assertIsNone(m.read('TextCells[1].DATA')[2])
 
+    def test_ladder_string_equality_finds_known_mismatch_after_an_omitted_byte(self):
+        engine = self.checked([
+            "EQU(TextCells[0],'AB')OTE(RunLatch);",
+            "NEQ(TextCells[0],'AB')OTE(MotorRunning);",
+            'CMP(TextCells[0]<>TextCells[1])OTE(BatchComplete);',
+        ])
+        memory = engine.memory
+        memory.write('RunLatch', True)
+        memory.write('TextCells[0].LEN', 2)
+        memory.write('TextCells[0].DATA[1]', ord('C'))
+        memory.write('TextCells[1]', 'AB')
+        engine.step()
+        self.assertFalse(memory.read('RunLatch'))
+        self.assertTrue(memory.read('MotorRunning'))
+        self.assertTrue(memory.read('BatchComplete'))
+        self.assertIsNone(memory.read('TextCells[0].DATA')[0])
+
+        memory.write('TextCells[0].DATA[1]', ord('B'))
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_ladder_string_ordering_requires_omitted_bytes_before_a_known_difference(self):
+        engine = self.checked(["LES(TextCells[0],'AB')OTE(RunLatch);"])
+        memory = engine.memory
+        memory.write('TextCells[0].LEN', 2)
+        memory.write('TextCells[0].DATA[1]', ord('C'))
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
     def test_decisive_cmp_string_relation_keeps_other_logical_branch_eager(self):
         e = self.checked(['CMP((TextCells[0]<>TextCells[1])||Flags[Index])OTE(RunLatch);'])
         m = e.memory

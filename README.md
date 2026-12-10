@@ -869,6 +869,7 @@ unused bytes; false rungs skip dynamic indices and saved operand values.
 [Ladder CMP](docs/string-operations.md#ladder-cmp-with-partial-strings) can also use decisive lengths and bytes within string-tag relations.
 [Ladder FSC](docs/file-search.md#partially-exported-strings) uses those rules at each search position.
 Both support partially exported string operands in scheduled ladder AOIs.
+A known mismatch can settle equality even after an omitted byte.
 
 [Mixed integer FAL](docs/integer-files.md#mixed-integer-fal) adds exact compatible
 source types, including LINT arrays with DINT adjustments. Stats Lab exposes

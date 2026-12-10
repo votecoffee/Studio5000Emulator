@@ -130,7 +130,7 @@ def compare(engine, op, scope, relation):
     literals = tuple(string_literal(ref) for ref in op.args)
     try:
         difference = memory.compare_strings(op.args, literals, scope,
-                                            lengths_first=op.name in ('EQU', 'NEQ'),
+                                            equality_only=op.name in ('EQU', 'NEQ'),
                                             unsigned_length=op.name != 'EQU')
     except StringLengthError:
         engine._record_instruction_minor_fault(STRING_LENGTH_FAULT)
@@ -144,7 +144,7 @@ def compare_condition_relation(memory, scope, types, node, relation):
     if not all(operand[0] == 'ref' and types[operand[1]] == 'string' for operand in (left, right)):
         return None
     difference = memory.compare_strings((left[1], right[1]), (None, None), scope,
-                                        lengths_first=symbol in ('=', '<>'), unsigned_length=False)
+                                        equality_only=symbol in ('=', '<>'), unsigned_length=False)
     return relation(difference, 0)
 
 

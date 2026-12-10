@@ -3442,8 +3442,8 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertEqual(memory.values, before)
                     self.assertEqual(engine.scan_count, 0)
 
-                    memory.write('LabText[0]', 'XY')
-                    memory.write('LabTextResults[0]', 'XY')
+                    # Byte 2 stays unknown, but the later mismatch rules out row zero.
+                    memory.write('LabText[1].DATA[3]', ord('Q'))
                     engine.step()
                     control = memory.read('LabRecords[0]')
                     self.assertEqual(control['POS'], 1)

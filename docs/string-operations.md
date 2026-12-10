@@ -285,10 +285,11 @@ string tag. For example, `EQU(Status,'RUN')` tests a status tag,
 Ordering compares active bytes as unsigned values. Equal prefixes sort by
 length, with the shorter string first. An embedded `$00` is a byte within
 the string. Scheduled Standard ladder checks both tag lengths before reading
-DATA. EQU and NEQ decide strings of unequal length from LEN alone. For equal
-lengths, they stop at the first differing byte. The four ordering comparisons
-stop at the first differing byte or the end of the shorter string. Unknown
-bytes beyond those decision points can remain absent from an export.
+DATA. EQU and NEQ decide strings of unequal length from LEN alone. With equal
+lengths, any known mismatch proves inequality, even after an omitted byte.
+Equality still requires every active byte to match. The four ordering
+comparisons need a known matching prefix before a differing byte or the end
+of the shorter string.
 
 If either LEN exceeds its own DATA capacity, the comparison
 records Type 4 Code 51. NEQ returns true. EQU, LES, LEQ, GRT, and GEQ return
@@ -320,8 +321,9 @@ acceptance remains unverified. [Rockwell equality reference](https://www.rockwel
 
 In scheduled Standard v35 5580 ladder, each tag-to-tag string relation in
 `CMP` validates both lengths. Equality and inequality can decide unequal
-lengths immediately. The six relations can stop at the first differing unsigned
-byte, and ordering can use length once the shorter prefix matches. This works
+lengths immediately or use any known mismatch, including after an omitted byte.
+Ordering can use a differing unsigned byte or a length difference after a
+known matching prefix. This works
 in expressions that also contain qualified numeric comparisons and in ladder
 AOI Logic and EnableInFalse routines.
 

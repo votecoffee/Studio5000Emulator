@@ -1735,8 +1735,8 @@ class Memory:
             end = length
         return self._decode_string_data(data[:end]), end == length
 
-    def compare_strings(self, refs, literals, scope, *, lengths_first, unsigned_length):
-        """Compare only bytes that can affect a standalone ladder relation."""
+    def compare_strings(self, refs, literals, scope, *, equality_only, unsigned_length):
+        """Evaluate equality or ordering from validated lengths and known bytes."""
         captured = []
         for ref, text in zip(refs, literals, strict=True):
             if text is None:
@@ -1746,15 +1746,21 @@ class Memory:
 
         (left_data, left_length), (right_data, right_length) = captured
         length_difference = left_length - right_length
-        if lengths_first and length_difference:
+        if equality_only and length_difference:
             return length_difference
+        omitted_byte = False
         for index in range(min(left_length, right_length)):
             left, right = left_data[index], right_data[index]
             if left is None or right is None:
-                raise ModelError('String contains unknown active DATA bytes')
+                omitted_byte = True
+                if not equality_only:
+                    break
+                continue
             difference = (left & 255) - (right & 255)
             if difference:
                 return difference
+        if omitted_byte:
+            raise ModelError('String contains unknown active DATA bytes')
         return length_difference
 
     def concatenate_strings(self, left, right, limit, scope=''):
