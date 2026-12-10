@@ -81,9 +81,9 @@ class DeleteWindowTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.string('Dest'), 'A\0\xffZ')
 
-    def test_result_capacity_is_checked_after_removal_and_rolls_back(self):
-        e = self.checked(['MOV(77,SpeedCommand);', 'DELETE(SourceA,Qty,4,Record.Text);'],
-                         mutate=fixtures.StringOperationTests.custom_strings)
+    def test_result_capacity_is_checked_after_removal_and_preserves_destination(self):
+        e = self.checked(['MOV(77,SpeedCommand);', 'DELETE(SourceA,Qty,4,Record.Text);',
+                          'XIC(S:MINOR)OTE(RunLatch);'], mutate=fixtures.StringOperationTests.custom_strings)
         e.memory.write('SourceA', 'ABC' + 'x' * 20 + 'DEF')
         self.unknown(e, 3, 20)
         e.memory.write('Qty', 20)
@@ -91,7 +91,10 @@ class DeleteWindowTests(unittest.TestCase):
         self.assertEqual(e.memory.string('Record.Text'), 'ABCDEF')
         e.memory.write('SourceA', 'A' * 26)
         e.memory.write('Qty', 1)
-        self.fault(e, 'capacity')
+        before = copy.deepcopy(e.memory.read('Record.Text'))
+        e.step()
+        self.assertEqual(e.memory.read('Record.Text'), before)
+        self.assertTrue(e.memory.read('RunLatch'))
 
     def test_invalid_ranges_lengths_and_required_unknown_metadata_still_fault(self):
         for tag, value in (('Start', 0), ('Start', 83), ('Start', 10), ('Qty', 0), ('Qty', -1), ('Qty', 10),

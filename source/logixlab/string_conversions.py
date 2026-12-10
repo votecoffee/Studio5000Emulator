@@ -131,7 +131,7 @@ def execute(engine, op, scope):
         text, complete = numeric_text(engine, source, scope)
         memory.write(dest, parse_real(text, complete=complete), scope, math_result=True)
     else:
-        checked_dest = dest if scheduled_ladder_context(engine, scope) else None
+        checked_dest = dest if scheduled_ladder_context(engine, scope, allow_aois=True) else None
         text = memory.string(source, scope, destination=checked_dest)
         memory.write_string(dest, text.translate(LOWER if op.name == 'LOWER' else UPPER), scope)
 
@@ -147,7 +147,7 @@ def description():
                 dtos_real='Scalar REAL tag rounds to signed DINT (ties to even) before decimal text formatting',
                 operands='Scalar tags, including aliases, array elements and UDT members; no immediate/expression operands',
                 prescan='No initialization; false rung/skipped ST branch retains destinations',
-                case_capacity_diagnostics='Scheduled ladder LOWER and UPPER report Type 4 Code 52 when the valid source LEN exceeds destination capacity, before consuming active DATA',
+                case_capacity_diagnostics='Scheduled ladder LOWER and UPPER preserve the destination and record Code 52 before reading active DATA when valid source LEN exceeds destination capacity',
                 result_range_diagnostics='Ladder STOD and STOR report Type 4 Code 53 for numeric result overflow and roll back the advance',
                 math_status='Successful STOD and STOR update S:N and S:Z from the stored result and clear S:V in the current ladder rung. S:C is retained.',
                 native_formatting_parity=False, native_math_status=False, native_fault_classification=False,

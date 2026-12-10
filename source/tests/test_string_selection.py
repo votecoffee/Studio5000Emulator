@@ -122,17 +122,25 @@ class StringSelectionTests(unittest.TestCase):
                 with self.subTest(instruction=name, structured_text=st):
                     tail = f'{name}(TextCells[0],Qty,{start},Alias);'
                     rungs = ['SpeedCommand := 77;' if st else 'MOV(77,SpeedCommand);', tail]
+                    if not st:
+                        rungs.append('XIC(S:MINOR)OTE(RunLatch);')
                     engine = self.checked(rungs, st=st, mutate=strings.StringOperationTests.custom_strings)
                     memory = engine.memory
                     memory.write('TextCells[0]', 'ABCDEFGHIJKLMNOPQR')
                     key, parts, _ = memory.resolve('TextCells[0].DATA[0]')
                     memory.store(key, parts, None)
                     memory.write('Qty', quantity)
-                    before = self.snapshot(engine)
-                    diagnostic = 'unknown active DATA' if st else f'{name}: Type 4 Code 52: .*17 exceeds capacity 16'
-                    with self.assertRaisesRegex(ModelError, diagnostic):
+                    if st:
+                        before = self.snapshot(engine)
+                        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+                            engine.step()
+                        self.assertEqual(self.snapshot(engine), before)
+                    else:
+                        original = copy.deepcopy(memory.read('Alias'))
                         engine.step()
-                    self.assertEqual(self.snapshot(engine), before)
+                        self.assertEqual(memory.read('Alias'), original)
+                        self.assertTrue(memory.read('RunLatch'))
+                        self.assertEqual(memory.read('SpeedCommand'), 77)
 
                     memory.write('Qty', exact_quantity)
                     before = self.snapshot(engine)

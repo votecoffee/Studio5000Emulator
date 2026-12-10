@@ -454,7 +454,8 @@ LEN in a standalone string comparison also reports Code 51. NEQ returns
 true and the other five relations return false. Both behaviors also apply in
 ladder AOIs, with the minor record attributed to the calling Program.
 Standalone comparisons can use partially exported strings when lengths or the first differing byte
-settle the result.
+settle the result. MID, DELETE, LOWER, UPPER, DTOS and RTOS also continue
+with Code 52 when a result does not fit, preserving the destination.
 [Aggregate LEDStatus](docs/gsv-configuration.md#simulated-module-ledstatus)
 summarizes a complete simulated module inventory.
 

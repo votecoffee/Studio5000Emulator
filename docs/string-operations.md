@@ -195,18 +195,23 @@ their existing checks.
 
 Standalone string comparisons in scheduled Standard ladder record Code 51
 and produce the rung result described [below](#ladder-string-comparison-literals).
-In scheduled Standard ladder, MID and DELETE validate the source LEN and
-selection before checking the result length against destination capacity. An
-oversized result produces Code 52 even if some selected source bytes are
-unknown. An exact fit still needs every selected byte.
-LOWER and UPPER make the same check using the validated source LEN, since case
-conversion preserves length.
+In scheduled Standard ladder, including AOI Logic and EnableInFalse, MID and
+DELETE validate the source LEN and selection before checking whether the
+result fits. LOWER and UPPER make the same check using the validated source
+LEN. These four instructions can detect Code 52 before reading selected bytes.
+An exact fit still needs every selected byte. DTOS and RTOS check the size
+after formatting the number.
+
+For all six instructions the emulator reports Code 52 in the calling Program,
+preserves destination LEN and DATA, and continues with the incoming rung
+condition. A later scan error rolls back the minor fault record. The native
+destination write behavior for Code 52 has yet to be verified.
 Scheduled Standard ladder INSERT validates both source lengths and checks
 their combined size against destination capacity before reading active bytes.
 An invalid oversized source LEN produces Code 51. An oversized result uses
 the emulator's existing capacity error. Results that fit still require all
 active bytes from both inputs.
-The remaining faults in the table roll back the advance. Type 4 Code 53 covers
+Other diagnosed faults in the table roll back the advance unless covered above. Type 4 Code 53 covers
 well-formed numeric input. Code 56 covers errors
 encountered during execution. Invalid MID immediates can still block the project
 in preflight. An empty FIND search and INSERT beyond active LEN plus one
@@ -224,8 +229,8 @@ beyond active length plus one remain unqualified and are rejected when reached. 
 not define native controller edge behavior.
 
 Unknown required bytes or lengths, invalid ranges, FIND result overflow and
-result-capacity errors outside the modeled ladder CONCAT path roll back the
-advance. Earlier data, AOI writes, time and scheduler state are restored. Native
+result-capacity errors outside the scheduled ladder Code 51 and 52 paths
+roll back the advance. Earlier data, AOI writes, time and scheduler state are restored. Native
 minor-fault records, continuation and math/status behavior are separate work.
 See [LOWER/UPPER and STOR/RTOS](string-conversions.md) for case and REAL
 conversions. FBD execution and broader conversion/encoding behavior remain unfinished.

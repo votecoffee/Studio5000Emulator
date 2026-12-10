@@ -699,7 +699,7 @@ def add_string_recovery_tags(root):
         ET.SubElement(array,'Element',Index=f'[{index}]',Value=value)
 
 
-def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False):
+def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False, short_result=False):
     nested_aoi_string_fault_fixture(root, work)
     controller = root.find('Controller')
     controller.set('ReportMinorOverflow', 'false')
@@ -711,6 +711,17 @@ def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False)
     data = source.find('./Structure/ArrayMember[@Name="DATA"]')
     for index in (2, 3):
         data.remove(data.find(f'Element[@Index="[{index}]"]'))
+
+    if short_result:
+        from test_string_operations import string_data
+
+        result = controller.find('./Tags/Tag[@Name="LabTextResults"]')
+        array = result.find('Data/Array')
+        for item in (result, array, *controller.findall('.//Parameter[@Name="TextResult"]')):
+            item.set('DataType', 'STRING_16')
+        for cell, text in zip(array, ('KEEP', 'TAIL'), strict=True):
+            cell.remove(cell.find('Structure'))
+            string_data(cell, text, 16, 'STRING_16')
 
     if false_logic:
         wrapper = controller.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]')
@@ -3320,6 +3331,54 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabRecords[0].DN'))
                     self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
                     self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_nested_aois_record_capacity_fault_before_reading_source_data(self):
+        cases = (
+            ('MID(TextSource[1],17,1,TextResult[0])', False),
+            ('DELETE(TextSource[1],1,1,TextResult[0])', True),
+            ('LOWER(TextSource[1],TextResult[0])', False),
+            ('UPPER(TextSource[1],TextResult[0])', True),
+        )
+        for instruction, false_logic in cases:
+            with self.subTest(instruction=instruction, enable_in_false=false_logic):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+                    root, instruction + 'OTL(Samples[1].7)', false_logic=false_logic, short_result=True))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('StartPB', not false_logic)
+                memory.write('LabText[1].LEN', 18)
+                self.assertIsNone(memory.read('LabText[1].DATA')[2])
+                before = copy.deepcopy(memory.read('LabTextResults'))
+                engine.step()
+                self.assertEqual(memory.read('LabTextResults'), before)
+                self.assertTrue(memory.read('LabValues[1].7'))
+                self.assertEqual(memory.read('FaultWords[2]'), (52 << 16) | 4)
+                self.assertEqual(memory.read('StringMinorCount'), 1)
+                self.assertTrue(memory.read('MotorRunning'))
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_aoi_string_capacity_minor_fault_rolls_back_on_later_error(self):
+        engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+            root, 'MID(TextSource[1],17,1,TextResult[0])', late_error=True, short_result=True))
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()
+        memory = engine.memory
+        memory.write('LabText[1].LEN', 17)
+        memory.write('StartPB', True)
+        memory.write('PartSensor', True)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+
+        memory.write('StartPB', False)
+        memory.write('PartSensor', False)
+        engine.step()
+        self.assertEqual(memory.string('LabTextResults[0]'), 'KEEP')
+        self.assertEqual(memory.read('FaultWords[2]'), 0)
+        self.assertEqual(memory.read('StringMinorCount'), 0)
+        self.assertFalse(memory.read('MotorRunning'))
 
     def test_aoi_concat_clips_and_records_code_51_for_calling_program(self):
         work = 'CONCAT(TextSource[0],TextSource[1],TextResult[0])'
@@ -7950,7 +8009,7 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertEqual(engine.scan_count,0)
                 self.assertIsNone(engine.last_cleared_program_fault)
 
-    def test_string_fault_diagnostics_preserve_scan_rollback(self):
+    def test_ladder_string_fault_diagnostics_preserve_result(self):
         from test_string_operations import string_data
 
         cases = (
@@ -7988,7 +8047,9 @@ class ProgramFaultTests(unittest.TestCase):
                 self.setUp()
 
                 def configure(root):
-                    ladder_fault_fixture(root, fault_code=code)
+                    ladder_fault_fixture(root, fault_code=code,
+                                         main_tail='GSV(Program,THIS,MinorFaultRecord,FaultWords[0])'
+                                                   'XIC(S:MINOR)OTE(MotorRunning);')
                     add_string_recovery_tags(root)
                     types = root.find('Controller/DataTypes')
                     if types is None:
@@ -8014,11 +8075,19 @@ class ProgramFaultTests(unittest.TestCase):
                 engine.memory.write('StartPB', True)
                 before = copy.deepcopy(engine.memory.values)
                 name = instruction.split('(', 1)[0]
-                with self.assertRaisesRegex(ModelError, f'Scan rolled back: {name}: Type 4 Code {code}:'):
+                if code == 52:
                     engine.step()
-                self.assertIn(f'{name}: Type 4 Code {code}:', engine.fault)
-                self.assertEqual(engine.memory.values, before)
-                self.assertEqual(engine.scan_count, 1)
+                    self.assertEqual(engine.memory.read('ShortText'), before['shorttext'])
+                    self.assertEqual(engine.memory.read('SpeedCommand'), before['speedcommand'] + 1)
+                    self.assertEqual(engine.memory.read('FaultWords[2]'), (52 << 16) | 4)
+                    self.assertTrue(engine.memory.read('MotorRunning'))
+                    self.assertEqual(engine.scan_count, 2)
+                else:
+                    with self.assertRaisesRegex(ModelError, f'Scan rolled back: {name}: Type 4 Code {code}:'):
+                        engine.step()
+                    self.assertIn(f'{name}: Type 4 Code {code}:', engine.fault)
+                    self.assertEqual(engine.memory.values, before)
+                    self.assertEqual(engine.scan_count, 1)
                 self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_string_fault_diagnostics_exclude_unqualified_inputs(self):

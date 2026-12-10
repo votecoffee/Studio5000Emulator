@@ -560,7 +560,9 @@ overflow that also raised a major array fault.
 [CONCAT and standalone string relations](string-operations.md#ladder-capacity-diagnostics)
 record Code 51 in the calling Program when they execute inside a scheduled
 ladder AOI. The caller can read the new record on the same scan. The
-instruction fault is independent of `ReportMinorOverflow`.
+instruction fault is independent of `ReportMinorOverflow`. MID, DELETE, LOWER,
+UPPER, DTOS and RTOS report Code 52 the same way when the result does not fit.
+The emulator retains the destination and continues the rung.
 
 If a runtime index starts within a DINT array tag but fewer than 11 elements
 remain, GSV leaves the whole destination intact and records Type 4, Code 7 in

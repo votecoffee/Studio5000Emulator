@@ -366,10 +366,10 @@ class StringConversionTests(unittest.TestCase):
             e.step();self.assertEqual(e.memory.string('Texts[1]'),'ABCD');self.assertEqual(e.memory.string('Record.Text'),'15.3001003')
             self.assertEqual(e.memory.read('RealDest'),e.memory.read('RealSource'))
 
-    def test_user_string_capacity_failure_rolls_back_earlier_numeric_and_text_writes(self):
+    def test_st_string_capacity_failure_rolls_back_earlier_writes(self):
         for name in ('LOWER','UPPER','RTOS'):
-            e=self.checked(['MOV(77,SpeedCommand);',f'{name}({"RealSource" if name=="RTOS" else "SourceA"},Record.Text);'],
-                           mutate=fixtures.StringOperationTests.custom_strings)
+            e=self.checked(['SpeedCommand := 77;',f'{name}({"RealSource" if name=="RTOS" else "SourceA"},Record.Text);'],
+                           st=True, mutate=fixtures.StringOperationTests.custom_strings)
             if name=='RTOS':e.memory.write('RealSource',1e30)
             else:e.memory.write('SourceA','A'*17)
             before=copy.deepcopy(e.memory.values)
@@ -382,19 +382,25 @@ class StringConversionTests(unittest.TestCase):
             for st in (False, True):
                 with self.subTest(instruction=name, structured_text=st):
                     prefix = 'SpeedCommand := 77;' if st else 'MOV(77,SpeedCommand);'
-                    engine = self.checked([prefix, f'{name}(SourceA,Alias);'], st=st,
-                                          mutate=fixtures.StringOperationTests.custom_strings)
+                    logic = [prefix, f'{name}(SourceA,Alias);']
+                    if not st:
+                        logic.append('XIC(S:MINOR)OTE(RunLatch);')
+                    engine = self.checked(logic, st=st, mutate=fixtures.StringOperationTests.custom_strings)
                     memory = engine.memory
                     memory.write('SourceA', 'AbCdEfGhIjKlMnOpQ')
                     key, parts, _ = memory.resolve('SourceA.DATA[0]')
                     memory.store(key, parts, None)
-                    diagnostic = 'unknown active DATA' if st else f'{name}: Type 4 Code 52: .*17 exceeds capacity 16'
-                    before = copy.deepcopy(memory.values)
-                    with self.assertRaisesRegex(ModelError, diagnostic):
+                    if st:
+                        before = copy.deepcopy(memory.values)
+                        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+                            engine.step()
+                        self.assertEqual(memory.values, before)
+                    else:
+                        original = copy.deepcopy(memory.read('Alias'))
                         engine.step()
-                    self.assertEqual(memory.values, before)
-
-                    if not st:
+                        self.assertEqual(memory.read('Alias'), original)
+                        self.assertTrue(memory.read('RunLatch'))
+                        self.assertEqual(memory.read('SpeedCommand'), 77)
                         memory.write('SourceA.LEN', 83)
                         with self.assertRaisesRegex(ModelError, f'{name}: Type 4 Code 51:'):
                             engine.step()
@@ -404,7 +410,7 @@ class StringConversionTests(unittest.TestCase):
                     with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
                         engine.step()
                     self.assertEqual(memory.values, before)
-                    self.assertEqual((engine.time_ms, engine.scan_count), (0, 0))
+                    self.assertEqual((engine.time_ms, engine.scan_count), (0, 0) if st else (10, 1))
                     memory.write('SourceA.DATA[0]', ord('A'))
                     engine.step()
                     self.assertEqual(memory.string('Alias'), expected)

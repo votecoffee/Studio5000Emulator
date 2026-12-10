@@ -6,10 +6,11 @@ from .integer_math import CONTROLLERS, dint_radix
 INSTRUCTIONS = frozenset(('FIND', 'INSERT', 'DELETE'))
 INTEGERS = frozenset(('SINT', 'INT', 'DINT'))
 STRING_LENGTH_FAULT = 51
+STRING_DESTINATION_FAULT = 52
 _SOURCE_LENGTH_FAULT_OPS = INSTRUCTIONS | {'CONCAT', 'MID', 'LOWER', 'UPPER', 'STOD', 'STOR'}
-_OUTPUT_CAPACITY_CODES = {
-    'CONCAT': STRING_LENGTH_FAULT, 'MID': 52, 'DELETE': 52, 'LOWER': 52, 'UPPER': 52, 'DTOS': 52, 'RTOS': 52,
-}
+_OUTPUT_CAPACITY_CODES = dict.fromkeys(
+    ('MID', 'DELETE', 'LOWER', 'UPPER', 'DTOS', 'RTOS'), STRING_DESTINATION_FAULT,
+) | {'CONCAT': STRING_LENGTH_FAULT}
 
 
 def fault_code(opcode, error):
@@ -160,7 +161,7 @@ def concatenate(engine, op, scope):
 def middle(engine, op, scope, *, start, quantity):
     memory = engine.memory
     source, _, _, dest = op.args
-    checked_dest = dest if scheduled_ladder_context(engine, scope) else None
+    checked_dest = dest if scheduled_ladder_context(engine, scope, allow_aois=True) else None
     result = memory.string_slice(source, start, quantity, scope, destination=checked_dest)
     memory.write_string(dest, result, scope)
 
@@ -173,13 +174,13 @@ def execute(engine, op, scope):
     start = integer_value(memory, a[2], scope)
     if not 1 <= start <= capacity:
         raise StringPositionError(f'{op.name} start must be 1..source DATA capacity')
-    scheduled_ladder = scheduled_ladder_context(engine, scope)
     if op.name == 'DELETE':
         quantity = integer_value(memory, a[1], scope)
-        checked_dest = a[3] if scheduled_ladder else None
+        checked_dest = a[3] if scheduled_ladder_context(engine, scope, allow_aois=True) else None
         result = memory.string_without(a[0], start, quantity, scope, destination=checked_dest)
         memory.write_string(a[3], result, scope)
         return
+    scheduled_ladder = scheduled_ladder_context(engine, scope)
     if op.name == 'FIND':
         result = memory.string_find(a[0], a[1], start, scope, allow_partial=scheduled_ladder)
         memory.write(a[3], result, scope)
@@ -238,7 +239,7 @@ def description():
                     selection='False/prescan skip live operands; enabled calls retain runtime address, active-LEN/DATA, range and capacity checks',
                     writes='Complete logical string writes establish unknown LEN/active DATA while preserving unused bytes and other elements',
                     array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips the instruction result write',
-                    capacity_diagnostics='Scheduled ladder CONCAT, including AOIs, continues with Type 4 Code 51 on invalid oversized LEN or output clipping. MID, DELETE, LOWER and UPPER can diagnose Type 4 Code 52 from result size before reading bytes. Modeled capacity faults outside CONCAT roll back the advance.',
+                    capacity_diagnostics='Scheduled ladder CONCAT, including AOIs, continues with Type 4 Code 51 on invalid oversized LEN or output clipping. Scheduled ladder MID, DELETE, LOWER, UPPER, DTOS and RTOS preserve the destination and continue on Code 52. MID, DELETE, LOWER and UPPER check capacity before reading selected bytes.',
                     position_diagnostics='Ladder FIND, INSERT, MID and DELETE report Type 4 Code 56 for documented invalid ranges, including zero DELETE quantity, and roll back the advance',
                     comparisons='Scheduled ladder CMP can decide string relations from valid lengths or a decisive byte; both logical operands remain required',
                     excluded='New algorithms, empty-search edge behavior, broader types/encoding/controller rules and native status/fault/lifecycle parity',
