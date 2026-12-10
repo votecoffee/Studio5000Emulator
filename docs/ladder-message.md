@@ -31,6 +31,14 @@ prescan. If an authored Prescan routine queues a request, a successful Run
 transition retains it for service on the next normal advance. Load previews
 and failed prescans discard their staged requests.
 
+A scalar MESSAGE InOut used by MSG may be declared `CanBeNull`. The built-in
+prescan reset skips a null binding. A reached MSG in normal ladder execution
+raises [Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access)
+on either rung state and leaves existing requests in service. To bypass the
+instruction entirely, branch around it with a nullable-reference check. An
+authored Prescan MSG that reaches a null binding still stops startup. These
+rules describe the emulator's in-process message model.
+
 ## Structured Text attributes
 
 Structured Text GSV and SSV support the same four Message attributes in

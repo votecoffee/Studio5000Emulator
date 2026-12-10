@@ -69,7 +69,7 @@ AOI_NULL_FAULT_RECOVERY_OPS = (
     | file_arithmetic.INSTRUCTIONS | file_search.INSTRUCTIONS | file_bit_compare.INSTRUCTIONS
     | ladder_pid.INSTRUCTIONS
     | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN', 'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES',
-       'CONCAT', 'MID', 'DTOS', 'STOD', 'GSV', 'SSV', 'DTR', 'ALMD', 'ALMA'}
+       'CONCAT', 'MID', 'DTOS', 'STOD', 'GSV', 'SSV', 'DTR', 'ALMD', 'ALMA', 'MSG'}
 )
 # These instructions leave no partial writes when an omitted index prevents selection.
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (

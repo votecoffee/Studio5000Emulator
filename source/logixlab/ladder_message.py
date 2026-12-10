@@ -9,7 +9,7 @@ from .ethernet_counters import COUNTER_ATTRIBUTE_IDS
 from .gsv_configuration import ArrayWindowTooSmall, GSV_DESTINATION_TOO_SMALL, SSV_SOURCE_TOO_SMALL
 from .identity import Identity, identity_class_attributes
 from .integer_math import CONTROLLERS
-from .model import INT_BITS, LADDER_RECORD_TYPES, ModelError, coerce
+from .model import INT_BITS, LADDER_RECORD_TYPES, ModelError, NullInOutReferenceError, coerce
 from .network_objects import (
     ETHERNET_LINK_ATTRIBUTES, ETHERNET_LINK_CLASS_ID, PORT_CLASS_ID, TCPIP_CLASS_ID,
     TCPIP_INTERFACE_ATTRIBUTES, ethernet_link_attributes, ethernet_link_class_attributes, ethernet_port_segment,
@@ -592,11 +592,15 @@ def _region(memory, endpoint, start, count, *, remote, write, record=None, scope
     raise TransferError(0x05)
 
 
-def _control_key(engine, name, scope, instruction):
+def _control_key(engine, name, scope, instruction, *, allow_null_probe=False):
     project = engine.project
     memory = engine.memory
     if scope in memory.frames:
         key, parts, dtype = memory.check_writable(name, scope)
+        if allow_null_probe and dtype == 'MESSAGE' and not parts:
+            probe = memory.null_validation_bindings.get(scope, {}).get(name.strip().casefold())
+            if probe == (key, '') and isinstance(memory.at(key, parts, mutable=False), dict):
+                return None
         if dtype != 'MESSAGE' or parts or key not in project.message_configs:
             raise ModelError(f'{instruction} in an AOI requires an InOut bound to a configured scalar MESSAGE')
         owner = project.tags[key].scope
@@ -666,7 +670,9 @@ def _write_generic_reply(memory, request, payload):
 def validate(engine, op, scope, kind='RLL'):
     if kind != 'RLL' or engine.mode != 'project':
         raise ModelError('MSG requires a whole-project ladder scan')
-    key = _control_key(engine, op.args[0], scope, op.name)
+    key = _control_key(engine, op.args[0], scope, op.name, allow_null_probe=engine.memory.validating)
+    if key is None:
+        return None
     if scope in engine.memory.frames:
         scope = engine.addons.caller_program or ''
     configuration = engine.project.message_configs[key]
@@ -839,7 +845,11 @@ def execute_attribute(engine, op, scope):
 
 
 def prescan(engine, op, scope):
-    key = validate(engine, op, scope)
+    try:
+        key = validate(engine, op, scope)
+    except NullInOutReferenceError:
+        # The built-in reset has no configured control to initialize.
+        return
     record = engine.memory.values[key]
     defaults = initial(engine.project, engine.project.message_configs[key])
     for name in ('LocalIndex', 'RemoteIndex', 'RemoteElement', 'Path', 'UnconnectedTimeout',

@@ -296,7 +296,7 @@ give AOI logic read-only access to referenced caller data.
 accept a matching tag or literal `0`. Ladder `XRP` and `XRN` guard accesses based
 on whether the caller supplied a reference. Supported ladder instructions,
 including queues, sequencers, string operations, array statistics, file/bit
-diagnostics, PID and ladder alarms, report reached null operands through
+diagnostics, PID, ladder alarms and MSG, report reached null operands through
 [Type 4 Code 95 fault recovery](docs/controller-handlers.md#recover-a-null-aoi-inout-access).
 [One-dimensional InOut arrays](docs/aoi-constants.md#one-dimensional-inout-arrays)
 can bind larger same-type arrays and read their actual length with SIZE.

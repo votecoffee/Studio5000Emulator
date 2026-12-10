@@ -784,6 +784,26 @@ def nested_aoi_stateful_fault_fixture(root, mnemonic, work):
     bind_nested_aoi_inouts(root, *arrays, scalars=(('RecordData', record.get('DataType'), record.get('Name')),))
 
 
+def switch_aoi_nullable_message_fixture(root, *, authored_prescan=False):
+    sample = Path(__file__).resolve().parents[1] / 'samples/MessageLab.L5X'
+    saved = ET.parse(sample).find('./Controller/Tags')
+    tags = root.find('./Controller/Tags')
+    for name in ('ReadControl', 'ReadValue', 'VirtualValue'):
+        tags.append(saved.find(f'Tag[@Name="{name}"]'))
+    aoi_null_fault_fixture(root, work='MSG(Optional)', false_logic=True,
+                           false_work='XIC(Index.0)MSG(Optional)', handler_tail=None,
+                           optional_dtype='MESSAGE')
+    for parameter in root.findall('.//Parameter[@Name="Optional"]'):
+        parameter.attrib.pop('Dimensions')
+    switch_aoi_call_binding(root, 'ReadControl')
+    if authored_prescan:
+        wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]')
+        wrapper.set('ExecutePrescan', 'true')
+        routine = ET.SubElement(wrapper.find('Routines'), 'Routine', Name='Prescan', Type='RLL')
+        rung = ET.SubElement(ET.SubElement(routine, 'RLLContent'), 'Rung', Number='0', Type='N')
+        ET.SubElement(rung, 'Text').text = 'MSG(Optional);'
+
+
 def switch_aoi_nullable_stateful_fixture(root, mnemonic, work, *, record_operand=False):
     record = add_stateful_recovery_tags(root, mnemonic)
     name = record.get('Name')
@@ -3273,6 +3293,81 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabRecords[0].DN'))
                     self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
                     self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_nullable_message_recovers_on_both_rung_states(self):
+        for index in (0, 1):
+            with self.subTest(power=bool(index)):
+                self.setUp()
+                engine = self.engine(mutate=switch_aoi_nullable_message_fixture)
+                self.assertEqual(engine.blockers, [])
+                engine.enter_run()
+                memory = engine.memory
+                before = copy.deepcopy(memory.read('ReadControl'))
+                memory.write('LabIndex', index)
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn('AOI:LabWrapper/EnableInFalse, MSG:', fault['detail'])
+                self.assertEqual(memory.read('ReadControl'), before)
+                self.assertEqual(memory.read('ReadValue'), 0)
+                self.assertFalse(engine._messages)
+                self.assertFalse(memory.message_cache)
+
+    def test_null_message_call_does_not_interrupt_an_existing_request(self):
+        engine = self.engine(mutate=switch_aoi_nullable_message_fixture)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabIndex', 1)
+        engine.step()
+        self.assertTrue(memory.read('ReadControl.EW'))
+        self.assertEqual(set(engine._messages), {'readcontrol'})
+        request = engine._messages['readcontrol']
+        memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(engine.last_cleared_program_fault['code'], 95)
+        self.assertTrue(memory.read('ReadControl.ST'))
+        self.assertEqual(engine._messages['readcontrol'].request, request.request)
+        self.assertTrue(engine._messages['readcontrol'].enabled)
+        engine.step()
+        self.assertTrue(memory.read('ReadControl.DN'))
+        self.assertEqual(memory.read('ReadValue'), 17)
+        self.assertFalse(engine._messages)
+
+        memory.write('StartPB', False)
+        memory.write('LabIndex', 0)
+        engine.step()
+        self.assertFalse(memory.read('ReadControl.EN'))
+        memory.write('VirtualValue', 23)
+        memory.write('LabIndex', 1)
+        for _ in range(3):
+            engine.step()
+        self.assertTrue(memory.read('ReadControl.DN'))
+        self.assertEqual(memory.read('ReadValue'), 23)
+
+    def test_null_message_probe_does_not_allow_array_control(self):
+        def configure(root):
+            switch_aoi_nullable_message_fixture(root)
+            parameter = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]/Parameters/Parameter[@Name="Optional"]')
+            parameter.set('Dimensions', '2')
+            # Keep only the null call so the rejection comes from MSG validation.
+            content = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
+            content.remove(content.find('Rung[@Number="1"]'))
+
+        engine = self.engine(mutate=configure)
+        self.assertTrue(engine.blockers)
+        self.assertTrue(all('MSG in an AOI requires an InOut bound to a configured scalar MESSAGE'
+                            in fault for fault in engine.blockers), engine.blockers)
+
+    def test_authored_prescan_null_message_rolls_back_queued_request(self):
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_message_fixture(
+            root, authored_prescan=True))
+        self.assertEqual(len(engine.blockers), 1)
+        self.assertIn('Prescan rolled back: Type 4 Code 95', engine.blockers[0])
+        self.assertEqual(engine.memory.at('readcontrol', (), mutable=False), engine.project.initial['readcontrol'])
+        self.assertFalse(engine._messages)
+        self.assertFalse(engine.memory.message_cache)
+        self.assertEqual(engine.prescan_count, 0)
 
     def test_code_95_from_null_pid_output_preserves_integral_until_retry(self):
         work = 'PID(RecordData,Samples[1],0,Optional[0],0,0,0)'

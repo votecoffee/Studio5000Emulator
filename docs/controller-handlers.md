@@ -444,7 +444,8 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
 supported `GSV` and `SSV` attributes, [`AVE` and `STD`](array-statistics.md),
 [`SRT`](array-sort.md), `FAL`, `FSC`, [`FBC` and `DDT`](file-bit-compare.md),
-`DTR`, [`PID`](ladder-pid.md), and [`ALMD` and `ALMA`](ladder-alarm.md).
+`DTR`, [`PID`](ladder-pid.md), [`ALMD` and `ALMA`](ladder-alarm.md), and
+[`MSG`](ladder-message.md#ladder-aois).
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -503,6 +504,11 @@ sample. `ALMD` and `ALMA` preserve their records, pending commands and
 qualification history when they reach a null operand. On a false rung, PID
 and ALMA need only the record address. ALMD can evaluate its command operands
 on either rung state.
+
+A reached `MSG` with a null control raises Code 95 on either rung state.
+It leaves configured MESSAGE records and existing requests alone. The
+built-in prescan reset skips an absent control. A reached null MSG in
+an authored Prescan routine stops startup and rolls back staged requests.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
 calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,

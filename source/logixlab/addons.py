@@ -209,7 +209,10 @@ class AddOns:
                 if name not in view.tags:
                     break
             dtype = parameter.get('DataType').upper()
-            value = array_default(project.default(dtype), dimensions(parameter.get('Dimensions', '0')))
+            # MESSAGE storage is created from a configured tag. An absent
+            # binding supplies only its declared type and dimensions.
+            default = {} if dtype == 'MESSAGE' else project.default(dtype)
+            value = array_default(default, dimensions(parameter.get('Dimensions', '0')))
             view.tags[name] = Tag(name, dtype, value)
             values[name] = value
             probes[parameter.get('Name').lower()] = (name, '')
