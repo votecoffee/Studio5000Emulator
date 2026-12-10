@@ -290,9 +290,11 @@ following field starts four bytes later. [Rockwell BOOL array packing rules](htt
 A ladder byte span starting at a whole UDT or a supported numeric member
 can carry these arrays through nested records. The copy preserves flags
 individually, including omitted values. A short write updates the flags in
-the bytes it reaches. On readback, unused bits in a represented byte are
-zero, and trailing bytes with no declared flags are unknown. The same
-rollback rules apply when an incoming numeric field would be only partly known.
+the bytes it reaches. On readback, all unused positions within the final
+allocated word are zero. For example, the second word of a 33-element
+array is 1 when flag 32 is set. Alignment padding outside the array
+remains unknown. The same rollback rules apply when an omitted declared
+flag would leave an incoming numeric field only partly known.
 
 ## Explicit BIT hosts in ladder
 

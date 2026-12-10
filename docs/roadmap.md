@@ -2184,6 +2184,7 @@ base-tag byte spans.
 use declared bit order and preserve omitted flags in ladder COP/CPS.
 [BOOL member arrays](numeric-copies.md#packed-bool-member-arrays-in-ladder)
 use aligned 32-bit words, with partial-window writes and per-flag omissions.
+Unused positions in the final allocated word read as zero.
 [Explicit BIT hosts](numeric-copies.md#explicit-bit-hosts-in-ladder) map
 visible flags to declared bit positions in preceding hidden signed and unsigned
 integer members up to 64 bits. Ladder COP, CPS, and FLL use the host's aligned

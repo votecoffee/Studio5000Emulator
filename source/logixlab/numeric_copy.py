@@ -40,6 +40,10 @@ class PackedBoolBit(NamedTuple):
 class PackedBoolArray(NamedTuple):
     count: int
 
+    @property
+    def size(self):
+        return 4 * ((self.count + 31) // 32)
+
 
 class NumericWindow(NamedTuple):
     key: str
@@ -266,7 +270,7 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         next_bool_bit = 0
         if packed_bool:
             children = PackedBoolArray(extent[0])
-            size = (children.count + 7) // 8
+            size = children.size
             member_alignment = 4
         else:
             children = record_fields(project, member_type, layouts, depth - 1, temporal_fields=temporal_fields)
@@ -377,10 +381,12 @@ def record_slots(value, schema, start, path=(), offset=0):
     if isinstance(schema, PackedBoolArray):
         if start or not isinstance(value, list) or len(value) != schema.count:
             raise ModelError('Packed BOOL array does not match its declared copy span')
-        for first in range(0, schema.count, 8):
+        for byte_offset in range(schema.size):
+            first = byte_offset * 8
             group = PackedBoolByte(tuple((index - first, path + (index,))
-                                         for index in range(first, min(first + 8, schema.count))))
-            yield group, 'BOOL', offset + first // 8
+                                         for index in range(first, min(first + 8, schema.count))),
+                                   record_path=path)
+            yield group, 'BOOL', offset + byte_offset
         return
     if isinstance(value, list):
         if not value:

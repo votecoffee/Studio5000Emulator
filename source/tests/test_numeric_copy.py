@@ -568,7 +568,7 @@ class NumericCopyTests(unittest.TestCase):
                 flags = memory.read('Packets[1].Flags')
                 self.assertEqual([index for index, flag in enumerate(flags) if flag],
                                  [0, 7, 9, 31, 32] if count == 33 else [0, 7, 9, 31])
-                extra_read = [1, None, None, None] if count == 33 else []
+                extra_read = [1, 0, 0, 0] if count == 33 else []
                 self.assertEqual(memory.read('Dst'),
                                  [0x34, 0x12, None, None, -127, 2, 0, -128, *extra_read, *payload[-4:], 99])
 
@@ -582,6 +582,28 @@ class NumericCopyTests(unittest.TestCase):
         engine.step()
         self.assertEqual([index for index, flag in enumerate(memory.read('Packets[0].Flags')) if flag], [7, 8, 32])
         self.assertEqual(memory.read('Packets[0].Tail'), 999)
+
+    def test_ladder_packed_array_reads_the_final_word_into_a_dint_buffer(self):
+        engine = self.checked(
+            ['XIC(StartPB)CPS(Src[0],Packets[1],1);', 'COP(Packets[1],Dst[0],5);'],
+            source=[17, -2147483647, -1, 77], source_dims=(4,),
+            dest_type='DINT', dest=[99] * 5, dest_dims=(5,),
+            mutate=lambda root: self.packed_array_records(root, count=33, header='DINT'))
+        memory = engine.memory
+        memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(memory.read('Dst'), [17, -2147483647, 1, 77, 99])
+        self.assertEqual([index for index, flag in enumerate(memory.read('Packets[1].Flags')) if flag], [0, 31, 32])
+
+        memory.write('StartPB', False)
+        memory.store('packets', [1, 'Flags', 32], None)
+        before = copy.deepcopy((memory.values, engine.scan_count, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            engine.step()
+        self.assertEqual((memory.values, engine.scan_count, engine.time_ms), before)
+        memory.write('Packets[1].Flags[32]', False)
+        engine.step()
+        self.assertEqual(memory.read('Dst'), [17, -2147483647, 0, 77, 99])
 
     def test_ladder_packed_array_copy_preserves_missing_bits_and_rolls_back_numeric_readback(self):
         engine = self.checked(['CPS(Packets[0],Mirror,1);', 'XIC(StartPB)COP(Mirror.Header,Dst[0],16);'],
@@ -601,7 +623,7 @@ class NumericCopyTests(unittest.TestCase):
         memory.write('Packets[0].Flags[8]', True)
         engine.step()
         self.assertEqual(memory.read('Mirror.Tail'), 321)
-        self.assertEqual(memory.read('Dst'), [-11, -1, None, None, -128, -127, 0, 0, 1, None, None, None, 65, 1, 0, 0])
+        self.assertEqual(memory.read('Dst'), [-11, -1, None, None, -128, -127, 0, 0, 1, 0, 0, 0, 65, 1, 0, 0])
 
     @staticmethod
     def hidden_bit_records(root, count=2):

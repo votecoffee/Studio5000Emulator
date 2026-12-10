@@ -1343,6 +1343,7 @@ along with [BIT mappings to hidden integer hosts up to 64 bits](docs/numeric-cop
 can participate in byte copies of supported UDTs. When overlapping spans
 cover matching complete packed fields, a forward copy can initialize
 successive records from the first record.
+Unused positions in a BOOL member array's final 32-bit word read as zero.
 [Ladder TIMER and COUNTER byte copies](docs/numeric-copies.md#ladder-timer-and-counter-byte-copies)
 transfer PRE, ACC and modeled status bits between numeric buffers and
 12-byte records, including records inside UDTs.
