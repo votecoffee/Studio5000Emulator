@@ -147,12 +147,12 @@ def nested_aoi_array_fault_fixture(root, *, clear=True, bad_call_operand=False,
 
 
 def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Optional[0],Scaled)',
-                           false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);'):
+                           false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);', optional_dtype='DINT'):
     nested_aoi_array_fault_fixture(root, clear=clear, work=work, fault_code=95, handler_tail=handler_tail)
     definitions = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
     for definition in definitions:
         ET.SubElement(definition.find('Parameters'), 'Parameter', Name='Optional',
-                      TagType='Base', DataType='DINT', Dimensions='2', Usage='InOut',
+                      TagType='Base', DataType=optional_dtype, Dimensions='2', Usage='InOut',
                       Required='true', Visible='true', CanBeNull='true')
     wrapper = next(definition for definition in definitions if definition.get('Name') == 'LabWrapper')
     logic = wrapper.find('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
@@ -2649,11 +2649,24 @@ class ProgramFaultTests(unittest.TestCase):
     def test_code_95_from_nested_aoi_resumes_after_outer_call(self):
         work_items = ('MOV(Optional[0],Scaled)', 'MOV(40,Optional[0])',
                       'XIC(Optional[0].0)', 'XIO(Optional[0].0)',
-                      'OTL(Optional[0].0)', 'OTU(Optional[0].0)')
-        for work in work_items:
+                      'OTL(Optional[0].0)', 'OTU(Optional[0].0)',
+                      'EQU(Optional[0],1)', 'NEQ(1,Optional[0])',
+                      'LES(Optional[0],1)', 'LEQ(Optional[0],1)',
+                      'GRT(Optional[0],1)', 'GEQ(Optional[0],1)',
+                      'LIM(0,Optional[0],100)', 'MEQ(Optional[0],0,0)',
+                      'CMP(Optional[0] > 0)', 'CMP(Optional[0] = Optional[0])',
+                      'CPT(Samples[1],Optional[0]+1)', 'CPT(Optional[0],100)',
+                      'ADD(Optional[0],1,Samples[1])', 'DIV(8,0,Optional[0])',
+                      'NEG(Optional[0],Samples[1])', 'NOT(Optional[0],Samples[1])',
+                      'XOR(Optional[0],Optional[0],Samples[1])',
+                      'SQR(Optional[0],Samples[1])', 'XPY(2,Optional[0],Samples[1])')
+        cases = [(work, 'DINT') for work in work_items]
+        cases.extend((('ISNAN(Optional[0])', 'REAL'), ('ISINF(Optional[0])', 'REAL')))
+        for work, dtype in cases:
             with self.subTest(work=work):
                 self.setUp()
-                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, work=work))
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+                    root, work=work, optional_dtype=dtype))
                 self.assertEqual(engine.blockers, [])
                 memory = engine.memory
                 memory.write('SpeedCommand', 50)
@@ -2675,17 +2688,30 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertTrue(event['out'])
                 self.assertEqual(event['recovered_fault'], {'type': 4, 'code': 95})
 
-    def test_null_guard_skips_contacts_and_latches_on_false_rungs(self):
-        for opcode in ('XIC', 'XIO', 'OTL', 'OTU'):
-            with self.subTest(opcode=opcode):
+    def test_null_guard_skips_operands_on_false_rungs(self):
+        instructions = ('XIC(Optional[0].0)', 'XIO(Optional[0].0)', 'OTL(Optional[0].0)', 'OTU(Optional[0].0)',
+                        'EQU(Optional[0],1)', 'CMP(Optional[0] > 0)', 'LIM(0,Optional[0],100)',
+                        'MEQ(Optional[0],255,0)', 'CPT(Samples[1],Optional[0]+1)',
+                        'ADD(1,2,Optional[0])', 'XOR(Optional[0],0,Samples[1])', 'SQR(Optional[0],Samples[1])')
+        for instruction in instructions:
+            with self.subTest(instruction=instruction):
                 self.setUp()
-                work = f'XRP(Optional){opcode}(Optional[0].0)'
+                work = f'XRP(Optional){instruction}'
                 engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, work=work))
                 self.assertEqual(engine.blockers, [])
                 engine.memory.write('StartPB', True)
                 engine.step()
                 self.assertIsNone(engine.last_cleared_program_fault)
                 self.assertEqual(engine.memory.read('LabValues[0]'), 88)
+
+    def test_false_relation_skips_string_type_probe(self):
+        engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+            root, work='XRP(Optional)EQU(Optional[0],1)'))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StartPB', True)
+        with patch.object(engine.extensions, 'is_string', wraps=engine.extensions.is_string) as probe:
+            engine.step()
+        probe.assert_not_called()
 
     def test_code_95_from_enable_in_false_keeps_false_rung_power(self):
         cases = (('CLR', 'CLR(Optional[0])'),

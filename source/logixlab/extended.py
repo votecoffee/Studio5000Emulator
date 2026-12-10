@@ -290,9 +290,10 @@ class Extensions:
 
     def execute(self,op,power,scope):
         n,a=op.name,op.args
-        if n in COMPARE and any(self.is_string(x,scope) for x in a):
+        if n in COMPARE:
             if not power:return False
-            return string_operations.compare(self.engine, op, scope, comparisons.RELATIONS[n])
+            if any(self.is_string(x,scope) for x in a):
+                return string_operations.compare(self.engine, op, scope, comparisons.RELATIONS[n])
         if n in string_conversions.INSTRUCTIONS:
             if power:string_conversions.execute(self.engine,op,scope)
             return power

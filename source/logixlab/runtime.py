@@ -58,6 +58,12 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
     | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
     | file_bit_compare.INSTRUCTIONS | ladder_pid.INSTRUCTIONS
 )
+# These instructions resolve operands before writing or journal partial writes.
+# In particular, OSR and OSF restore storage when their pulse address faults.
+AOI_NULL_FAULT_RECOVERY_OPS = (
+    numeric_storage.INSTRUCTIONS | bit_logic.INSTRUCTIONS | comparisons.INSTRUCTIONS
+    | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | {'CMP', 'CPT'}
+)
 # These instructions leave no partial writes when an omitted index prevents selection.
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (
     frozenset(('MOV', 'CLR', 'COP', 'CPS', 'FLL', 'CMP', 'CPT',
@@ -97,9 +103,7 @@ def _ladder_value_fault_code(opcode, error):
         return 21
     if isinstance(error, NegativeTimerValueError) and opcode in ('TON', 'TOF', 'RTO'):
         return 34
-    # These AOI instructions leave no partial writes on a null access.
-    # OSR and OSF roll back their storage write if the pulse address faults.
-    if isinstance(error, NullInOutReferenceError) and (opcode in bit_logic.INSTRUCTIONS or opcode in ('MOV', 'CLR')):
+    if isinstance(error, NullInOutReferenceError) and opcode in AOI_NULL_FAULT_RECOVERY_OPS:
         return error.code
     return None
 

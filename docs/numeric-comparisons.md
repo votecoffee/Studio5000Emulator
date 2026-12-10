@@ -15,8 +15,11 @@ GEQ, LIM, MEQ, ISNAN and ISINF structurally. Saved numeric values may remain unk
 Declared types, scalar shape, static references and existing immediate/profile
 restrictions are still checked, even on false rungs.
 
-False rungs and ordinary prescan skip operand values and live indices. Downstream
-OTE instructions still clear their coils when rung power is false. True calls
+False rungs and ordinary prescan skip operand values and live indices. False
+relations also skip operand type lookup for string comparisons. In ladder AOI
+Logic or EnableInFalse, a reached null reference can recover through a
+[Type 4 Code 95 handler](controller-handlers.md#recover-a-null-aoi-inout-access).
+Downstream OTE instructions still clear their coils when rung power is false. True calls
 resolve their addresses and read the values required for the comparison.
 Required unknowns and invalid indices roll back earlier writes, coils, task and
 time state, and existing AOI bindings.

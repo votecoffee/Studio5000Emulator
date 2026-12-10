@@ -202,7 +202,8 @@ caller supplies an array reference. A nested AOI can receive the bare
 reference through its own nullable InOut.
 
 A reached null data access raises Type 4 Code 95. In ladder AOI Logic and
-EnableInFalse, `MOV`, `CLR`, contacts, coils and one-shots support
+EnableInFalse, moves, clears, bit instructions, comparisons and scalar
+calculations support
 [handler recovery](controller-handlers.md#recover-a-null-aoi-inout-access).
 An uncleared fault rolls back the scan. Instructions that resolve their data
 during prescan or on a false rung can still encounter an absent reference.
