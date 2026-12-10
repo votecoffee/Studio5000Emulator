@@ -303,7 +303,7 @@ def record_base(memory, key, ref, scope, *, temporal_fields=False):
     return [], base_record_fields(memory, key, temporal_fields=temporal_fields)
 
 
-def member_record_base(memory, key, parts, ref, scope, *, temporal_fields=False):
+def enclosing_record_base(memory, key, parts, ref, scope, *, temporal_fields=False):
     """Find the outermost qualified layout inside the operand's binding."""
     root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
     if layout is not None:
@@ -461,16 +461,13 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
         return NumericWindow(key, [], dtype, byte_extent=0)
     # A frame can bind a scalar element within an otherwise flat array.
     if base_tag and (dtype not in FORMATS or scope in memory.frames or any(isinstance(part, str) for part in parts)):
-        if dtype in FORMATS:
-            root, layout = member_record_base(memory, key, parts, ref, scope, temporal_fields=temporal_fields)
-        else:
-            root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
-            if layout is None:
-                layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
-                if layout is not None:
-                    # Use the record's array only when it stays inside the bound root.
-                    array_root = candidate[0] if candidate is not None else parts
-                    root = array_root if array_root[:len(root)] == root else parts
+        root, layout = enclosing_record_base(memory, key, parts, ref, scope, temporal_fields=temporal_fields)
+        if layout is None and dtype not in FORMATS:
+            layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+            if layout is not None:
+                # Use the record's array only when it stays inside the bound root.
+                array_root = candidate[0] if candidate is not None else parts
+                root = array_root if array_root[:len(root)] == root else parts
         if layout is not None:
             return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
         if candidate is not None and candidate[0][:len(root)] != root:

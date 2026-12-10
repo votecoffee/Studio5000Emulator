@@ -800,6 +800,22 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(memory.read('Catalog.Rows[0]'), guard)
         self.assertEqual(memory.read('Catalog.Tail'), 3)
 
+    def test_whole_member_fill_uses_the_enclosing_layout_inside_an_opaque_record(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(3,WrappedLabel,100000);'], NumericCopyTests.qualified_payload_with_pid)
+        memory = engine.memory
+        memory.write('Wrapped.Loop.CTL', 13)
+        first_row = copy.deepcopy(memory.read('Wrapped.Payload.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('WrappedLabel.LEN'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[1].Result'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Caption.LEN'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Tail'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[0]'), first_row)
+        self.assertEqual(memory.read('Wrapped.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Wrapped.Guard'), 801)
+
     def test_string_consumer_fault_rolls_back_out_of_range_raw_length(self):
         engine = self.checked(['FLL(Zeros[0],Texts[0],1);', 'MOV(Texts[0],Texts[1]);'])
         memory = engine.memory

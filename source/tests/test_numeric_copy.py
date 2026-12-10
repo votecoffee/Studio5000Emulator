@@ -271,6 +271,44 @@ class NumericCopyTests(unittest.TestCase):
         members = root.find('Controller/DataTypes/DataType[@Name="TextEnvelope"]/Members')
         E.SubElement(members, 'Member', Name='Loop', DataType='PID', Dimension='0')
 
+    @classmethod
+    def qualified_payload_with_pid(cls, root):
+        cls.nested_string_packets(root)
+        controller = root.find('Controller')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='OpaqueEnvelope', Class='User')
+        members = E.SubElement(schema, 'Members')
+        for field, dtype in [('Payload', 'TextEnvelope'), ('Loop', 'PID'), ('Guard', 'DINT')]:
+            E.SubElement(members, 'Member', Name=field, DataType=dtype, Dimension='0')
+        tags = controller.find('Tags')
+        wrapped = E.SubElement(tags, 'Tag', Name='Wrapped', TagType='Base', DataType='OpaqueEnvelope')
+        value = E.SubElement(E.SubElement(wrapped, 'Data', Format='Decorated'), 'Structure',
+                             DataType='OpaqueEnvelope')
+        payload = copy.deepcopy(tags.find('Tag[@Name="Catalog"]/Data/Structure'))
+        payload.tag = 'StructureMember'
+        payload.set('Name', 'Payload')
+        value.append(payload)
+        E.SubElement(value, 'DataValueMember', Name='Guard', DataType='DINT', Value='801')
+        E.SubElement(tags, 'Tag', Name='WrappedLabel', TagType='Alias', AliasFor='Wrapped.Payload.Rows[1].Label')
+
+    def test_ladder_mixed_copy_starts_at_a_whole_record_within_an_enclosing_layout(self):
+        image = struct.pack('<i5s3si', 3, b'ABCxy', b'pad', 0x12345678)
+        payload = list(struct.unpack('<16b', image))
+        engine = self.checked(['CPS(Src[0],WrappedLabel,100000);', 'COP(WrappedLabel,Dst[0],16);'],
+                              source_type='SINT', source=payload, source_dims=(16,),
+                              dest_type='SINT', dest=[99] * 17, dest_dims=(17,),
+                              mutate=self.qualified_payload_with_pid)
+        memory = engine.memory
+        memory.write('Wrapped.Loop.CTL', 13)
+        first_row = copy.deepcopy(memory.read('Wrapped.Payload.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.string('WrappedLabel'), 'ABC')
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[1].Result'), 0x12345678)
+        self.assertEqual(memory.read('Dst'), payload[:9] + [None] * 3 + payload[12:] + [99])
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[0]'), first_row)
+        self.assertEqual(memory.read('Wrapped.Payload.Tail'), 777)
+        self.assertEqual(memory.read('Wrapped.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Wrapped.Guard'), 801)
+
     def test_ladder_byte_copies_use_a_nested_record_array_with_an_opaque_parent_layout(self):
         first = struct.pack('<ii5s3si', 11, 3, b'OneXY', b'pad', 111)
         second = struct.pack('<ii5s3si', 22, 3, b'TwoYZ', b'pad', 222)

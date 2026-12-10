@@ -1327,8 +1327,8 @@ records with mixed numeric types.
 can receive a raw byte buffer or the byte image of a different numeric UDT.
 [Nested records with a supported layout](docs/numeric-copies.md#nested-records-inside-an-unqualified-parent)
 can exchange bytes when the parent layout is unavailable. Ladder COP, CPS
-and FLL can start at a numeric member and follow that nested layout to its
-record or array boundary.
+and FLL can start at a whole record or numeric member and follow the
+outermost supported layout within the operand's binding.
 [Time and date fields in ladder UDTs](docs/numeric-copies.md#time-and-date-fields-inside-ladder-udts)
 retain exact ticks and alignment in those byte copies.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)
@@ -1357,7 +1357,7 @@ within that span retain exact tick units and validate complete and partial write
 [Whole-record FLL patterns](docs/aggregate-fill.md#packed-flags-in-whole-record-patterns)
 also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
 [A whole-record fill starting at a nested member](docs/aggregate-fill.md#starting-at-a-nested-record)
-can reach later fields in the qualified base tag.
+can reach later fields in the qualified enclosing layout.
 [Whole UDTs with time and date fields](docs/aggregate-fill.md#whole-udts-with-time-and-date-fields)
 use the aligned source byte pattern and validate each decoded tick value.
 Whole TIMER, COUNTER and CONTROL records support the same pattern fills,

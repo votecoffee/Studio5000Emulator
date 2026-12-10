@@ -2,19 +2,19 @@
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .numeric_copy import (
-    block_literal, execute as execute_byte_copy, location, logical_paths, nested_record_offset,
-    operand_size, prefix, record_base, record_fields, record_window, static_reference,
+    block_literal, enclosing_record_base, execute as execute_byte_copy, location, logical_paths,
+    nested_record_offset, operand_size, prefix, record_fields, record_window, static_reference,
 )
 from .numeric_fill import aggregate_template, scalar_count, MAX_ELEMENTS, AGGREGATE_SCALARS
 
 
 def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
-    """Extend matching ladder copies past a member within the qualified base tags."""
+    """Extend matching ladder copies past a member within each enclosing layout."""
     memory = engine.memory
     layouts = []
     nested = False
     for ref, (key, parts, dtype, _) in zip(op.args[:2], operands):
-        root, layout = record_base(memory, key, ref, scope, temporal_fields=True)
+        root, layout = enclosing_record_base(memory, key, parts, ref, scope, temporal_fields=True)
         if layout is None:
             return False
         nested |= any(isinstance(part, str) for part in parts[len(root):])
@@ -72,7 +72,11 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
                 return False
             raise ModelError('Aggregate COP/CPS require identical declared element types')
         template = aggregate_template(project, dest_type, instruction='COP/CPS')
-        for ref in op.args[:2]:memory.region(ref, 0, scope)
+        for ref, key in zip(op.args[:2], (source_key, dest_key)):
+            if ladder and operand_size(memory, key, dest_type, records=True):
+                location(memory, ref, scope)
+            else:
+                memory.region(ref, 0, scope)
         try:count = block_literal(op.args[2])
         except ValueError:
             count = None
@@ -140,7 +144,7 @@ def description(project):
                 length='Scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate, 0..100000',
                 selection='Structural preflight; false/prescan skip saved lengths, values and dynamic indices',
                 execution='Capture length and clipped source/destination windows before sequential stores; copy the minimum remaining element count',
-                clipping=True,clipping_boundary='Logical copies clip to the selected array, member or scalar. Reached ladder byte spans clip at both qualified base tags.',
+                clipping=True,clipping_boundary='Logical copies clip to the selected array, member or scalar. Reached ladder byte spans clip at both qualified enclosing layouts.',
                 ladder_member_span='Matching ladder copies can extend beyond a structure member using aligned bytes and the starting record size.',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 zero_length='Resolve both live addresses without reading record values',

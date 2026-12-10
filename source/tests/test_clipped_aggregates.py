@@ -135,5 +135,5 @@ class ClippedAggregateTests(unittest.TestCase):
         for name in ('aggregate_copy','aggregate_fill'):
             self.assertTrue(report[name]['clipping'])
             self.assertIn('logical', report[name]['clipping_boundary'].lower())
+            self.assertIn('qualified enclosing layout', report[name]['clipping_boundary'])
             self.assertFalse(report[name]['native_runtime_parity'])
-        self.assertIn('base tag', report['aggregate_fill']['clipping_boundary'])

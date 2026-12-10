@@ -6,7 +6,7 @@ from xml.etree import ElementTree as E
 
 from logixlab.model import ModelError
 import test_aggregate_fill as fill
-from test_numeric_copy import logic
+from test_numeric_copy import NumericCopyTests, logic
 
 
 class AggregateCopyTests(unittest.TestCase):
@@ -37,6 +37,24 @@ class AggregateCopyTests(unittest.TestCase):
         e.memory.write('Index', 0); e.step()
         self.assertEqual(e.memory.read('CopyRecords')[0], e.memory.read('Records')[2])
         self.assertEqual(e.memory.read('CopyRecords')[0]['Count'], 777)
+
+    def test_matching_nested_records_propagate_overlap_in_the_qualified_enclosing_record(self):
+        engine = self.checked(['COP(Wrapped.Payload.Rows[0].Label,WrappedLabel,2);'],
+                              NumericCopyTests.qualified_payload_with_pid)
+        memory = engine.memory
+        memory.write('Wrapped.Payload.Rows[0].Label', 'ABCDE')
+        memory.write('Wrapped.Payload.Rows[0].Result', 0x12345678)
+        memory.write('Wrapped.Payload.Rows[1].Code', 3)
+        memory.write('Wrapped.Payload.Caption', 'stay')
+        memory.write('Wrapped.Loop.CTL', 13)
+        engine.step()
+        self.assertEqual(memory.string('WrappedLabel'), 'ABCDE')
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[1].Result'), 0x12345678)
+        self.assertEqual(memory.read('Wrapped.Payload.Caption.LEN'), 3)
+        self.assertEqual(memory.read('Wrapped.Payload.Caption.DATA')[:4], [5, 0, 0, 0])
+        self.assertEqual(memory.read('Wrapped.Payload.Rows[1].Code'), 3)
+        self.assertEqual(memory.read('Wrapped.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Wrapped.Guard'), 801)
 
     def test_full_records_copy_unknowns_without_consuming_them_and_own_storage(self):
         for op in ('COP', 'CPS'):

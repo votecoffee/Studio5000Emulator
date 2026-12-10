@@ -67,7 +67,9 @@ existing scalar-member budget and scan rollback apply.
 ### Starting at a nested record
 
 A ladder fill starting at a whole structure member can pass the end of
-that member or member array when the parent has a qualified byte layout.
+that member or member array within the outermost qualified enclosing
+layout. This can be a nested record inside a parent whose layout is
+unavailable.
 The requested span is Length times the starting record size, including
 its padding. Alignment bytes consume part of the span. A final partial
 field keeps its remaining bytes and needs those bytes to be known.

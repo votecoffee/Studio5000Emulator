@@ -164,12 +164,12 @@ have a logical path and a qualified ladder path for nested byte spans.
 
 ### Nested records inside an unqualified parent
 
-A whole record with a supported layout can exchange bytes even when its
-parent contains an unsupported field, such as a PID. In that case the
-emulator lays out the selected record independently. The transfer can
-reach later elements in its own array, and stops at the end of that
-array or scalar record. The same boundary applies to aliases and
-records selected inside an AOI InOut binding.
+A supported whole record or numeric member can start a byte transfer
+inside a parent whose layout is unavailable. The transfer uses the
+outermost supported enclosing layout within the operand's binding.
+A selected whole record with no supported enclosing layout still has
+its own byte span, through the end of its array or scalar record.
+The same boundaries apply to aliases and AOI InOut bindings.
 
 For example, `CPS(InputBytes[0],Package.Rows[1],1000)` can fill the
 remaining qualified rows in a package that also holds a PID record.
@@ -179,12 +179,12 @@ rules. A byte copy of the entire package still requires a supported
 layout for all of its fields. Native clipping for this case remains
 unverified.
 
-A numeric member can also start the transfer. When the parent layout is
-unavailable, the span uses the outermost supported enclosing record or
-record array within the operand's binding. For example,
 `COP(Package.Rows[1].Code,OutputBytes[0],24)` can continue through the
-rest of that row. It stops at the end of the qualified rows. An AOI
-InOut bound to one numeric element permits only that element's bytes.
+rest of that row and clips at the end of the qualified rows. If those
+rows sit inside a supported envelope with a trailing field, the span
+can reach that field, even when the envelope itself sits beside a PID
+in the same parent UDT. An AOI InOut bound to one numeric element
+permits only that element's bytes.
 
 ### Time and date fields inside ladder UDTs
 

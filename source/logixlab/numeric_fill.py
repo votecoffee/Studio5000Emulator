@@ -5,7 +5,7 @@ from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, UnknownValueError, coerce, unknown_shape
 from .numeric_copy import (
     SIZES, PackedBoolArray, PackedBoolBit, PackedBoolByte, block_literal, decode, encode,
-    location, logical_paths, member_record_base, numeric_window, prefix, record_base, record_fields, record_window,
+    enclosing_record_base, location, logical_paths, numeric_window, prefix, record_fields, record_window,
     static_reference, store_numeric_bytes,
 )
 from .numeric_storage import round_real_to_narrow_signed
@@ -76,8 +76,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (ladder and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and member_record_base(memory, key, parts, op.args[1], scope,
-                                                       temporal_fields=True)[1] is not None)
+                                and enclosing_record_base(memory, key, parts, op.args[1], scope,
+                                                          temporal_fields=True)[1] is not None)
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -240,13 +240,14 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
         dest_key, _, dtype = memory.check_writable(op.args[1], scope)
         if dtype not in ('TIMER','COUNTER','CONTROL','STRING','PID') and dtype.lower() not in project.udts:return False
         template = aggregate_template(project, dtype)
-        memory.region(op.args[1], 0, scope)
         layout = None
         if kind == 'RLL' and project.tags[dest_key].tag_class == 'Standard':
             layout = record_fields(project, dtype, {}, 8, temporal_fields=True)
         if layout:
+            location(memory, op.args[1], scope, writable=True)
             source_type, source = operand_spec(memory, op.args[0], scope)
         else:
+            memory.region(op.args[1], 0, scope)
             try:
                 source = block_literal(op.args[0])
             except ValueError:
@@ -283,8 +284,8 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
         if layout:
             image = None if source is None else encode(source, source_type)
             if count > len(paths) and any(isinstance(part, str) for part in parts):
-                # A structure member can start a byte fill across its parent layout.
-                root, base_layout = record_base(memory, key, op.args[1], scope, temporal_fields=True)
+                root, base_layout = enclosing_record_base(memory, key, parts, op.args[1], scope,
+                                                          temporal_fields=True)
                 if base_layout is not None and any(isinstance(part, str) for part in parts[len(root):]):
                     requested = count * layout.size
                     window = record_window(memory, key, parts, dtype, requested, root=root, layout=base_layout)
@@ -315,7 +316,7 @@ def aggregate_description(project):
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
                 temporal_pattern='Qualified whole ladder UDTs can include TIME32, TIME, LTIME, DT and LDT. Exact decoded tick values must fit their declared ranges before any record is stored.',
-                ladder_member_span='A qualified whole structure member can start a byte fill across later fields. Length uses the starting structure size and clips at the resolved base tag.',
+                ladder_member_span='A qualified whole structure member can start a byte fill across later fields. Length uses the starting structure size and clips at the qualified enclosing layout.',
                 omitted_source='An omitted scalar source fills all represented fields of a qualified byte-layout record as unknown after resolving the source address.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 ladder_aoi_patterns='Qualified whole records inside ladder AOIs use the same byte patterns on Local and writable InOut operands, clipped to their bound storage.',
@@ -329,7 +330,7 @@ def aggregate_description(project):
                 control='Top-level CONTROL zero retains its existing logical-default reset; nested zero CONTROL members are zeroed; -1 sets flags and signed fields to all ones',
                 selection='Structural preflight; false/prescan skip live operands; true captures length, complete window and source pattern before stores',
                 zero_length='Validate live destination, skip source value and its live index',
-                clipping=True,clipping_boundary='Aligned ladder member patterns can reach the end of a qualified base tag. Logical fills clip to the selected array/member or scalar.',
+                clipping=True,clipping_boundary='Aligned ladder member patterns can reach the end of a qualified enclosing layout. Logical fills clip to the selected array/member or scalar.',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 work='One instruction-budget unit per represented scalar member filled.',
                 remaining=['Other record layouts and wider source patterns, nonzero PID fills, other operational/AOI aggregate records, packed ABI and native faults/partial effects',

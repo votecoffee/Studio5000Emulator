@@ -77,8 +77,10 @@ use the same tick ranges and include storage alignment.
 When matching structure operands resolve to qualified byte layouts, a
 ladder copy can continue beyond a selected
 structure member or member array. Length counts elements of the destination
-structure. The copy clips at the shorter remaining base-tag span. An AOI
-operand uses its resolved storage boundary.
+structure. Each operand uses its outermost qualified enclosing layout,
+which can be a nested record inside a parent whose layout is unavailable.
+The copy clips at the shorter remaining span. An AOI operand stays
+within its resolved storage boundary.
 
 A Length of three at a four-byte record requests twelve bytes. That span
 can reach four bytes of an aligned eight-byte date field after padding.
