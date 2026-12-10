@@ -58,11 +58,11 @@ FAL and FSC can load with an unknown or out-of-bounds saved CONTROL index.
 A reached call still needs a valid address, including on a false rung, and
 uses the selected record's saved state to check INC eligibility. If the
 selected saved record is partial, the call faults before changing state.
-Preflight still checks fixed subscripts and their saved state. For an indirect
-subscript in a ladder AOI, preflight checks the address structure. The
-instruction checks the saved state of the selected CONTROL at execution,
-after AOI inputs have been copied. This also applies when the instruction is
-reached on a false rung.
+Preflight checks the saved state of statically resolved CONTROL records.
+A caller can also bind a CONTROL through an indirect InOut argument, including
+through an alias or a nested AOI. Preflight checks the operand's structure.
+Execution checks the saved state of the live selected CONTROL after binding and
+Input copying, including when the instruction is reached on a false rung.
 
 The simulator keeps INC progress separately from public CONTROL flags, keyed
 by the resolved CONTROL identity. Aliases share progress; selected array/member

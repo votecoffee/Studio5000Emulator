@@ -95,22 +95,27 @@ def read_length(engine, ref, scope):
     return engine.extensions.integer(ref, scope) if word is None else word
 
 
-def static_reference(memory, ref, scope, *, follow_aliases=False, follow_bindings=False):
+def static_reference(memory, ref, scope, *, follow_aliases=False, follow_bindings=False, frames=None):
+    frames = memory.frames if frames is None else frames
     seen = set()
+    seen_bindings = set()
     while True:
         match = re.fullmatch(
             r'(?:Program:(\w+)\.)?([A-Za-z_]\w*)((?:\[\s*\d+(?:\s*,\s*\d+)*\s*\]|\.\w+)*)', ref)
         if not match:
             return False
         owner, name, suffix = match.groups()
-        if scope in memory.frames:
-            if not follow_bindings or owner:
+        if scope in frames:
+            identity = scope, name.lower()
+            if not follow_bindings or owner or identity in seen_bindings:
                 return False
-            binding = memory.frames[scope].get(name.lower())
+            binding = frames[scope].get(name.lower())
             if binding is None:
                 return False
+            seen_bindings.add(identity)
             target, bound_scope = binding
-            return static_reference(memory, target + suffix, bound_scope, follow_aliases=follow_aliases)
+            ref, scope = target + suffix, bound_scope
+            continue
         key = f'Program:{owner or scope}.{name}'.lower()
         tag = memory.project.tags.get(key) or memory.project.tags.get(name.lower())
         if tag is None:

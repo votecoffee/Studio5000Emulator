@@ -25,9 +25,11 @@ def identity(engine, ref, scope):
 
 def preflight(engine, ref, scope):
     memory = engine.memory
-    # AOI inputs are copied at the call. The saved index in the AOI
-    # instance does not identify the CONTROL the file instruction will use.
-    if scope in memory.frames and not static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True):
+    # AOI inputs and indirect caller arguments select CONTROL at the call.
+    if scope in memory.frames and not static_reference(
+        memory, ref, scope, follow_aliases=True, follow_bindings=True,
+        frames=engine.addons.validation_bindings,
+    ):
         return
     try:
         key = identity(engine, ref, scope)
@@ -84,7 +86,7 @@ def execute(engine, name, power, obj, key, update_control, operation):
 def description():
     return dict(edge='One element per observed false-to-true EN transition; held true does not iterate',
                 startup='Idle source CONTROL or known completed DN with ER clear, known flags and 0 <= POS <= LEN; no saved partial/hidden-state import',
-                control_selection='In an AOI, live indirect indices are checked at the reached call. If another saved index is unavailable, defer to that call as well.',
+                control_selection='Indirect AOI indices and caller bindings are checked at the reached call. Unavailable saved indices also defer eligibility to execution.',
                 progress='Canonical CONTROL identity, including aliases/selected members; separate from public flags',
                 lifecycle='False partial clears EN; false completed with no inhibit clears DN/POS/progress; RES clears progress',
                 persistence='Transactional simulator state retained across Run entry and routine replacement; not serialized as native CONTROL bits',

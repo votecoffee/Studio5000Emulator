@@ -1109,7 +1109,8 @@ as a one-dimensional InOut confines transfers and shifts to that row. Choose
 **AOI queue lab** to compare two independent queue/stack/shift instances.
 [AOI FAL/FSC execution](docs/aoi-file-operations.md) adds bounded ALL, numeric
 and INC transforms/searches with per-CONTROL progress. Indirect CONTROL
-selectors inside an AOI use the copied inputs at execution.
+selection uses caller indices at binding time and copied AOI inputs inside
+the instruction body.
 **AOI file lab** shows two independent scaled arrays, local scratch data and
 match inhibition.
 Choose **Control lab** to inspect shifts and queues. **Sequence lab** demonstrates

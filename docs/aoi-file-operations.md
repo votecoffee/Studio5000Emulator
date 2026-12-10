@@ -37,9 +37,10 @@ INC progress belongs to resolved CONTROL storage. Two instances with separate
 controls remain independent. Aliases of one CONTROL share progress. Rebinding
 an InOut parameter to another CONTROL selects that record's progress; it does
 not relocate prior state. Local controls continue to belong to their instance.
-An indirect CONTROL subscript inside the AOI uses the live selector after
-Input copying. [INC eligibility](file-incremental.md#indirect-control-selection)
-is checked when the instruction reaches the selected record.
+An indirect CONTROL passed as an InOut is bound using the caller's live
+index. A subscript inside the AOI uses the live selector after Input copying.
+[INC eligibility](file-incremental.md#indirect-control-selection) is checked
+when the instruction reaches the selected record, including through nested AOIs.
 
 The existing source restriction remains: INC requires saved POS zero and all
 public CONTROL flags false. An active, nonzero or unknown saved record cannot

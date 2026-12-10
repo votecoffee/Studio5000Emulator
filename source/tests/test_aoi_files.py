@@ -19,15 +19,11 @@ def mode(root,value):
     for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace(',INC,',','+value+',')
 
 
-def select_file_controls(root, *, partial, index='Selector'):
+def add_file_control_slots(root, partial):
     from test_control_operations import control_data
 
-    parameters = root.find('.//AddOnInstructionDefinition/Parameters')
-    E.SubElement(parameters, 'Parameter', Name='Selector', DataType='DINT', Usage='Input',
-                 Required='true', Visible='true')
     tags = root.find('./Controller/Tags')
     for role in ('Calc', 'Find'):
-        parameters.find(f"Parameter[@Name='{role}']").set('Dimensions', '2')
         for suffix in ('A', 'B'):
             name = f'{role}{suffix}'
             tag = E.SubElement(tags, 'Tag', Name=f'{name}Slots', DataType='CONTROL',
@@ -38,6 +34,17 @@ def select_file_controls(root, *, partial, index='Selector'):
                 active = name == partial and slot == 0
                 control_data(E.SubElement(array, 'Element', Index=f'[{slot}]'), 4,
                              position=int(active), EN=active)
+
+
+
+def select_file_controls(root, *, partial, index='Selector'):
+    add_file_control_slots(root, partial)
+    parameters = root.find('.//AddOnInstructionDefinition/Parameters')
+    E.SubElement(parameters, 'Parameter', Name='Selector', DataType='DINT', Usage='Input',
+                 Required='true', Visible='true')
+    tags = root.find('./Controller/Tags')
+    for role in ('Calc', 'Find'):
+        parameters.find(f"Parameter[@Name='{role}']").set('Dimensions', '2')
 
     for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
         for role in ('Calc', 'Find'):
@@ -52,6 +59,41 @@ def select_file_controls(root, *, partial, index='Selector'):
             rung.text = rung.text.replace(f',Calc{suffix},Find{suffix});',
                                           f',Calc{suffix}Slots,Find{suffix}Slots,Selector{suffix});')
 
+
+
+def wrap_file_driver(root):
+    definitions=root.find('./Controller/AddOnInstructionDefinitions');wrapper=copy.deepcopy(definitions[0]);wrapper.set('Name','LabFileWrapper');wrapper.set('ExecuteEnableInFalse','false')
+    wrapper.remove(wrapper.find('LocalTags'));E.SubElement(E.SubElement(wrapper,'LocalTags'),'LocalTag',Name='Core',DataType='LabFileDriver',ExternalAccess='None')
+    wrapper.remove(wrapper.find('Routines'));b=E.SubElement(E.SubElement(E.SubElement(wrapper,'Routines'),'Routine',Name='Logic',Type='RLL'),'RLLContent')
+    for i,text in enumerate(('LabFileDriver(Core,Transform,Search,Reset,Gain,Bias,Threshold,Input,Output,Calc,Find);','MOV(Core.Total,Total)MOV(Core.Position,Position);','XIC(Core.Found)OTE(Found);')):E.SubElement(E.SubElement(b,'Rung',Number=str(i),Type='N'),'Text').text=text
+    definitions.append(wrapper)
+    for tag in root.findall('./Controller/Tags/Tag[@DataType="LabFileDriver"]'):
+        tag.set('DataType','LabFileWrapper');obj=tag.find('Data/Structure');core=copy.deepcopy(obj);core.tag='StructureMember';core.set('Name','Core')
+        for item in list(obj):
+            if item.tag!='DataValueMember':obj.remove(item)
+        obj.set('DataType','LabFileWrapper');obj.append(core)
+    for text in root.findall('.//Program/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace('LabFileDriver(','LabFileWrapper(')
+
+
+def bind_file_control_slots(root, *, partial, selector=0, fixed=False, nested=False):
+    add_file_control_slots(root, partial)
+    tags = root.find('./Controller/Tags')
+    indices = E.SubElement(tags, 'Tag', Name='CallerIndices', TagType='Base',
+                          DataType='DINT', Dimensions='1')
+    array = E.SubElement(E.SubElement(indices, 'Data', Format='Decorated'),
+                         'Array', DataType='DINT', Dimensions='1')
+    if selector is not None:
+        E.SubElement(array, 'Element', Index='[0]', Value=str(selector))
+    E.SubElement(tags, 'Tag', Name='CallerIndex', TagType='Alias', AliasFor='CallerIndices[0]')
+    for role in ('Calc', 'Find'):
+        subscript = '0' if fixed else 'CallerIndex'
+        E.SubElement(tags, 'Tag', Name=f'{role}Control', TagType='Alias',
+                     AliasFor=f'{role}ASlots[{subscript}]')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = (rung.text.replace(',CalcA,FindA);', ',CalcControl,FindControl);')
+                              .replace(',CalcB,FindB);', ',CalcBSlots[1],FindBSlots[1]);'))
+    if nested:
+        wrap_file_driver(root)
 
 class AOIFileTests(unittest.TestCase):
     def setUp(self):
@@ -217,6 +259,33 @@ class AOIFileTests(unittest.TestCase):
                 engine = self.engine(lambda root: select_file_controls(root, partial=partial, index=index))
                 self.assertTrue(any(message in blocker for blocker in engine.blockers), engine.blockers)
 
+    def test_inc_reads_caller_selected_controls_when_the_aoi_is_reached(self):
+        for partial, selector, nested in (('CalcA', 0, False), ('FindA', None, True)):
+            with self.subTest(partial=partial, selector=selector, nested=nested):
+                engine = self.checked(lambda root: bind_file_control_slots(
+                    root, partial=partial, selector=selector, nested=nested))
+                memory = engine.memory
+                self.write(engine, CallerIndex=1, Transform=True, Search=True)
+                engine.step()
+                self.assertEqual(memory.read('OutputA[0]'), 5)
+                self.assertTrue(memory.read('CalcASlots[1].EN'))
+                self.assertTrue(memory.read('FindASlots[1].EN'))
+                self.assertEqual(memory.read(f'{partial}Slots[0].POS'), 1)
+
+                self.write(engine, CallerIndex=0)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'saved hidden progress'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+    def test_inc_blocks_fixed_partial_caller_controls_through_nested_aoi(self):
+        for partial in ('CalcA', 'FindA'):
+            with self.subTest(partial=partial):
+                engine = self.engine(lambda root: bind_file_control_slots(
+                    root, partial=partial, fixed=True, nested=True))
+                self.assertTrue(any('saved hidden progress' in b for b in engine.blockers),
+                                engine.blockers)
+
     def test_saved_completed_inout_controls_hold_and_rearm_independently(self):
         from test_file_incremental import IncrementalFileTests
         def saved(root):
@@ -372,19 +441,7 @@ class AOIFileTests(unittest.TestCase):
         self.write(e,Which=0,Transform=False,Search=False);e.step();self.write(e,Transform=True,Search=True);e.step();self.assertEqual(e.memory.read('Banks[0].Output[1]'),9)
 
     def test_nested_aoi_local_controls_have_distinct_progress_identities(self):
-        def nested(root):
-            definitions=root.find('./Controller/AddOnInstructionDefinitions');wrapper=copy.deepcopy(definitions[0]);wrapper.set('Name','LabFileWrapper');wrapper.set('ExecuteEnableInFalse','false')
-            wrapper.remove(wrapper.find('LocalTags'));E.SubElement(E.SubElement(wrapper,'LocalTags'),'LocalTag',Name='Core',DataType='LabFileDriver',ExternalAccess='None')
-            wrapper.remove(wrapper.find('Routines'));b=E.SubElement(E.SubElement(E.SubElement(wrapper,'Routines'),'Routine',Name='Logic',Type='RLL'),'RLLContent')
-            for i,text in enumerate(('LabFileDriver(Core,Transform,Search,Reset,Gain,Bias,Threshold,Input,Output,Calc,Find);','MOV(Core.Total,Total)MOV(Core.Position,Position);','XIC(Core.Found)OTE(Found);')):E.SubElement(E.SubElement(b,'Rung',Number=str(i),Type='N'),'Text').text=text
-            definitions.append(wrapper)
-            for tag in root.findall('./Controller/Tags/Tag[@DataType="LabFileDriver"]'):
-                tag.set('DataType','LabFileWrapper');obj=tag.find('Data/Structure');core=copy.deepcopy(obj);core.tag='StructureMember';core.set('Name','Core')
-                for item in list(obj):
-                    if item.tag!='DataValueMember':obj.remove(item)
-                obj.set('DataType','LabFileWrapper');obj.append(core)
-            for text in root.findall('.//Program/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace('LabFileDriver(','LabFileWrapper(')
-        e=self.checked(nested);self.pulse(e);self.pulse(e)
+        e=self.checked(wrap_file_driver);self.pulse(e);self.pulse(e)
         self.assertEqual(e.memory.read('DriverA.Core.Scratch'),[3,5,0,0,777]);self.assertEqual(e.memory.read('DriverB.Core.Scratch'),[0,2,0,0,777])
         self.assertIn(('drivera',('Core','LocalCalc')),e._file_incremental);self.assertIn(('driverb',('Core','LocalCalc')),e._file_incremental)
 

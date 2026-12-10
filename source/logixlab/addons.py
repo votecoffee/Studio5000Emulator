@@ -47,6 +47,7 @@ class AddOns:
     def __init__(self,engine):
         self.engine=engine;self.memory=engine.memory
         self.validated=set();self.active=set();self.instances={}
+        self.validation_bindings = {}
         self.caller_program = None
         self.prescanning = False
         self.prescan_recovery = False
@@ -188,6 +189,19 @@ class AddOns:
             identity=(definition.name.upper(),frame,tuple(op.args[1:]),scope,self.caller_program)
             if identity in self.validated:return
             self.validated.add(identity);self.active.add(definition.name)
+            # Keep the caller expressions for static checks. Resolved frame
+            # addresses can reflect a saved selection or a preflight placeholder.
+            authored = {
+                item.get('Name').lower(): (f'{op.args[0]}.{item.get("Name")}', scope)
+                for item in definition.parameters + definition.locals
+                if item.get('Usage') != 'InOut'
+            }
+            authored.update({
+                item.get('Name').lower(): (argument, scope)
+                for item, argument in zip(definition.required, op.args[1:])
+                if item.get('Usage') == 'InOut'
+            })
+            self.validation_bindings[frame] = authored
             previous=self.memory.validating;self.memory.validating=True
             try:
                 names=['logic']+[name.lower() for name in ('Prescan','EnableInFalse') if definition.modes[name]]
@@ -211,7 +225,9 @@ class AddOns:
                                         raise ModelError('Missing label '+nested.args[0])
                             except ModelError as e:raise ModelError(f'{routine.key}, rung {rung["number"]}: {nested.name}: {e}') from e
                             finally:self.memory.structural=old_structural
-            finally:self.memory.validating=previous
+            finally:
+                self.memory.validating = previous
+                del self.validation_bindings[frame]
 
     def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False):
         if depth>32:raise ModelError('AOI nesting limit exceeded')
