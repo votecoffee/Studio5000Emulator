@@ -297,11 +297,14 @@ rollback rules apply when an incoming numeric field would be only partly known.
 ## Explicit BIT hosts in ladder
 
 Ladder byte spans also support visible BIT members mapped to a preceding
-hidden scalar SINT, INT or DINT in an explicit UDT. The host takes one,
-two or four bytes, aligned to its width. Each visible member gets the bit specified by
+hidden scalar signed or unsigned integer in an explicit UDT. The host takes
+one, two, four or eight bytes, aligned to its width. An eight-byte host also
+aligns the containing UDT and its array stride to eight bytes. Each visible
+member gets the bit specified by
 `Target` and `BitNumber`, including when intervening numeric fields or
 other hosts appear before the visible member declaration.
-[Rockwell L5X member attributes](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=75).
+[Rockwell L5X member attributes](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=75),
+[5580 alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=22).
 
 For example, DINT host flags at bits 0 and 31 pack as the little-endian
 bytes `01 00 00 80` when both are true. Writes update the visible flags.

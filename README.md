@@ -299,7 +299,7 @@ required inputs while leaving unused output and InOut indices unevaluated.
 [AOI Input and Output aliases](docs/aoi-constants.md#aliases-to-scalar-local-tags)
 can share a scalar local value, including a UDT member, a fixed array element,
 a TIMER, COUNTER, or CONTROL field, a fixed integer bit, or a named UDT BIT
-member backed by a hidden SINT, INT or DINT.
+member backed by a hidden signed or unsigned integer.
 [Numeric AOI outputs](docs/aoi-constants.md#numeric-output-conversions)
 copy between SINT, INT, DINT, and REAL in v35 ControlLogix 5580 ladder and
 Structured Text calls.
@@ -1339,7 +1339,7 @@ Ladder copies can also start at LEN, a DATA element or another numeric
 member in the same layout.
 [Packed scalar BOOL fields](docs/numeric-copies.md#packed-scalar-bool-fields-in-ladder)
 and [BOOL member arrays](docs/numeric-copies.md#packed-bool-member-arrays-in-ladder),
-along with [BIT mappings to hidden SINT, INT or DINT hosts](docs/numeric-copies.md#explicit-bit-hosts-in-ladder),
+along with [BIT mappings to hidden integer hosts up to 64 bits](docs/numeric-copies.md#explicit-bit-hosts-in-ladder),
 can participate in byte copies of supported UDTs. When overlapping spans
 cover matching complete packed fields, a forward copy can initialize
 successive records from the first record.

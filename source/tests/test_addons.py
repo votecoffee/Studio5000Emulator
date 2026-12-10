@@ -1156,14 +1156,16 @@ class AddOnTests(unittest.TestCase):
 
     def test_named_BIT_aliases_share_wide_host_flags_with_ladder_record_fills(self):
         original = self.root
-        for host_type, high in (('INT', 15), ('DINT', 31)):
+        hosts = (('USINT', 7), ('INT', 15), ('UINT', 15), ('DINT', 31), ('UDINT', 31),
+                 ('LINT', 63), ('ULINT', 63))
+        for host_type, high in hosts:
             with self.subTest(host_type=host_type):
                 self.root = copy.deepcopy(original)
                 self.named_bit_alias_record(host_type, ready=high, fault=high - 1)
                 content = self.body()
                 content.clear()
-                for index, text in enumerate(('XIC(Step)FLL(16#4000_4000,State,1);',
-                                              'XIC(Shared.0)FLL(16#8000_8000,State,1);')):
+                for index, text in enumerate(('XIC(Step)FLL(16#4040_4040,State,1);',
+                                              'XIC(Shared.0)FLL(16#8080_8080,State,1);')):
                     E.SubElement(E.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = text
                 engine = self.engine(['LabAccumulator(AccumulatorA,EnableB,AReady,SharedA);'])
                 self.assertEqual(engine.blockers, [])
@@ -1174,7 +1176,7 @@ class AddOnTests(unittest.TestCase):
                 engine.step()
                 self.assertEqual([memory.read(ref) for ref in aliases], [False] * 4)
                 self.assertTrue(memory.read('AccumulatorA.State.Fault'))
-                self.assertEqual(memory.read('AccumulatorA.State.Position'), 0x40004000)
+                self.assertEqual(memory.read('AccumulatorA.State.Position'), 0x40404040)
 
                 memory.write('SharedA', 11)
                 engine.step()
@@ -1188,7 +1190,7 @@ class AddOnTests(unittest.TestCase):
         host = members.find('Member[@Name="HiddenFlags"]')
         rung = ['LabAccumulator(AccumulatorA,EnableB,AReady,SharedA);']
         host.set('Hidden','false')
-        self.assertTrue(any('hidden scalar SINT, INT or DINT host' in blocker for blocker in self.engine(rung).blockers))
+        self.assertTrue(any('hidden scalar integer host' in blocker for blocker in self.engine(rung).blockers))
         host.set('Hidden','true')
         members.find('Member[@Name="Fault"]').set('BitNumber','00')
         self.assertTrue(any('overlapping named BIT alias' in blocker for blocker in self.engine(rung).blockers))

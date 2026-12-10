@@ -102,7 +102,7 @@ rules. Native controller execution remains unverified.
 
 A whole-record ladder fill can apply the source's byte pattern to an
 explicit UDT containing numeric fields, scalar BOOLs, BOOL member arrays or
-named BIT members backed by hidden SINT, INT or DINT hosts. The model follows the
+named BIT members backed by hidden signed or unsigned integer hosts. The model follows the
 [packed byte positions used by COP/CPS](numeric-copies.md#packed-scalar-bool-fields-in-ladder).
 For example, a DINT source with bytes `01 03 40 80` sets array flags
 0, 8, 9, 22 and 31 in the first word of an aligned BOOL array. In a

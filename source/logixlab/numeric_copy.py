@@ -6,8 +6,8 @@ import re
 import struct
 from typing import NamedTuple
 from .integer_math import CONTROLLERS, dint_radix
-from .model import (CONTROL_STATUS_FLAGS, HIDDEN_BIT_HOST_TYPES, LADDER_RECORD_TYPES, ModelError, TIMER_COUNTER_STATUS_FLAGS,
-                    coerce, dimensions, literal)
+from .model import (CONTROL_STATUS_FLAGS, INT_BITS, LADDER_RECORD_TYPES, ModelError,
+                    TIMER_COUNTER_STATUS_FLAGS, coerce, dimensions, literal)
 from .real_math import real
 from .time_values import TYPES as TEMPORAL_TYPES
 
@@ -245,11 +245,12 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         if target or bit_text:
             return
         if hidden != 'false':
-            if hidden != 'true' or member_type not in HIDDEN_BIT_HOST_TYPES or extent:
+            if hidden != 'true' or member_type not in INT_BITS or extent:
                 return
             host_size = SIZES[member_type]
             start = offset + (-offset % host_size)
             padded |= start != offset
+            alignment = max(alignment, host_size)
             hosts[field] = start, host_size
             offset = start + host_size
             empty_host_bytes.update(range(start, offset))
@@ -744,7 +745,7 @@ def description(project):
                 temporal_record_fields='Qualified ladder UDT spans carry TIME32, TIME, LTIME, DT and LDT field bytes with exact tick range checks.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
-                packed_bools='Scalar BOOLs, aligned BOOL member arrays and BIT mappings to hidden SINT, INT or DINT hosts participate in ladder UDT byte spans with per-bit omissions',
+                packed_bools='Scalar BOOLs, aligned BOOL member arrays and BIT mappings to hidden signed or unsigned integer hosts participate in ladder UDT byte spans with per-bit omissions',
                 timer_counter_operands='Ladder byte copies span 12-byte TIMER and COUNTER records, including modeled status bits, PRE and ACC. Internal timer history is independent.',
                 control_operands='Ladder byte copies span 12-byte CONTROL records, including EN through FD, LEN and POS.',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',

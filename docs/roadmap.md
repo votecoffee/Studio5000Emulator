@@ -2185,7 +2185,9 @@ use declared bit order and preserve omitted flags in ladder COP/CPS.
 [BOOL member arrays](numeric-copies.md#packed-bool-member-arrays-in-ladder)
 use aligned 32-bit words, with partial-window writes and per-flag omissions.
 [Explicit BIT hosts](numeric-copies.md#explicit-bit-hosts-in-ladder) map
-visible flags to the preceding hidden SINT byte using declared bit positions.
+visible flags to declared bit positions in preceding hidden signed and unsigned
+integer members up to 64 bits. Ladder COP, CPS, and FLL use the host's aligned
+storage width, and AOI BOOL aliases share the corresponding named flag.
 
 [Ladder FIND](string-operations.md#find-search-suffixes) can resolve a
 no-match result with partially exported search data when lengths or known
