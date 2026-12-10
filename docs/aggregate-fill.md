@@ -15,7 +15,7 @@ Source can also be a scalar SINT/INT/DINT tag whose executed value is zero.
 Length immediates accept decimal and grouped binary, octal and hexadecimal
 DINT forms. Constant sources are allowed. The [all-ones form](#all-ones-record-fills) has a
 narrower record profile. The [numeric record form](#unpadded-numeric-record-patterns)
-accepts SINT, INT, DINT and finite REAL patterns for aligned numeric UDTs. Length is scalar SINT/INT/DINT or an
+accepts SINT, INT, DINT and REAL patterns for aligned numeric UDTs. Length is scalar SINT/INT/DINT or an
 integer immediate in 0..100000.
 
 ## All-ones record fills
@@ -46,7 +46,7 @@ structure patterns, and the [Rockwell FLL reference](https://www.rockwellautomat
 
 ## Aligned numeric record patterns
 
-Ladder FLL can repeat the bytes of a scalar SINT, INT, DINT or finite REAL
+Ladder FLL can repeat the bytes of a scalar SINT, INT, DINT or REAL
 across whole explicit UDT records. The
 [aligned numeric layout](clipped-fills.md#aligned-numeric-udt-base-tags)
 supports 8-, 16-, 32- and 64-bit fields, including nested records and
@@ -55,6 +55,11 @@ each field receives the pattern bytes at its declared position.
 Length counts elements of the starting structure. The resulting byte span
 clips at the qualified base tag. Aliases can address that storage.
 A standalone scalar UDT receives one record.
+
+A REAL tag supplies its stored image, including infinity and NaN payloads
+written by a byte copy. These patterns apply to whole records and fills
+that reach later fields in an enclosing layout. REAL immediates still
+require finite values.
 
 `FLL(16#3F80_0000,Records[1],2)` writes pattern `0x3F800000` to each field in the
 two reached records. Their REAL fields read as 1.0. Their DINT and UDINT fields
@@ -108,7 +113,7 @@ base tag. Each filled record has its own storage.
 
 ### TIMER, COUNTER and CONTROL patterns
 
-A whole-record ladder fill can repeat SINT, INT, DINT or finite REAL byte
+A whole-record ladder fill can repeat SINT, INT, DINT or REAL byte
 images through selected TIMER, COUNTER and CONTROL records. The same layouts
 work inside explicit UDTs whose other fields qualify for a whole-record
 pattern. Each record uses its [modeled status word and two signed DINT fields](numeric-copies.md#ladder-timer-and-counter-byte-copies).
@@ -151,7 +156,7 @@ clear gate before resuming either copy. The existing ST call extension uses the
 same schema and FOR-write protection; native FLL ST availability is unchanged.
 
 A whole qualified ladder UDT can also receive the repeated byte image of a
-scalar SINT, INT, DINT or finite REAL. The layout uses the
+scalar SINT, INT, DINT or REAL. The layout uses the
 [same field widths and alignment as ladder COP and CPS](numeric-copies.md#time-and-date-fields-inside-ladder-udts).
 For example, `FLL(5,Events[1],2)` places `0x0000000500000005` in aligned
 eight-byte time or date fields in the selected records, in each field's

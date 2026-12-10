@@ -458,6 +458,44 @@ class AggregateFillTests(unittest.TestCase):
         e.memory.write('Packet1.Rows[0].Values[0]', 1)
         self.assertEqual(e.memory.read('Packet1.Rows[1].Values[0]'), 0x3f800000)
 
+    @staticmethod
+    def real_pattern_record(root):
+        from test_numeric_copy import tag
+
+        clipped.ClippedFillTests.mixed_word_record(root)
+        tags = root.find('Controller/Tags')
+        tag(tags, 'Pattern', 'REAL', 1.0)
+        tag(tags, 'FillBits', 'DINT', [99, 99, 99], dims=(3,))
+
+    def test_whole_record_fill_preserves_stored_nonfinite_real_bits(self):
+        for bits in (0x7f800000, 0xff812345):
+            with self.subTest(bits=hex(bits)):
+                engine = self.checked([
+                    'COP(Zeros[0],Pattern,1);',
+                    'FLL(Pattern,Packet1.Child,1);',
+                    'FLL(Pattern,Packet1.Rows[1],100000);',
+                    'COP(Packet1.Child.Next[0],FillBits[0],1);',
+                    'COP(Packet1.Rows[1].Next[1],FillBits[1],1);',
+                    'CPT(SpeedCommand,1/SpeedSetpoint);',
+                ], self.real_pattern_record)
+                memory = engine.memory
+                signed = int.from_bytes(bits.to_bytes(4, 'little'), 'little', signed=True)
+                memory.write('Zeros[0]', signed)
+                memory.write('SpeedSetpoint', 0)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'divide by zero'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+                memory.write('SpeedSetpoint', 1)
+                engine.step()
+                self.assertEqual(memory.read('Packet1.Child.Values'), [bits] * 3)
+                self.assertEqual(memory.read('Packet1.Rows[1].Values'), [bits] * 3)
+                self.assertEqual(memory.read('Packet1.Tail'), signed)
+                self.assertEqual(memory.read('Packet1.Rows[0].Head'), 207)
+                self.assertEqual(memory.read('Packet1.Lead'), 1)
+                self.assertEqual(memory.read('FillBits'), [signed, signed, 99])
+
     def test_whole_record_alias_captures_real_source_and_length_then_retries(self):
         e = self.checked([
             'FLL(Packet1[0,1].Child.Next[1],RecordAlias[0,Index],Packet1[0,1].Lead);',

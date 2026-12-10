@@ -282,7 +282,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
                 # An omitted cell can fill a record, but its live address must resolve.
                 memory.resolve(op.args[0], scope)
         if layout:
-            image = None if source is None else encode(source, source_type)
+            image = None if source is None else encode(source, source_type, allow_nonfinite=True)
             if count > len(paths) and any(isinstance(part, str) for part in parts):
                 root, base_layout = enclosing_record_base(memory, key, parts, op.args[1], scope,
                                                           temporal_fields=True)
@@ -309,9 +309,9 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
 
 def aggregate_description(project):
     return dict(available=project.version=='35' and project.processor.upper() in CONTROLLERS,language='RLL',instructions=['FLL'],
-                source='Scalar SINT/INT/DINT zero or -1; SINT/INT/DINT or finite REAL byte patterns in qualified ladder records; length is a SINT/INT/DINT tag or bounded DINT immediate',
-                word_pattern='A DINT or finite REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
-                mixed_width_pattern='A scalar SINT, INT, DINT or finite REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
+                source='Scalar SINT/INT/DINT zero or -1 for logical fills. Qualified ladder records use SINT/INT/DINT/REAL byte patterns, including stored nonfinite REAL values. Length is a SINT/INT/DINT tag or bounded DINT immediate.',
+                word_pattern='A DINT or REAL source supplies its four-byte image to every DINT, UDINT and REAL field of each selected explicit UDT record',
+                mixed_width_pattern='A scalar SINT, INT, DINT or REAL supplies an unconverted byte pattern positioned by each numeric UDT field offset, including documented alignment padding',
                 packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
