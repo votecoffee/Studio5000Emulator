@@ -1102,7 +1102,7 @@ also carry omitted payloads and preserve exact floating-point bit patterns.
 ladder shift/queue forms for v35 5580. **Queue reference lab** demonstrates
 changing windows, aliases, edge suppression and rollback.
 [AOI queue execution](docs/aoi-queues.md) adds selected one-dimensional InOut
-and saved local arrays, scoped indices and disjoint instance storage. Choose
+and saved local arrays, indices scoped to the binding and disjoint instance storage. Choose
 **AOI queue lab** to compare two independent queue/stack/shift instances.
 [AOI FAL/FSC execution](docs/aoi-file-operations.md) adds bounded ALL, numeric
 and INC transforms/searches with per-CONTROL progress. **AOI file lab** shows

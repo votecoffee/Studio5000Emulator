@@ -26,9 +26,8 @@ def starting_array(memory, ref, scope, *, writable=False, structural=False):
             value = value[part]
         if not isinstance(value, list) and not within_array:
             raise ModelError('Sequencer table must address an array')
-        if scope in memory.frames and (not parts or not isinstance(parts[-1],int) or
-                len(parts)>1 and isinstance(parts[-2],int) or isinstance(value,list)):
-            raise ModelError('AOI sequencers require a selected element of a one-dimensional array')
+        controls.require_aoi_array_start(memory, ref, scope, parts, value,
+                                        'AOI sequencers require a selected element of a one-dimensional array')
         memory.region(ref,0,scope)
         return key,parts,dtype
     finally:memory.structural=previous

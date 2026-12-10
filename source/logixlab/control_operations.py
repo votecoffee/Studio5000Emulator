@@ -159,6 +159,16 @@ def static_array(memory, ref, scope, *, writable=True):
     return key, parts, dtype
 
 
+def require_aoi_array_start(memory, ref, scope, parts, value, message):
+    """Require a one-dimensional element selection inside the AOI binding."""
+    binding = memory.resolve_operand_binding(ref, scope)
+    if binding is not None and (len(parts) <= len(binding[1])
+            or not isinstance(parts[-1], int)
+            or (len(parts) > 1 and isinstance(parts[-2], int))
+            or isinstance(value, list)):
+        raise ModelError(message)
+
+
 def starting_array(memory, ref, scope, *, structural=False):
     """Extended starts are opt-in for shifts/queues; file consumers stay static."""
     aoi=scope in memory.frames
@@ -186,9 +196,8 @@ def starting_array(memory, ref, scope, *, structural=False):
         if not isinstance(value,list) and not any(isinstance(memory.at(key,parts[:i],mutable=False),list)
                                                 for i,part in enumerate(parts) if isinstance(part,int)):
             raise ModelError('Shift/FIFO operand must address an array')
-        if aoi and (not parts or not isinstance(parts[-1],int) or
-                    len(parts)>1 and isinstance(parts[-2],int) or isinstance(value,list)):
-            raise ModelError('AOI shift/FIFO starts require a selected element of a one-dimensional array')
+        require_aoi_array_start(memory, ref, scope, parts, value,
+                               'AOI shift/FIFO starts require a selected element of a one-dimensional array')
         # Verify an actual selected array/member boundary, not a scalar member
         # inside an array of records. Structural indices never consume data.
         memory.region(ref,0,scope)

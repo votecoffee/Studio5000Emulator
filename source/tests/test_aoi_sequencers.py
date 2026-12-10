@@ -93,6 +93,19 @@ class AOISequencerTests(unittest.TestCase):
             for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace('Table[Index]','Table[Sequence.POS]')
         self.assertTrue(any('CONTROL.POS' in b for b in self.engine(cursor).blockers))
 
+    @staticmethod
+    def scalar_sequencer_binding(root):
+        root.find('.//Parameter[@Name="Table"]').attrib.pop('Dimensions')
+        for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+            text.text = text.text.replace('Table[Index]', 'Table')
+        for text in root.findall('Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+            text.text = text.text.replace(',PatternView,', ',PatternView[1],').replace(',PatternsB,', ',PatternsB[2],')
+
+    def test_aoi_scalar_inout_cannot_supply_a_sequencer_table(self):
+        engine = self.engine(self.scalar_sequencer_binding)
+        self.assertTrue(any('AOI sequencers require a selected element' in blocker
+                            for blocker in engine.blockers), engine.blockers)
+
     def test_missing_saved_local_control_flag_stays_unknown(self):
         def omit(root):
             obj=root.find('./Controller/Tags/Tag[@Name="DriverA"]/Data/Structure/StructureMember[@Name="LocalState"]');obj.remove(obj.find('DataValueMember[@Name="EN"]'))

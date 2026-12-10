@@ -2,9 +2,11 @@
 
 The bounded v35 ControlLogix 5580 ladder profile supports SQO, SQI and SQL
 tables through alias chains and indirect starting elements. Supported RLL AOI
-bodies can use exact one-dimensional DINT InOut arrays and represented saved
-local arrays, with selected element starts. [Sequencer row/edge semantics](sequencer-operations.md)
-and saved CONTROL LEN/POS remain unchanged.
+bodies can use one-dimensional DINT InOut arrays and represented saved
+local arrays, with an element selected inside the bound array. A scalar
+InOut bound to a caller array element cannot serve as a sequencer table.
+[Sequencer row and edge semantics](sequencer-operations.md) use saved CONTROL
+LEN and POS.
 
 ```text
 SQO(Patterns[StartIndex],16#FF,Output,Sequence,?,?);

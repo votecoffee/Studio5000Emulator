@@ -168,6 +168,19 @@ class AOIQueueTests(unittest.TestCase):
             logic(root,['FFL(Value,Buffer[0,Index],State,?,?);'])
         self.assertTrue(self.engine(matrix).blockers)
 
+    @staticmethod
+    def scalar_queue_binding(root):
+        root.find('.//Parameter[@Name="Buffer"]').attrib.pop('Dimensions')
+        for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+            text.text = text.text.replace('Buffer[Index]', 'Buffer')
+        for text in root.findall('Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+            text.text = text.text.replace(',BufferA,', ',BufferA[1],').replace(',BufferB,', ',BufferB[2],')
+
+    def test_aoi_scalar_inout_cannot_supply_a_fifo_array(self):
+        engine = self.engine(self.scalar_queue_binding)
+        self.assertTrue(any('AOI shift/FIFO starts require a selected element' in blocker
+                            for blocker in engine.blockers), engine.blockers)
+
     def test_other_controller_profiles_remain_blocked_for_aoi_array_execution(self):
         for field,value in (('MajorRev','34'),('ProcessorType','1756-L75'),('ProcessorType','5069-L340ERM')):
             self.assertTrue(self.engine(lambda root:root.find('Controller').set(field,value)).blockers)

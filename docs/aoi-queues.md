@@ -37,7 +37,9 @@ to [aggregate queues outside AOIs](record-queues.md#queue-and-control-in-the-sam
 CONTROL/payload overlap checks and constant protection apply in both scopes.
 
 The first element must be explicitly selected, such as `Buffer[0]` or
-`Buffer[Index]`. Whole arrays, multidimensional starts and partially selected
+`Buffer[Index]`. The index must select an element within the AOI's bound array.
+A scalar InOut bound to one caller array element cannot serve as a queue or
+shift array. Whole arrays, multidimensional starts and partially selected
 subarrays remain outside this AOI profile. [AOI FAL/FSC](aoi-file-operations.md)
 have a separate bounded expression profile. Other file, sequencer, statistics,
 sorting and bit-diagnostic consumers keep their earlier restrictions.
