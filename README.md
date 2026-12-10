@@ -695,7 +695,8 @@ copies with preserved neighboring records.
 validation, lazy live operands, complete unknown-value copies and bounded work
 for basic records, strings and nested UDTs.
 [Matching ladder copies from nested records](docs/aggregate-copies.md#ladder-copies-starting-at-nested-records)
-can follow the aligned byte span between separate qualified tags.
+can follow the aligned byte span and propagate forward through matching
+complete fields in the same backing tag.
 
 [All-ones record fills](docs/aggregate-fill.md#all-ones-record-fills) add `FLL(-1,...)`
 for integral/Boolean records, with exact unsigned fields and existing clipping/rollback.

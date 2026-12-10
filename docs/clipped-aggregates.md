@@ -20,7 +20,7 @@ array stops before its sibling members.
 [Aligned ladder FLL](aggregate-fill.md#starting-at-a-nested-record) can also
 start at a nested record and follow the qualified base-tag byte span.
 [Aligned ladder COP/CPS](aggregate-copies.md#ladder-copies-starting-at-nested-records)
-can do the same between separate backing tags.
+can do the same when the resolved byte layouts qualify.
 
 The [all-ones integral record form](aggregate-fill.md#all-ones-record-fills) uses
 the same clipped window and scalar-work budget as zero fills in the logical profile.

@@ -520,6 +520,31 @@ def packed_bool_writes(group, value, missing):
         yield path, None if missing & mask else bool(value & mask)
 
 
+def copies_complete_slots(source, dest, size, source_count, dest_count):
+    """Tell whether each copied slot can be written directly in forward order."""
+    source_types = source.member_types[:source_count]
+    dest_types = dest.member_types[:dest_count]
+    source_offsets = source.member_offsets[:source_count]
+    dest_offsets = dest.member_offsets[:dest_count]
+    if 'BOOL' in source_types:
+        if source.key != dest.key or source_types != dest_types or source_offsets != dest_offsets:
+            return False
+        end = (source_offsets[-1] + FIELD_SIZES[source_types[-1]] if source_offsets
+               else sum(FIELD_SIZES[kind] for kind in source_types))
+        return end <= size and all(
+            not isinstance(source_path, PackedBoolByte)
+            or {bit for bit, _ in source_path.bits} == {bit for bit, _ in dest_path.bits}
+            for source_path, dest_path in zip(source.element_paths(source_count), dest.element_paths(dest_count)))
+    if source_offsets or dest_offsets:
+        return (bool(source_offsets) and source_types == dest_types
+                and source_offsets == dest_offsets
+                and source_offsets[-1] + FIELD_SIZES[source_types[-1]] <= size)
+    if source.key == dest.key and source_types and source_types == dest_types:
+        return sum(FIELD_SIZES[kind] for kind in source_types) <= size
+    return (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
+            and all(kind == dest.dtype for kind in dest_types))
+
+
 def execute(engine, specification):
     source, dest, size = specification
     engine.budget -= size
@@ -548,30 +573,8 @@ def execute(engine, specification):
 
     source_paths = source.element_paths(source_count)
     dest_paths = dest.element_paths(dest_count)
-    source_types = source.member_types[:source_count]
-    dest_types = dest.member_types[:dest_count]
-    source_offsets = source.member_offsets[:source_count]
-    dest_offsets = dest.member_offsets[:dest_count]
 
-    if 'BOOL' in source_types:
-        direct = False
-        if source.key == dest.key and source_types == dest_types and source_offsets == dest_offsets:
-            end = (source_offsets[-1] + FIELD_SIZES[source_types[-1]] if source_offsets
-                   else sum(FIELD_SIZES[kind] for kind in source_types))
-            direct = end <= size and all(
-                not isinstance(source_path, PackedBoolByte)
-                or {bit for bit, _ in source_path.bits} == {bit for bit, _ in dest_path.bits}
-                for source_path, dest_path in zip(source_paths, dest_paths))
-    elif source_offsets or dest_offsets:
-        direct = (bool(source_offsets) and source_types == dest_types
-                  and source_offsets == dest_offsets
-                  and source_offsets[-1] + FIELD_SIZES[source_types[-1]] <= size)
-    elif source.key == dest.key and source_types and source_types == dest_types:
-        direct = sum(FIELD_SIZES[kind] for kind in source_types) <= size
-    else:
-        direct = (source.dtype == dest.dtype and all(kind == source.dtype for kind in source_types)
-                  and all(kind == dest.dtype for kind in dest_types))
-    if direct:
+    if copies_complete_slots(source, dest, size, source_count, dest_count):
         # Matching complete cells retain forward overlap and logical unknowns.
         for source_path, dest_path in zip(source_paths, dest_paths):
             if isinstance(source_path, PackedBoolByte):
@@ -582,6 +585,8 @@ def execute(engine, specification):
                 memory.store(dest.key, dest_path, memory.at(source.key, source_path))
         return
 
+    source_types = source.member_types[:source_count]
+    source_offsets = source.member_offsets[:source_count]
     raw = bytearray(size)
     # One mask per byte also preserves omitted bits within a packed BOOL group.
     omitted = bytearray(b'\xff' * size) if source.member_offsets else None

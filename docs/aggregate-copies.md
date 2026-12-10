@@ -74,8 +74,8 @@ use the same tick ranges and include storage alignment.
 
 ## Ladder copies starting at nested records
 
-When matching structure operands resolve to separate backing tags with
-qualified byte layouts, a ladder copy can continue beyond a selected
+When matching structure operands resolve to qualified byte layouts, a
+ladder copy can continue beyond a selected
 structure member or member array. Length counts elements of the destination
 structure. The copy clips at the shorter remaining base-tag span. An AOI
 operand uses its resolved storage boundary.
@@ -85,9 +85,14 @@ can reach four bytes of an aligned eight-byte date field after padding. The emul
 retains the other four bytes and validates the completed value. A fully
 covered omitted source field transfers as unknown. A partly omitted field
 or an invalid decoded value faults and rolls back the advance.
-Copies that stay within the selected matching records use the logical
-path below. Copies sharing one backing tag also use that path for matching
-records and retain sequential overlap.
+When both operands share one backing tag, the extended span requires
+complete fields at matching relative offsets, with the same types and
+packed bit positions. Each field is read in order. A forward overlap can
+read values written earlier in the copy, including omitted fields and
+packed flags. A backward copy reads the later records before changing
+them. Same-tag spans with differing field layouts or partial fields use
+the logical region. Copies within the selected matching records also
+use that region.
 [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ## Logical selection and complete records

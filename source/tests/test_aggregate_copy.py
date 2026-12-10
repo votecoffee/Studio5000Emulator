@@ -193,6 +193,67 @@ class AggregateCopyTests(unittest.TestCase):
         self.assertEqual((replica['Tail'], replica['Guard']), (105, 901))
 
     @staticmethod
+    def matching_overlap_records(root):
+        fill.AggregateFillTests.timed_member_window(root)
+        controller = root.find('Controller')
+        fields = controller.find('DataTypes/DataType[@Name="TimedEvent"]/Members')
+        E.SubElement(fields, 'Member', Name='Flags', DataType='BOOL', Dimension='3')
+        tags = controller.find('Tags')
+        base = tags.find('Tag[@Name="EventPacket"]')
+        base.set('Dimensions', '3')
+        data = base.find('Data')
+        template = data.find('Structure')
+        data.remove(template)
+        array = E.SubElement(data, 'Array', DataType='TimedEvent', Dimensions='3')
+        for index in range(3):
+            element = E.SubElement(array, 'Element', Index=f'[{index}]')
+            record = copy.deepcopy(template)
+            for member in record.iter():
+                value = member.get('Value')
+                if value is not None:
+                    member.set('Value', str(int(value) + index))
+            flags = E.SubElement(record, 'ArrayMember', Name='Flags', DataType='BOOL', Dimensions='3')
+            for bit in range(3):
+                E.SubElement(flags, 'Element', Index=f'[{bit}]', Value=str(int(bit == index)))
+            element.append(record)
+        tags.find('Tag[@Name="LastRow"]').set('AliasFor', 'EventPacket[0].Rows[1]')
+        E.SubElement(tags, 'Tag', Name='NextRow', TagType='Alias', AliasFor='EventPacket[1].Rows[1]')
+
+    def test_matching_nested_ladder_copies_propagate_through_a_backing_array(self):
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                e = self.checked([f'{op}(LastRow,NextRow,100000);', 'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                                 self.matching_overlap_records)
+                memory = e.memory
+                memory.store('eventpacket', [0, 'Stamp'], None)
+                memory.store('eventpacket', [0, 'Flags', 1], None)
+                memory.write('SpeedSetpoint', 0)
+                before = self.snapshot(e)
+                with self.assertRaisesRegex(ModelError, 'divide by zero'):
+                    e.step()
+                self.assertEqual(self.snapshot(e), before)
+
+                first, second, _ = copy.deepcopy(memory.read('EventPacket'))
+                memory.write('SpeedSetpoint', 1)
+                e.step()
+                expected = {**first, 'Head': second['Head'], 'Rows': [second['Rows'][0], first['Rows'][1]]}
+                self.assertEqual(memory.read('EventPacket'), [first, expected, expected])
+
+    def test_matching_nested_ladder_copy_reads_later_records_when_moving_backward(self):
+        e = self.checked(['CPS(NextRow,LastRow,100000);'], self.matching_overlap_records)
+        first, second, third = copy.deepcopy(e.memory.read('EventPacket'))
+        e.step()
+        expected_first = {**second, 'Head': first['Head'], 'Rows': [first['Rows'][0], second['Rows'][1]]}
+        self.assertEqual(e.memory.read('EventPacket'), [expected_first, third, third])
+
+    def test_same_tag_copy_with_mismatched_slots_uses_the_logical_record_span(self):
+        e = self.checked(['COP(EventPacket[0].Rows[0],LastRow,3);'], self.matching_overlap_records)
+        expected = copy.deepcopy(e.memory.read('EventPacket'))
+        expected[0]['Rows'][1] = expected[0]['Rows'][0]
+        e.step()
+        self.assertEqual(e.memory.read('EventPacket'), expected)
+
+    @staticmethod
     def aoi_logic(root):
         fill.AggregateFillTests.aoi_logic(root)
         texts = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]/Routines/Routine/RLLContent/Rung/Text')
