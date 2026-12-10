@@ -36,7 +36,8 @@ source array or their own CONTROL record. Constants cannot be destinations.
 
 ### Overlap with indexed records
 
-Preflight rejects known overlaps. When an indirect index selects the parent
+Preflight rejects known overlaps, including fixed AOI arguments that bind
+the result inside the source row. When an indirect index selects the parent
 record, AVE and STD check the resolved addresses on a fresh calculation.
 For example, `AVE(Packets[Source].Samples[0],0,Packets[Result].Samples[2],MeanState,?,?)`
 can run when Source and Result select different records. If they select the same

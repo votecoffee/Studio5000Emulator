@@ -366,6 +366,15 @@ class AOIFileTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'overlap'):e.step()
         self.assertEqual(self.snapshot(e),before)
 
+    def test_fixed_fal_destination_in_indexed_control_blocks_load(self):
+        def overlap(root):
+            select_file_controls(root, partial=None, index='0')
+            body(root).find('Rung[@Number="1"]/Text').text = 'FAL(Calc[0],?,?,ALL,Calc[0].POS,1);'
+
+        engine = self.engine(overlap, kind='ALL')
+        self.assertTrue(any('FAL: FAL destination must not overlap its CONTROL' in b
+                            for b in engine.blockers), engine.blockers)
+
     def test_instruction_budget_and_length_cap_restore_all_progress(self):
         e=self.checked(kind='ALL');self.write(e,Transform=True);e.instruction_limit=8;before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'budget'):e.step()

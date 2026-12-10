@@ -1083,6 +1083,7 @@ class Memory:
         self._resolved = {}
         self._resolved_added = None
         self.frames = {}
+        self.validation_bindings = {}
         self.validating = False
         self.structural = False
         self.structural_constant_indices = False

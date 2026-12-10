@@ -84,7 +84,6 @@ def _operands(engine, op, scope):
             not any(isinstance(part, int) for part in path)
             or static_reference(
                 memory, ref, scope, follow_aliases=True, follow_bindings=True,
-                frames=engine.addons.validation_bindings,
             )
             for ref, path in addresses
         )

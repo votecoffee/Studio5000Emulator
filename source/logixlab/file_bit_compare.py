@@ -67,14 +67,13 @@ def require_disjoint_windows(left_key, left_paths, right_key, right_paths):
         raise ModelError('FBC/DDT writable operands require disjoint DINT windows')
 
 
-def _validate_controls(memory, op, scope, *, preflight, validation_bindings):
+def _validate_controls(memory, op, scope, *, preflight):
     addresses = []
     in_aoi_preflight = preflight and scope in memory.frames
     for ref in (op.args[3], op.args[6]):
         # Indirect InOut arguments and copied input indices can change at the call.
         if not in_aoi_preflight or static_reference(
             memory, ref, scope, follow_aliases=True, follow_bindings=True,
-            frames=validation_bindings,
         ):
             try:
                 key, parts, dtype = memory.check_writable(ref, scope)
@@ -96,15 +95,13 @@ def _validate_controls(memory, op, scope, *, preflight, validation_bindings):
     return addresses
 
 
-def validate(memory, op, scope, *, preflight=False, validation_bindings=None):
+def validate(memory, op, scope, *, preflight=False):
     if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FBC/DDT require the v35 ControlLogix 5580 software profile')
     a = op.args
     if a[4:6] != ['?', '?'] or a[7:] != ['?', '?']:
         raise ModelError('FBC/DDT LEN/POS use neutral-text ?,? and saved CONTROL values')
-    control_paths = _validate_controls(
-        memory, op, scope, preflight=preflight, validation_bindings=validation_bindings,
-    )
+    control_paths = _validate_controls(memory, op, scope, preflight=preflight)
     arrays={name:region(memory,a[i],0,scope,writable=writable,structural=True)[2]
             for name,i,writable in (('source',0,False),('reference',1,op.name=='DDT'),('result',2,True))}
     check_control_roles(arrays, control_paths)

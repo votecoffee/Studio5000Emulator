@@ -28,7 +28,6 @@ def preflight(engine, ref, scope):
     # AOI inputs and indirect caller arguments select CONTROL at the call.
     if scope in memory.frames and not static_reference(
         memory, ref, scope, follow_aliases=True, follow_bindings=True,
-        frames=engine.addons.validation_bindings,
     ):
         return
     try:

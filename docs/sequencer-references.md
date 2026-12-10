@@ -55,9 +55,10 @@ an indexed UDT or an AOI instance. For example,
 copies the selected pattern's low byte to the scalar Output member.
 
 A selected output inside the active table array faults and rolls back the scan,
-including when the destination points outside the configured LEN window. Fixed
-table members can be checked during preflight. For tables inside arrays of
-records, the emulator checks the live addresses when SQO selects the output.
+including when the destination points outside the configured LEN window.
+Preflight follows fixed AOI bindings, including a fixed matrix row or an
+indexed record member. Indirect addresses are checked when SQO selects
+the output.
 With a bound matrix row, SQO may write to a different row of the same
 matrix. Its destination is checked against the entire bound row.
 A zero mask skips the destination. Native shared-storage behavior remains

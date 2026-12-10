@@ -25,6 +25,28 @@ def bind_grid(root, *, scalar_instruction=None):
                               .replace('STD(Samples[Index],0,', f'STD({std_source},0,'))
 
 
+def bind_statistics_result(root, *, fixed=False):
+    bind_grid(root)
+    definition = root.find('.//AddOnInstructionDefinition')
+    E.SubElement(definition.find('Parameters'), 'Parameter', Name='Result', DataType='DINT',
+                 Usage='InOut', Required='true', Visible='true')
+    for rung in definition.findall('./Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = rung.text.replace('0,ColumnMean,ColumnState,', '0,Result,ColumnState,')
+
+    tags = root.find('./Controller/Tags')
+    selector = E.SubElement(tags, 'Tag', Name='ResultRow', DataType='DINT', TagType='Base')
+    E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'),
+                 'DataValue', DataType='DINT', Value='1')
+    row = '1' if fixed else 'ResultRow'
+    E.SubElement(tags, 'Tag', Name='SelectedResult', TagType='Alias', AliasFor=f'GridA[{row},0]')
+    result_b = E.SubElement(tags, 'Tag', Name='OutsideResult', DataType='DINT', TagType='Base')
+    E.SubElement(E.SubElement(result_b, 'Data', Format='Decorated'),
+                 'DataValue', DataType='DINT', Value='0')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = (rung.text.replace(',PlaneA);', ',PlaneA,SelectedResult);')
+                              .replace(',PlaneB);', ',PlaneB,OutsideResult);'))
+
+
 class AOIStatisticsTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -68,6 +90,26 @@ class AOIStatisticsTests(unittest.TestCase):
         self.assertEqual(e.memory.read('DriverA.ColumnMean'), 10)
         self.assertEqual(e.memory.read('DriverA.Deviation'), 2)
         self.assertEqual(e.memory.read('GridA'), [[2, 4, 6], [8, 10, 12]])
+
+    def test_fixed_ave_result_overlap_inside_a_bound_row_blocks_load(self):
+        engine = self.engine(lambda root: bind_statistics_result(root, fixed=True))
+        self.assertTrue(any('AVE: Statistics destination must not overlap' in b
+                            for b in engine.blockers), engine.blockers)
+
+    def test_caller_indexed_ave_result_checks_the_live_row(self):
+        engine = self.checked(bind_statistics_result)
+        self.write(engine, ResultRow=0, Calculate=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('GridA[0,0]'), 9)
+        self.assertEqual(engine.memory.read('GridA[1]'), [8, 10, 12])
+        self.write(engine, ResultRow=1, Calculate=False)
+        engine.step()
+        self.assertEqual(engine.memory.read('GridA[1]'), [8, 10, 12])
+        self.write(engine, Calculate=True)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Statistics destination must not overlap'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
 
     def test_multidimensional_inout_extent_preserves_outputs_and_other_calculations(self):
         engine = self.checked()

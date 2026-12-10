@@ -47,7 +47,6 @@ class AddOns:
     def __init__(self,engine):
         self.engine=engine;self.memory=engine.memory
         self.validated=set();self.active=set();self.instances={}
-        self.validation_bindings = {}
         self.caller_program = None
         self.prescanning = False
         self.prescan_recovery = False
@@ -201,7 +200,7 @@ class AddOns:
                 for item, argument in zip(definition.required, op.args[1:])
                 if item.get('Usage') == 'InOut'
             })
-            self.validation_bindings[frame] = authored
+            self.memory.validation_bindings[frame] = authored
             previous=self.memory.validating;self.memory.validating=True
             try:
                 names=['logic']+[name.lower() for name in ('Prescan','EnableInFalse') if definition.modes[name]]
@@ -227,7 +226,7 @@ class AddOns:
                             finally:self.memory.structural=old_structural
             finally:
                 self.memory.validating = previous
-                del self.validation_bindings[frame]
+                del self.memory.validation_bindings[frame]
 
     def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False):
         if depth>32:raise ModelError('AOI nesting limit exceeded')

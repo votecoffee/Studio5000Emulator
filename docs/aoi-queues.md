@@ -31,8 +31,9 @@ array-reference forms; it introduces no new ST instruction calls.
 
 Local tags share an instance base in the logical model. Queue arrays, CONTROL
 records and unload results may occupy disjoint members of that instance.
-An unload destination inside the same selected array member remains blocked,
-including a guard element beyond LEN. The same disjoint-storage rule applies
+An unload destination inside the selected array is rejected, including a guard
+element beyond LEN. Preflight follows fixed InOut bindings to check the selected
+row or member. Indirect destinations are checked when the unload executes. The same disjoint-storage rule applies
 to [aggregate queues outside AOIs](record-queues.md#queue-and-control-in-the-same-udt).
 CONTROL/payload overlap checks and constant protection apply in both scopes.
 

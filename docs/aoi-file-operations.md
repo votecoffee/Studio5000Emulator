@@ -30,8 +30,10 @@ can meet or exceed the declared length. Array expressions resolve indices in
 the AOI frame, including
 `Calc.POS`, nested AOIs and selected InOut banks. Covered forms include
 one-dimensional local arrays and exact-shaped multidimensional InOut arrays.
-Array/member bounds, constant protection, destination/CONTROL overlap checks,
-the 4096-element limit and global instruction budget remain active.
+Array/member bounds, constant protection, the 4096-element limit and the
+global instruction budget remain active. Preflight follows fixed AOI arguments
+and rejects a destination inside FAL's CONTROL record. A live indirect overlap
+is checked when FAL reaches the write.
 
 INC progress belongs to resolved CONTROL storage. Two instances with separate
 controls remain independent. Aliases of one CONTROL share progress. Rebinding

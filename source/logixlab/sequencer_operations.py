@@ -3,6 +3,7 @@ from . import bit_transfer, control_operations as controls
 from .integer_math import CONTROLLERS, bit_value
 from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownArrayIndexError,
                     UnknownBitIndexError, UnknownValueError)
+from .numeric_copy import reference_inside_record
 
 INSTRUCTIONS = frozenset(('SQI', 'SQO', 'SQL'))
 
@@ -59,16 +60,13 @@ def _validate(memory, op, scope):
         if op.name=='SQO' and width!=32:
             raise ModelError('SQO requires a scalar writable DINT destination')
         if op.name == 'SQO':
-            output_address(memory, a[2], scope, key, table_array)
+            output_address(memory, a[2], scope, a[0], key, table_array)
 
 
-def output_address(memory, ref, scope, table_key, table_array):
+def output_address(memory, ref, scope, table_ref, table_key, table_array):
     key, parts, _ = memory.check_writable(ref, scope)
-    if key == table_key:
-        # Preflight uses placeholder indices for indirect parent records.
-        deferred = memory.structural and any(isinstance(part, int) for part in table_array)
-        if not deferred and parts[:len(table_array)] == table_array:
-            raise ModelError('SQO destination must not share the selected table array storage')
+    if key == table_key and reference_inside_record(memory, scope, ref, parts, table_ref, table_array):
+        raise ModelError('SQO destination must not share the selected table array storage')
     return key, parts
 
 
@@ -196,7 +194,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
         # Every bit in the declared mask width could be selected.
         try:
             if n == 'SQO':
-                output_address(memory, a[2], scope, key, table_array)
+                output_address(memory, a[2], scope, a[0], key, table_array)
             matches = row_matches(memory, key, paths[0], a[2], scope, (1 << width) - 1)
         except ModelError:
             # A known zero mask would skip this operand altogether.
@@ -214,7 +212,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
         if not full_mask:
             raise
         source = None
-    output_key, output_parts = output_address(memory, a[2], scope, key, table_array)
+    output_key, output_parts = output_address(memory, a[2], scope, a[0], key, table_array)
     if source is None:
         memory.store(output_key, output_parts, None)
         return True

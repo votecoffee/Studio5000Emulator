@@ -80,6 +80,21 @@ class AOIQueueTests(unittest.TestCase):
         self.assertEqual(memory.read('BufferA[1]'), list(range(700, 706)))
         self.assertEqual(memory.read('BufferB[0]'), list(range(700, 706)))
 
+    def test_fixed_unload_destination_inside_bound_row_blocks_load(self):
+        def overlap(root):
+            bind_queue_rows(root)
+            root.find(".//Parameter[@Name='Item']").set('Usage', 'InOut')
+            for instance in root.findall('./Controller/Tags/Tag[@DataType="LabQueueDriver"]/Data/Structure'):
+                instance.remove(instance.find("DataValueMember[@Name='Item']"))
+            rung = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung[@Number="1"]/Text')
+            rung.text = rung.text.replace(',ItemA,', ',BufferA[0,5],')
+            for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                text.text = text.text.replace('FFU(Buffer[Index]', 'FFU(Buffer[0]')
+
+        engine = self.engine(overlap)
+        self.assertTrue(any('FFU: FFU destination must not share the selected queue array' in b
+                            for b in engine.blockers), engine.blockers)
+
     def test_bound_row_queue_overrun_rolls_back(self):
         engine = self.checked(bind_queue_rows)
         engine.step()

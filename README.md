@@ -902,6 +902,8 @@ routes Type 4 Code 21 through the fault handlers.
 
 [Indexed statistics overlap checks](docs/statistics-operands.md#overlap-with-indexed-records)
 let AVE and STD read from one record and write to another under the same tag.
+Load-time validation follows fixed AOI bindings to catch overlapping destinations
+in file operations, queue unloads, and sequencer outputs.
 [Statistics references and AOIs](docs/statistics-references.md) extend AVE/STD to
 alias/indirect arrays and independent one-, two- and three-dimensional InOut/local
 AOI data. AVE, STD and SRT select dimensions within the AOI binding. A bound

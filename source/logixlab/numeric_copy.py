@@ -95,8 +95,7 @@ def read_length(engine, ref, scope):
     return engine.extensions.integer(ref, scope) if word is None else word
 
 
-def static_reference(memory, ref, scope, *, follow_aliases=False, follow_bindings=False, frames=None):
-    frames = memory.frames if frames is None else frames
+def static_reference(memory, ref, scope, *, follow_aliases=False, follow_bindings=False):
     seen = set()
     seen_bindings = set()
     while True:
@@ -105,11 +104,12 @@ def static_reference(memory, ref, scope, *, follow_aliases=False, follow_binding
         if not match:
             return False
         owner, name, suffix = match.groups()
-        if scope in frames:
+        if scope in memory.frames:
             identity = scope, name.lower()
             if not follow_bindings or owner or identity in seen_bindings:
                 return False
-            binding = frames[scope].get(name.lower())
+            bindings = memory.validation_bindings.get(scope, memory.frames[scope])
+            binding = bindings.get(name.lower())
             if binding is None:
                 return False
             seen_bindings.add(identity)
@@ -135,9 +135,11 @@ def reference_inside_record(memory, scope, result_ref, result_path, record_ref, 
         return False
     if not memory.structural or not any(isinstance(part, int) for part in record_path):
         return True
-    # Structural selection uses index zero for indirect parent records.
-    return (static_reference(memory, result_ref, scope, follow_aliases=True)
-            and static_reference(memory, record_ref, scope, follow_aliases=True))
+    # An AOI frame contains canonical addresses. During structural checks,
+    # only the authored load-time bindings can prove those addresses fixed.
+    follow_bindings = scope in memory.validation_bindings
+    return (static_reference(memory, result_ref, scope, follow_aliases=True, follow_bindings=follow_bindings)
+            and static_reference(memory, record_ref, scope, follow_aliases=True, follow_bindings=follow_bindings))
 
 
 def preflight(engine,op,scope,*,ladder=False):
