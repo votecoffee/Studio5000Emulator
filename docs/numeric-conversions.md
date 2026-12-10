@@ -16,6 +16,10 @@ before the instruction writes its result. Earlier initialization survives.
 At a resolved address FRD and TOD still require a source value, and SWPB can
 pass an omitted source value through to the entire destination.
 
+In ladder AOI Logic or EnableInFalse, a reached null InOut can raise
+[Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access)
+before the result is written. A false rung skips the live operands.
+
 ## BCD conversions
 
 FRD reads an 8/16/32/64-bit bit pattern and weights its 2/4/8/16 nibbles by decimal

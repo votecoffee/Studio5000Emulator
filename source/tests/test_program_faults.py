@@ -2683,7 +2683,13 @@ class ProgramFaultTests(unittest.TestCase):
                       'COP(Samples[0],Samples[0],Optional[0])',
                       'FLL(Optional[0],Samples[0],2)', 'FLL(7,Optional[0],2)', 'FLL(7,Samples[0],Optional[0])',
                       'SIZE(Optional,0,Samples[1])', 'SIZE(Samples,Optional[0],Samples[1])',
-                      'SIZE(Samples,0,Optional[0])', 'TRN(4.2,Optional[0])')
+                      'SIZE(Samples,0,Optional[0])', 'TRN(4.2,Optional[0])',
+                      'MVM(Optional[0],255,Samples[1])', 'MVM(255,Optional[0],Samples[1])',
+                      'MVM(255,255,Optional[0])', 'MVM(Optional[0],0,Samples[1])',
+                      'BTD(Optional[0],0,Samples[1],8,8)', 'BTD(17,0,Optional[0],8,8)',
+                      'FRD(Optional[0],Samples[1])', 'FRD(16#1234,Optional[0])',
+                      'TOD(Optional[0],Samples[1])', 'TOD(45,Optional[0])',
+                      'SWPB(Optional[0],REVERSE,Samples[1])', 'SWPB(Samples[0],REVERSE,Optional[0])')
         cases = [(work, 'DINT') for work in work_items]
         cases.extend((('ISNAN(Optional[0])', 'REAL'), ('ISINF(Optional[0])', 'REAL'),
                       ('TRN(Optional[0],Samples[1])', 'REAL')))
@@ -2748,7 +2754,9 @@ class ProgramFaultTests(unittest.TestCase):
                         'ADD(1,2,Optional[0])', 'XOR(Optional[0],0,Samples[1])', 'SQR(Optional[0],Samples[1])',
                         'COP(Optional[0],Samples[0],2)', 'CPS(Samples[0],Optional[0],2)',
                         'FLL(Optional[0],Samples[0],2)', 'SIZE(Optional,0,Samples[1])',
-                        'TRN(4.2,Optional[0])')
+                        'TRN(4.2,Optional[0])', 'MVM(Optional[0],255,Samples[1])',
+                        'BTD(17,0,Optional[0],8,8)', 'FRD(Optional[0],Samples[1])',
+                        'TOD(45,Optional[0])', 'SWPB(Optional[0],REVERSE,Samples[1])')
         for instruction in instructions:
             with self.subTest(instruction=instruction):
                 self.setUp()

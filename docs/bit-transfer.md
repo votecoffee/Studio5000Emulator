@@ -53,6 +53,10 @@ On a true rung in an [authored ladder AOI Prescan routine](controller-handlers.m
 an omitted source, mask or destination index skips the rest of the AOI invocation
 before the transfer writes its destination. Earlier initialization is retained.
 
+A reached null AOI InOut in `MVM` or `BTD` can raise
+[Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access) before
+the destination changes. The Program fault handler can clear it.
+
 Enabled transfers retain their existing runtime address checks for source, mask
 and destination, before any zero-mask value optimization. A zero MVM mask skips
 source/old-destination **values** after their addresses are valid. It does not

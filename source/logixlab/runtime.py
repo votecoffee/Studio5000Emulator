@@ -63,7 +63,7 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
 AOI_NULL_FAULT_RECOVERY_OPS = (
     numeric_storage.INSTRUCTIONS | bit_logic.INSTRUCTIONS | comparisons.INSTRUCTIONS
     | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | control_operations.INSTRUCTIONS
-    | sequencer_operations.INSTRUCTIONS
+    | sequencer_operations.INSTRUCTIONS | bit_transfer.INSTRUCTIONS | numeric_conversions.INSTRUCTIONS
     | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN', 'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES'}
 )
 # These instructions leave no partial writes when an omitted index prevents selection.

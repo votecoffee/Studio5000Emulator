@@ -438,7 +438,9 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [scalar arithmetic and bitwise instructions](scalar-math.md),
 [standalone math instructions](math-operations.md), `COP`, `CPS`, `FLL`,
 `SIZE`, `TRN`, `TON`, `TOF`, `RTO`, `CTU`, `CTD`, powered `RES`,
-[shifts and queues](control-operands.md) and [sequencers](sequencer-operations.md). The
+[shifts and queues](control-operands.md), [sequencers](sequencer-operations.md),
+[`MVM` and `BTD`](bit-transfer.md), and [`FRD`, `TOD` and `SWPB`](numeric-conversions.md).
+The
 [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -459,10 +461,12 @@ TIMER, COUNTER or CONTROL record unchanged. Shifts, queues and sequencers
 restore their CONTROL state when a later operand faults. If an unload
 reaches a null destination after moving the queue, it also restores the
 queue slots before the handler runs. The next valid call can retry the same
-pending edge or position.
+pending edge or position. Masked moves, bit field moves and numeric
+conversions leave their destinations intact when an operand is null.
+A powered zero-mask `MVM` still checks operand addresses.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
-calculations, `XIC`, `XIO`, `OTL`, `OTU`, `RES` and `SQI`. False or
+calculations, bit transfers, conversions, `XIC`, `XIO`, `OTL`, `OTU`, `RES` and `SQI`. False or
 held queue loads skip the payload. A zero-mask `SQO` skips its output.
 Timers, counters, shifts, queues, `SQL`, `SQO`, `OTE` and one-shots can
 still require a record or bit on a false rung. An ordinary prescan write
