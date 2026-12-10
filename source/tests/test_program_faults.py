@@ -181,6 +181,24 @@ def switch_aoi_nullable_queue_fixture(root, work, value=33):
     switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype='DINT', actual='LabDest')
 
 
+def switch_aoi_nullable_clock_fixture(root, work, words):
+    add_fault_dint_array(root.find('./Controller/Tags'), 'LabClockWords', words)
+    switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype='DINT', actual='LabClockWords')
+
+
+def aoi_clock_then_null_read_fixture(root, words, *, prescan=False):
+    add_fault_dint_array(root.find('./Controller/Tags'), 'LabClockWords', words)
+    work = 'SSV(WallClockTime,,CurrentValue,ClockData[0])GSV(WallClockTime,,CurrentValue,Optional[0])'
+    aoi_null_fault_fixture(root, work='MOV(1,Scaled)' if prescan else work,
+                           extra_bindings=(('ClockData', 'DINT', 'LabClockWords'),))
+    if prescan:
+        wrapper = root.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]')
+        wrapper.set('ExecutePrescan', 'true')
+        routine = ET.SubElement(wrapper.find('Routines'), 'Routine', Name='Prescan', Type='RLL')
+        rung = ET.SubElement(ET.SubElement(routine, 'RLLContent'), 'Rung', Number='0', Type='N')
+        ET.SubElement(rung, 'Text').text = f'EQU(Index,1){work};'
+
+
 def minor_subscript_status_fixture(root, *, reporting=True, nested=False):
     controller = root.find('Controller')
     if reporting is not None:
@@ -2025,6 +2043,99 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabClockWords'), words)
         self.assertEqual(memory.read('SpeedCommand'), 125)
         self.assertIs(engine.last_cleared_program_fault, fault)
+
+    def test_code_95_from_null_gsv_leaves_clock_words_until_retry(self):
+        from test_gsv_wall_clock import MICROSECONDS, WORDS
+
+        work = 'GSV(WallClockTime,,CurrentValue,Optional[0])'
+        saved = [77, 88, 99]
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_clock_fixture(root, work, saved))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        clock_before = engine.wall_clock_state
+        memory.write('StartPB', True)
+        with patch('logixlab.wall_clock.time.time_ns', return_value=MICROSECONDS * 1000):
+            engine.step()
+            fault = engine.last_cleared_program_fault
+            self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+            self.assertIn('AOI:LabWrapper/EnableInFalse, GSV:', fault['detail'])
+            self.assertEqual(memory.read('LabClockWords'), saved)
+            self.assertEqual(memory.read('SpeedSetpoint'), 91)
+            self.assertEqual(engine.wall_clock_state, clock_before)
+            memory.write('StartPB', False)
+            engine.step()
+        self.assertEqual(memory.read('LabClockWords'), [*WORDS, 99])
+
+    def test_code_95_from_null_ssv_preserves_the_clock_until_retry(self):
+        from test_gsv_wall_clock import MICROSECONDS, WORDS
+
+        work = 'SSV(WallClockTime,,CurrentValue,Optional[0])'
+        saved = [*WORDS, 99]
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_clock_fixture(root, work, saved))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        clock_before = engine.wall_clock_state
+        raw = MICROSECONDS + 10_000_000
+        with patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+            memory.write('StartPB', True)
+            engine.step()
+            fault = engine.last_cleared_program_fault
+            self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+            self.assertIn('AOI:LabWrapper/EnableInFalse, SSV:', fault['detail'])
+            self.assertEqual(engine.wall_time(), raw)
+            self.assertEqual(engine.wall_clock_state, clock_before)
+            memory.write('StartPB', False)
+            engine.step()
+            self.assertEqual(engine.wall_time(), MICROSECONDS)
+        self.assertEqual(memory.read('LabClockWords'), saved)
+
+    def test_cleared_null_gsv_retains_completed_ssv_in_same_aoi(self):
+        from test_gsv_wall_clock import MICROSECONDS, WORDS
+
+        engine = self.engine(mutate=lambda root: aoi_clock_then_null_read_fixture(root, WORDS))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StartPB', True)
+        engine.memory.write('SpeedCommand', 50)
+        raw = MICROSECONDS + 10_000_000
+        with patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+            engine.step()
+            self.assertEqual(engine.wall_time(), MICROSECONDS)
+        fault = engine.last_cleared_program_fault
+        self.assertEqual((fault['type'], fault['code']), (4, 95))
+        self.assertIn('AOI:LabScale/Logic, GSV:', fault['detail'])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 51)
+
+    def test_null_gsv_after_ssv_in_authored_prescan_rolls_back_clock(self):
+        from test_gsv_wall_clock import MICROSECONDS, WORDS
+
+        engine = self.engine(mutate=lambda root: aoi_clock_then_null_read_fixture(root, WORDS, prescan=True))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabIndex', 1)
+        saved = copy.deepcopy((memory.values, memory.frames))
+        before = engine.wall_clock_state
+        raw = MICROSECONDS + 10_000_000
+        with patch('logixlab.wall_clock.time.time_ns', return_value=raw * 1000):
+            with self.assertRaisesRegex(ModelError, 'Prescan rolled back:.*Type 4 Code 95'):
+                engine.enter_run()
+            self.assertEqual(engine.wall_time(), raw)
+        self.assertEqual((memory.values, memory.frames), saved)
+        self.assertEqual(engine.wall_clock_state, before)
+        self.assertIsNone(engine.last_cleared_program_fault)
+        self.assertIsNone(engine._wall_clock_pending)
+
+    def test_false_gsv_and_ssv_skip_null_clock_operands(self):
+        for opcode in ('GSV', 'SSV'):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                work = f'XRP(Optional){opcode}(WallClockTime,,CurrentValue,Optional[0])'
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, work=work))
+                self.assertEqual(engine.blockers, [])
+                before = engine.wall_clock_state
+                engine.memory.write('StartPB', True)
+                engine.step()
+                self.assertEqual(engine.wall_clock_state, before)
+                self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_omitted_authored_prescan_clock_addresses_preserve_words_and_time(self):
         from test_gsv_wall_clock import FIELDS, MICROSECONDS, WORDS

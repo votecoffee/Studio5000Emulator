@@ -440,8 +440,9 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 `SIZE`, `TRN`, `TON`, `TOF`, `RTO`, `CTU`, `CTD`, powered `RES`,
 [shifts and queues](control-operands.md), [sequencers](sequencer-operations.md),
 [`MVM` and `BTD`](bit-transfer.md), [`FRD`, `TOD` and `SWPB`](numeric-conversions.md),
-[`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md), and
-[`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md).
+[`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md),
+[`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
+and supported `GSV` and `SSV` attributes.
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -467,10 +468,14 @@ conversions leave their destinations intact when an operand is null.
 A powered zero-mask `MVM` still checks operand addresses. String
 operations resolve the required operands before writing the result. An
 absent reference leaves the destination `LEN` and backing `DATA` unchanged,
-including when a string is both an input and the destination.
+including when a string is both an input and the destination. A null `GSV`
+destination leaves the write window intact. A null `SSV` source leaves the
+setting intact. A completed clock `SSV` survives a later fault that a handler
+clears in the same normal scan. An authored prescan that faults discards
+the staged clock change. [WallClockTime setter behavior](wall-clock-set.md)
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
-calculations, bit transfers, conversions, string operations, `XIC`, `XIO`,
+calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,
 `OTL`, `OTU`, `RES` and `SQI`. False or
 held queue loads skip the payload. A zero-mask `SQO` skips its output.
 Timers, counters, shifts, queues, `SQL`, `SQO`, `OTE` and one-shots can

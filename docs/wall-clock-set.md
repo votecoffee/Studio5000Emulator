@@ -67,7 +67,11 @@ The instruction stages an adjustment to the emulator's host UTC source. Later
 GSV calls, Generic MSG clock replies and alarm events in that advance use the
 staged time. Successful completion commits the adjustment for subsequent GSV,
 Wall Clock Time and Time Sync CIP reads, messaging and alarm timestamps.
-A later fault restores tag values, task state and the previous clock setting.
+An uncleared fault restores tag values, task state and the previous clock
+setting. A reached null AOI InOut source leaves the setting unchanged.
+During a normal scan, a fault handler can clear
+[Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access).
+A clock adjustment completed earlier in that scan still commits.
 External clock reads use committed state. Explicit ALMD ProgTime remains
 independent of this adjustment.
 
