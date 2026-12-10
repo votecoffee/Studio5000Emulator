@@ -387,6 +387,8 @@ requests at a time and retries waiting messages. The lab exercises program-local
 message controls, matching strings, and UDT records with packed BOOLs, nested
 strings, time and date values, or TIMER, COUNTER, and CONTROL fields. It also shows
 selected numeric UDT members through direct addresses or aliases.
+Local data-table transfers support matching predefined STRING, STRING_16
+and STRING_32 as whole tags and UDT members.
 Either data-table operand can
 select a complete string or UDT member, including an array span, through a
 member alias or a member path on an alias to its parent record.

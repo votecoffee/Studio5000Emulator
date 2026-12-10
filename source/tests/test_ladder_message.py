@@ -3134,6 +3134,78 @@ class MessageTests(unittest.TestCase):
         self.assert_flags(engine, 'TextWriteControl', DN=True, ER=False, DN_LEN=44)
         self.assert_flags(engine, 'Program:MainProgram.TextReadControl', DN=True, ER=False, DN_LEN=44)
 
+    @staticmethod
+    def predefined_message_strings(root, dtype='STRING_16'):
+        for name in ('TextSource', 'TextInbox', 'TextEcho'):
+            root.find(f'.//Tag[@Name="{name}"]').set('DataType', dtype)
+
+    @staticmethod
+    def predefined_message_record(root):
+        members = root.find('Controller/DataTypes/DataType[@Name="MessageTextFields"]/Members')
+        members.find('Member[@Name="Title"]').set('DataType', 'STRING_32')
+        members.find('Member[@Name="Codes"]').set('DataType', 'STRING_16')
+        for tag in ('LabelledRecordSource', 'LabelledRecordReply'):
+            details = root.find(f'.//Tag[@Name="{tag}"]//StructureMember[@Name="Details"]')
+            details.find('StructureMember[@Name="Title"]').set('DataType', 'STRING_32')
+            codes = details.find('ArrayMember[@Name="Codes"]')
+            codes.set('DataType', 'STRING_16')
+            for element in codes.findall('Element/Structure'):
+                element.set('DataType', 'STRING_16')
+            for backing in codes.findall('Element/Structure/ArrayMember[@Name="DATA"]'):
+                backing.set('Dimensions', '16')
+
+    def test_predefined_short_string_messages_read_write_and_report_word_counts(self):
+        for dtype, capacity, words in (('STRING_16', 16, 10), ('STRING_32', 32, 18)):
+            with self.subTest(dtype=dtype):
+                engine = self.engine(lambda root: self.predefined_message_strings(root, dtype))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write(f'TextSource.DATA[{capacity - 1}]', -6)
+                expected = memory.read('TextSource')
+                memory.write('SendText', True)
+                engine.step()
+                for control in ('TextWriteControl', 'Program:MainProgram.TextReadControl'):
+                    self.assert_flags(engine, control, EW=True, REQ_LEN=words)
+                engine.step()
+                engine.step()
+                self.assertEqual(memory.read('TextEcho'), expected)
+                self.assertEqual(memory.read('Program:MainProgram.TextInbox'), expected)
+                for control in ('TextWriteControl', 'Program:MainProgram.TextReadControl'):
+                    self.assert_flags(engine, control, DN=True, ER=False, DN_LEN=words)
+
+    def test_predefined_short_string_messages_reject_different_declared_types(self):
+        def configure(root):
+            self.predefined_message_strings(root)
+            root.find('.//Tag[@Name="TextEcho"]').set('DataType', 'STRING_32')
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('TextEcho', 'old')
+        before = copy.deepcopy(memory.read('TextEcho'))
+        memory.write('SendText', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('TextEcho'), before)
+        self.assert_flags(engine, 'TextWriteControl', DN=False, ER=True, ERR=0xFC, DN_LEN=0)
+        self.assert_flags(engine, 'Program:MainProgram.TextReadControl', DN=True, ER=False, DN_LEN=10)
+
+    def test_record_message_includes_predefined_short_string_members_and_arrays(self):
+        engine = self.engine(self.predefined_message_record)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendLabelledRecord', True)
+        engine.step()
+        self.assert_flags(engine, 'LabelledRecordControl', EW=True, REQ_LEN=40)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('LabelledRecordReply'), memory.read('LabelledRecordSource'))
+        self.assertEqual(memory.string('LabelledRecordReply.Details.Title'), 'LOT-42')
+        self.assertEqual(memory.string('LabelledRecordReply.Details.Codes[1]'), 'PASS')
+        data = memory.read('LabelledRecordReply.Details.Codes[0].DATA')
+        self.assertEqual(data, [79, 75, None, None, -1] + [None] * 11)
+        self.assert_flags(engine, 'LabelledRecordControl', DN=True, ER=False, DN_LEN=40)
+
     def test_string_format_rejects_inconsistent_length(self):
         def configure(root):
             root.find('.//Tag[@Name="TextSource"]/Data').set('Length', '4')

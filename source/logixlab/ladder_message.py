@@ -343,9 +343,10 @@ def _record_layout(catalog, dtype, inline_records):
 
 
 def _string_layout(project, dtype):
-    capacity = project.string_capacity(dtype)
-    if dtype == 'STRING':
+    capacity = project.predefined_string_capacities.get(dtype)
+    if capacity is not None:
         return RecordLayout(dtype, aligned(4 + capacity, 4), True, (), capacity)
+    capacity = project.string_capacity(dtype)
     schema = project.udts.get(dtype.casefold())
     if (capacity is None or capacity > 4096 or schema is None
             or schema.get('Family') != 'StringFamily' or schema.get('Class', 'User') != 'User'):
@@ -365,7 +366,7 @@ def _string_layout(project, dtype):
 
 
 def _inline_layouts(project):
-    layouts = {'STRING': _string_layout(project, 'STRING')}
+    layouts = {dtype: _string_layout(project, dtype) for dtype in project.predefined_string_capacities}
     for dtype in LADDER_RECORD_TYPES:
         fields = project.default(dtype)
         leaves = tuple(((name,), 'BOOL' if type(value) is bool else 'DINT', None)
@@ -404,7 +405,8 @@ def initialize(project):
                 dtype = _local_type(project, configuration)
             except TransferError:
                 dtype = ''
-            if dtype == 'STRING' or dtype in LADDER_RECORD_TYPES or dtype.casefold() in project.udts:
+            if (dtype in project.predefined_string_capacities or dtype in LADDER_RECORD_TYPES
+                    or dtype.casefold() in project.udts):
                 if dtype not in records:
                     if inline_records is None:
                         inline_records = _inline_layouts(project)

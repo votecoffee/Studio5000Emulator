@@ -537,14 +537,15 @@ for native Audit Value and Changes to Detect behavior.
   its represented status flags. The destination instructions apply their
   usual bounds and execution rules. See
   [Rockwell's sequencer CONTROL reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/sequencer-instructions/sequencer-load--sql-.html).
-- Matching standard STRING or explicit `StringFamily` tags also support
+- Matching STRING, STRING_16, STRING_32 or explicit `StringFamily` tags support
   scalar and array transfers. A string transfers its LEN and all DATA,
   including any known bytes beyond LEN. Omitted inactive bytes in
   Decorated data stay unknown. Invalid LEN or unknown active bytes return
   ERR 16#0003 before any write. The modeled size includes the four-byte
   LEN, declared DATA capacity and padding to a four-byte boundary.
-  Standard STRING uses 88 bytes. Custom capacities are bounded to
-  4,096 bytes and must match by declared type. The same size, active-byte
+  Standard STRING uses 88 bytes, STRING_16 uses 20 and STRING_32 uses 36.
+  Custom capacities are bounded to 4,096 bytes. Source and destination must
+  match by declared type. The same size, active-byte
   validation, and remote access rules apply to string fields in a complete
   UDT, including string arrays. Scalar L5X tags can use
   the `Data Format="String"` form with a decimal Length and quoted data.
