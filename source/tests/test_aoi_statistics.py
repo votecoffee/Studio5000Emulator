@@ -10,6 +10,21 @@ from logixlab.runtime import Engine
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/AOIStatsLab.L5X'
 
 
+def bind_grid(root, *, scalar_instruction=None):
+    parameter = root.find(".//AddOnInstructionDefinition/Parameters/Parameter[@Name='Grid']")
+    parameter.set('Dimensions', '0' if scalar_instruction else '3')
+    actual = '[1,0]' if scalar_instruction else '[1]'
+    operand = 'Grid' if scalar_instruction else 'Grid[0]'
+    ave_source = 'Samples[Index]' if scalar_instruction == 'STD' else operand
+    std_source = 'Samples[Index]' if scalar_instruction == 'AVE' else operand
+    for text in root.findall('.//RLLContent/Rung/Text'):
+        text.text = (text.text.replace(',GridA,', f',GridA{actual},')
+                              .replace(',GridB,', f',GridB{actual},')
+                              .replace('AVE(Grid[0,Column],0,', f'AVE({ave_source},0,')
+                              .replace('AVE(Grid[Row,0],1,', f'AVE({ave_source},0,')
+                              .replace('STD(Samples[Index],0,', f'STD({std_source},0,'))
+
+
 class AOIStatisticsTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -38,6 +53,21 @@ class AOIStatisticsTests(unittest.TestCase):
     def test_two_and_three_dimensional_inout_axes_do_not_flatten(self):
         e=self.checked();self.write(e,Calculate=True);e.step()
         self.assertEqual(tuple(e.memory.read(t) for t in ('DriverA.ColumnMean','DriverA.RowMean','DriverA.PlaneMean','DriverB.ColumnMean','DriverB.RowMean','DriverB.PlaneMean')),(7,10,7,19,14,20))
+
+    def test_scalar_inout_cannot_supply_statistics_array(self):
+        for instruction in ('AVE', 'STD'):
+            with self.subTest(instruction=instruction):
+                e = self.engine(lambda root: bind_grid(root, scalar_instruction=instruction))
+                self.assertTrue(any(f'{instruction}: Statistics require a fully subscripted' in blocker
+                                    for blocker in e.blockers), e.blockers)
+
+    def test_bound_row_uses_its_own_statistics_dimension(self):
+        e = self.checked(bind_grid)
+        self.write(e, Calculate=True, ColumnAState__LEN=3, DeviationA__LEN=3)
+        e.step()
+        self.assertEqual(e.memory.read('DriverA.ColumnMean'), 10)
+        self.assertEqual(e.memory.read('DriverA.Deviation'), 2)
+        self.assertEqual(e.memory.read('GridA'), [[2, 4, 6], [8, 10, 12]])
 
     def test_multidimensional_inout_extent_preserves_outputs_and_other_calculations(self):
         engine = self.checked()

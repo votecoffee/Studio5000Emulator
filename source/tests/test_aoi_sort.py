@@ -10,6 +10,17 @@ from logixlab.runtime import Engine
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/AOISortLab.L5X'
 
 
+def bind_grid(root, *, scalar):
+    parameter = root.find(".//AddOnInstructionDefinition/Parameters/Parameter[@Name='Grid']")
+    parameter.set('Dimensions', '0' if scalar else '3')
+    actual = '[1,0]' if scalar else '[1]'
+    operand = 'Grid' if scalar else 'Grid[0]'
+    for text in root.findall('.//RLLContent/Rung/Text'):
+        text.text = (text.text.replace(',GridA,', f',GridA{actual},')
+                              .replace(',GridB,', f',GridB{actual},')
+                              .replace('SRT(Grid[0,Column],0,', f'SRT({operand},0,'))
+
+
 class AOISortTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -36,6 +47,17 @@ class AOISortTests(unittest.TestCase):
     def test_matrix_column_and_cube_line_selection(self):
         e=self.checked();self.write(e,Sort=True);e.step();self.assertEqual(e.memory.read('GridA'),[[6,4,2],[12,10,8]]);self.assertEqual(e.memory.read('GridB'),[[16,14,10],[18,20,30]])
         self.assertEqual(e.memory.read('CubeA')[1][1],[7,8,9]);self.assertEqual(e.memory.read('CubeB')[1][0],[30,31,32]);self.assertEqual(e.memory.read('CubeA')[0][0],[6,5,4])
+
+    def test_scalar_inout_cannot_supply_sort_array(self):
+        e = self.engine(lambda root: bind_grid(root, scalar=True))
+        self.assertTrue(any('SRT' in blocker and 'fully subscripted' in blocker
+                            for blocker in e.blockers), e.blockers)
+
+    def test_bound_row_uses_its_own_sort_dimension(self):
+        e = self.checked(lambda root: bind_grid(root, scalar=False))
+        self.write(e, Sort=True, GridOrderA__LEN=3)
+        e.step()
+        self.assertEqual(e.memory.read('GridA'), [[6, 10, 2], [4, 8, 12]])
 
     def test_held_enable_skips_bad_indices_and_retains_changed_order(self):
         e=self.checked();self.write(e,Sort=True);e.step();self.write(e,IndexA=999,ColumnA=999,RowA=999);e.memory.write('SamplesA[1]',7);e.step();self.assertEqual(e.memory.read('SamplesA')[1:4],[7,4,6])

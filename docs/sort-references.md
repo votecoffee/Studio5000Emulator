@@ -27,6 +27,10 @@ Dimensions are not flattened or extended into
 neighboring rows/members. The bounded profile rejects CONTROL.POS-dependent
 starting subscripts; this is a simulator qualification guard.
 
+An AOI array operand must select a fully subscripted element within its binding.
+Dimension 0 sorts along a row passed as a one-dimensional InOut. Preflight
+rejects a scalar InOut even if its caller passes an element of an array.
+
 The whole input window is captured before writes. Exact declared integer values
 and orderable REAL values follow the [SRT ordering rules](array-sort.md#supported-operation).
 In a whole-project

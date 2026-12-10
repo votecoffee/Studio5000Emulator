@@ -35,15 +35,23 @@ def region(memory, op, scope, count=0, *, writable=False, structural=False, refe
 
 
 def selected_region(memory, op, scope, count, *, writable, references):
-    if references:controls.check_start_indices(memory,op.args[0],scope)
-    else:controls.static_array(memory,op.args[0],scope,writable=writable)
-    key, parts, dtype = (memory.check_writable if writable else memory.resolve)(op.args[0],scope)
+    source = op.args[0]
+    if references:
+        controls.check_start_indices(memory, source, scope)
+    else:
+        controls.static_array(memory, source, scope, writable=writable)
+    resolve = memory.check_writable if writable else memory.resolve
+    key, parts, dtype = resolve(source, scope)
     if dtype not in controls.NUMERIC:
         raise ModelError('Statistics sources require SINT/INT/DINT/REAL arrays')
-    if not parts or not isinstance(parts[-1], int) or isinstance(memory.at(key, parts, mutable=False), list):
-        raise ModelError('Statistics require a fully subscripted numeric array element')
+
+    binding = memory.resolve_operand_binding(source, scope)
+    boundary = len(binding[1]) if binding is not None else 0
     split = len(parts)
-    while split and isinstance(parts[split - 1], int):split -= 1
+    while split > boundary and isinstance(parts[split - 1], int):
+        split -= 1
+    if split == len(parts) or isinstance(memory.at(key, parts, mutable=False), list):
+        raise ModelError('Statistics require a fully subscripted numeric array element')
     prefix, indices = parts[:split], parts[split:]
     shape = []
     value = memory.at(key, prefix, mutable=False)

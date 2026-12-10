@@ -40,6 +40,11 @@ fresh source selection, including dynamic parents and aliased results.
 
 ## AOI state and qualification
 
+Each array operand needs a fully subscripted element within its AOI binding.
+For example, when a one-dimensional InOut is bound to a row of a matrix,
+dimension 0 walks that row. A scalar InOut bound to a caller array element
+is rejected during preflight.
+
 Each InOut binding and saved local resolves to canonical storage. Separate
 instances, nested AOIs and indirect InOut rebinding retain their own values
 and CONTROL records. Failed advances restore external/local results, controls,
