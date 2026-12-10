@@ -6,8 +6,9 @@ Length/position pseudo-operands use saved LEN/POS, never per-scan initialization
 import re
 from struct import iter_unpack
 
-from .model import (ArrayBoundsError, BlockExtentError, CONTROL_STATUS_FLAGS, ModelError, UnknownArrayIndexError,
-                    UnknownBitIndexError, UnknownValueError, coerce, literal, split_indices)
+from .model import (ArrayBoundsError, BlockExtentError, CONTROL_STATUS_FLAGS, ModelError,
+                    NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError,
+                    coerce, literal, split_indices)
 from .integer_math import CONTROLLERS, dint_radix
 from .numeric_copy import reference_inside_record
 from . import fifo_values
@@ -17,7 +18,7 @@ INSTRUCTIONS = frozenset(('BSL', 'BSR', 'FFL', 'FFU', 'LFL', 'LFU'))
 NUMERIC = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 MAX_ELEMENTS = 4096
 _SHIFT_RESET = dict(EN=False, DN=False, ER=False, POS=0)
-_ADDRESS_ERRORS = (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError)
+_ADDRESS_ERRORS = (ArrayBoundsError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError)
 
 
 def default():
@@ -546,7 +547,12 @@ def _fifo_transfer(memory, op, scope, obj, length, position, loading, control_ad
 
 
 def execute(memory, op, power, scope):
-    validate(memory, op, scope)
+    try:
+        validate(memory, op, scope)
+    except NullInOutReferenceError:
+        # Load-time validation checked the formal type and shape. The current
+        # scan resolves the absent address only if the instruction needs it.
+        pass
     if op.name in ('BSL', 'BSR'):
         return shift(memory, op, power, scope)
     return fifo(memory, op, power, scope)

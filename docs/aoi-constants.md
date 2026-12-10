@@ -201,10 +201,9 @@ whose value is zero still satisfies `XRP`. For example,
 caller supplies an array reference. A nested AOI can receive the bare
 reference through its own nullable InOut.
 
-A reached null data access raises Type 4 Code 95. In ladder AOI Logic and
-EnableInFalse, moves, clears, bit instructions, comparisons, scalar
-calculations, copies, fills, size checks, timers, counters and resets support
-[handler recovery](controller-handlers.md#recover-a-null-aoi-inout-access).
+A reached null data access raises Type 4 Code 95. [Handler recovery](controller-handlers.md#recover-a-null-aoi-inout-access)
+covers supported ladder instructions in AOI Logic and EnableInFalse,
+including queues, shifts and sequencers.
 An uncleared fault rolls back the scan. Instructions that resolve their data
 during prescan or on a false rung can still encounter an absent reference.
 Native prescan behavior and reference guards in other languages remain

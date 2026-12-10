@@ -163,17 +163,22 @@ def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Opt
         set_aoi_false_routine(wrapper, f'MOV(7,Result){false_work}MOV(100,Result);')
 
 
-def switch_aoi_nullable_record_fixture(root, dtype, work):
+def switch_aoi_nullable_record_fixture(root, dtype, work, *, optional_dtype=None, actual='LabRecords'):
     aoi_null_fault_fixture(root, work='MOV(1,Scaled)', false_logic=True, false_work=work,
-                           optional_dtype=dtype, record_dtype=dtype, handler_tail=None)
+                           optional_dtype=optional_dtype or dtype, record_dtype=dtype, handler_tail=None)
     content = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
     content.clear()
     call = 'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{},LabRecords);'
-    lines = ('XIC(StartPB)JMP(NullCall);', call.format('LabRecords'), 'JMP(EndCalls);',
+    lines = ('XIC(StartPB)JMP(NullCall);', call.format(actual), 'JMP(EndCalls);',
              'LBL(NullCall)' + call.format('0'), 'LBL(EndCalls)MOV(91,SpeedSetpoint);')
     for index, text in enumerate(lines):
         rung = ET.SubElement(content, 'Rung', Number=str(index), Type='N')
         ET.SubElement(rung, 'Text').text = text
+
+
+def switch_aoi_nullable_queue_fixture(root, work, value=33):
+    add_fault_dint_array(root.find('./Controller/Tags'), 'LabDest', [value, 99])
+    switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype='DINT', actual='LabDest')
 
 
 def minor_subscript_status_fixture(root, *, reporting=True, nested=False):
@@ -2800,6 +2805,116 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
                 self.assertEqual(engine.memory.read('LabValues[0]'), initial)
                 self.assertEqual(engine.memory.read('LabIndex'), initial)
+
+    def test_code_95_from_null_queue_payload_restores_slots_and_edge(self):
+        cases = (('FFL', 'Optional[0],Samples[0]', 1, [12, 33], 33, 2, 'EN'),
+                 ('LFL', 'Optional[0],Samples[0]', 1, [12, 33], 33, 2, 'EN'),
+                 ('FFU', 'Samples[0],Optional[0]', 2, [13, 0], 12, 1, 'EU'),
+                 ('LFU', 'Samples[0],Optional[0]', 2, [12, 0], 13, 1, 'EU'))
+        for opcode, operands, start, expected, output, finish, edge in cases:
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                work = f'{opcode}({operands},RecordData[0],?,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_queue_fixture(root, work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for member, value in (('LEN', 2), ('POS', start), (edge, False), ('ER', False)):
+                    memory.write(f'LabRecords[0].{member}', value)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabValues'), [12, 13])
+                self.assertEqual(memory.read('LabRecords'), before)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read('LabValues'), expected)
+                self.assertEqual(memory.read('LabDest'), [output, 99])
+                self.assertEqual(memory.read('LabRecords[0].POS'), finish)
+                self.assertTrue(memory.read(f'LabRecords[0].{edge}'))
+
+    def test_code_95_from_null_sequencer_payload_restores_position(self):
+        cases = (('SQL', 'Samples[0],Optional[0]', 33, [12, 33], 33, 1),
+                 ('SQO', 'Samples[0],-1,Optional[0]', 33, [12, 13], 13, 1),
+                 ('SQI', 'Samples[0],-1,Optional[0]', 12, [12, 13], 12, 0))
+        for opcode, operands, initial, table, output, position in cases:
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                work = f'{opcode}({operands},RecordData[0],?,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_queue_fixture(root, work, initial))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for member, value in (('LEN', 1), ('POS', 0), ('EN', False), ('ER', True)):
+                    memory.write(f'LabRecords[0].{member}', value)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabValues'), [12, 13])
+                self.assertEqual(memory.read('LabRecords'), before)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read('LabValues'), table)
+                self.assertEqual(memory.read('LabDest[0]'), output)
+                self.assertEqual(memory.read('LabRecords[0].POS'), position)
+                self.assertFalse(memory.read('LabRecords[0].ER'))
+
+    def test_code_95_from_null_shift_source_restores_controls(self):
+        for opcode in ('BSL', 'BSR'):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                work = f'{opcode}(Samples[0],RecordData[0],Optional[0].0,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_queue_fixture(root, work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('LabRecords[0].LEN', 33)
+                memory.write('LabRecords[0].EN', False)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code']), (4, 95))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                self.assertEqual(memory.read('LabValues'), [12, 13])
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read('LabRecords[0].POS'), 33)
+                self.assertTrue(memory.read('LabRecords[0].EN'))
+
+    def test_unreached_null_queue_and_sequencer_operands_are_skipped(self):
+        cases = (
+            ('XRP(Optional)FFL(Optional[0],Samples[0],RecordData[0],?,?)', True, 0, False),
+            ('XRP(Optional)SQO(Samples[0],-1,Optional[0],RecordData[0],?,?)', True, 0, False),
+            ('FFL(Optional[0],Samples[0],RecordData[0],?,?)', True, 0, True),
+            ('SQO(Samples[0],0,Optional[0],RecordData[0],?,?)', False, 1, True),
+        )
+        for work, enabled, expected_position, expected_enable in cases:
+            with self.subTest(work=work):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_queue_fixture(root, work))
+                self.assertEqual(engine.blockers, [])
+                for member, value in (('LEN', 1), ('POS', 0), ('EN', enabled)):
+                    engine.memory.write(f'LabRecords[0].{member}', value)
+                engine.memory.write('StartPB', True)
+                engine.step()
+                self.assertIsNone(engine.last_cleared_program_fault)
+                self.assertEqual(engine.memory.read('LabRecords[0].POS'), expected_position)
+                self.assertIs(engine.memory.read('LabRecords[0].EN'), expected_enable)
+                self.assertEqual(engine.memory.read('LabValues'), [12, 13])
+
+    def test_false_sqi_skips_null_control_record(self):
+        engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+            root, optional_dtype='CONTROL', work='XRP(Optional)SQI(Samples[0],-1,12,Optional[0],?,?)'))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StartPB', True)
+        engine.step()
+        self.assertIsNone(engine.last_cleared_program_fault)
+        self.assertEqual(engine.memory.read('SpeedSetpoint'), 91)
 
     def test_code_95_from_null_timer_preserves_last_execution(self):
         for opcode in ('TON', 'TOF', 'RTO'):

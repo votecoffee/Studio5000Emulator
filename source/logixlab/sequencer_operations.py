@@ -1,8 +1,8 @@
 """Bounded DINT ladder sequencers with canonical table references and CONTROL."""
 from . import bit_transfer, control_operations as controls
 from .integer_math import CONTROLLERS, bit_value
-from .model import (ArrayBoundsError, BlockExtentError, ModelError, UnknownArrayIndexError,
-                    UnknownBitIndexError, UnknownValueError)
+from .model import (ArrayBoundsError, BlockExtentError, ModelError, NullInOutReferenceError,
+                    UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError)
 from .numeric_copy import reference_inside_record
 
 INSTRUCTIONS = frozenset(('SQI', 'SQO', 'SQL'))
@@ -117,11 +117,18 @@ def row_matches(memory, key, path, ref, scope, mask):
 
 
 def execute(memory, op, power, scope):
-    validate(memory, op, scope)
+    if not power and op.name == 'SQI':
+        return False
+    try:
+        validate(memory, op, scope)
+    except NullInOutReferenceError:
+        # Load-time validation checked the formal type and shape. The current
+        # scan can skip an absent operand on a false rung or with a zero mask.
+        pass
     key, parts, dtype = memory.check_writable(_control_ref(op), scope)
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
     if not power:
-        if op.name != 'SQI' and obj['EN'] is not False:
+        if obj['EN'] is not False:
             memory.store(key, parts + ['EN'], False)
         return False
 
@@ -137,7 +144,7 @@ def execute(memory, op, power, scope):
 
     try:
         return _execute_powered(memory, op, scope, obj, set_control)
-    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError) as error:
+    except (ArrayBoundsError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError) as error:
         for field, value in previous.items():
             memory.store(key, parts + [field], value)
         if isinstance(error, MemberRowExtentError):

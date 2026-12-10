@@ -437,7 +437,8 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [comparisons](numeric-comparisons.md) including `CMP`, `CPT`,
 [scalar arithmetic and bitwise instructions](scalar-math.md),
 [standalone math instructions](math-operations.md), `COP`, `CPS`, `FLL`,
-`SIZE`, `TRN`, `TON`, `TOF`, `RTO`, `CTU`, `CTD` and powered `RES`. The
+`SIZE`, `TRN`, `TON`, `TOF`, `RTO`, `CTU`, `CTD`, powered `RES`,
+[shifts and queues](control-operands.md) and [sequencers](sequencer-operations.md). The
 [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -454,12 +455,18 @@ changing the destination. A reached null operand leaves the entire window
 intact, including for matching aggregate copies and fills. A timer fault
 preserves the record and its last execution time. A counter fault preserves
 the record and its edge history. A powered `RES` fault leaves the addressed
-TIMER, COUNTER or CONTROL record unchanged.
+TIMER, COUNTER or CONTROL record unchanged. Shifts, queues and sequencers
+restore their CONTROL state when a later operand faults. If an unload
+reaches a null destination after moving the queue, it also restores the
+queue slots before the handler runs. The next valid call can retry the same
+pending edge or position.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
-calculations, `XIC`, `XIO`, `OTL`, `OTU` and `RES`. Timers, counters,
-`OTE` and one-shots can still require a record or bit on a false rung.
-An ordinary prescan write through a null operand stops startup.
+calculations, `XIC`, `XIO`, `OTL`, `OTU`, `RES` and `SQI`. False or
+held queue loads skip the payload. A zero-mask `SQO` skips its output.
+Timers, counters, shifts, queues, `SQL`, `SQO`, `OTE` and one-shots can
+still require a record or bit on a false rung. An ordinary prescan write
+through a null operand stops startup.
 Native execution remains unverified. [Rockwell general instructions reference, p. 155](https://hiteksol.com/wp-content/uploads/2024/09/Compact-Logix-Programming-Manual.pdf#page=155)
 
 ### Recover negative timing values
