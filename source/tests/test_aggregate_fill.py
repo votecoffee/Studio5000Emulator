@@ -145,7 +145,11 @@ class AggregateFillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before);e.memory.write('Index',0);e.step();self.assertIsNone(e.memory.read('Records')[0]['Enabled']);self.assertEqual(e.memory.read('SourceIndex'),99)
 
     def test_source_tag_must_be_supported_only_when_positive_window_executes(self):
-        e = self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field)
+        def logical_record(root):
+            members = root.find('Controller/DataTypes/DataType[@Name="FillCell"]/Members')
+            E.SubElement(members, 'Member', Name='Loop', DataType='PID', Dimension='0')
+
+        e = self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], logical_record)
         e.step()
         e.memory.write('StartPB', True)
         before = self.snapshot(e)
@@ -380,13 +384,38 @@ class AggregateFillTests(unittest.TestCase):
         e.step()
         self.assert_mask_ones(e.memory.read('Masks')[0])
 
-    def test_all_ones_logical_time_records_are_excluded_and_dynamic_failure_rolls_back(self):
-        self.assertTrue(self.engine(['AFI()FLL(-1,Records[0],1);'], self.temporal_fill_field).blockers)
-        e=self.checked(['XIC(StartPB)FLL(Zeros[0],Records[0],1);'], self.temporal_fill_field)
-        e.memory.write('Zeros[0]',-1);e.step();e.memory.write('StartPB',True)
-        before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'All-ones FLL'):e.step()
-        self.assertEqual(self.snapshot(e),before)
+    def test_whole_temporal_record_fill_checks_date_ranges_before_storing(self):
+        e = self.checked(['MOV(71,SpeedCommand);', 'XIC(StartPB)FLL(Zeros[0],Records[0],2);'],
+                         self.temporal_fill_field)
+        memory = e.memory
+        memory.write('Zeros[0]', -1)
+        e.step()
+        memory.write('StartPB', True)
+        memory.write('SpeedCommand', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'DT requires exact ticks'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+        memory.write('Zeros[0]', 7)
+        e.step()
+        self.assertEqual([row['Stamp'] for row in memory.read('Records')], [0x0000000700000007] * 2 + [None])
+
+    def test_whole_temporal_record_fill_clips_an_alias_and_propagates_omitted_patterns(self):
+        from test_numeric_copy import NumericCopyTests
+
+        e = self.checked(['FLL(Zeros[0],TimeView,100000);'], NumericCopyTests.temporal_records)
+        memory = e.memory
+        guard = copy.deepcopy(memory.read('TimeRows[0]'))
+        e.step()
+        self.assertEqual(memory.read('TimeRows[1]'), unknown_shape(guard))
+        memory.write('Zeros[0]', 5)
+        e.step()
+        wide_ticks = 0x0000000500000005
+        self.assertEqual(memory.read('TimeRows[1]'), {
+            'Kind': 5, 'Samples': [5, 5], 'Elapsed': wide_ticks, 'Delay': wide_ticks,
+            'Stamp': wide_ticks, 'StampNs': wide_ticks, 'Tail': 5,
+        })
+        self.assertEqual(memory.read('TimeRows[0]'), guard)
 
     def test_all_ones_budget_and_later_faults_restore_complete_records(self):
         e=self.checked(['FLL(-1,Masks[0],2);','CPT(SpeedCommand,1/SpeedSetpoint);'],self.integral_fields)
@@ -738,8 +767,9 @@ class AggregateFillTests(unittest.TestCase):
         self.assertTrue(any('integer zero or -1 only' in entry for entry in e.blockers), e.blockers)
 
     def test_unsupported_patterns_types_and_operational_members_stay_blocked(self):
-        for source in ('1','0.0','TRUE','Records','Records[0].Wide'):
+        for source in ('TRUE','Records','Records[0].Wide','Records[0].Stamp'):
             self.assertTrue(self.engine([f'AFI()FLL({source},Records[0],1);'], self.temporal_fill_field).blockers,source)
+        self.assertTrue(self.engine(['AFI()FLL(0,Records[0].Stamp,1);'], self.temporal_fill_field).blockers)
         def constant(root):root.find('./Controller/Tags/Tag[@Name="Records"]').set('Constant','true')
         self.assertTrue(self.engine(['AFI()FLL(0,Records[0],1);'],constant).blockers)
         def operational(root):root.find('./Controller/DataTypes/DataType[@Name="FillCell"]/Members/Member[@Name="Timer"]').set('DataType','MESSAGE')

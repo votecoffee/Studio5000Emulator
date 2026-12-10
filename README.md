@@ -1348,6 +1348,8 @@ TIMER, COUNTER or CONTROL records in the same base tag.
 within that span retain exact tick units and validate complete and partial writes.
 [Whole-record FLL patterns](docs/aggregate-fill.md#packed-flags-in-whole-record-patterns)
 also initialize packed BOOL arrays and named BIT fields in explicit numeric UDTs.
+[Whole UDTs with time and date fields](docs/aggregate-fill.md#whole-udts-with-time-and-date-fields)
+use the aligned source byte pattern and validate each decoded tick value.
 Whole TIMER, COUNTER and CONTROL records support the same pattern fills,
 including records nested in qualified UDTs.
 [Whole-string FLL patterns](docs/aggregate-fill.md#whole-string-patterns)

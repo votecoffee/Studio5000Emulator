@@ -231,7 +231,7 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
         memory.region(op.args[1], 0, scope)
         layout = None
         if kind == 'RLL' and project.tags[dest_key].tag_class == 'Standard':
-            layout = record_fields(project, dtype, {}, 8)
+            layout = record_fields(project, dtype, {}, 8, temporal_fields=True)
         if layout:
             source_type, source = operand_spec(memory, op.args[0], scope)
         else:
@@ -291,6 +291,7 @@ def aggregate_description(project):
                 packed_pattern='Whole explicit UDT patterns can fill scalar BOOLs, BOOL member arrays and named BIT flags at their declared byte and bit positions',
                 instruction_record_pattern='Whole TIMER, COUNTER and CONTROL patterns update represented status bits and signed data fields, including inside qualified UDTs',
                 string_pattern='Whole STRING and qualified custom string patterns write the LEN word and all backing DATA bytes. String consumers validate LEN when reached.',
+                temporal_pattern='Qualified whole ladder UDTs can include TIME32, TIME, LTIME, DT and LDT. Exact decoded tick values must fit their declared ranges before any record is stored.',
                 omitted_source='An omitted scalar source fills all represented fields of a qualified byte-layout record as unknown after resolving the source address.',
                 destinations='TIMER/COUNTER/CONTROL/STRING/PID and explicit nested qualified UDTs, selected arrays, aliases and existing AOI bindings',
                 ladder_aoi_patterns='Qualified whole records inside ladder AOIs use the same byte patterns on Local and writable InOut operands, clipped to the selected region.',
@@ -300,14 +301,14 @@ def aggregate_description(project):
                     configuration='Zero record needs valid scaling and UPD before an enabled PID calculation',
                     native_runtime_parity=False),
                 udt_scalar_fields=sorted(AGGREGATE_SCALARS-{'BIT'}),
-                all_ones='-1 fills exact signed/unsigned integer and Boolean fields, arrays, TIMER/COUNTER/CONTROL and nested integral UDTs; floating/time/date/string members excluded',
+                all_ones='The logical fallback accepts -1 for integral and Boolean records. In ladder byte layouts all patterns use field-specific decoding and bounds.',
                 control='Top-level CONTROL zero retains its existing logical-default reset; nested zero CONTROL members are zeroed; -1 sets flags and signed fields to all ones',
                 selection='Structural preflight; false/prescan skip live operands; true captures length, complete window and source pattern before stores',
                 zero_length='Validate live destination, skip source value and its live index',
                 clipping=True,clipping_boundary='Selected logical array/member or scalar; no crossing sibling members',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 work='One instruction-budget unit per actual scalar member filled; logical clipping, no native byte clipping',
-                remaining=['Other record layouts and wider source patterns, all-ones PID/time/date/string fields, other operational/AOI aggregate records, packed ABI and native faults/partial effects',
+                remaining=['Other record layouts and wider source patterns, nonzero PID fills, other operational/AOI aggregate records, packed ABI and native faults/partial effects',
                            'Native scan/lifecycle/clock/internal-history reset parity and other profiles/languages'],native_runtime_parity=False)
 
 

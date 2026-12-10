@@ -68,7 +68,7 @@ class PreciseRecordOperationTests(unittest.TestCase):
         e.memory.store('copiedpart',[],self.sample(e));e.memory.write('CopiedPart.Id',100)
         e.step();self.assertEqual(e.memory.read('CopiedPart'),e.project.default('PartRecord'))
 
-    def test_each_time_family_has_zero_fill_but_no_all_ones_pattern(self):
+    def test_each_time_family_has_zero_fill_and_checks_the_all_ones_pattern_when_reached(self):
         for dtype in ('TIME32','TIME','LTIME','DT','LDT'):
             def clock(root):
                 members=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='ClockRecord',Class='User'),'Members')
@@ -77,8 +77,18 @@ class PreciseRecordOperationTests(unittest.TestCase):
                 E.SubElement(obj,'DataValueMember',Name='Ticks',DataType=dtype,Value='1')
             e=self.precise(['FLL(0,Clock,1);'],clock);e.step()
             self.assertEqual(e.memory.read('Clock'),{'Ticks':0})
-            blocked=self.engine(['AFI()FLL(-1,Clock,1);'],clock)
-            self.assertTrue(any('time/date' in b for b in blocked.blockers),dtype)
+            patterned = self.precise(['XIC(LoadPart)FLL(-1,Clock,1);'], clock)
+            patterned.step()
+            self.assertEqual(patterned.memory.read('Clock'), {'Ticks': 1})
+            patterned.memory.write('LoadPart', True)
+            if dtype in ('DT', 'LDT'):
+                before = self.snapshot(patterned)
+                with self.assertRaisesRegex(ModelError, f'{dtype} requires exact ticks'):
+                    patterned.step()
+                self.assertEqual(self.snapshot(patterned), before)
+            else:
+                patterned.step()
+                self.assertEqual(patterned.memory.read('Clock'), {'Ticks': -1})
 
     def test_false_calls_and_zero_copy_lengths_skip_saved_values_and_live_indices(self):
         e=self.precise(['XIC(LoadPart)COP(PartQueue[FaultDivisor],CopiedPart,1);'])

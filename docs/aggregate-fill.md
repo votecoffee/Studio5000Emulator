@@ -28,9 +28,10 @@ tag holding -1. An unsuffixed DINT word such as `16#FFFF_FFFF` is equivalent
 to the decimal -1. Existing zero fills also accept grouped zero words and retain
 their broader record/string profile.
 
-The integral record profile excludes floating-point, time/date and string
-members. Unsupported literal patterns are rejected structurally. A dynamic
-source is checked when consumed.
+The logical integral profile covers integral and Boolean members. Its
+unsupported literal patterns are rejected structurally. A dynamic source
+is checked when consumed. Qualified ladder byte layouts decode each field
+using its own type and range.
 False calls and zero lengths retain their existing lazy source rules. A source
 or length stored inside the destination is captured before writes. Clipping,
 independent record storage, AOI bindings, scalar-work limits and rollback apply.
@@ -119,7 +120,9 @@ pattern writes an oversized LEN, that value is still visible through the raw
 tag fields. A string consumer can fault when it reaches the record, and an
 uncleared fault rolls back the advance.
 
-## Precise UDT zero fills
+<a id="precise-udt-zero-fills"></a>
+
+## Whole UDTs with time and date fields
 
 App `26.1112.210459` extends zero FLL to explicit UDTs containing LREAL and
 TIME32/TIME/LTIME/DT/LDT members, including nested arrays and records. FLL(0,...)
@@ -132,9 +135,20 @@ CopiedPart, including Position and Timestamp, becomes typed zero. Disable the
 clear gate before resuming either copy. The existing ST call extension uses the
 same schema and FOR-write protection; native FLL ST availability is unchanged.
 
-Zero remains the qualified whole-record pattern for UDTs containing time or
-date fields. [Ladder FLL starting at a numeric member](clipped-fills.md#time-and-date-fields-in-ladder-member-fills)
-can reach those fields with other byte patterns.
+A whole qualified ladder UDT can also receive the repeated byte image of a
+scalar SINT, INT, DINT or finite REAL. The layout uses the
+[same field widths and alignment as ladder COP and CPS](numeric-copies.md#time-and-date-fields-inside-ladder-udts).
+For example, `FLL(5,Events[1],2)` places `0x0000000500000005` in aligned
+eight-byte time or date fields in the selected records, in each field's
+own tick unit. Length counts records and clips to the selected region.
+
+Each decoded tick value must fit its declared type before any record is
+stored. An all-ones pattern is valid for signed durations. It is outside
+the range of DT and LDT, so reaching such a fill rolls back the advance.
+An omitted source marks every represented field of the selected records
+unknown. False calls and zero lengths keep their existing lazy source
+behavior. The same v35 scalar operand types apply.
+[Rockwell FLL reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html).
 The [matching COP/CPS profile](aggregate-copies.md#precise-udt-fields)
 preserves these fields without conversion.
 
