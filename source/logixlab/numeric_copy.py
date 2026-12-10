@@ -303,6 +303,22 @@ def record_base(memory, key, ref, scope, *, temporal_fields=False):
     return [], base_record_fields(memory, key, temporal_fields=temporal_fields)
 
 
+def member_record_base(memory, key, parts, ref, scope, *, temporal_fields=False):
+    """Find the outermost qualified layout inside the operand's binding."""
+    root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
+    if layout is not None:
+        return root, layout
+    for depth in range(len(root) + 1, len(parts)):
+        if not isinstance(parts[depth - 1], str):
+            continue
+        member = parts[:depth]
+        _, _, dtype = memory.resolve(memory.address(key, member))
+        layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+        if layout is not None:
+            return member, layout
+    return root, None
+
+
 def operand_size(memory, key, dtype, *, records=False):
     if dtype in FORMATS:
         return SIZES[dtype]
@@ -443,16 +459,23 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
     key, parts, dtype, candidate = location(memory, ref, scope, writable=writable)
     if not byte_length:
         return NumericWindow(key, [], dtype, byte_extent=0)
-    if base_tag and (dtype not in FORMATS or any(isinstance(part, str) for part in parts)):
-        root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
-        if layout is None and dtype not in FORMATS:
-            layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
-            if layout is not None:
-                # Use the record's array only when it stays inside the bound root.
-                array_root = candidate[0] if candidate is not None else parts
-                root = array_root if array_root[:len(root)] == root else parts
+    # A frame can bind a scalar element within an otherwise flat array.
+    if base_tag and (dtype not in FORMATS or scope in memory.frames or any(isinstance(part, str) for part in parts)):
+        if dtype in FORMATS:
+            root, layout = member_record_base(memory, key, parts, ref, scope, temporal_fields=temporal_fields)
+        else:
+            root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
+            if layout is None:
+                layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+                if layout is not None:
+                    # Use the record's array only when it stays inside the bound root.
+                    array_root = candidate[0] if candidate is not None else parts
+                    root = array_root if array_root[:len(root)] == root else parts
         if layout is not None:
             return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
+        if candidate is not None and candidate[0][:len(root)] != root:
+            # A scalar binding does not include the array containing it.
+            candidate = None
     width = SIZES[dtype]
     count = (byte_length + width - 1) // width
     return NumericWindow(key, logical_paths(parts, candidate, count, compact=compact), dtype)
@@ -697,7 +720,7 @@ def description(project):
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 ladder_aoi_spans='Ladder byte windows clip separately to each bound AOI Local or InOut record or array.',
-                nested_layout='If the enclosing layout is unsupported, a qualified whole record can still exchange bytes within its own record or array boundary.',
+                nested_layout='If the enclosing layout is unsupported, a qualified nested record can exchange bytes at its own boundary. Numeric members can start within that nested layout.',
                 temporal_record_fields='Qualified ladder UDT spans carry TIME32, TIME, LTIME, DT and LDT field bytes with exact tick range checks.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',

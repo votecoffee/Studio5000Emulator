@@ -323,6 +323,51 @@ class NumericCopyTests(unittest.TestCase):
                 self.assertTrue(any('identical declared element types' in b for b in engine.blockers),
                                 engine.blockers)
 
+    def test_ladder_numeric_member_copies_use_the_nested_layout_and_stop_at_its_end(self):
+        payload = [90, 17, 34, 51, 0x78, 0x56, 0x34, 0x12, 99, 98, 97, 96]
+        engine = self.checked(['CPS(Src[0],RowLabel.DATA[4],100000);',
+                               'COP(RowLabel.DATA[4],Dst[0],100000);'],
+                              source_type='SINT', source=payload, source_dims=(12,),
+                              dest_type='SINT', dest=[99] * 13, dest_dims=(13,),
+                              mutate=self.nested_packets_with_pid)
+        memory = engine.memory
+        memory.write('RowLabel', 'ABCxy')
+        memory.write('Catalog.Caption', 'keep')
+        memory.write('Catalog.Loop.CTL', 13)
+        guard = copy.deepcopy(memory.read('Catalog.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.string('RowLabel'), 'ABCxZ')
+        self.assertEqual(memory.read('Catalog.Rows[1].Result'), 0x12345678)
+        self.assertEqual(memory.read('Dst'), [90, None, None, None, *payload[4:8]] + [99] * 5)
+        self.assertEqual(memory.read('Catalog.Rows[0]'), guard)
+        self.assertEqual(memory.string('Catalog.Caption'), 'keep')
+        self.assertEqual(memory.read('Catalog.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
+    def test_aoi_binding_to_a_numeric_element_does_not_widen_to_its_parent_record(self):
+        from test_aggregate_copy import AggregateCopyTests
+
+        def bind(root):
+            self.nested_packets_with_pid(root)
+            AggregateCopyTests.bound_copy_logic(
+                root, [('Target', 'SINT', 0), ('Bytes', 'SINT', 8)],
+                'CPS(Bytes[0],Target,100000);')
+
+        for target in ('RowLabel.DATA[3]', 'Dst[1]'):
+            with self.subTest(target=target):
+                engine = self.checked([f'BoundCopy(Worker,{target},Src,CopyLength);'],
+                                      source_type='SINT', source=[90, 17, 34, 51, 0x78, 0x56, 0x34, 0x12],
+                                      source_dims=(8,), dest_type='SINT', dest=[88] * 3, mutate=bind)
+                memory = engine.memory
+                memory.write('RowLabel', 'ABCxy')
+                memory.write('Catalog.Rows[1].Result', 456)
+                engine.step()
+                self.assertEqual(memory.read('Catalog.Rows[1].Result'), 456)
+                if target == 'Dst[1]':
+                    self.assertEqual(memory.read('Dst'), [88, 90, 88])
+                else:
+                    self.assertEqual(memory.string('RowLabel'), 'ABCZy')
+
     def test_ladder_short_copy_into_nested_string_rolls_back_and_preserves_backing_bytes(self):
         engine = self.checked(['MOV(41,Catalog.Sequence);', 'CPS(Src[0],RowLabel,1);',
                                'COP(RowLabel.LEN,Dst[0],2);'],

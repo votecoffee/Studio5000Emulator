@@ -179,6 +179,13 @@ rules. A byte copy of the entire package still requires a supported
 layout for all of its fields. Native clipping for this case remains
 unverified.
 
+A numeric member can also start the transfer. When the parent layout is
+unavailable, the span uses the outermost supported enclosing record or
+record array within the operand's binding. For example,
+`COP(Package.Rows[1].Code,OutputBytes[0],24)` can continue through the
+rest of that row. It stops at the end of the qualified rows. An AOI
+InOut bound to one numeric element permits only that element's bytes.
+
 ### Time and date fields inside ladder UDTs
 
 A qualified ladder copy can carry TIME32, TIME, LTIME, DT and LDT fields

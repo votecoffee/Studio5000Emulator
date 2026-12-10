@@ -1326,8 +1326,9 @@ records with mixed numeric types.
 [Whole numeric UDT operands](docs/numeric-copies.md#whole-numeric-udt-operands-in-ladder)
 can receive a raw byte buffer or the byte image of a different numeric UDT.
 [Nested records with a supported layout](docs/numeric-copies.md#nested-records-inside-an-unqualified-parent)
-can exchange bytes within their own array or scalar boundary when the parent
-layout is unavailable.
+can exchange bytes when the parent layout is unavailable. Ladder COP, CPS
+and FLL can start at a numeric member and follow that nested layout to its
+record or array boundary.
 [Time and date fields in ladder UDTs](docs/numeric-copies.md#time-and-date-fields-inside-ladder-udts)
 retain exact ticks and alignment in those byte copies.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)

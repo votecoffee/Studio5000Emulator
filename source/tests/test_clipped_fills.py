@@ -276,6 +276,33 @@ class ClippedFillTests(unittest.TestCase):
         self.assertEqual(record['Stamp'], stamp | 0xffffffff)
         self.assertEqual(record['StampNs'], 0)
 
+    def test_ladder_numeric_member_fill_continues_into_later_nested_rows_only(self):
+        from test_numeric_copy import NumericCopyTests
+
+        engine = self.checked(['FLL(Source,Catalog.Rows[0].Result,100000);',
+                               'CPT(SpeedCommand,1/SpeedSetpoint);'],
+                              value=3, mutate=NumericCopyTests.nested_packets_with_pid)
+        memory = engine.memory
+        memory.write('Catalog.Rows[0].Label', 'hold')
+        memory.write('Catalog.Caption', 'keep')
+        memory.write('Catalog.Loop.CTL', 13)
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        memory.write('SpeedSetpoint', 1)
+        engine.step()
+        self.assertEqual(memory.read('Catalog.Rows[0].Result'), 3)
+        self.assertEqual(memory.string('Catalog.Rows[0].Label'), 'hold')
+        self.assertEqual(memory.read('Catalog.Rows[1]'), {
+            'Code': 3, 'Label': {'LEN': 3, 'DATA': [3, 0, 0, 0, 3]}, 'Result': 3,
+        })
+        self.assertEqual(memory.string('Catalog.Caption'), 'keep')
+        self.assertEqual(memory.read('Catalog.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
     @staticmethod
     def flat_dint_record(root):
         controller = root.find('Controller')

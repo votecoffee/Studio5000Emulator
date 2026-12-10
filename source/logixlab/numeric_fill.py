@@ -5,7 +5,7 @@ from .integer_math import CONTROLLERS, NARROW_RESULT_TYPES, bit_value
 from .model import INT_BITS, ModelError, UnknownValueError, coerce, unknown_shape
 from .numeric_copy import (
     SIZES, PackedBoolArray, PackedBoolBit, PackedBoolByte, block_literal, decode, encode,
-    location, logical_paths, numeric_window, prefix, record_base, record_fields, record_window,
+    location, logical_paths, member_record_base, numeric_window, prefix, record_base, record_fields, record_window,
     static_reference, store_numeric_bytes,
 )
 from .numeric_storage import round_real_to_narrow_signed
@@ -76,7 +76,8 @@ def handle(engine, op, scope, *, execute=False, kind=None):
         # A scalar member can be the fill start inside a qualified record array.
         scalar_record_member = (ladder and parts and isinstance(parts[-1], str)
                                 and any(isinstance(part, int) for part in parts[:-1])
-                                and record_base(memory, key, op.args[1], scope, temporal_fields=True)[1] is not None)
+                                and member_record_base(memory, key, parts, op.args[1], scope,
+                                                       temporal_fields=True)[1] is not None)
         if not scalar_record_member:
             memory.region(op.args[1], 0, scope)
         source_type, immediate = operand_spec(memory, op.args[0], scope)
@@ -347,7 +348,7 @@ def description(project):
                 floating_image='A REAL-to-REAL fill retains signed zeros, infinities and NaN payloads, including patterned writes across qualified numeric fields.',
                 storage='Whole arrays or selected elements; row-major traversal within the logical array/member; aliases and existing AOI bindings',
                 max_elements=MAX_ELEMENTS, clipping=True,
-                clipping_boundary='Selected logical numeric array/member or scalar, with aligned numeric base-record traversal in ladder',
+                clipping_boundary='Ladder fills use the qualified enclosing layout within the binding. Logical fills clip to the selected array, member or scalar.',
                 mixed_width_udt='Ladder FLL repeats the converted starting element image across aligned numeric fields and preserves unwritten bytes in a partially filled field',
                 packed_member_span='Qualified ladder numeric member starts can fill later packed BOOL, named BIT, string, TIMER, COUNTER and CONTROL fields within the base tag',
                 temporal_member_span='Qualified ladder numeric member starts can fill later TIME32, TIME, LTIME, DT and LDT fields. Completed and partial tick values must fit the declared field range.',

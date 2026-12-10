@@ -53,8 +53,12 @@ start may use a live index.
 
 The model uses the base-tag limit and array memory order from installed v35
 help topics 14512 and 14461 and the [Rockwell UDT alignment rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=62).
-Layouts with unsupported fields and the emulator's ST extension use the
-logical member boundary. Native controller execution and partial effects remain unverified.
+If the base layout is unavailable, a numeric member can start at the
+outermost supported nested layout inside the binding. The fill may
+continue into later rows in that array and stops at its end. An operand
+with no supported enclosing layout uses the logical member boundary.
+The emulator's ST extension uses that logical boundary. Native controller
+execution and partial effects remain unverified.
 
 ### Ladder AOI member fills
 
