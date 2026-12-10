@@ -1108,8 +1108,10 @@ and saved local arrays with indices scoped to the binding. A matrix row bound
 as a one-dimensional InOut confines transfers and shifts to that row. Choose
 **AOI queue lab** to compare two independent queue/stack/shift instances.
 [AOI FAL/FSC execution](docs/aoi-file-operations.md) adds bounded ALL, numeric
-and INC transforms/searches with per-CONTROL progress. **AOI file lab** shows
-two independent scaled arrays, local scratch data and match inhibition.
+and INC transforms/searches with per-CONTROL progress. Indirect CONTROL
+selectors inside an AOI use the copied inputs at execution.
+**AOI file lab** shows two independent scaled arrays, local scratch data and
+match inhibition.
 Choose **Control lab** to inspect shifts and queues. **Sequence lab** demonstrates
 a stack plus [DINT SQO/SQI/SQL](docs/sequencer-operations.md) for masked pattern
 outputs, feedback comparison and teaching a table. SQL carries omitted source

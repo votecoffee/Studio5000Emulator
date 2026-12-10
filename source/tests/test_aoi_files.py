@@ -1,5 +1,6 @@
 """AOI FAL/FSC modes, per-CONTROL progress and transactional array work."""
 import copy
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,40 @@ def body(root):return root.find('.//AddOnInstructionDefinition/Routines/Routine[
 
 def mode(root,value):
     for text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):text.text=text.text.replace(',INC,',','+value+',')
+
+
+def select_file_controls(root, *, partial, index='Selector'):
+    from test_control_operations import control_data
+
+    parameters = root.find('.//AddOnInstructionDefinition/Parameters')
+    E.SubElement(parameters, 'Parameter', Name='Selector', DataType='DINT', Usage='Input',
+                 Required='true', Visible='true')
+    tags = root.find('./Controller/Tags')
+    for role in ('Calc', 'Find'):
+        parameters.find(f"Parameter[@Name='{role}']").set('Dimensions', '2')
+        for suffix in ('A', 'B'):
+            name = f'{role}{suffix}'
+            tag = E.SubElement(tags, 'Tag', Name=f'{name}Slots', DataType='CONTROL',
+                               TagType='Base', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='CONTROL', Dimensions='2')
+            for slot in (0, 1):
+                active = name == partial and slot == 0
+                control_data(E.SubElement(array, 'Element', Index=f'[{slot}]'), 4,
+                             position=int(active), EN=active)
+
+    for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+        for role in ('Calc', 'Find'):
+            rung.text = re.sub(rf'\b{role}\b', f'{role}[{index}]', rung.text)
+    for suffix in ('A', 'B'):
+        instance = tags.find(f"Tag[@Name='Driver{suffix}']/Data/Structure")
+        E.SubElement(instance, 'DataValueMember', Name='Selector', DataType='DINT', Value='0')
+        selector = E.SubElement(tags, 'Tag', Name=f'Selector{suffix}', DataType='DINT', TagType='Base')
+        E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'),
+                     'DataValue', DataType='DINT', Value='1')
+        for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+            rung.text = rung.text.replace(f',Calc{suffix},Find{suffix});',
+                                          f',Calc{suffix}Slots,Find{suffix}Slots,Selector{suffix});')
 
 
 class AOIFileTests(unittest.TestCase):
@@ -154,6 +189,33 @@ class AOIFileTests(unittest.TestCase):
                 if value is None:obj.remove(node)
                 else:node.set('Value',value)
             self.assertTrue(any('idle source' in b for b in self.engine(active).blockers))
+
+    def test_inc_validates_control_selected_by_copied_input_at_execution(self):
+        for partial in ('CalcA', 'FindA'):
+            with self.subTest(partial=partial):
+                engine = self.checked(lambda root: select_file_controls(root, partial=partial))
+                self.pulse(engine)
+                memory = engine.memory
+                self.assertEqual(memory.read('OutputA[0]'), 5)
+                self.assertTrue(memory.read('CalcASlots[1].EN'))
+                self.assertTrue(memory.read('FindASlots[1].EN'))
+                self.assertEqual(memory.read(f'{partial}Slots[0].POS'), 1)
+                self.assertEqual(memory.read('DriverA.Selector'), 1)
+
+                self.write(engine, Transform=False, Search=False, SelectorA=0)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'saved hidden progress'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+    def test_inc_fixed_control_positions_keep_load_time_checks(self):
+        for partial, index, message in (
+                ('CalcA', '0', 'saved hidden progress'),
+                ('FindA', '0', 'saved hidden progress'),
+                ('CalcA', '2', 'outside bounds')):
+            with self.subTest(partial=partial, index=index):
+                engine = self.engine(lambda root: select_file_controls(root, partial=partial, index=index))
+                self.assertTrue(any(message in blocker for blocker in engine.blockers), engine.blockers)
 
     def test_saved_completed_inout_controls_hold_and_rearm_independently(self):
         from test_file_incremental import IncrementalFileTests
