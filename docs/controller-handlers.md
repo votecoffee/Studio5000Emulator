@@ -443,7 +443,8 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md),
 [`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
 supported `GSV` and `SSV` attributes, [`AVE` and `STD`](array-statistics.md),
-[`SRT`](array-sort.md), `FAL` and `FSC`.
+[`SRT`](array-sort.md), `FAL`, `FSC`, [`FBC` and `DDT`](file-bit-compare.md),
+and `DTR`.
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -488,6 +489,13 @@ earlier scans, including when a pending chunk runs on a false rung. Incremental
 mode keeps its previous progress so the next valid call can retry the pending
 edge. The CONTROL reference is still needed to apply false-rung and latch
 behavior. Data operands are resolved when an array element is processed.
+
+`FBC` and `DDT` preserve both CONTROL records, result offsets and DDT reference
+bits when a reached InOut is null. Prior completed enable edges keep their
+offsets and bit updates. False and held calls can skip absent data arrays, and
+a comparison with no mismatch skips an absent result array. Both CONTROL
+addresses are required. `DTR` leaves the reference intact on a null operand
+fault, including on a false rung that would refresh the reference.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
 calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,

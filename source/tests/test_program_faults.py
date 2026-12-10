@@ -525,13 +525,32 @@ def nested_aoi_timer_value_fault_fixture(root, opcode, member, *, fault_code=34)
     nested_aoi_record_fault_fixture(root, 'TIMER', work, fault_code=fault_code, handler_tail=repair)
 
 
-def add_bit_diagnostic_tags(root, *, single=False):
+def add_bit_diagnostic_tags(root, *, single=False, include_control=True):
     from logixlab.control_operations import default
 
-    add_fault_record_array(root,'CONTROL',**(default()|dict(LEN=4,ER=True,IN=single)))
+    if include_control:
+        add_fault_record_array(root,'CONTROL',**(default()|dict(LEN=4,ER=True,IN=single)))
     tags = root.find('./Controller/Tags')
     add_fault_dint_array(tags,'LabQueue',[0,0,99])
     add_fault_dint_array(tags,'LabResults',[-1,-1,88])
+
+
+def switch_aoi_nullable_bit_diagnostic_fixture(root, work, operand='result'):
+    from logixlab.control_operations import default
+
+    add_bit_diagnostic_tags(root, include_control=False)
+    dtype, actual = {
+        'source': ('DINT', 'LabValues'), 'reference': ('DINT', 'LabQueue'),
+        'result': ('DINT', 'LabResults'), 'compare_control': ('CONTROL', 'LabRecords'),
+        'result_control': ('CONTROL', 'LabRecords'),
+    }[operand]
+    switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype=dtype, actual=actual,
+                                      extra_bindings=(('ReferenceData', 'DINT', 'LabQueue'),
+                                                      ('ResultData', 'DINT', 'LabResults')))
+    records = root.find('./Controller/Tags/Tag[@Name="LabRecords"]/Data/Array')
+    for record, length in zip(records, (4, 3)):
+        for member, value in (default() | dict(LEN=length)).items():
+            record.find(f'Structure/DataValueMember[@Name="{member}"]').set('Value', str(int(value)))
 
 
 def nested_aoi_bit_diagnostic_fault_fixture(root, work):
@@ -3235,6 +3254,116 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabRecords[0].DN'))
                     self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
                     self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_code_95_from_null_bit_diagnostic_preserves_state_until_retry(self):
+        bindings = {
+            'source': 'Samples[0]', 'reference': 'ReferenceData[0]', 'result': 'ResultData[0]',
+            'compare_control': 'RecordData[0]', 'result_control': 'RecordData[1]',
+        }
+        for opcode in ('FBC', 'DDT'):
+            for role in bindings:
+                with self.subTest(opcode=opcode, operand=role):
+                    self.setUp()
+                    args = bindings | {role: 'Optional[1]' if role == 'result_control' else 'Optional[0]'}
+                    work = ('{opcode}({source},{reference},{result},'
+                            '{compare_control},?,?,{result_control},?,?)').format(opcode=opcode, **args)
+                    engine = self.engine(mutate=lambda root: switch_aoi_nullable_bit_diagnostic_fixture(
+                        root, work, role))
+                    self.assertEqual(engine.blockers, [])
+                    engine.enter_run()
+                    memory = engine.memory
+                    before = copy.deepcopy(memory.read('LabRecords'))
+                    memory.write('StartPB', True)
+                    engine.step()
+                    fault = engine.last_cleared_program_fault
+                    self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                    self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                    self.assertEqual(memory.read('LabRecords'), before)
+                    self.assertEqual(memory.read('LabResults'), [-1, -1, 88])
+                    self.assertEqual(memory.read('LabQueue'), [0, 0, 99])
+                    memory.write('StartPB', False)
+                    engine.step()
+                    self.assertEqual(memory.read('LabResults'), [2, 3, 88])
+                    self.assertEqual(memory.read('LabQueue'), [12 if opcode == 'DDT' else 0, 0, 99])
+                    self.assertTrue(memory.read('LabRecords[0].DN'))
+
+    def test_unreached_null_bit_diagnostic_data_is_skipped(self):
+        for opcode in ('FBC', 'DDT'):
+            for state in ('false', 'held', 'match'):
+                with self.subTest(opcode=opcode, state=state):
+                    self.setUp()
+                    gate = 'XRP(Optional)' if state == 'false' else ''
+                    work = f'{gate}{opcode}(Samples[0],ReferenceData[0],Optional[0],RecordData[0],?,?,RecordData[1],?,?)'
+                    engine = self.engine(mutate=lambda root: switch_aoi_nullable_bit_diagnostic_fixture(root, work))
+                    self.assertEqual(engine.blockers, [])
+                    engine.enter_run()
+                    memory = engine.memory
+                    if state == 'match':
+                        memory.write('LabValues[0]', 0)
+                    else:
+                        memory.write('LabRecords[0].EN', True)
+                        memory.write('LabRecords[0].FD', True)
+                    memory.write('StartPB', True)
+                    engine.step()
+                    self.assertIsNone(engine.last_cleared_program_fault)
+                    self.assertEqual(memory.read('LabResults'), [-1, -1, 88])
+                    self.assertEqual(memory.read('LabQueue'), [0, 0, 99])
+                    self.assertIs(memory.read('LabRecords[0].EN'), state != 'false')
+                    self.assertIs(memory.read('LabRecords[0].FD'), state == 'held')
+                    self.assertIs(memory.read('LabRecords[0].DN'), state == 'match')
+
+    def test_dtr_null_reference_faults_even_on_false_rung(self):
+        for gate in ('', 'AFI()'):
+            with self.subTest(gate=gate):
+                self.setUp()
+                work = f'{gate}DTR(Samples[0],15,Optional[0])'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_queue_fixture(root, work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code']), (4, 95))
+                self.assertIn('AOI:LabWrapper/EnableInFalse, DTR:', fault['detail'])
+                self.assertEqual(memory.read('LabDest'), [33, 99])
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read('LabDest'), [12, 99])
+
+    def test_null_ddt_result_preserves_work_from_the_previous_enable_edge(self):
+        work = 'XIC(Index.0)DDT(Samples[0],ReferenceData[0],Optional[0],RecordData[0],?,?,RecordData[1],?,?)'
+        engine = self.engine(mutate=lambda root: switch_aoi_nullable_bit_diagnostic_fixture(root, work))
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()
+        memory = engine.memory
+        memory.write('LabRecords[0].IN', True)
+        memory.write('LabIndex', 1)
+        engine.step()
+        self.assertEqual(memory.read('LabQueue'), [4, 0, 99])
+        self.assertEqual(memory.read('LabResults'), [2, -1, 88])
+
+        memory.write('StartPB', True)
+        memory.write('LabIndex', 0)
+        engine.step()
+        self.assertIsNone(engine.last_cleared_program_fault)
+        before = copy.deepcopy(memory.read('LabRecords'))
+        self.assertEqual(before[0]['POS'], 3)
+        self.assertFalse(before[0]['EN'])
+        self.assertEqual(before[1]['POS'], 1)
+
+        memory.write('LabIndex', 1)
+        engine.step()
+        self.assertEqual(engine.last_cleared_program_fault['code'], 95)
+        self.assertEqual(memory.read('LabRecords'), before)
+        self.assertEqual(memory.read('LabQueue'), [4, 0, 99])
+        self.assertEqual(memory.read('LabResults'), [2, -1, 88])
+
+        memory.write('StartPB', False)
+        engine.step()
+        self.assertEqual(memory.read('LabQueue'), [12, 0, 99])
+        self.assertEqual(memory.read('LabResults'), [2, 3, 88])
+        self.assertTrue(memory.read('LabRecords[0].DN'))
+        self.assertEqual(memory.read('LabRecords[1].POS'), 2)
 
     def test_inactive_file_operations_skip_null_data(self):
         for opcode, operands in (('FAL', 'Samples[0],Optional[0]'), ('FSC', 'Optional[0]=33')):

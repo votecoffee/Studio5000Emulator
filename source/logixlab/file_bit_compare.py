@@ -4,7 +4,10 @@ from functools import partial
 from . import control_operations as controls
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value
-from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError
+from .model import (
+    ArrayBoundsError, ModelError, NullInOutReferenceError,
+    UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError,
+)
 from .numeric_copy import logical_paths, prefix, static_reference
 
 INSTRUCTIONS = frozenset(('FBC', 'DDT'))
@@ -102,8 +105,15 @@ def validate(memory, op, scope, *, preflight=False):
     if a[4:6] != ['?', '?'] or a[7:] != ['?', '?']:
         raise ModelError('FBC/DDT LEN/POS use neutral-text ?,? and saved CONTROL values')
     control_paths = _validate_controls(memory, op, scope, preflight=preflight)
-    arrays={name:region(memory,a[i],0,scope,writable=writable,structural=True)[2]
-            for name,i,writable in (('source',0,False),('reference',1,op.name=='DDT'),('result',2,True))}
+    arrays = {}
+    for name, index, writable in (('source', 0, False), ('reference', 1, op.name == 'DDT'), ('result', 2, True)):
+        try:
+            arrays[name] = region(memory, a[index], 0, scope, writable=writable, structural=True)[2]
+        except NullInOutReferenceError:
+            # Runtime reaches the source and reference when comparing, and
+            # reaches the result only at the first mismatch.
+            if preflight:
+                raise
     check_control_roles(arrays, control_paths)
 
 
@@ -155,7 +165,7 @@ def execute(engine, op, power, scope):
 
     try:
         return _compare_bits(engine, op, scope, compare, update_compare, saved_controls, store)
-    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError) as error:
+    except (ArrayBoundsError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError) as error:
         for (key, path), value in writes.items():
             memory.store(key, path, value)
         for update, previous in saved_controls:
