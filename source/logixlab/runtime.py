@@ -62,7 +62,8 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
 # In particular, OSR and OSF restore storage when their pulse address faults.
 AOI_NULL_FAULT_RECOVERY_OPS = (
     numeric_storage.INSTRUCTIONS | bit_logic.INSTRUCTIONS | comparisons.INSTRUCTIONS
-    | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN'}
+    | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
+    | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN', 'TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES'}
 )
 # These instructions leave no partial writes when an omitted index prevents selection.
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (
@@ -741,7 +742,6 @@ class Engine:
             try:dtype=self.memory.resolve(op.args[0],scope)[2]
             finally:self.memory.structural=previous
             if dtype=='CONTROL':return None
-            if not power:return False
             key, parts, obj = self._counter_record(op.args[0], scope)
             updates = {name: 0 if name == 'ACC' else False for name in obj if name != 'PRE'}
             self._store_record_fields(key, parts, obj, updates)
@@ -1416,16 +1416,16 @@ class Engine:
         if n in array_sort.INSTRUCTIONS:return array_sort.execute(self.memory,op,p,scope)
         if n in file_search.INSTRUCTIONS:return file_search.execute(self,op,p,scope)
         if n in file_arithmetic.INSTRUCTIONS:return file_arithmetic.execute(self,op,p,scope)
+        if n=='RES' and not p:return False
         timer=self._timer_execute(op,p,scope)
         if timer is not None:return timer
         counter=self._counter_execute(op,p,scope)
         if counter is not None:return counter
         if n=='RES' and (control_operations.reset_preflight(self.memory,op,scope) or self.memory.resolve(a[0],scope)[2]=='CONTROL'):
-            if p:
-                identity = control_operations.reset(self.memory,a[0],scope)
-                self.set_instruction_flag(self._file_incremental, identity, False)
-                self.set_instruction_flag(self._file_arithmetic_retry, identity, False)
-            return p
+            identity = control_operations.reset(self.memory,a[0],scope)
+            self.set_instruction_flag(self._file_incremental, identity, False)
+            self.set_instruction_flag(self._file_arithmetic_retry, identity, False)
+            return True
         if n in numeric_storage.INSTRUCTIONS and numeric_storage.available(self.project):return numeric_storage.execute(self,op,p,scope)
         if n in bit_logic.INSTRUCTIONS and bit_logic.available(self.project):return bit_logic.execute(self.memory,op,p,scope)
         if n in scalar_math.BITWISE and scalar_math.available(self.project):

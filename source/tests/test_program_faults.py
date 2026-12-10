@@ -163,6 +163,19 @@ def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Opt
         set_aoi_false_routine(wrapper, f'MOV(7,Result){false_work}MOV(100,Result);')
 
 
+def switch_aoi_nullable_record_fixture(root, dtype, work):
+    aoi_null_fault_fixture(root, work='MOV(1,Scaled)', false_logic=True, false_work=work,
+                           optional_dtype=dtype, record_dtype=dtype, handler_tail=None)
+    content = root.find('./Controller/Programs/Program/Routines/Routine/RLLContent')
+    content.clear()
+    call = 'AFI()LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,{},LabRecords);'
+    lines = ('XIC(StartPB)JMP(NullCall);', call.format('LabRecords'), 'JMP(EndCalls);',
+             'LBL(NullCall)' + call.format('0'), 'LBL(EndCalls)MOV(91,SpeedSetpoint);')
+    for index, text in enumerate(lines):
+        rung = ET.SubElement(content, 'Rung', Number=str(index), Type='N')
+        ET.SubElement(rung, 'Text').text = text
+
+
 def minor_subscript_status_fixture(root, *, reporting=True, nested=False):
     controller = root.find('Controller')
     if reporting is not None:
@@ -2787,6 +2800,107 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
                 self.assertEqual(engine.memory.read('LabValues[0]'), initial)
                 self.assertEqual(engine.memory.read('LabIndex'), initial)
+
+    def test_code_95_from_null_timer_preserves_last_execution(self):
+        for opcode in ('TON', 'TOF', 'RTO'):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                prefix = 'EQU(Index,1)' if opcode == 'TOF' else ''
+                work = f'{prefix}{opcode}(Optional[0],?,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_record_fixture(root, 'TIMER', work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('LabIndex', 1)
+                engine.step(dt=10)
+                memory.write('LabIndex', 0)
+                engine.step(dt=10)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                clock = engine.last_timer.copy()
+                self.assertIn(('labrecords', (0,)), clock)
+                memory.write('StartPB', True)
+                engine.step(dt=10)
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                self.assertEqual(engine.last_timer, clock)
+                self.assertEqual(memory.read('SpeedSetpoint'), 91)
+                memory.write('StartPB', False)
+                engine.step(dt=7)
+                self.assertEqual(memory.read('LabRecords[0].ACC'), before[0]['ACC'] + 17)
+                self.assertEqual(memory.read('LabRecords')[1], before[1])
+
+    def test_code_95_from_null_counter_preserves_edge(self):
+        for opcode, edge, delta in (('CTU', 'CU', 1), ('CTD', 'CD', -1)):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                work = f'EQU(Index,1){opcode}(Optional[0],?,?)'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_record_fixture(root, 'COUNTER', work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                original = memory.read('LabRecords[0].ACC')
+                memory.write('LabIndex', 1)
+                engine.step()
+                self.assertTrue(memory.read(f'LabRecords[0].{edge}'))
+                self.assertEqual(memory.read('LabRecords[0].ACC'), original + delta)
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                memory.write('LabIndex', 0)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                memory.write('StartPB', False)
+                memory.write('LabIndex', 1)
+                engine.step()
+                self.assertEqual(memory.read('LabRecords[0].ACC'), original + delta)
+                memory.write('LabIndex', 0)
+                engine.step()
+                memory.write('LabIndex', 1)
+                engine.step()
+                self.assertEqual(memory.read('LabRecords[0].ACC'), original + 2 * delta)
+
+    def test_code_95_from_powered_null_reset_preserves_record(self):
+        for dtype, member in (('TIMER', 'ACC'), ('COUNTER', 'ACC'), ('CONTROL', 'POS')):
+            with self.subTest(dtype=dtype):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_record_fixture(
+                    root, dtype, 'RES(Optional[0])'))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn('AOI:LabWrapper/EnableInFalse, RES:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertEqual(memory.read(f'LabRecords[0].{member}'), 0)
+                self.assertEqual(memory.read('LabRecords[1]'), before[1])
+
+    def test_false_reset_does_not_resolve_nullable_record(self):
+        for dtype in ('TIMER', 'COUNTER', 'CONTROL'):
+            with self.subTest(dtype=dtype):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+                    root, optional_dtype=dtype, work='XRP(Optional)RES(Optional[0])'))
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('StartPB', True)
+                engine.step()
+                self.assertIsNone(engine.last_cleared_program_fault)
+                self.assertEqual(engine.memory.read('SpeedSetpoint'), 91)
+
+    def test_code_95_from_null_timer_or_counter_during_prescan_stops_startup(self):
+        for opcode, dtype in (('TON', 'TIMER'), ('CTU', 'COUNTER')):
+            with self.subTest(opcode=opcode):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+                    root, optional_dtype=dtype, work=f'XRP(Optional){opcode}(Optional[0],?,?)'))
+                self.assertIn('Prescan rolled back: Type 4 Code 95', ' '.join(engine.blockers))
+                self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_code_95_from_null_ote_during_prescan_stops_startup(self):
         engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(

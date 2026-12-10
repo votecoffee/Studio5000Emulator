@@ -69,6 +69,11 @@ For FBD_COUNTER, [ST CTUD](st-counter.md) uses the Reset input.
 
 A [cleared Type 4 Code 20](controller-handlers.md#recover-timer-counter-and-reset-array-faults)
 skips a count or reset in a whole-project scan and preserves the records.
+A [cleared Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access)
+for a null AOI InOut preserves the timer clock or counter edge history.
+A false RES skips operand lookup. Timers and counters can still use their
+records on a false rung, and ordinary timer and counter prescan still
+requires an address for its initialization writes.
 Unrecovered faults and later errors restore prior values, counts, flags,
 AOI bindings, time and scheduling within the modeled advance. Completed prescan
 is a separate lifecycle boundary. Other controller profiles, timer clock
