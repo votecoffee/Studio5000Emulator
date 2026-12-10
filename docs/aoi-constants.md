@@ -84,6 +84,11 @@ the selected value in each instance. Required Input and Output
 arguments retain the existing copy-in and copy-out rules, including prescan
 and false calls.
 
+Scalar aliases can select LEN or a fixed DATA element of a local STRING,
+STRING_16 or STRING_32. For example, `Buffer[1].DATA[31]` exposes the last
+backing byte of the second STRING_32 element as a SINT parameter. That
+byte has its own storage position regardless of the current LEN.
+
 Saved decorated values may identify the local or its alias. When both are
 present they must agree. The monitor shows the alias as a public parameter.
 BOOL aliases can also select a fixed bit in a local SINT, INT or DINT, such

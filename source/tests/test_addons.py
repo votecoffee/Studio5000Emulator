@@ -950,6 +950,64 @@ class AddOnTests(unittest.TestCase):
                     self.assertEqual(array[1], 12)
                     self.assertEqual(engine.memory.read('AccumulatorA.State.Position'), 21)
 
+    def predefined_string_alias_record(self, dtype, field, *, array=False):
+        from test_string_operations import string_data
+
+        capacity = {'STRING': 82, 'STRING_16': 16, 'STRING_32': 32}[dtype]
+        reference = ('Buffer[1].' if array else 'Buffer.') + field
+        definition = self.alias_accumulator()
+        definition.set('ExecuteEnableInFalse', 'false')
+        for name in ('Step', 'Total'):
+            parameter = definition.find(f'Parameters/Parameter[@Name="{name}"]')
+            parameter.set('AliasFor', reference)
+            parameter.set('DataType', 'DINT' if field == 'LEN' else 'SINT')
+        storage = E.SubElement(definition.find('LocalTags'), 'LocalTag', Name='Buffer', DataType=dtype)
+        if array:
+            storage.set('Dimensions', '2')
+        for name in ('AccumulatorA', 'AccumulatorB'):
+            saved = self.root.find(f'Controller/Tags/Tag[@Name="{name}"]/Data/Structure')
+            if array:
+                values = E.SubElement(saved, 'ArrayMember', Name='Buffer', DataType=dtype, Dimensions='2')
+                for index, text in enumerate(('GUARD', 'ABC')):
+                    element = E.SubElement(values, 'Element', Index=f'[{index}]')
+                    string_data(element, text, capacity, dtype)
+            else:
+                string_data(saved, 'ABC', capacity, dtype, member='Buffer')
+        self.body()[0].find('Text').text = f'ADD(Step,1,{reference});'
+        return reference
+
+    def test_predefined_string_aliases_share_length_and_fixed_data_within_an_instance(self):
+        original = self.root
+        cases = (('STRING', 'LEN', False, 1), ('STRING_16', 'LEN', False, 1),
+                 ('STRING_32', 'DATA[31]', True, 72))
+        for dtype, field, array, source in cases:
+            with self.subTest(dtype=dtype, field=field):
+                self.root = copy.deepcopy(original)
+                reference = self.predefined_string_alias_record(dtype, field, array=array)
+                engine = self.engine(['LabAccumulator(AccumulatorA,StepA,TotalA,SharedA);'])
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('StepA', source)
+                engine.step()
+                refs = ('AccumulatorA.Step', 'AccumulatorA.Total', 'TotalA', 'AccumulatorA.' + reference)
+                self.assertEqual([memory.read(ref) for ref in refs], [source + 1] * 4)
+                if array:
+                    self.assertEqual(memory.string('AccumulatorA.Buffer[0]'), 'GUARD')
+                    self.assertEqual(memory.string('AccumulatorA.Buffer[1]'), 'ABC')
+                    self.assertEqual(memory.read('AccumulatorB.Buffer[1].DATA[31]'), 0)
+                else:
+                    self.assertEqual(memory.string('AccumulatorA.Buffer'), 'AB')
+                    self.assertEqual(memory.string('AccumulatorB.Buffer'), 'ABC')
+                memory.write('AccumulatorA.Total', 0)
+                self.assertEqual(memory.read('AccumulatorA.' + reference), 0)
+                self.assertEqual(memory.read('AccumulatorA.Step'), 0)
+
+    def test_predefined_string_alias_rejects_a_data_index_outside_capacity(self):
+        self.predefined_string_alias_record('STRING_16', 'DATA[16]')
+        engine = self.engine(['LabAccumulator(AccumulatorA,StepA,TotalA,SharedA);'])
+        self.assertTrue(any('array index is outside the declared local dimensions' in blocker
+                            for blocker in engine.blockers), engine.blockers)
+
     def test_saved_alias_value_fills_only_one_array_element_and_rejects_conflicts(self):
         definition = self.local_alias_record('State.Samples[1]', include_input=False)
         definition.set('ExecutePrescan','false')

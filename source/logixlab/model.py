@@ -465,6 +465,18 @@ def local_alias_target(reference, locals_by_name, project):
             parts.append(field_name)
             dtype = 'BOOL' if type(fields[field_name]) is bool else 'DINT'
             continue
+        capacity = project.predefined_string_capacities.get(dtype)
+        if capacity is not None:
+            field_name = selector.upper()
+            if field_name not in ('LEN', 'DATA'):
+                raise ModelError(f'{dtype} has no field {selector}')
+            parts.append(field_name)
+            if field_name == 'DATA':
+                dtype = 'SINT'
+                dims = (capacity,)
+            else:
+                dtype = 'DINT'
+            continue
         schema = project.udts.get(dtype.lower())
         if schema is None or schema.get('Class') in ('AOI', 'DecoratedDataOnly'):
             raise ModelError('member must belong to a declared UDT, TIMER, COUNTER or CONTROL')

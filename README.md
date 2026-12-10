@@ -300,6 +300,7 @@ required inputs while leaving unused output and InOut indices unevaluated.
 can share a scalar local value, including a UDT member, a fixed array element,
 a TIMER, COUNTER, or CONTROL field, a fixed integer bit, or a named UDT BIT
 member backed by a hidden signed or unsigned integer.
+They can also expose LEN or a fixed DATA byte of a local predefined string.
 [Numeric AOI outputs](docs/aoi-constants.md#numeric-output-conversions)
 copy between SINT, INT, DINT, and REAL in v35 ControlLogix 5580 ladder and
 Structured Text calls.
