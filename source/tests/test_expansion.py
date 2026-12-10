@@ -203,9 +203,12 @@ class ExpansionTests(unittest.TestCase):
         e.memory.write('Message','VALUE XXXXX');e.memory.write('Message','VALUE ');e.step()
         self.assertTrue(e.memory.read('HighBit'))
 
-    def test_invalid_mid_range_stops(self):
-        e=self.engine(['MID(Prefix,20,1,Message);'])
-        with self.assertRaisesRegex(ModelError,'bounds'):e.step()
+    def test_invalid_mid_range_continues_with_minor_fault(self):
+        e=self.engine(['MID(Prefix,20,1,Message);','XIC(S:MINOR)OTE(HighBit);'])
+        e.memory.write('Message','unchanged')
+        e.step()
+        self.assertEqual(e.memory.string('Message'),'unchanged')
+        self.assertTrue(e.memory.read('HighBit'))
         self.assertTrue(self.engine(['MID(Prefix,1,0,Message);']).blockers)
 
     def test_omitted_nested_string_tail_is_unknown_not_zero(self):
