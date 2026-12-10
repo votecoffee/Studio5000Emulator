@@ -92,9 +92,13 @@ through alignment gaps and into differently aligned or partial fields.
 A backward copy reads the original source bytes. Both directions preserve
 omitted bytes and apply the destination field checks before storing.
 
-An extended copy between separate bindings in the same backing tag uses
-matching complete fields at equal relative offsets. Copies confined to the
-selected matching records use the logical region.
+An AOI can bind one parameter to a record and another to an enclosing
+structure or array in the same caller tag. The copy uses the enclosing
+layout to measure the distance between the operands. Each operand still
+clips at its own binding. Disjoint aggregate bindings read the original
+source bytes. Copies confined to selected matching records use the
+logical region.
+[Rockwell AOI InOut parameters](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
 [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ## Logical selection and complete records

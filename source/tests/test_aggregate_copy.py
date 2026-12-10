@@ -290,6 +290,123 @@ class AggregateCopyTests(unittest.TestCase):
         self.assertEqual(e.memory.read('EventPacket'), expected)
 
     @staticmethod
+    def bound_copy_logic(root, bindings, text):
+        controller = root.find('Controller')
+        definition = E.SubElement(controller.find('AddOnInstructionDefinitions'), 'AddOnInstructionDefinition',
+                                  Name='BoundCopy', Class='Standard', ExecutePrescan='false',
+                                  ExecutePostscan='false', ExecuteEnableInFalse='false')
+        params = E.SubElement(definition, 'Parameters')
+        for name, usage in (('EnableIn', 'Input'), ('EnableOut', 'Output')):
+            E.SubElement(params, 'Parameter', Name=name, DataType='BOOL', Usage=usage,
+                         Required='false', Visible='false')
+        for name, dtype, extent in bindings:
+            param = E.SubElement(params, 'Parameter', Name=name, DataType=dtype, Usage='InOut',
+                                 Required='true', Visible='true')
+            if extent:
+                param.set('Dimensions', str(extent))
+        E.SubElement(params, 'Parameter', Name='Count', DataType='DINT', Usage='Input',
+                     Required='true', Visible='true')
+        E.SubElement(definition, 'LocalTags')
+        routine = E.SubElement(E.SubElement(definition, 'Routines'), 'Routine', Name='Logic', Type='RLL')
+        rung = E.SubElement(E.SubElement(routine, 'RLLContent'), 'Rung', Number='0', Type='N')
+        E.SubElement(rung, 'Text').text = text
+
+        tags = controller.find('Tags')
+        length = E.SubElement(tags, 'Tag', Name='CopyLength', DataType='DINT', TagType='Base')
+        E.SubElement(E.SubElement(length, 'Data', Format='Decorated'), 'DataValue', DataType='DINT', Value='3')
+        instance = E.SubElement(tags, 'Tag', Name='Worker', DataType='BoundCopy', TagType='Base')
+        value = E.SubElement(E.SubElement(instance, 'Data', Format='Decorated'), 'Structure', DataType='BoundCopy')
+        for name, dtype in (('EnableIn', 'BOOL'), ('EnableOut', 'BOOL'), ('Count', 'DINT')):
+            E.SubElement(value, 'DataValueMember', Name=name, DataType=dtype, Value='0')
+
+    @classmethod
+    def aoi_nested_binding_copy(cls, root, *, source_is_envelope=True):
+        cls.matching_overlap_records(root)
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='EventEnvelope', Class='User')
+        members = E.SubElement(schema, 'Members')
+        for name, dtype, extent in (('Prefix', 'DINT', '0'), ('Events', 'TimedEvent', '3'),
+                                    ('Suffix', 'DINT', '0')):
+            E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension=extent)
+        tag = E.SubElement(tags, 'Tag', Name='SharedEvents', DataType='EventEnvelope', TagType='Base')
+        value = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='EventEnvelope')
+        E.SubElement(value, 'DataValueMember', Name='Prefix', DataType='DINT', Value='801')
+        events = copy.deepcopy(tags.find('Tag[@Name="EventPacket"]/Data/Array'))
+        events.tag = 'ArrayMember'
+        events.set('Name', 'Events')
+        value.append(events)
+        E.SubElement(value, 'DataValueMember', Name='Suffix', DataType='DINT', Value='802')
+
+        text = ('CPS(Bank.Events[1].Rows[0],Cell.Rows[1],Count);' if source_is_envelope
+                else 'COP(Cell.Rows[0],Bank.Events[1].Rows[1],Count);')
+        cls.bound_copy_logic(root, [('Bank', 'EventEnvelope', 0), ('Cell', 'TimedEvent', 0)], text)
+
+    def test_aoi_nested_inout_overlap_uses_the_callers_array_element_offset(self):
+        for source_is_envelope in (True, False):
+            with self.subTest(source_is_envelope=source_is_envelope):
+                e = self.checked(['BoundCopy(Worker,SharedEvents,SharedEvents.Events[1],CopyLength);'],
+                                 lambda root: self.aoi_nested_binding_copy(root, source_is_envelope=source_is_envelope))
+                memory = e.memory
+                expected = copy.deepcopy(memory.read('SharedEvents'))
+                e.step()
+                cell = expected['Events'][1]
+                cell['Rows'][1] = {'Value': 112}
+                cell['Stamp'] = (cell['Stamp'] & ~0xffffffff) | 112
+                self.assertEqual(memory.read('SharedEvents'), expected)
+
+                if source_is_envelope:
+                    memory.write('CopyLength', 100000)
+                    e.step()
+                    cell.update(Stamp=(112 << 32) | 112, Tail=112, Flags=[False] * 3)
+                    self.assertEqual(memory.read('SharedEvents'), expected)
+
+    @classmethod
+    def aoi_disjoint_binding_copy(cls, root):
+        cls.matching_timed_windows(root)
+        controller = root.find('Controller')
+        tags = controller.find('Tags')
+        schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='CopyEnvelope', Class='User')
+        members = E.SubElement(schema, 'Members')
+        tag = E.SubElement(tags, 'Tag', Name='Shared', DataType='CopyEnvelope', TagType='Base')
+        value = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='CopyEnvelope')
+        for member, original, dtype in (('Source', 'EventPacket', 'TimedEvent'),
+                                        ('Destination', 'Replica', 'TimedReplica')):
+            E.SubElement(members, 'Member', Name=member, DataType=dtype, Dimension='0')
+            copied = copy.deepcopy(tags.find(f'Tag[@Name="{original}"]/Data/Structure'))
+            copied.tag = 'StructureMember'
+            copied.set('Name', member)
+            value.append(copied)
+        E.SubElement(members, 'Member', Name='Guard', DataType='DINT', Dimension='0')
+        E.SubElement(value, 'DataValueMember', Name='Guard', DataType='DINT', Value='802')
+        cls.bound_copy_logic(root, [('Src', 'TimedEvent', 0), ('Dst', 'TimedReplica', 0)],
+                            'COP(Src.Rows[1],Dst.Rows[1],Count);')
+
+    def test_disjoint_aoi_bindings_in_one_tag_copy_partial_fields_and_preserve_guards(self):
+        e = self.checked(['BoundCopy(Worker,Shared.Source,Shared.Destination,CopyLength);',
+                          'CPT(SpeedCommand,1/SpeedSetpoint);'], self.aoi_disjoint_binding_copy)
+        memory = e.memory
+        memory.write('SpeedSetpoint', 0)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('SpeedSetpoint', 1)
+        source = copy.deepcopy(memory.read('Shared.Source'))
+        expected = copy.deepcopy(memory.read('Shared.Destination'))
+        expected['Rows'][1] = source['Rows'][1]
+        expected['Stamp'] = (expected['Stamp'] & ~0xffffffff) | (source['Stamp'] & 0xffffffff)
+        e.step()
+        self.assertEqual(memory.read('Shared.Destination'), expected)
+
+        memory.write('CopyLength', 100000)
+        e.step()
+        self.assertEqual(memory.read('Shared'), {
+            'Source': source, 'Destination': {**source, 'Guard': 901}, 'Guard': 802,
+        })
+
+    @staticmethod
     def aoi_logic(root):
         fill.AggregateFillTests.aoi_logic(root)
         texts = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]/Routines/Routine/RLLContent/Rung/Text')

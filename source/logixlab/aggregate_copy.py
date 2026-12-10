@@ -2,7 +2,7 @@
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .numeric_copy import (
-    block_literal, copies_complete_slots, execute as execute_byte_copy, location, logical_paths,
+    block_literal, execute as execute_byte_copy, location, logical_paths, nested_record_offset,
     operand_size, prefix, record_base, record_fields, record_window, static_reference,
 )
 from .numeric_fill import aggregate_template, scalar_count, MAX_ELEMENTS, AGGREGATE_SCALARS
@@ -37,13 +37,17 @@ def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
     source_window, dest_window = windows
     forward_distance = 0
     if source_window.key == dest_window.key:
-        source_root, dest_root = (entry[3] for entry in layouts)
-        if source_root == dest_root:
-            forward_distance = dest_window.base_offset - source_window.base_offset
-        elif not copies_complete_slots(source_window, dest_window, clipped,
-                                       source_window.count_for_bytes(clipped),
-                                       dest_window.count_for_bytes(clipped)):
-            return False
+        key = source_window.key
+        _, _, _, source_root, source_layout = layouts[0]
+        _, _, _, dest_root, dest_layout = layouts[1]
+        distance = dest_window.base_offset - source_window.base_offset
+        if dest_root[:len(source_root)] == source_root:
+            value = memory.at(key, source_root, mutable=False)
+            forward_distance = distance + nested_record_offset(value, source_layout, dest_root[len(source_root):])
+        elif source_root[:len(dest_root)] == dest_root:
+            value = memory.at(key, dest_root, mutable=False)
+            forward_distance = distance - nested_record_offset(value, dest_layout, source_root[len(dest_root):])
+        # Divergent aggregate paths occupy disjoint storage even within one tag.
     execute_byte_copy(engine, (source_window, dest_window, clipped), forward_distance=forward_distance)
     return True
 
@@ -141,8 +145,8 @@ def description(project):
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 zero_length='Resolve both live addresses without reading record values',
                 unknowns='Copy logical unknowns, full records and all string DATA; each destination owns independent storage',
-                overlap='Forward sequential propagation for logical records and same-root ladder byte spans, including bytes going into partial or differently aligned fields.',
+                overlap='Forward propagation for logical records and overlapping ladder byte spans, including nested AOI bindings and partial or differently aligned fields.',
                 work='Logical copies charge per represented scalar. Extended ladder spans charge per copied byte. Both use whole-advance rollback.',
-                remaining=['Other packed layouts, mixed aggregate types and raw aggregate spans across different bindings on a shared backing tag',
+                remaining=['Other packed layouts and mixed aggregate schemas beyond the qualified ladder byte layouts',
                            'Other operational/AOI aggregate schemas, private instruction-history transfer and native synchronization/fault/lifecycle parity'],
                 native_runtime_parity=False)

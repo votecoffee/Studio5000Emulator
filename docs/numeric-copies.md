@@ -226,7 +226,8 @@ bytes. Other fields in `Envelope` stay outside the span.
 [Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
 
 The selected destination field or record still determines the Length
-unit. [Matching aggregate rules](aggregate-copies.md) apply to whole records. A bounds fault
+unit. [Matching aggregate copies](aggregate-copies.md#ladder-copies-starting-at-nested-records)
+can use overlapping InOut bindings in the same caller tag. A bounds fault
 or a later scan fault restores writes to the caller's InOut records and
 the AOI's Local records. Native execution remains unverified.
 

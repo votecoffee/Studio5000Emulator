@@ -325,6 +325,19 @@ def record_span(value, element_size):
     return element_size
 
 
+def nested_record_offset(value, layout, path):
+    """Find the byte offset of a resolved aggregate inside a qualified layout."""
+    offset = 0
+    for part in path:
+        if isinstance(part, int):
+            offset += part * record_span(value[0], layout.size)
+        else:
+            member_offset, layout = layout.fields[part]
+            offset += member_offset
+        value = value[part]
+    return offset
+
+
 def record_slots(value, schema, start, path=(), offset=0):
     if isinstance(schema, PackedBoolArray):
         if start or not isinstance(value, list) or len(value) != schema.count:
