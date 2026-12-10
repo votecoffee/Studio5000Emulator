@@ -274,8 +274,9 @@ instructions, timers, counters, RES, bit shifts, FIFO/LIFO operations,
 sequencers, array statistics, SRT, FAL, FSC, FBC, DDT and DTR can also skip
 the rest of the AOI invocation when an omitted array or packed-bit index
 prevents selection.
-FBC and DDT check indirect CONTROL addresses in AOIs after the caller supplies
-the Inputs used to select them.
+FBC and DDT check indirect CONTROL overlap during the AOI call, including
+records selected by the caller through an alias. Prescan leaves both controls
+untouched if the current selections coincide.
 [GSV and SSV](docs/controller-handlers.md#recover-gsv-and-ssv-array-faults)
 also skip the rest of the authored ladder AOI invocation on an omitted
 operand index. WallClockTime settings commit when prescan succeeds.

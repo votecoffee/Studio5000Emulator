@@ -10,6 +10,24 @@ from logixlab.runtime import Engine
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/AOIPIDLab.L5X'
 
 
+def bind_pid_bank_output(root, *, fixed=False):
+    tags = root.find('./Controller/Tags')
+    record = tags.find("Tag[@Name='ControlA']/Data/Structure")
+    bank = E.SubElement(tags, 'Tag', Name='PIDBank', TagType='Base', DataType='PID', Dimensions='2')
+    array = E.SubElement(E.SubElement(bank, 'Data', Format='Decorated'),
+                         'Array', DataType='PID', Dimensions='2')
+    for slot in (0, 1):
+        E.SubElement(array, 'Element', Index=f'[{slot}]').append(copy.deepcopy(record))
+
+    selector = E.SubElement(tags, 'Tag', Name='ControlIndex', TagType='Base', DataType='DINT')
+    E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'),
+                 'DataValue', DataType='DINT', Value='0')
+    index = '0' if fixed else 'ControlIndex'
+    E.SubElement(tags, 'Tag', Name='SelectedPID', TagType='Alias', AliasFor=f'PIDBank[{index}]')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = rung.text.replace(',ControlA,CVA,', ',SelectedPID,PIDBank[0].OUT,')
+
+
 class AOIPIDTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -125,6 +143,25 @@ class AOIPIDTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before);self.write(e,FaultDivisor=1);e.step()
         self.assertEqual((e.memory.read('Bank[0].OUT'),e.memory.read('Bank[1].OUT')),(45,45))
         self.write(e,Index=0);e.step();self.assertEqual(e.memory.read('CVA'),60)
+
+    def test_caller_indexed_pid_checks_selected_record_for_overlap(self):
+        engine = self.checked(bind_pid_bank_output)
+        self.write(engine, ControlIndex=1, EnabledA=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('PIDBank[1].OUT'), 45)
+        self.assertEqual(engine.memory.read('PIDBank[0].OUT'), 45)
+        self.assertFalse(engine.memory.read('PIDBank[0].EN'))
+
+        self.write(engine, ControlIndex=0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'operands cannot overlap its record'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_fixed_caller_pid_output_overlap_still_blocks_load(self):
+        engine = self.engine(lambda root: bind_pid_bank_output(root, fixed=True))
+        self.assertTrue(any('operands cannot overlap its record' in blocker for blocker in engine.blockers),
+                        engine.blockers)
 
     def test_own_record_overlap_inside_inout_is_blocked(self):
         def overlap(root):

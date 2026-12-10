@@ -11,7 +11,9 @@ I, derivative, deadband and mode history uses that canonical PID record, so
 separate instances and nested AOIs stay isolated. Rebinding an InOut to another
 record selects that record's history. Two true calls of the same underlying
 record at the same task-release time fault, including calls through different
-AOI instances. Control operands cannot overlap their own PID record.
+AOI instances. Control operands must be disjoint from their own PID record.
+Preflight checks fixed overlaps. With caller-indexed InOut arguments, PID
+checks for overlap using the addresses selected when the instruction executes.
 
 Missing saved local fields remain unknown. Definition defaults do not establish
 an existing instance's state. Known saved CTL is needed for prescan to clear EN;

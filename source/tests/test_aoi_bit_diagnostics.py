@@ -45,6 +45,29 @@ def bind_diagnostic_rows(root):
                 rung.text = rung.text.replace(f',{actual},', f',{actual}[{row}],')
 
 
+def rebind_compare_list_control(root, *, diagnostic='FBC', fixed=False):
+    tags = root.find('./Controller/Tags')
+    compare, result = ('CompareA', 'CompareListA') if diagnostic == 'FBC' else ('DetectA', 'DetectListA')
+    bank = E.SubElement(tags, 'Tag', Name='DiagnosticControls', TagType='Base',
+                        DataType='CONTROL', Dimensions='2')
+    array = E.SubElement(E.SubElement(bank, 'Data', Format='Decorated'),
+                         'Array', DataType='CONTROL', Dimensions='2')
+    for slot, source in enumerate((compare, result)):
+        state = copy.deepcopy(tags.find(f"Tag[@Name='{source}']/Data/Structure"))
+        if slot == 0:
+            state.find("DataValueMember[@Name='EN']").set('Value', '1')
+        E.SubElement(array, 'Element', Index=f'[{slot}]').append(state)
+
+    selector = E.SubElement(tags, 'Tag', Name='ListIndex', TagType='Base', DataType='DINT')
+    E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'),
+                 'DataValue', DataType='DINT', Value='0')
+    subscript = '0' if fixed else 'ListIndex'
+    E.SubElement(tags, 'Tag', Name='SelectedList', TagType='Alias',
+                 AliasFor=f'DiagnosticControls[{subscript}]')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = rung.text.replace(f',{compare},{result}', ',DiagnosticControls[0],SelectedList')
+
+
 class AOIBitDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -195,6 +218,36 @@ class AOIBitDiagnosticTests(unittest.TestCase):
                     e.step()
                     self.assertEqual(e.memory.read('DriverA.Scratch[3]'), 0)
                     self.assertEqual(e.memory.read('DriverB.Scratch[3]'), 1)
+
+    def test_caller_indexed_control_can_be_repaired_after_prescan(self):
+        for diagnostic, gate, result, index, expected in (
+                ('FBC', 'CompareEnable', 'CompareResultsA', 2, 39),
+                ('DDT', 'DetectEnable', 'DetectResultsA', 1, 0)):
+            with self.subTest(diagnostic=diagnostic):
+                engine = self.checked(lambda root: rebind_compare_list_control(root, diagnostic=diagnostic))
+                memory = engine.memory
+                self.assertTrue(memory.read('DiagnosticControls[0].EN'))
+                self.assertEqual(memory.read('DiagnosticControls[0].POS'), 0)
+                self.write(engine, ListIndex=1)
+                engine.step()
+                self.write(engine, **{gate: True})
+                engine.step()
+                self.assertEqual(memory.read(f'{result}[{index}]'), expected)
+                self.assertTrue(memory.read('DiagnosticControls[0].EN'))
+
+                self.write(engine, ListIndex=0, **{gate: False})
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'controls require distinct storage'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+    def test_fixed_caller_control_overlap_still_blocks_load(self):
+        for diagnostic in ('FBC', 'DDT'):
+            with self.subTest(diagnostic=diagnostic):
+                engine = self.engine(lambda root: rebind_compare_list_control(
+                    root, diagnostic=diagnostic, fixed=True))
+                self.assertTrue(any(f'{diagnostic}: FBC/DDT controls require distinct storage' in blocker
+                                    for blocker in engine.blockers), engine.blockers)
 
     def test_compare_and_result_controls_cannot_share_a_local(self):
         def overlap(root):

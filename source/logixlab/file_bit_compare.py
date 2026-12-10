@@ -67,12 +67,15 @@ def require_disjoint_windows(left_key, left_paths, right_key, right_paths):
         raise ModelError('FBC/DDT writable operands require disjoint DINT windows')
 
 
-def _validate_controls(memory, op, scope, *, preflight):
+def _validate_controls(memory, op, scope, *, preflight, validation_bindings):
     addresses = []
     in_aoi_preflight = preflight and scope in memory.frames
     for ref in (op.args[3], op.args[6]):
-        # An indirect AOI operand can depend on an Input copied only at call time.
-        if not in_aoi_preflight or static_reference(memory, ref, scope, follow_bindings=True):
+        # Indirect InOut arguments and copied input indices can change at the call.
+        if not in_aoi_preflight or static_reference(
+            memory, ref, scope, follow_aliases=True, follow_bindings=True,
+            frames=validation_bindings,
+        ):
             try:
                 key, parts, dtype = memory.check_writable(ref, scope)
             except (ArrayBoundsError, UnknownValueError):
@@ -93,13 +96,15 @@ def _validate_controls(memory, op, scope, *, preflight):
     return addresses
 
 
-def validate(memory, op, scope, *, preflight=False):
+def validate(memory, op, scope, *, preflight=False, validation_bindings=None):
     if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FBC/DDT require the v35 ControlLogix 5580 software profile')
     a = op.args
     if a[4:6] != ['?', '?'] or a[7:] != ['?', '?']:
         raise ModelError('FBC/DDT LEN/POS use neutral-text ?,? and saved CONTROL values')
-    control_paths = _validate_controls(memory, op, scope, preflight=preflight)
+    control_paths = _validate_controls(
+        memory, op, scope, preflight=preflight, validation_bindings=validation_bindings,
+    )
     arrays={name:region(memory,a[i],0,scope,writable=writable,structural=True)[2]
             for name,i,writable in (('source',0,False),('reference',1,op.name=='DDT'),('result',2,True))}
     check_control_roles(arrays, control_paths)
@@ -131,7 +136,7 @@ def prescan(memory, op, scope):
     if compare is None:
         return
     result = controls.prescan_control(memory, op.args[6], scope)
-    if result is None:
+    if result is None or (scope in memory.frames and compare[:2] == result[:2]):
         return
     _reset_controls(_control_writer(memory, *compare), _control_writer(memory, *result))
 
@@ -258,7 +263,7 @@ def description():
                 ddt='Record offsets and update only mismatching reference bits',
                 result='Write at a physically valid POS even at or past LEN; increment POS, set DN at capacity, and wrap on the next mismatch',
                 false_prescan='Clear compare EN/FD; when compare DN was set, reset both positions and done bits',
-                control_selection='AOI preflight checks indirect CONTROL storage and defers address overlap checks to execution. Built-in prescan leaves both controls untouched if either index is omitted.',
+                control_selection='AOI preflight checks indirect CONTROL storage and defers address overlap checks to execution. Built-in prescan leaves both controls untouched if a selection is unavailable or the AOI selections coincide.',
                 max_bits=MAX_BITS, max_result_entries=controls.MAX_ELEMENTS,
                 array_recovery='Type 4 Code 20 restores both CONTROL records and data writes. Input extent and result member extent faults set compare ER before the handler.',
                 invalid_state='Compare or reached result LEN<=0 or POS<0 sets compare ER and preserves data/cursors; unknowns and resource limits roll back the advance',
