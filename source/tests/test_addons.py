@@ -1105,16 +1105,16 @@ class AddOnTests(unittest.TestCase):
         parameters.find('Parameter[@Name="Step"]').set('AliasFor','Flags[1].32')
         self.assertTrue(any('bit must be within' in value for value in self.engine(rung).blockers))
 
-    def named_bit_alias_record(self):
+    def named_bit_alias_record(self, host_type='SINT', *, ready=0, fault=7):
         definition = self.local_alias_record('State.Ready')
         definition.set('ExecuteEnableInFalse','false')
         for name in ('Step','Total'):
             definition.find(f'Parameters/Parameter[@Name="{name}"]').set('DataType','BOOL')
         members = self.root.find('Controller/DataTypes/DataType[@Name="AliasState"]/Members')
-        E.SubElement(members,'Member',Name='HiddenFlags',DataType='SINT',Dimension='0',Hidden='true')
-        for name,number in (('Ready','0'),('Fault','7')):
+        E.SubElement(members,'Member',Name='HiddenFlags',DataType=host_type,Dimension='0',Hidden='true')
+        for name,number in (('Ready',ready),('Fault',fault)):
             E.SubElement(members,'Member',Name=name,DataType='BIT',Dimension='0',
-                         Target='HiddenFlags',BitNumber=number)
+                         Target='HiddenFlags',BitNumber=str(number))
         for name in ('AccumulatorA','AccumulatorB'):
             state = self.root.find(
                 f'Controller/Tags/Tag[@Name="{name}"]/Data/Structure/StructureMember[@Name="State"]')
@@ -1154,15 +1154,48 @@ class AddOnTests(unittest.TestCase):
         self.assertTrue(any('Conflicting decorated AOI values for State.Ready' in blocker
                             for blocker in self.engine(rung).blockers))
 
+    def test_named_BIT_aliases_share_wide_host_flags_with_ladder_record_fills(self):
+        original = self.root
+        for host_type, high in (('INT', 15), ('DINT', 31)):
+            with self.subTest(host_type=host_type):
+                self.root = copy.deepcopy(original)
+                self.named_bit_alias_record(host_type, ready=high, fault=high - 1)
+                content = self.body()
+                content.clear()
+                for index, text in enumerate(('XIC(Step)FLL(16#4000_4000,State,1);',
+                                              'XIC(Shared.0)FLL(16#8000_8000,State,1);')):
+                    E.SubElement(E.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = text
+                engine = self.engine(['LabAccumulator(AccumulatorA,EnableB,AReady,SharedA);'])
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                aliases = ('AccumulatorA.Step', 'AccumulatorA.Total', 'AccumulatorA.State.Ready', 'AReady')
+                memory.write('EnableB', True)
+                memory.write('SharedA', 10)
+                engine.step()
+                self.assertEqual([memory.read(ref) for ref in aliases], [False] * 4)
+                self.assertTrue(memory.read('AccumulatorA.State.Fault'))
+                self.assertEqual(memory.read('AccumulatorA.State.Position'), 0x40004000)
+
+                memory.write('SharedA', 11)
+                engine.step()
+                self.assertEqual([memory.read(ref) for ref in aliases], [True] * 4)
+                self.assertFalse(memory.read('AccumulatorA.State.Fault'))
+                self.assertTrue(memory.read('AccumulatorB.State.Fault'))
+                self.assertEqual(memory.read('AccumulatorB.State.Position'), 21)
+
     def test_named_bit_alias_rejects_visible_hosts_and_overlapping_bits(self):
         members = self.named_bit_alias_record()
         host = members.find('Member[@Name="HiddenFlags"]')
         rung = ['LabAccumulator(AccumulatorA,EnableB,AReady,SharedA);']
         host.set('Hidden','false')
-        self.assertTrue(any('hidden SINT host' in blocker for blocker in self.engine(rung).blockers))
+        self.assertTrue(any('hidden scalar SINT, INT or DINT host' in blocker for blocker in self.engine(rung).blockers))
         host.set('Hidden','true')
         members.find('Member[@Name="Fault"]').set('BitNumber','00')
         self.assertTrue(any('overlapping named BIT alias' in blocker for blocker in self.engine(rung).blockers))
+        host.set('DataType', 'INT')
+        members.find('Member[@Name="Fault"]').set('BitNumber', '7')
+        members.find('Member[@Name="Ready"]').set('BitNumber', '16')
+        self.assertTrue(any('in-range bit' in blocker for blocker in self.engine(rung).blockers))
 
     def set_dint_array(self, name, values):
         tag = self.root.find(f'Controller/Tags/Tag[@Name="{name}"]')

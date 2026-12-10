@@ -93,8 +93,9 @@ with a saved bit and an omitted backing word blocks execution. Overlapping
 whole-word and bit aliases of the same direction are rejected.
 
 A BOOL alias can also select a named UDT `BIT` member, such as
-`State.Ready`, when it has a unique bit in a hidden scalar SINT host. The
-emulator uses the named BOOL value. A saved alias can establish that value
+`State.Ready`, when it has a unique in-range bit in a hidden scalar SINT,
+INT or DINT host. The alias and ladder byte operations on the enclosing
+record use the same named BOOL value. A saved alias can establish that value
 when the named member was omitted. A conflicting saved value blocks execution.
 
 Dynamic indices, visible-host overlaps and fields of other built-in records

@@ -299,7 +299,7 @@ required inputs while leaving unused output and InOut indices unevaluated.
 [AOI Input and Output aliases](docs/aoi-constants.md#aliases-to-scalar-local-tags)
 can share a scalar local value, including a UDT member, a fixed array element,
 a TIMER, COUNTER, or CONTROL field, a fixed integer bit, or a named UDT BIT
-member backed by a hidden SINT.
+member backed by a hidden SINT, INT or DINT.
 [Numeric AOI outputs](docs/aoi-constants.md#numeric-output-conversions)
 copy between SINT, INT, DINT, and REAL in v35 ControlLogix 5580 ladder and
 Structured Text calls.

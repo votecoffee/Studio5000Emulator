@@ -241,6 +241,7 @@ def literal(text):
 
 UNSIGNED_BITS = {'USINT':8,'UINT':16,'UDINT':32,'ULINT':64}
 INT_BITS = {"SINT": 8, "INT": 16, "DINT": 32, "LINT": 64, **UNSIGNED_BITS}
+HIDDEN_BIT_HOST_TYPES = ('SINT', 'INT', 'DINT')
 PRIMITIVE_ARRAY_TYPES = frozenset(('BOOL', 'REAL', 'LREAL', *INT_BITS, *time_values.TYPES))
 JOURNALED_CELL_TYPES = (type(None), bool, int, float, str, list, dict)
 MAX_TRACKED_CELLS_PER_TAG = 64
@@ -413,14 +414,18 @@ def validate_local_bit_alias(schema, member):
     nodes = schema.findall('Members/Member')
     target = member.get('Target', '')
     hosts = [node for node in nodes if node.get('Name') == target]
-    bit = member.get('BitNumber', '')
-    if (len(hosts) != 1 or hosts[0].get('DataType') != 'SINT'
+    host_type = hosts[0].get('DataType') if len(hosts) == 1 else None
+    bit_text = member.get('BitNumber', '')
+    if (host_type not in HIDDEN_BIT_HOST_TYPES
             or hosts[0].get('Hidden', 'false').lower() != 'true'
             or dimensions(hosts[0].get('Dimension', '0'))
-            or dimensions(member.get('Dimension', '0')) or not re.fullmatch('[0-7]', bit)):
-        raise ModelError('named BIT alias requires one scalar bit in a hidden SINT host')
+            or dimensions(member.get('Dimension', '0'))
+            or not re.fullmatch('[0-9]{1,2}', bit_text)
+            or int(bit_text) >= INT_BITS[host_type]):
+        raise ModelError('named BIT alias requires one in-range bit in a hidden scalar SINT, INT or DINT host')
+    bit = int(bit_text)
     if any(node is not member and node.get('DataType') == 'BIT' and node.get('Target') == target
-           and int(node.get('BitNumber', '-1')) == int(bit) for node in nodes):
+           and int(node.get('BitNumber', '-1')) == bit for node in nodes):
         raise ModelError('overlapping named BIT alias targets are unsupported')
 
 

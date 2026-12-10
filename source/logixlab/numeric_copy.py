@@ -6,7 +6,7 @@ import re
 import struct
 from typing import NamedTuple
 from .integer_math import CONTROLLERS, dint_radix
-from .model import (CONTROL_STATUS_FLAGS, LADDER_RECORD_TYPES, ModelError, TIMER_COUNTER_STATUS_FLAGS,
+from .model import (CONTROL_STATUS_FLAGS, HIDDEN_BIT_HOST_TYPES, LADDER_RECORD_TYPES, ModelError, TIMER_COUNTER_STATUS_FLAGS,
                     coerce, dimensions, literal)
 from .real_math import real
 from .time_values import TYPES as TEMPORAL_TYPES
@@ -15,7 +15,6 @@ FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDIN
 FIELD_FORMATS = {**FORMATS, 'TIME32': 'i', 'TIME': 'q', 'LTIME': 'q', 'DT': 'Q', 'LDT': 'Q'}
 SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FIELD_FORMATS.items()}
 FIELD_SIZES = {**SIZES, 'BOOL': 1}  # A packed group occupies one byte.
-BIT_HOST_TYPES = ('SINT', 'INT', 'DINT')
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
@@ -246,7 +245,7 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         if target or bit_text:
             return
         if hidden != 'false':
-            if hidden != 'true' or member_type not in BIT_HOST_TYPES or extent:
+            if hidden != 'true' or member_type not in HIDDEN_BIT_HOST_TYPES or extent:
                 return
             host_size = SIZES[member_type]
             start = offset + (-offset % host_size)
