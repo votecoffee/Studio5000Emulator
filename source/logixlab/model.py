@@ -1735,7 +1735,7 @@ class Memory:
             end = length
         return self._decode_string_data(data[:end]), end == length
 
-    def compare_strings(self, refs, literals, scope, *, equality_only, unsigned_length):
+    def compare_strings(self, refs, literals, scope, relation, *, equality_only, unsigned_length):
         """Evaluate equality or ordering from validated lengths and known bytes."""
         captured = []
         for ref, text in zip(refs, literals, strict=True):
@@ -1747,21 +1747,39 @@ class Memory:
         (left_data, left_length), (right_data, right_length) = captured
         length_difference = left_length - right_length
         if equality_only and length_difference:
-            return length_difference
+            return relation(length_difference, 0)
         omitted_byte = False
-        for index in range(min(left_length, right_length)):
+        end = min(left_length, right_length)
+        for index in range(end):
             left, right = left_data[index], right_data[index]
             if left is None or right is None:
                 omitted_byte = True
                 if not equality_only:
+                    # Opposite byte extrema bound both lexicographic orders.
+                    low = self._string_order_bound(left_data, right_data, index, end, 0, 255)
+                    high = self._string_order_bound(left_data, right_data, index, end, 255, 0)
+                    result = relation(low or length_difference, 0)
+                    if result == relation(high or length_difference, 0):
+                        return result
                     break
                 continue
             difference = (left & 255) - (right & 255)
             if difference:
-                return difference
+                return relation(difference, 0)
         if omitted_byte:
             raise ModelError('String contains unknown active DATA bytes')
-        return length_difference
+        return relation(length_difference, 0)
+
+    @staticmethod
+    def _string_order_bound(left_data, right_data, first, end, missing_left, missing_right):
+        for index in range(first, end):
+            left, right = left_data[index], right_data[index]
+            left_value = missing_left if left is None else left & 255
+            right_value = missing_right if right is None else right & 255
+            difference = left_value - right_value
+            if difference:
+                return difference
+        return 0
 
     def concatenate_strings(self, left, right, limit, scope=''):
         """Validate both lengths before reading the bytes that fit."""

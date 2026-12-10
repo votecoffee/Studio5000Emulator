@@ -129,13 +129,12 @@ def compare(engine, op, scope, relation):
 
     literals = tuple(string_literal(ref) for ref in op.args)
     try:
-        difference = memory.compare_strings(op.args, literals, scope,
-                                            equality_only=op.name in ('EQU', 'NEQ'),
-                                            unsigned_length=op.name != 'EQU')
+        return memory.compare_strings(op.args, literals, scope, relation,
+                                      equality_only=op.name in ('EQU', 'NEQ'),
+                                      unsigned_length=op.name != 'EQU')
     except StringLengthError:
         engine._record_instruction_minor_fault(STRING_LENGTH_FAULT)
         return op.name == 'NEQ'
-    return relation(difference, 0)
 
 
 def compare_condition_relation(memory, scope, types, node, relation):
@@ -143,9 +142,8 @@ def compare_condition_relation(memory, scope, types, node, relation):
     _, symbol, left, right = node
     if not all(operand[0] == 'ref' and types[operand[1]] == 'string' for operand in (left, right)):
         return None
-    difference = memory.compare_strings((left[1], right[1]), (None, None), scope,
-                                        equality_only=symbol in ('=', '<>'), unsigned_length=False)
-    return relation(difference, 0)
+    return memory.compare_strings((left[1], right[1]), (None, None), scope, relation,
+                                  equality_only=symbol in ('=', '<>'), unsigned_length=False)
 
 
 def concatenate(engine, op, scope):
@@ -238,7 +236,7 @@ def description():
                     instructions=['EQU','NEQ','LES','LEQ','GRT','GEQ'],
                     operands='Either side may be a scalar STRING/user-string tag or single-quoted byte literal',
                     comparison='Case-sensitive unsigned byte ordering; shorter equal prefixes sort first',
-                    selection='Validate both lengths before reading bytes. EQU/NEQ decide unequal lengths directly; all six stop at the first differing byte.',
+                    selection='Validate both lengths. EQU/NEQ use unequal lengths or any known mismatch. Ordering uses unsigned byte bounds for omitted bytes.',
                     oversized_length='Scheduled ladder, including AOIs, reports Type 4 Code 51; NEQ returns true and the other five relations return false.',
                     native_runtime_parity=False),
                 operand_selection=dict(language='RLL',firmware='35',controllers=sorted(CONTROLLERS),

@@ -287,9 +287,11 @@ length, with the shorter string first. An embedded `$00` is a byte within
 the string. Scheduled Standard ladder checks both tag lengths before reading
 DATA. EQU and NEQ decide strings of unequal length from LEN alone. With equal
 lengths, any known mismatch proves inequality, even after an omitted byte.
-Equality still requires every active byte to match. The four ordering
-comparisons need a known matching prefix before a differing byte or the end
-of the shorter string.
+Equality still requires every active byte to match. When a byte is omitted,
+the four ordering comparisons check both extremes of its unsigned range,
+0 through 255. The comparison succeeds if both extremes give the same result.
+For example, a single omitted byte is always less than or equal to $FF,
+but it may equal $FF, so a strict less-than test still requires that byte.
 
 If either LEN exceeds its own DATA capacity, the comparison
 records Type 4 Code 51. NEQ returns true. EQU, LES, LEQ, GRT, and GEQ return
@@ -322,9 +324,8 @@ acceptance remains unverified. [Rockwell equality reference](https://www.rockwel
 In scheduled Standard v35 5580 ladder, each tag-to-tag string relation in
 `CMP` validates both lengths. Equality and inequality can decide unequal
 lengths immediately or use any known mismatch, including after an omitted byte.
-Ordering can use a differing unsigned byte or a length difference after a
-known matching prefix. This works
-in expressions that also contain qualified numeric comparisons and in ladder
+Ordering uses the same unsigned byte bounds as the standalone instructions.
+This works in expressions with qualified numeric comparisons and in ladder
 AOI Logic and EnableInFalse routines.
 
 If a missing byte can change the relation, the scan rolls back. Both sides of

@@ -3454,6 +3454,34 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertEqual(memory.read('StringMinorCount'), 0)
                     self.assertIsNone(memory.read('LabText[1].DATA')[2])
 
+    def test_aoi_fsc_string_ordering_uses_bounds_without_skipping_possible_matches(self):
+        work = ('FSC(RecordData[0],?,?,ALL,TextSource[1-RecordData[0].POS]>=TextResult[0])'
+                'OTL(Samples[1].7)')
+        engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+            root, work, false_logic=True, file_search=True))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('StartPB', False)
+        memory.write('LabText[1].LEN', 4)
+        memory.write('LabText[1].DATA[3]', ord('['))
+        memory.write('LabText[0]', 'XY\xffZ')
+        memory.write('LabTextResults[0]', 'XY\xffZ')
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('LabText[1].DATA[3]', ord('Q'))
+        engine.step()
+        control = memory.read('LabRecords[0]')
+        self.assertEqual(control['POS'], 1)
+        self.assertTrue(control['FD'])
+        self.assertTrue(control['IN'])
+        self.assertTrue(control['DN'])
+        self.assertTrue(memory.read('LabValues[1].7'))
+        self.assertIsNone(memory.read('LabText[1].DATA')[2])
+
     def test_stod_conversion_fault_still_requires_a_live_destination(self):
         work = 'STOD(TextSource[0],Samples[Index])'
         engine = self.engine(mutate=lambda root: nested_aoi_string_fault_fixture(root, work))

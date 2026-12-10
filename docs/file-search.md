@@ -79,7 +79,8 @@ In a scheduled Standard v35 5580 ladder Program, each reached FSC string-tag
 relation can use the lengths or first differing byte to decide the result.
 This includes ladder AOI Logic and EnableInFalse routines.
 An equality search can skip a row with a different length or a known mismatch
-after an omitted byte. If missing bytes could change the outcome
+after an omitted byte. Ordering can skip a row when both unsigned byte
+extremes rule out a match. If missing bytes could change the outcome
 at the current position, the advance rolls back so the search cannot skip a
 possible earlier match. ALL, numeric and INC use the same comparison rules,
 including eager Boolean operands. Native partial-export behavior remains

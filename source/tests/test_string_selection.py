@@ -242,6 +242,49 @@ class StringSelectionTests(unittest.TestCase):
             engine.step()
         self.assertEqual(self.snapshot(engine), before)
 
+    def test_ladder_string_ordering_uses_unsigned_bounds_for_omitted_bytes(self):
+        cases = (
+            ('LES', '$FFC', 'B', True),
+            ('GRT', '$00A', 'B', True),
+            ('LEQ', '$FF', '', True),
+            ('GRT', '$FF', '', False),
+            ('GEQ', '$00', '', True),
+            ('LES', '$00', '', False),
+        )
+        for instruction, literal, suffix, result in cases:
+            with self.subTest(instruction=instruction, literal=literal, suffix=suffix):
+                engine = self.checked([f"{instruction}(TextCells[0],'{literal}')OTE(RunLatch);"])
+                memory = engine.memory
+                memory.write('RunLatch', not result)
+                memory.write('TextCells[0].LEN', 1 + len(suffix))
+                if suffix:
+                    memory.write('TextCells[0].DATA[1]', ord(suffix))
+                engine.step()
+                self.assertIs(memory.read('RunLatch'), result)
+                self.assertIsNone(memory.read('TextCells[0].DATA')[0])
+
+    def test_cmp_string_ordering_distinguishes_inclusive_and_strict_bounds(self):
+        engine = self.checked([
+            'CMP(TextCells[0]<=TextCells[1])OTE(RunLatch);',
+            'XIC(StartPB)CMP(TextCells[0]<TextCells[1])OTE(MotorRunning);',
+        ])
+        memory = engine.memory
+        memory.write('TextCells[0].LEN', 1)
+        memory.write('TextCells[1]', '\xff')
+        engine.step()
+        self.assertTrue(memory.read('RunLatch'))
+        memory.write('StartPB', True)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+        # The shorter left string is now strictly smaller even at byte 255.
+        memory.write('TextCells[1]', '\xffA')
+        engine.step()
+        self.assertTrue(memory.read('RunLatch'))
+        self.assertTrue(memory.read('MotorRunning'))
+
     def test_ladder_string_ordering_requires_omitted_bytes_before_a_known_difference(self):
         engine = self.checked(["LES(TextCells[0],'AB')OTE(RunLatch);"])
         memory = engine.memory
