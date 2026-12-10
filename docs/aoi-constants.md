@@ -187,14 +187,25 @@ software behavior. See Rockwell's [InOut constant guidance](https://literature.r
 
 ## Tag-backed Can Be Null parameters
 
-A v35 ControlLogix 5580 AOI can declare a required InOut with
-`CanBeNull="true"` and bind it to a tag. The existing type, shape,
-constant and alias rules apply. A matching `Constant="true"` InOut can
-read a constant tag, and a writable InOut requires writable caller storage.
-The emulator reports these declarations under `nullable_inouts`.
+A v35 ControlLogix 5580 ladder AOI can declare a required InOut with
+`CanBeNull="true"` and receive a matching tag or literal `0`. The existing
+type, shape, constant and alias rules apply to tag arguments. A matching
+`Constant="true"` InOut can read a constant tag. A writable InOut requires
+writable caller storage when present. The emulator reports these declarations
+under `nullable_inouts`.
 
-A literal `0` triggers a load diagnostic in this software profile, which
-requires a tag argument. See the [Logix Designer parameter editor reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/add-on-instructions/edit-an-add-on-instruction/add-on-instruction-definition-editor---parameters.html).
+`XRP(Optional)` passes rung power when the bare nullable parameter has a
+reference. `XRN(Optional)` passes power when the reference is absent. A tag
+whose value is zero still satisfies `XRP`. For example,
+`XRP(Optional)MOV(Optional[1],Result);` copies the element only when the
+caller supplies an array reference. A nested AOI can receive the bare
+reference through its own nullable InOut.
+
+Reaching an unguarded null data access raises a simulation error and rolls
+back the scan. An instruction that resolves its data during prescan or on a
+false rung can still encounter the absent reference. Native fault codes,
+native prescan parity and reference guards in other languages remain
+unverified. See the [Logix Designer parameter editor reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/add-on-instructions/edit-an-add-on-instruction/add-on-instruction-definition-editor---parameters.html).
 
 ## Grouped DINT inputs
 

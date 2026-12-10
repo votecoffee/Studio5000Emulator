@@ -464,7 +464,8 @@
         group.append(svg('path', {class: 'lv-inner-wire input', d: `M0 0 H${cx - 16}`}), svg('path', {class: 'lv-inner-wire output', d: `M${cx + 16} 0 H${width}`}));
         group.append(svg('rect', {class: 'lv-energized-fill', x: cx - 16, y: -14, width: 32, height: 28}));
         if (face.kind === 'contact') {
-          group.append(svg('path', {class: 'lv-symbol', d: `M${cx - 9} -13 V13 M${cx + 9} -13 V13${op === 'XIO' ? ` M${cx - 12} 12 L${cx + 12} -12` : ''}`}));
+          group.append(svg('path', {class: 'lv-symbol', d: `M${cx - 9} -13 V13 M${cx + 9} -13 V13${(op === 'XIO' || op === 'XRN') ? ` M${cx - 12} 12 L${cx + 12} -12` : ''}`}));
+          if (op === 'XRP' || op === 'XRN') group.append(svg('text', {x: cx, y: 29, class: 'lv-inline-op'}, op));
         } else if (face.kind === 'coil') {
           group.append(svg('path', {class: 'lv-symbol', d: `M${cx - 5} -14 C${cx - 23} -8 ${cx - 23} 8 ${cx - 5} 14 M${cx + 5} -14 C${cx + 23} -8 ${cx + 23} 8 ${cx + 5} 14`}));
           if (op !== 'OTE') group.append(svg('text', {x: cx, y: 4, class: 'lv-coil-letter'}, op === 'OTL' ? 'L' : 'U'));

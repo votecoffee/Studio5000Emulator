@@ -16,7 +16,7 @@ whose members were written earlier in the same scan.
 **Development focus: full ladder support, then Structured Text, then FBD, then SFC.**
 Complete and qualify ladder and ST before adding new FBD/SFC features. Full
 emulation remains ahead of further Studio 5000 connectivity work.
-The current model is partial: 110 built-in RLL instruction entries, a bounded ST
+The current model is partial: 112 built-in RLL instruction entries, a bounded ST
 subset, supported AOIs/UDTs, explicit custom strings and a limited FBD signal
 graph. General FBD, SFC, motion, cyclic module I/O and EDS-driven device models
 remain unfinished.
@@ -292,8 +292,9 @@ timestamp update with a duration passed by reference.
 required scalar Inputs in ladder and Structured Text.
 [Constant InOut parameters](docs/aoi-constants.md#constant-inout-parameters)
 give AOI logic read-only access to referenced caller data.
-[Tag-backed Can Be Null parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
-use the same exact-type binding and read/write checks.
+[Nullable AOI InOut parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
+accept a matching tag or literal `0`. Ladder `XRP` and `XRN` guard accesses based
+on whether the caller supplied a reference.
 [One-dimensional InOut arrays](docs/aoi-constants.md#one-dimensional-inout-arrays)
 can bind larger same-type arrays and read their actual length with SIZE.
 [Scalar string InOut bindings](docs/size-truncate.md#direct-string-capacity)

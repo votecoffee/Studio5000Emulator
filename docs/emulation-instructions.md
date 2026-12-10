@@ -1,6 +1,6 @@
 # Instruction execution inventory
 
-The runtime in app `26.1203.080450` registers **110 built-in ladder entries**,
+The runtime registers **112 built-in ladder entries**,
 **55 Structured Text instruction calls** and **63 FBD blocks**. Language priority
 is ladder, then Structured Text, then FBD, then SFC. New FBD and SFC features
 wait for ladder and Structured Text qualification. Execution depends on operand
@@ -67,7 +67,7 @@ with its existing integer, REAL and LREAL destination types.
 | ASCII Conversion Instructions | `DTOS`, `LOWER`, `RTOS`, `STOD`, `STOR`, `UPPER` | — | — |
 | ASCII Serial Port Instructions | — | — | `ABL`, `ACB`, `ACL`, `AHL`, `ARD`, `ARL`, `AWA`, `AWT` |
 | ASCII String | `CONCAT`, `DELETE`, `FIND`, `INSERT`, `MID` | — | — |
-| Bit Instructions | `ONS`, `OSF`, `OSR`, `OTE`, `OTL`, `OTU`, `XIC`, `XIO` | — | — (ST/FBD OSRI/OSFI listed above) |
+| Bit Instructions | `ONS`, `OSF`, `OSR`, `OTE`, `OTL`, `OTU`, `XIC`, `XIO`, `XRP`, `XRN` | — | — (ST/FBD OSRI/OSFI listed above) |
 | Compare Instructions | `CMP`, `EQU`, `GEQ`, `GRT`, [`ISINF` and `ISNAN`](numeric-comparisons.md#nan-and-infinity), `LEQ`, `LES`, `LIM`, `MEQ`, `NEQ` | — | — |
 | Compute/Math Instructions | `ABS`, `ADD`, `CPT`, `DIV`, `MOD`, `MUL`, `NEG`, `SQR`, `SUB` | `SQRT` | — |
 | Drives Instructions | — | — | `HMIBC`, `PMUL`, `SCRV`, `SOC` (ST-only PI and ST/FBD INTG/UPDN listed above) |
@@ -166,6 +166,7 @@ still require writable tags. **AOI constants lab** demonstrates all four types.
 | MOV/CLR | [Scalar storage](numeric-storage.md) supports ten numeric types with integer pattern conversion, representable floating rounding and full unknown writes. [String MOV](string-operations.md#ladder-string-mov) handles tag/literal sources and clips to destination capacity. String CLR, non-string aggregates and native overflow/status remain unfinished. |
 | TON/TOF/RTO | [Typed ladder timers](ladder-timers.md) require known nonnegative PRE/ACC and only read saved EN/DN on paths that consume them. Unknown RTO DN can remain while false. Existing millisecond recurrence, canonical clocks, prescan, aliases/UDTs/AOIs and value/history rollback remain. Native precision, skipped-execution/status/fault/lifecycle parity and broader profiles remain separate. |
 | CTU/CTD and TIMER/COUNTER RES | [Typed ladder counters/resets](ladder-counters.md) check consumed DINT PRE/ACC and BOOL edge history; false counter rungs establish their own edge, signed wrap latches preserve DN until the opposite wrap or reset, unknown full resets preserve PRE, and aliases/UDTs/AOIs participate in rollback. Counter prescan needs actual indices. Timer clocks, CONTROL RES, native flags/faults/lifecycle/layout and broader profiles remain separate. |
+| XRP/XRN | [Nullable AOI InOut contacts](aoi-constants.md#tag-backed-can-be-null-parameters) test reference presence in v35 5580 ladder. Literal `0` supplies an absent reference. |
 | Contacts/coils/one-shots | [Bit logic](bit-logic.md) validates types/shape without saved BOOL values. Complete BOOL writes establish unknowns; contacts/latches and one-shots consume values only when needed. Packed integers, native layout/fault/postscan/lifecycle and broader profile qualification remain bounded. |
 | Numeric comparisons | [EQU/NEQ/LES/LEQ/GRT/GEQ/LIM/MEQ](numeric-comparisons.md) validate types and shape without saved values and skip live indices and values while false. Direct integer relations can compare operands that select the same omitted cell. Enabled integer relations and [LIM with omitted operands](numeric-comparisons.md#lim-with-omitted-limits) can use declared ranges when they fix the result. LIM also matches when Test and either endpoint share the same omitted integer cell. MEQ mixes all eight integer types and bounded plain or typed immediates with read-only inputs. [String comparison literals](string-operations.md#ladder-string-comparison-literals) work in either operand of the six standalone relations. Arithmetic promotion and native parity remain incomplete. |
 | FOR operand selection | [Indirect loop operands](ladder-loops.md#runtime-selected-operands) add structural/lazy scalar selection, a retained index cell and live terminal/step references. Existing narrow types, BRK, inclusive ranges, budgets and rollback remain. Native sampling/status/lifecycle and broader forms remain separate. |

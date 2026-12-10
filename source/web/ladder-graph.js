@@ -5,7 +5,7 @@
   else root.LadderGraph = api;
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
-  const CONTACTS = new Set(['XIC', 'XIO']);
+  const CONTACTS = new Set(['XIC', 'XIO', 'XRP', 'XRN']);
   const COILS = new Set(['OTE', 'OTL', 'OTU']);
   const INLINE = new Set([...CONTACTS, ...COILS, 'ONS', 'AFI']);
   const CONDITIONS = new Set([...CONTACTS, 'ONS', 'AFI', 'EQU', 'NEQ', 'LES', 'LEQ', 'GRT', 'GEQ', 'LIM', 'MEQ', 'CMP', 'ISNAN', 'ISINF', 'LBL']);

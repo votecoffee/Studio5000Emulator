@@ -579,6 +579,11 @@ class Engine:
         if n in st_pi.INSTRUCTIONS:st_pi.validate(self,op,scope);return
         if n in st_bit_moves.INSTRUCTIONS:st_bit_moves.validate(self,op,scope);return
         if n not in ARITIES or len(a) != ARITIES[n]: return
+        if n in ('XRP', 'XRN'):
+            if kind != 'RLL':
+                raise ModelError(f'{n} is supported only in ladder AOI logic')
+            self.addons.reference_present(scope, a[0])
+            return
         if n in ('JMP','LBL'):
             if not __import__('re').fullmatch(r'[A-Za-z_][\w]*',a[0]):raise ModelError('Invalid label name')
             return
@@ -1437,6 +1442,8 @@ class Engine:
             return p
         if n == "XIC": return p and bool(r(0))
         if n == "XIO": return p and not bool(r(0))
+        if n in ('XRP', 'XRN'):
+            return p and self.addons.reference_present(scope, a[0]) == (n == 'XRP')
         if n == "AFI": return False
         if n == "NOP": return p
         if n == "OTE": w(0, p)

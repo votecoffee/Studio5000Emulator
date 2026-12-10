@@ -55,7 +55,9 @@
   add('IOT', 'Immediate Output', 'Update Tag');
   add('MSG', 'Message', 'Message Control');
 
-  const contacts = new Set(['XIC', 'XIO']), coils = new Set(['OTE', 'OTL', 'OTU']);
+  add('XRP', 'Examine if Reference is Present', 'Reference');
+  add('XRN', 'Examine if Reference is Null', 'Reference');
+  const contacts = new Set(['XIC', 'XIO', 'XRP', 'XRN']), coils = new Set(['OTE', 'OTL', 'OTU']);
   const inline = new Set([...contacts, ...coils, 'ONS', 'AFI', 'NOP', 'MCR', 'TND', 'BRK', 'UID', 'UIE', 'JMP', 'LBL']);
   const control = {BSL: 1, BSR: 1, FFL: 2, FFU: 2, LFL: 2, LFU: 2, SQL: 2, SQO: 3, SQI: 3, AVE: 3, STD: 3, SRT: 2, FSC: 0, FAL: 0};
   const aoiDefinition = (op, definitions) => Object.values(definitions).find(item => item.name.toUpperCase() === op);
@@ -156,7 +158,7 @@
     }
     // Routine names, class names and expressions are source, not missing tag values.
     for (let i = 0; i < fields.length; i++) {
-      fields[i].sourceOnly = (['JSR', 'FOR', 'EVENT', 'JMP', 'LBL'].includes(op) && i === 0) ||
+      fields[i].sourceOnly = (['JSR', 'FOR', 'EVENT', 'JMP', 'LBL', 'XRP', 'XRN'].includes(op) && i === 0) ||
         (['GSV', 'SSV'].includes(op) && i < 3) || (op === 'CMP' || (op === 'CPT' && i === 1)) ||
         (['FSC', 'FAL'].includes(op) && (i === 3 || i === fields.length - 1));
     }

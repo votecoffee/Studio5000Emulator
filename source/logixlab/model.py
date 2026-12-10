@@ -88,7 +88,7 @@ class Branch:
     paths: list[list]
 
 
-ARITIES = {"XIC": 1, "XIO": 1, "OTE": 1, "OTL": 1, "OTU": 1,
+ARITIES = {"XIC": 1, "XIO": 1, "XRP": 1, "XRN": 1, "OTE": 1, "OTL": 1, "OTU": 1,
            "ONS": 1, "OSR": 2, "OSF": 2, "AFI": 0, "NOP": 0,
            "EQU": 2, "NEQ": 2, "LES": 2, "LEQ": 2, "GRT": 2, "GEQ": 2, "ISNAN": 1, "ISINF": 1,
            "LIM": 3, "MOV": 2, "CLR": 1, "ADD": 3, "SUB": 3, "MUL": 3,
@@ -1089,6 +1089,7 @@ class Memory:
         self._resolved_added = None
         self.frames = {}
         self.validation_bindings = {}
+        self.null_validation_bindings = {}
         self.validating = False
         self.structural = False
         self.structural_constant_indices = False
@@ -1263,8 +1264,14 @@ class Memory:
         if not m: raise ModelError(f"Invalid tag reference {ref}")
         name = m[1]
         if scope in self.frames:
-            binding=self.frames[scope].get(name.lower())
-            if binding is None:raise ModelError(f'Unknown AOI parameter/local {ref}')
+            name_key = name.lower()
+            if name_key not in self.frames[scope]:
+                raise ModelError(f'Unknown AOI parameter/local {ref}')
+            binding = self.frames[scope][name_key]
+            if binding is None:
+                binding = self.null_validation_bindings.get(scope, {}).get(name_key)
+                if binding is None:
+                    raise ModelError(f'Null AOI InOut reference: {ref}')
             target,owner=binding
             return self.resolve(target+self.bound_suffix(ref[m.end():],scope),owner,seen)
         key = f"Program:{scope}.{name}".lower()

@@ -41,6 +41,21 @@ def declare_nullable_buffer(root, *, actual='BufferA'):
         rung.text = rung.text.replace(',BufferA,', f',{actual},')
 
 
+def guard_nullable_buffer(root, *, body=None):
+    declare_nullable_buffer(root, actual='0')
+    definition = root.find('.//AddOnInstructionDefinition')
+    definition.set('ExecuteEnableInFalse', 'false')
+    content = definition.find("./Routines/Routine[@Name='Logic']/RLLContent")
+    content.clear()
+    if body is None:
+        body = (
+            'XRP(Buffer)MOV(Buffer[1],Item)MOV(Value,Buffer[1]);',
+            'XRN(Buffer)MOV(99,Item);',
+        )
+    for number, text in enumerate(body):
+        E.SubElement(E.SubElement(content, 'Rung', Number=str(number), Type='N'), 'Text').text = text
+
+
 class AOIQueueTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -79,9 +94,71 @@ class AOIQueueTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('BufferB[2]'), 73)
         self.assertEqual(engine.addons.report()['nullable_inouts'], {'LabQueueDriver': ['buffer']})
 
+    def test_null_and_present_inout_contacts_guard_array_reads_and_writes(self):
+        engine = self.checked(guard_nullable_buffer)
+        self.assertIsNone(engine.memory.frames['@AOI:drivera']['buffer'])
+        self.assertIs(engine.memory.project, engine.project)
+        self.assertEqual(set(engine.memory.values), set(engine.project.initial))
+        self.assertFalse(any('_aoi_null_' in ref for ref, _ in engine.memory._resolved))
+        # A real tag's data can be zero while its reference is present.
+        engine.memory.write('BufferB[1]', 0)
+        self.write(engine, ValueB=42)
+        engine.step()
+        self.assertEqual((engine.memory.read('ItemA'), engine.memory.read('ItemB')), (99, 0))
+        self.assertEqual(engine.memory.read('BufferB[1]'), 42)
+        engine.step()
+        self.assertEqual(engine.memory.read('ItemB'), 42)
+
+    def test_nested_call_forwards_null_and_present_references(self):
+        def mutate(root):
+            guard_nullable_buffer(root)
+            parent = root.find('.//AddOnInstructionDefinition')
+            child = copy.deepcopy(parent)
+            child.set('Name', 'ChildDriver')
+            root.find('.//AddOnInstructionDefinitions').append(child)
+            E.SubElement(parent.find('LocalTags'), 'LocalTag', Name='Child', DataType='ChildDriver')
+            for name in ('DriverA', 'DriverB'):
+                instance = root.find(f".//Tag[@Name='{name}']/Data/Structure")
+                child_data = E.SubElement(instance, 'StructureMember', Name='Child', DataType='ChildDriver')
+                E.SubElement(child_data, 'DataValueMember', Name='Item', DataType='DINT', Value='0')
+            content = parent.find("./Routines/Routine[@Name='Logic']/RLLContent")
+            content.clear()
+            E.SubElement(E.SubElement(content, 'Rung', Number='0', Type='N'), 'Text').text = (
+                'ChildDriver(Child,Load,Unload,Push,Pop,Shift,Index,Value,Item,Buffer,State);')
+        engine = self.checked(mutate)
+        self.write(engine, ValueB=53)
+        engine.step()
+        self.assertIsNone(engine.memory.frames['@AOI:drivera.child']['buffer'])
+        self.assertEqual((engine.memory.read('ItemA'), engine.memory.read('ItemB')), (99, 0))
+        self.assertEqual(engine.memory.read('BufferB[1]'), 53)
+
+    def test_unguarded_null_read_faults_and_rolls_back_scan(self):
+        engine = self.checked(lambda root: guard_nullable_buffer(
+            root, body=('MOV(17,Item)MOV(Buffer[1],Item);',)))
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Null AOI InOut reference: Buffer'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_nullable_contacts_require_bare_nullable_inout(self):
+        cases = (
+            ('XRP(Buffer[0])MOV(1,Item);', 'bare nullable AOI InOut'),
+            ('XRN(Item)MOV(1,Item);', 'bare nullable AOI InOut'),
+            ('XRP(Buffer)MOV(Buffer[10],Item);', 'Index'),
+        )
+        for body, expected in cases:
+            with self.subTest(body=body):
+                engine = self.engine(lambda root: guard_nullable_buffer(root, body=(body,)))
+                self.assertIn(expected.lower(), ' '.join(engine.blockers).lower())
+
+    def test_literal_zero_requires_nullable_declaration(self):
+        def mutate(root):
+            guard_nullable_buffer(root, body=('MOV(1,Item);',))
+            del root.find(".//Parameter[@Name='Buffer']").attrib['CanBeNull']
+        self.assertIn('requires CanBeNull', ' '.join(self.engine(mutate).blockers))
+
     def test_nullable_inout_still_requires_compatible_tag_storage(self):
         for actual, expected in (
-                ('0', 'Buffer: Null InOut arguments remain unsupported'),
                 ('BufferA[0]', 'Buffer: InOut dimensions'),
                 ('Load', 'Buffer: InOut requires type DINT')):
             with self.subTest(actual=actual):
@@ -419,7 +496,7 @@ class AOIQueueTests(unittest.TestCase):
         from logixlab.model import ARITIES, ST_ONLY_ARITIES
         from logixlab.server import SAMPLES
         self.assertIn('AOIQueueLab',SAMPLES);e=self.checked();p=e.report()
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(110,29));self.assertIn('InOut',p['control_operations']['aoi_arrays']);self.assertFalse(p['control_operations']['native_control_layout'])
+        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(112,29));self.assertIn('InOut',p['control_operations']['aoi_arrays']);self.assertFalse(p['control_operations']['native_control_layout'])
         self.assertEqual(len(e.addons.instances),2);self.assertEqual({r.kind for a in e.project.aois.values() for r in a.routines.values()},{'RLL'})
 
 

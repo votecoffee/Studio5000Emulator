@@ -4,10 +4,11 @@ Local values absent from the export remain unknown. Definition DefaultData is
 not evidence of the saved state of an existing instance.
 """
 from contextlib import contextmanager, nullcontext
+from copy import copy
 
 from . import time_values
 from .calls import CallOperandBoundsError
-from .model import ArrayBoundsError, ModelError, UnknownValueError, coerce, dimensions, literal, operations
+from .model import ArrayBoundsError, ModelError, Tag, UnknownValueError, array_default, coerce, dimensions, literal, operations
 from .numeric_storage import available as numeric_available, typed_literal
 
 
@@ -116,8 +117,17 @@ class AddOns:
                 continue
             if usage=='InOut':
                 parameter_name = parameter.get('Name').lower()
-                if parameter_name in definition.nullable_inouts and argument.strip() == '0':
-                    raise ModelError(f"{parameter.get('Name')}: Null InOut arguments remain unsupported")
+                reference = argument.strip().lower()
+                caller_bindings = self.memory.frames.get(scope, {})
+                base = reference.partition('.')[0].partition('[')[0]
+                caller_null = base in caller_bindings and caller_bindings[base] is None
+                if caller_null and base != reference:
+                    raise ModelError(f'Passing part of a null AOI InOut reference is unsupported: {argument}')
+                if reference == '0' or caller_null:
+                    if parameter_name not in definition.nullable_inouts:
+                        raise ModelError(f"{parameter.get('Name')}: Null InOut requires CanBeNull")
+                    bindings[parameter_name] = None
+                    continue
                 resolve = self.memory.resolve if parameter_name in definition.constant_inouts else self.memory.check_writable
                 k, p, t = parameter_address(resolve, argument)
                 if k is None:raise ModelError('InOut requires a tag reference')
@@ -166,6 +176,55 @@ class AddOns:
                     raise ModelError('Unsupported Input conversion')
         return definition,frame,address,bindings
 
+    def reference_present(self, scope, operand):
+        name = operand.strip().lower()
+        bindings = self.memory.frames.get(scope, {})
+        if name in bindings:
+            _, _, dtype = self.memory.resolve(scope.removeprefix('@AOI:'))
+            if name in self.engine.project.aois[dtype].nullable_inouts:
+                return bindings[name] is not None
+        raise ModelError('XRP/XRN requires a bare nullable AOI InOut parameter')
+
+    @contextmanager
+    def _validate_null_operands(self, definition, frame, bindings):
+        absent = [parameter for parameter in definition.required
+                  if parameter.get('Name').lower() in bindings and
+                  bindings[parameter.get('Name').lower()] is None]
+        if not absent:
+            yield
+            return
+        # Validate guarded data operands using their declared type and shape.
+        # The frame still contains a null reference. These tags exist only
+        # in this validation view and can never be read by a scan.
+        project = self.engine.project
+        view = copy(project)
+        view.tags = project.tags.copy()
+        values = self.memory.values.copy()
+        probes = {}
+        index = 0
+        for parameter in absent:
+            while True:
+                name = f'_aoi_null_{index}'
+                index += 1
+                if name not in view.tags:
+                    break
+            dtype = parameter.get('DataType').upper()
+            value = array_default(project.default(dtype), dimensions(parameter.get('Dimensions', '0')))
+            view.tags[name] = Tag(name, dtype, value)
+            values[name] = value
+            probes[parameter.get('Name').lower()] = (name, '')
+        self.memory.null_validation_bindings[frame] = probes
+        original_values, original_cache = self.memory.values, self.memory._resolved
+        self.memory._resolved = original_cache.copy()
+        self.memory.values = values
+        self.engine.project = self.memory.project = view
+        try:
+            yield
+        finally:
+            self.engine.project = self.memory.project = project
+            self.memory.values, self.memory._resolved = original_values, original_cache
+            del self.memory.null_validation_bindings[frame]
+
     def _set_frame(self, frame, bindings):
         if self._previous_frames is not None:
             self._previous_frames.setdefault(frame, self.memory.frames.get(frame))
@@ -186,7 +245,7 @@ class AddOns:
         self._set_frame(frame, bindings)
         self._register_instance(address, definition, frame)
         if definition.name.upper() in stack:raise ModelError('Recursive AOI call: '+definition.name)
-        with self.program_context(scope):
+        with self.program_context(scope), self._validate_null_operands(definition, frame, bindings):
             identity=(definition.name.upper(),frame,tuple(op.args[1:]),scope,self.caller_program)
             if identity in self.validated:return
             self.validated.add(identity);self.active.add(definition.name)
@@ -221,7 +280,7 @@ class AddOns:
                                 if nested.name in self.engine.project.aois:
                                     self.validate(nested,frame,stack+(definition.name.upper(),))
                                 else:
-                                    if not(routine.kind=='ST' and nested.name=='MID'):self.engine._validate(nested,frame)
+                                    if not(routine.kind=='ST' and nested.name=='MID'):self.engine._validate(nested,frame,kind=routine.kind)
                                     if nested.name=='JMP' and nested.args[0].lower() not in self.engine.labels[routine.key.lower()]:
                                         raise ModelError('Missing label '+nested.args[0])
                             except ModelError as e:raise ModelError(f'{routine.key}, rung {rung["number"]}: {nested.name}: {e}') from e

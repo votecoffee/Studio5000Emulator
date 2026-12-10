@@ -27,7 +27,7 @@ firmware features are separate profiles, not implicit L85E capabilities.
 | FBD math records | [Basic arithmetic](fbd-arithmetic.md) plus [SQR/LN/LOG/XPY/DEG/RAD/trig](fbd-advanced-math.md), 19 finite REAL Block forms over two records, prescan retention and transactional failures | Other math/forms/types, native precision/flags, minor-fault/domain/nonfinite/overflow/layout/lifecycle parity |
 | FBD Boolean records | [BAND/BOR/BNOT/BXOR](fbd-boolean.md), strict BOOL inputs, known-value requirements and four logical types | Tagless functions and native initialization/layout/lifecycle/fault parity |
 | Function blocks | [Single-sheet signal graphs](function-blocks.md), Sixty-three blocks including target bit moves, conversions/remainder, advanced math, bitwise/masked operations, comparisons, limits, basic arithmetic, enhanced selection, derivatives, accumulation, integration, rate limiting, extrema, Boolean logic, latches and timers/counter/one-shots, typed references/wires, BOOL diagnostics, enables and rollback | Other blocks/functions, multiple sheets, feedback/connectors, AOIs, native ordering/layout/lifecycle/status/fault and transfer/edit parity |
-| Ladder (RLL) | 110 built-in dispatch entries, branches, bounded calls, [FOR/BRK loops](ladder-loops.md), [paired MCR zones](master-control.md), traces and prescan | Additional instructions, operand forms, full scan/status/fault semantics |
+| Ladder (RLL) | 112 built-in dispatch entries, branches, bounded calls, [FOR/BRK loops](ladder-loops.md), [paired MCR zones](master-control.md), traces and prescan | Additional instructions, operand forms, full scan/status/fault semantics |
 | Ladder fault handling | [Program and Controller handlers](controller-handlers.md) for modeled Code 20 array faults, Code 21 file cursors and Code 34 timer values, including nested ladder AOIs; bounded AOI parameter, EnableInFalse and prescan recovery; [S:MINOR for reported subscript arithmetic overflow](controller-handlers.md#recover-an-array-subscript-overflow) [named or THIS ladder GSV and zero Type/Code SSV for MinorFaultRecord, including Codes 6 and 7 for short runtime sources and destinations](controller-handlers.md#read-modeled-program-minor-faults) and [controller FaultLog minor bits and count](controller-handlers.md#read-and-reset-the-controller-minor-fault-summary) | Other fault codes and operand states, general Program record writes, native timing and fault effects, and broader language coverage |
 | User interrupt control | [UID/UIE](interrupt-control.md), balanced task-local nesting in RLL/ST, queued EVENT requests, outer-UIE priority drain, called routines and transactional guards | Native unmatched/persistent-state behavior, CPU/Periodic preemption, latency, watchdog/fault/Safety/AOI/harness and other profiles remain separate |
 | Event tasks | [Instruction-only EVENT dispatch](event-tasks.md), RLL/ST, [configured and runtime timeouts](event-tasks.md#runtime-timeout-settings), priority ordering, first scans, active/pending diagnostics, [ST FOR calls and subroutines](event-tasks.md#structured-text-for-loops) and transactional rollback | Native time slicing and pending-duplicate semantics, external triggers, CPU/status/fault parity |
@@ -244,8 +244,9 @@ numerical/status/fault/lifecycle parity remain open.
 - [ ] **A01 — AOI parameters:** additional compatible Input/Output aggregates,
   arrays/strings, visible-host bit overlays, other built-in record aliases, null
   InOut arguments, additional optional parameters and cross-call aliasing rules.
-  [Tag-backed Can Be Null declarations](aoi-constants.md#tag-backed-can-be-null-parameters)
-  load with exact-type tag arguments.
+  [Nullable InOuts](aoi-constants.md#tag-backed-can-be-null-parameters) accept
+  matching tags or literal `0` with ladder `XRP`/`XRN` guards and bare forwarding
+  to a nested nullable InOut.
 - [ ] **A02 — AOI lifecycle:** complete enable/disable transitions, Prescan,
   EnableInFalse and Postscan, nested instances and per-instance retained locals
   in every supported language. Hidden saved locals currently stay unknown until
@@ -380,7 +381,7 @@ Instruction names were checked against the installed Studio v35 instruction-set
 and A–Z indexes; vendor help files and private projects are not redistributed.
 The reference list includes language aliases, SFC elements and product-specific
 families; it is not a denominator for a percentage-complete claim. Instructions
-added by project AOIs are counted separately from the 110 built-in RLL entries.
+added by project AOIs are counted separately from the 112 built-in RLL entries.
 Update both this matrix and the instruction inventory when capabilities change.
 
 [REAL-result math](real-destination-math.md) additionally selects float32
