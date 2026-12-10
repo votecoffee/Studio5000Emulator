@@ -505,6 +505,7 @@ class AddOn:
     problems: list = field(default_factory=list)
     description: str = ''
     constant_inouts: set[str] = field(default_factory=set)
+    nullable_inouts: set[str] = field(default_factory=set)
     local_aliases: dict[str, LocalAlias] = field(default_factory=dict)
 
     @property
@@ -628,6 +629,11 @@ class Project:
                 name=item.get('Name','');usage=item.get('Usage','Local')
                 if not name or name.lower() in names:aoi.problems.append('Duplicate or missing parameter/local name')
                 names.add(name.lower())
+                if item.get('CanBeNull', 'false').lower() == 'true':
+                    if usage == 'InOut' and qualified:
+                        aoi.nullable_inouts.add(name.lower())
+                    else:
+                        aoi.problems.append('CanBeNull requires a v35 ControlLogix 5580 InOut parameter')
                 if item.get('AliasFor') or item.get('TagType') == 'Alias':
                     if qualified and item in aoi.parameters:
                         aoi.register_local_alias(item, locals_by_name, self, used_alias_targets)
@@ -640,7 +646,6 @@ class Project:
                 if usage not in ('Input','Output','InOut','Local'):aoi.problems.append('Unknown parameter usage')
                 if usage=='InOut':
                     if item.get('Required','false').lower()!='true':aoi.problems.append('InOut must be required')
-                    if item.get('CanBeNull','false').lower()=='true':aoi.problems.append('Nullable InOut is unsupported')
                     continue
                 ET.SubElement(members,'Member',Name=name,DataType=item.get('DataType',''),
                               Dimension=item.get('Dimensions','0'),Hidden='false',AOILocal=str(usage=='Local').lower(),

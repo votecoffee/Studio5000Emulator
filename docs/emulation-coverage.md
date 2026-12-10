@@ -242,8 +242,10 @@ numerical/status/fault/lifecycle parity remain open.
   restart/pause, first/last scans, Postscan, forces and cross-language calls.
   Add visual state monitoring after semantic tests exist.
 - [ ] **A01 — AOI parameters:** additional compatible Input/Output aggregates,
-  arrays/strings, visible-host bit overlays, other built-in record aliases, nullable InOut, supported
-  optional parameters and cross-call aliasing rules.
+  arrays/strings, visible-host bit overlays, other built-in record aliases, null
+  InOut arguments, additional optional parameters and cross-call aliasing rules.
+  [Tag-backed Can Be Null declarations](aoi-constants.md#tag-backed-can-be-null-parameters)
+  load with exact-type tag arguments.
 - [ ] **A02 — AOI lifecycle:** complete enable/disable transitions, Prescan,
   EnableInFalse and Postscan, nested instances and per-instance retained locals
   in every supported language. Hidden saved locals currently stay unknown until

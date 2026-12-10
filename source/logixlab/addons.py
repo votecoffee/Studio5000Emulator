@@ -116,6 +116,8 @@ class AddOns:
                 continue
             if usage=='InOut':
                 parameter_name = parameter.get('Name').lower()
+                if parameter_name in definition.nullable_inouts and argument.strip() == '0':
+                    raise ModelError(f"{parameter.get('Name')}: Null InOut arguments remain unsupported")
                 resolve = self.memory.resolve if parameter_name in definition.constant_inouts else self.memory.check_writable
                 k, p, t = parameter_address(resolve, argument)
                 if k is None:raise ModelError('InOut requires a tag reference')
@@ -351,6 +353,7 @@ class AddOns:
                     bounds='References and SIZE use the actual array; other ranks require exact dimensions',
                     native_runtime_parity=False),
                 'constant_inouts':{a.name:sorted(a.constant_inouts) for a in project.aois.values() if a.constant_inouts},
+                'nullable_inouts':{a.name:sorted(a.nullable_inouts) for a in project.aois.values() if a.nullable_inouts},
                 'local_aliases':{a.name:{name:target.reference for name,target in a.local_aliases.items()}
                                  for a in project.aois.values() if a.local_aliases},
                 'definition_issues':{a.name:a.problems for a in project.aois.values() if a.problems},

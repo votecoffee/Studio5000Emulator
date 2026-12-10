@@ -42,7 +42,7 @@ call. Re-enable to copy the constants again. LINT/ULINT API snapshots use exact
 decimal text; LREAL retains binary64 precision.
 
 String and aggregate literals, literal Output and InOut actuals,
-other controller profiles, protected definitions, nullable InOut parameters,
+other controller profiles, protected definitions, and null InOut arguments,
 FBD definitions and native packing/status/lifecycle qualification remain outside
 this increment. The separate [JSR/RET constant profile](indirect-routine-calls.md#typed-numeric-constants)
 uses its own exact routine-parameter contract.
@@ -184,6 +184,17 @@ member or bit writes and attempts to pass it to a writable nested InOut or
 Output. A nested constant InOut can receive the reference. A mutable caller
 tag can still be updated in the caller's own scope. This is the emulator's
 software behavior. See Rockwell's [InOut constant guidance](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm004_-en-p.pdf).
+
+## Tag-backed Can Be Null parameters
+
+A v35 ControlLogix 5580 AOI can declare a required InOut with
+`CanBeNull="true"` and bind it to a tag. The existing type, shape,
+constant and alias rules apply. A matching `Constant="true"` InOut can
+read a constant tag, and a writable InOut requires writable caller storage.
+The emulator reports these declarations under `nullable_inouts`.
+
+A literal `0` triggers a load diagnostic in this software profile, which
+requires a tag argument. See the [Logix Designer parameter editor reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/add-on-instructions/edit-an-add-on-instruction/add-on-instruction-definition-editor---parameters.html).
 
 ## Grouped DINT inputs
 

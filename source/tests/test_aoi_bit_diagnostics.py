@@ -94,6 +94,20 @@ class AOIBitDiagnosticTests(unittest.TestCase):
         self.assertEqual((e.memory.read('LearnedA[1]'),e.memory.read('LearnedB[1]'),e.memory.read('DriverA.Scratch[1]'),e.memory.read('DriverB.Scratch[1]')),(1,2,1,2))
         self.assertEqual((e.memory.read('DetectA.POS'),e.memory.read('DetectB.POS')),(1,2));self.assertEqual(len(e.addons.instances),2)
 
+    def test_nullable_constant_inout_can_read_a_constant_tag(self):
+        def read_only_source(root):
+            parameter = root.find(".//Parameter[@Name='Source']")
+            parameter.attrib.update(Constant='true', CanBeNull='true')
+            for name in ('SourceA', 'SourceB'):
+                root.find(f"./Controller/Tags/Tag[@Name='{name}']").set('Constant', 'true')
+
+        engine = self.checked(read_only_source)
+        self.write(engine, CompareEnable=True, DetectEnable=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('CompareResultsA[1]'), 32)
+        self.assertEqual(engine.memory.read('LearnedA[1]'), 1)
+        self.assertEqual(engine.memory.read('SourceA[1]'), -2147483615)
+
     def test_bound_matrix_rows_compare_record_and_learn(self):
         engine = self.checked(bind_diagnostic_rows)
         self.write(engine, CompareEnable=True, DetectEnable=True)

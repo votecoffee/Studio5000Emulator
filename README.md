@@ -292,6 +292,8 @@ timestamp update with a duration passed by reference.
 required scalar Inputs in ladder and Structured Text.
 [Constant InOut parameters](docs/aoi-constants.md#constant-inout-parameters)
 give AOI logic read-only access to referenced caller data.
+[Tag-backed Can Be Null parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
+use the same exact-type binding and read/write checks.
 [One-dimensional InOut arrays](docs/aoi-constants.md#one-dimensional-inout-arrays)
 can bind larger same-type arrays and read their actual length with SIZE.
 [Scalar string InOut bindings](docs/size-truncate.md#direct-string-capacity)

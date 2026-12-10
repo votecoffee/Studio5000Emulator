@@ -35,6 +35,12 @@ def bind_queue_rows(root, *, shift=False):
             rung_text.text = rung_text.text.replace('BSL(Bits[0],', 'BSL(Buffer[Index],')
 
 
+def declare_nullable_buffer(root, *, actual='BufferA'):
+    root.find(".//Parameter[@Name='Buffer']").set('CanBeNull', 'true')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung.text = rung.text.replace(',BufferA,', f',{actual},')
+
+
 class AOIQueueTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -65,6 +71,43 @@ class AOIQueueTests(unittest.TestCase):
         for a,b in ((11,21),(12,22)):
             self.pulse(e,'Unload');self.assertEqual((e.memory.read('ItemA'),e.memory.read('ItemB')),(a,b))
         self.assertEqual(e.memory.read('BufferA'),[101,0,0,0,0,901]);self.assertEqual(e.memory.read('StateA.POS'),0)
+
+    def test_nullable_inout_can_bind_a_tag_and_update_it(self):
+        engine = self.checked(declare_nullable_buffer)
+        self.pulse(engine, 'Load', ValueA=41, ValueB=73)
+        self.assertEqual(engine.memory.read('BufferA[1]'), 41)
+        self.assertEqual(engine.memory.read('BufferB[2]'), 73)
+        self.assertEqual(engine.addons.report()['nullable_inouts'], {'LabQueueDriver': ['buffer']})
+
+    def test_nullable_inout_still_requires_compatible_tag_storage(self):
+        for actual, expected in (
+                ('0', 'Buffer: Null InOut arguments remain unsupported'),
+                ('BufferA[0]', 'Buffer: InOut dimensions'),
+                ('Load', 'Buffer: InOut requires type DINT')):
+            with self.subTest(actual=actual):
+                engine = self.engine(lambda root: declare_nullable_buffer(root, actual=actual))
+                self.assertTrue(any(expected in blocker for blocker in engine.blockers), engine.blockers)
+
+        def read_only_buffer(root):
+            declare_nullable_buffer(root)
+            root.find('./Controller/Tags/Tag[@Name="BufferA"]').set('Constant', 'true')
+
+        blockers = self.engine(read_only_buffer).blockers
+        self.assertTrue(any('Read-only destination BufferA' in b for b in blockers), blockers)
+
+    def test_can_be_null_requires_an_inout_in_the_qualified_profile(self):
+        def wrong_usage(root):
+            root.find(".//Parameter[@Name='Item']").set('CanBeNull', 'true')
+
+        def other_controller(root):
+            declare_nullable_buffer(root)
+            root.find('Controller').set('ProcessorType', '1756-L75')
+
+        for mutate in (wrong_usage, other_controller):
+            with self.subTest(case=mutate.__name__):
+                blockers = self.engine(mutate).blockers
+                self.assertTrue(any('CanBeNull requires a v35 ControlLogix 5580 InOut' in b
+                                    for b in blockers), blockers)
 
     def test_bound_rows_accept_fifo_load_and_unload(self):
         engine = self.checked(bind_queue_rows)
