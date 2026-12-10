@@ -187,8 +187,11 @@ keeps the destination intact. If both lengths are valid but the combined
 result exceeds capacity, CONCAT writes the prefix that fits, taking bytes from
 Source A first, and reports Code 51. Bytes beyond the clipped output are
 unused. Both cases set `S:MINOR` and update the Program record and FaultLog.
-A later scan error rolls back the write and the minor fault. Structured Text,
-isolated routine execution and AOI bodies retain their existing capacity checks.
+A later scan error rolls back the write and the minor fault. Scheduled ladder
+AOIs use the same behavior in Logic and EnableInFalse. The minor fault is
+recorded in the calling Program. This scope is normal scheduled ladder
+execution. Structured Text, isolated routines and authored Prescan retain
+their existing checks.
 
 Standalone string comparisons in scheduled Standard ladder record Code 51
 and produce the rung result described [below](#ladder-string-comparison-literals).
@@ -276,8 +279,9 @@ bytes beyond those decision points can remain absent from an export.
 
 If either LEN exceeds its own DATA capacity, the comparison
 records Type 4 Code 51. NEQ returns true. EQU, LES, LEQ, GRT, and GEQ return
-false. The scan continues and updates the current Program fault record, the
-controller FaultLog and `S:MINOR`. A later error rolls back these updates.
+false. The scan continues and updates the Program minor fault record, the
+controller FaultLog and `S:MINOR`, including when a nested ladder AOI executes
+the comparison. A later error rolls back these updates.
 The installed v35 flowcharts specify these outputs. The NEQ and ordering
 topics also specify unsigned lengths, so those five relations treat a negative
 DINT LEN as oversized. Negative LEN in EQU remains a scan error.

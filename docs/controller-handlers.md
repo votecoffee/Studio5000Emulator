@@ -557,6 +557,11 @@ Type 4, Code 4 in the Program that executed the instruction. This includes
 overflows from a called ladder routine or AOI and a recovered DINT subscript
 overflow that also raised a major array fault.
 
+[CONCAT and standalone string relations](string-operations.md#ladder-capacity-diagnostics)
+record Code 51 in the calling Program when they execute inside a scheduled
+ladder AOI. The caller can read the new record on the same scan. The
+instruction fault is independent of `ReportMinorOverflow`.
+
 If a runtime index starts within a DINT array tag but fewer than 11 elements
 remain, GSV leaves the whole destination intact and records Type 4, Code 7 in
 the Program that executed it. The rung continues, `S:MINOR` is set, and the

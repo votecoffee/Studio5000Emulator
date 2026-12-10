@@ -699,6 +699,33 @@ def add_string_recovery_tags(root):
         ET.SubElement(array,'Element',Index=f'[{index}]',Value=value)
 
 
+def aoi_string_minor_fixture(root, work, *, false_logic=False, late_error=False):
+    nested_aoi_string_fault_fixture(root, work)
+    controller = root.find('Controller')
+    controller.set('ReportMinorOverflow', 'false')
+    tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='StringMinorCount',
+                        DataType='INT', TagType='Base')
+    ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'DataValue',
+                  DataType='INT', Value='0')
+    source = controller.find('./Tags/Tag[@Name="LabText"]/Data/Array/Element[@Index="[1]"]')
+    data = source.find('./Structure/ArrayMember[@Name="DATA"]')
+    for index in (2, 3):
+        data.remove(data.find(f'Element[@Index="[{index}]"]'))
+
+    if false_logic:
+        wrapper = controller.find('.//AddOnInstructionDefinition[@Name="LabWrapper"]')
+        set_aoi_false_routine(wrapper, work + ';')
+
+    content = controller.find('./Programs/Program/Routines/Routine/RLLContent')
+    lines = ['XIC(S:MINOR)OTE(MotorRunning);', 'GSV(Program,THIS,MinorFaultRecord,FaultWords[0]);',
+             'GSV(FaultLog,,MinorEvents,StringMinorCount);']
+    if late_error:
+        lines.append('XIC(PartSensor)CPT(SpeedCommand,1/LabIndex);')
+    for number, text in enumerate(lines, len(content)):
+        rung = ET.SubElement(content, 'Rung', Number=str(number), Type='N')
+        ET.SubElement(rung, 'Text').text = text
+
+
 def nested_aoi_string_fault_fixture(root, work, *, optional_dtype=None):
     add_string_recovery_tags(root)
     bindings = (('TextSource', 'STRING', 'LabText'),
@@ -3293,6 +3320,79 @@ class ProgramFaultTests(unittest.TestCase):
                     self.assertTrue(memory.read('LabRecords[0].DN'))
                     self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
                     self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_aoi_concat_clips_and_records_code_51_for_calling_program(self):
+        work = 'CONCAT(TextSource[0],TextSource[1],TextResult[0])'
+        for false_logic in (False, True):
+            with self.subTest(enable_in_false=false_logic):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(
+                    root, work, false_logic=false_logic))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('LabText[0]', 'A' * 80)
+                memory.write('LabText[1].LEN', 4)
+                memory.write('StartPB', not false_logic)
+                engine.step()
+                self.assertEqual(memory.string('LabTextResults[0]'), 'A' * 80 + 'XY')
+                self.assertEqual(memory.string('LabTextResults[1]'), 'TAIL')
+                self.assertTrue(memory.read('MotorRunning'))
+                self.assertEqual(memory.read('FaultWords[2]'), (51 << 16) | 4)
+                self.assertEqual(memory.read('StringMinorCount'), 1)
+                self.assertIsNone(engine.last_cleared_program_fault)
+
+                memory.write('LabText[0].LEN', 83)
+                saved = copy.deepcopy(memory.read('LabTextResults'))
+                engine.step()
+                self.assertEqual(memory.read('LabTextResults'), saved)
+                self.assertTrue(memory.read('MotorRunning'))
+                self.assertEqual(memory.read('StringMinorCount'), 2)
+
+    def test_aoi_string_relations_report_minor_fault_and_continue(self):
+        relations = ('EQU', 'NEQ', 'LES', 'LEQ', 'GRT', 'GEQ')
+        paths = [f'{opcode}(TextSource[0],TextSource[1])OTE(Samples[1].{index})'
+                 for index, opcode in enumerate(relations)]
+        work = '[' + ','.join(paths + ['NOP()']) + ']'
+        engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(root, work))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('LabValues[1]', 0)
+        memory.write('LabText[0].LEN', 83)
+        memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(memory.read('LabValues[1]'), 2)
+        self.assertEqual(memory.read('StringMinorCount'), 6)
+        self.assertTrue(memory.read('MotorRunning'))
+        self.assertEqual(memory.read('FaultWords[2]'), (51 << 16) | 4)
+
+        for index in (0, 1):
+            memory.write(f'LabText[{index}]', 'ABC')
+        engine.step()
+        self.assertEqual(memory.read('LabValues[1]'), 0b101001)
+        self.assertEqual(memory.read('StringMinorCount'), 6)
+        self.assertFalse(memory.read('MotorRunning'))
+
+    def test_aoi_concat_result_and_minor_record_roll_back_on_later_fault(self):
+        work = 'CONCAT(TextSource[0],TextSource[1],TextResult[0])'
+        engine = self.engine(mutate=lambda root: aoi_string_minor_fixture(root, work, late_error=True))
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()
+        memory = engine.memory
+        memory.write('LabText[0]', 'A' * 82)
+        memory.write('StartPB', True)
+        memory.write('PartSensor', True)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+
+        memory.write('StartPB', False)
+        memory.write('PartSensor', False)
+        engine.step()
+        self.assertEqual(memory.string('LabTextResults[0]'), 'KEEP')
+        self.assertEqual(memory.read('FaultWords[2]'), 0)
+        self.assertEqual(memory.read('StringMinorCount'), 0)
+        self.assertFalse(memory.read('MotorRunning'))
 
     def test_nullable_message_recovers_on_both_rung_states(self):
         for index in (0, 1):

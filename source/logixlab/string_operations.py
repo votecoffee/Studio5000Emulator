@@ -100,17 +100,18 @@ def integer_value(memory, ref, scope):
     return coerce(value, 'DINT')
 
 
-def scheduled_ladder_context(engine, scope):
+def scheduled_ladder_context(engine, scope, *, allow_aois=False):
     routine = engine._executing_routine
     return (engine.project.version == '35' and engine.project.processor.upper() in CONTROLLERS
-            and routine is not None and routine.kind == 'RLL' and scope not in engine.memory.frames
-            and engine._executing_program is not None and engine._program_fault is None
-            and not engine.addons.prescanning)
+            and routine is not None and routine.kind == 'RLL'
+            and (allow_aois or scope not in engine.memory.frames)
+            and engine._executing_program is not None and engine._program_advance is not None
+            and engine._program_fault is None and not engine.addons.prescanning)
 
 
 def compare(engine, op, scope, relation):
     memory = engine.memory
-    if not scheduled_ladder_context(engine, scope):
+    if not scheduled_ladder_context(engine, scope, allow_aois=True):
         values = []
         for ref in op.args:
             text = string_literal(ref)
@@ -141,7 +142,7 @@ def compare_condition_relation(memory, scope, types, node, relation):
 def concatenate(engine, op, scope):
     memory = engine.memory
     left, right, dest = op.args
-    if not scheduled_ladder_context(engine, scope):
+    if not scheduled_ladder_context(engine, scope, allow_aois=True):
         memory.write_string(dest, memory.string(left, scope) + memory.string(right, scope), scope)
         return
 
@@ -229,7 +230,7 @@ def description():
                     operands='Either side may be a scalar STRING/user-string tag or single-quoted byte literal',
                     comparison='Case-sensitive unsigned byte ordering; shorter equal prefixes sort first',
                     selection='Validate both lengths before reading bytes. EQU/NEQ decide unequal lengths directly; all six stop at the first differing byte.',
-                    oversized_length='Scheduled ladder reports Type 4 Code 51; NEQ returns true and the other five relations return false.',
+                    oversized_length='Scheduled ladder, including AOIs, reports Type 4 Code 51; NEQ returns true and the other five relations return false.',
                     native_runtime_parity=False),
                 operand_selection=dict(language='RLL',firmware='35',controllers=sorted(CONTROLLERS),
                     instructions=['CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EQU','NEQ','LES','LEQ','GRT','GEQ','CMP'],
@@ -237,7 +238,7 @@ def description():
                     selection='False/prescan skip live operands; enabled calls retain runtime address, active-LEN/DATA, range and capacity checks',
                     writes='Complete logical string writes establish unknown LEN/active DATA while preserving unused bytes and other elements',
                     array_recovery='A cleared Type 4 Code 20 during a whole-project ladder scan skips the instruction result write',
-                    capacity_diagnostics='Qualified ladder CONCAT continues with Type 4 Code 51 on invalid oversized LEN or output clipping. MID, DELETE, LOWER and UPPER can diagnose Type 4 Code 52 from result size before reading bytes. Modeled capacity faults outside CONCAT roll back the advance.',
+                    capacity_diagnostics='Scheduled ladder CONCAT, including AOIs, continues with Type 4 Code 51 on invalid oversized LEN or output clipping. MID, DELETE, LOWER and UPPER can diagnose Type 4 Code 52 from result size before reading bytes. Modeled capacity faults outside CONCAT roll back the advance.',
                     position_diagnostics='Ladder FIND, INSERT, MID and DELETE report Type 4 Code 56 for documented invalid ranges, including zero DELETE quantity, and roll back the advance',
                     comparisons='Scheduled ladder CMP can decide string relations from valid lengths or a decisive byte; both logical operands remain required',
                     excluded='New algorithms, empty-search edge behavior, broader types/encoding/controller rules and native status/fault/lifecycle parity',
