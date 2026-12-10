@@ -23,6 +23,28 @@ def bind_scalar_array_element(root, formal, index):
                                        .replace(f',{actual_b},', f',{actual_b}[1],'))
 
 
+def bind_diagnostic_rows(root):
+    tags = root.find('./Controller/Tags')
+    tags.find("Tag[@Name='SourceView']").set('Dimensions', '2,4')
+    for name in ('Source', 'Reference', 'Learned', 'CompareResults', 'DetectResults'):
+        for suffix, bound_row in (('A', 0), ('B', 1)):
+            tag = tags.find(f"Tag[@Name='{name}{suffix}']")
+            width = tag.get('Dimensions')
+            tag.set('Dimensions', f'2,{width}')
+            array = tag.find('Data/Array')
+            array.set('Dimensions', f'2,{width}')
+            for column, element in enumerate(list(array)):
+                element.set('Index', f'[{bound_row},{column}]')
+                E.SubElement(array, 'Element', Index=f'[{1 - bound_row},{column}]', Value=str(700 + column))
+
+    actuals_a = ('SourceView', 'ReferenceA', 'LearnedA', 'CompareResultsA', 'DetectResultsA')
+    actuals_b = ('SourceB', 'ReferenceB', 'LearnedB', 'CompareResultsB', 'DetectResultsB')
+    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        for actuals, row in ((actuals_a, 0), (actuals_b, 1)):
+            for actual in actuals:
+                rung.text = rung.text.replace(f',{actual},', f',{actual}[{row}],')
+
+
 class AOIBitDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -48,6 +70,62 @@ class AOIBitDiagnosticTests(unittest.TestCase):
         self.assertEqual(e.memory.read('CompareResultsA'),[201,32,39,31,-1,299]);self.assertEqual(e.memory.read('CompareResultsB'),[201,-1,1,3,33,299])
         self.assertEqual((e.memory.read('LearnedA[1]'),e.memory.read('LearnedB[1]'),e.memory.read('DriverA.Scratch[1]'),e.memory.read('DriverB.Scratch[1]')),(1,2,1,2))
         self.assertEqual((e.memory.read('DetectA.POS'),e.memory.read('DetectB.POS')),(1,2));self.assertEqual(len(e.addons.instances),2)
+
+    def test_bound_matrix_rows_compare_record_and_learn(self):
+        engine = self.checked(bind_diagnostic_rows)
+        self.write(engine, CompareEnable=True, DetectEnable=True)
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.read('CompareResultsA[0]'), [201, 32, 39, 31, -1, 299])
+        self.assertEqual(memory.read('CompareResultsB[1]'), [201, -1, 1, 3, 33, 299])
+        self.assertEqual(memory.read('ReferenceA[0,1]'), 0)
+        self.assertEqual(memory.read('LearnedA[0,1]'), 1)
+        self.assertEqual(memory.read('LearnedB[1,1]'), 2)
+        self.assertEqual(memory.read('CompareResultsA[1]'), list(range(700, 706)))
+        self.assertEqual(memory.read('LearnedA[1]'), list(range(700, 704)))
+
+    def test_bound_matrix_input_overruns_stop_at_the_selected_row(self):
+        for operand in ('Source', 'Reference'):
+            with self.subTest(operand=operand):
+                engine = self.checked(bind_diagnostic_rows)
+                self.write(engine, CompareEnable=True, **{f'{operand}IndexA': 3})
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, f'FBC {operand.lower()} bit exceeds the selected array'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+    def test_bound_matrix_result_overrun_restores_prior_ddt_learning(self):
+        def start_at_last_result(root):
+            bind_diagnostic_rows(root)
+            for rung in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                rung.text = rung.text.replace('DetectResults[ResultIndex]', 'DetectResults[5]')
+
+        engine = self.checked(start_at_last_result)
+        self.write(engine, DetectEnable=True, DetectA__IN=False)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'DDT result position exceeds the selected array'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_ddt_accepts_disjoint_rows_of_one_matrix(self):
+        for row in (0, 1):
+            with self.subTest(row=row):
+                def share_matrix(root):
+                    bind_diagnostic_rows(root)
+                    for rung in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+                        rung.text = rung.text.replace(',LearnedA[0],', f',SourceView[{row}],')
+
+                engine = self.checked(share_matrix)
+                self.write(engine, DetectEnable=True, **{'SourceA[1,1]': 0})
+                if row == 0:
+                    before = self.snapshot(engine)
+                    with self.assertRaisesRegex(ModelError, 'disjoint DINT windows'):
+                        engine.step()
+                    self.assertEqual(self.snapshot(engine), before)
+                else:
+                    engine.step()
+                    self.assertEqual(engine.memory.read('SourceA[1,1]'), 1)
+                    self.assertEqual(engine.memory.read('SourceA[0,1]'), -2147483615)
 
     def test_one_mismatch_edges_resume_with_separate_controls(self):
         e=self.checked();self.write(e,DetectEnable=True);e.step();self.pulse(e)

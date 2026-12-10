@@ -159,14 +159,13 @@ def static_array(memory, ref, scope, *, writable=True):
     return key, parts, dtype
 
 
-def require_aoi_array_start(memory, ref, scope, parts, value, message, *, within_binding=False):
+def require_aoi_array_start(memory, ref, scope, parts, value, message):
     """Require a one-dimensional element selection and return the minimum array path depth."""
     binding = memory.resolve_operand_binding(ref, scope)
     if binding is None:
         return 0
-    bound_depth = len(binding[1])
-    boundary = bound_depth if within_binding else 0
-    if (len(parts) <= bound_depth or not isinstance(parts[-1], int)
+    boundary = len(binding[1])
+    if (len(parts) <= boundary or not isinstance(parts[-1], int)
             or (len(parts) > boundary + 1 and isinstance(parts[-2], int))
             or isinstance(value, list)):
         raise ModelError(message)
@@ -203,7 +202,6 @@ def starting_array(memory, ref, scope, *, structural=False):
         boundary = require_aoi_array_start(
             memory, ref, scope, parts, value,
             'AOI shift/FIFO starts require a selected element of a one-dimensional array',
-            within_binding=True,
         )
         memory.region(ref, 0, scope, within_binding=True)
         return key, parts, dtype, array_member_path(parts, boundary=boundary)

@@ -15,6 +15,12 @@ FBC(Source[InputStart],Reference[ReferenceStart],Results[ResultStart],Compare,?,
 ## Storage roles
 
 Disjoint DINT windows may share an array, including a saved AOI local array.
+The emulator accepts a matrix row such as `Matrix[1]` as a one-dimensional
+InOut binding. The compare window, DDT learning, and result writes use the
+extent of their respective bound rows. Disjoint rows of the same matrix can
+serve as separate operands. Native Studio 5000 acceptance of matrix-row
+bindings remains unverified.
+
 The two controls must resolve to distinct storage, disjoint from data arrays.
 DDT requires disjoint source and reference windows. FBC permits its read-only
 inputs to overlap. In both instructions, the result window must be disjoint

@@ -5,7 +5,7 @@ from . import control_operations as controls
 from .bit_transfer import unsigned
 from .integer_math import CONTROLLERS, bit_value
 from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError
-from .numeric_copy import prefix, static_reference
+from .numeric_copy import logical_paths, prefix, static_reference
 
 INSTRUCTIONS = frozenset(('FBC', 'DDT'))
 MAX_BITS = 4096
@@ -23,14 +23,23 @@ def region(memory, ref, count, scope, *, writable=False, structural=False):
         key,parts,dtype=(memory.check_writable if writable else memory.resolve)(ref,scope)
         if dtype!='DINT' or any(isinstance(part,tuple) for part in parts):
             raise ModelError('FBC/DDT arrays require DINT elements')
+        if scope in memory.frames:
+            value = memory.at(key, parts, mutable=False)
+            controls.require_aoi_array_start(
+                memory, ref, scope, parts, value,
+                'AOI FBC/DDT require selected elements of one-dimensional arrays',
+            )
+            boundary = parts[:-1]
+            array = memory.at(key, boundary, mutable=False)
+            paths = logical_paths(parts, (boundary, array), count)
+            return key, paths, (key, boundary)
+
         value=memory.values[key];boundary=None
         for i,part in enumerate(parts):
             if isinstance(value,list) and (i==0 or not isinstance(parts[i-1],int)):boundary=parts[:i]
             value=value[part]
         if isinstance(value,list) and boundary is None:boundary=parts
         if boundary is None:raise ModelError('FBC/DDT operand must address an array')
-        controls.require_aoi_array_start(memory, ref, scope, parts, value,
-                                         'AOI FBC/DDT require selected elements of one-dimensional arrays')
         _, paths, _ = prefix(memory, ref, scope, count)
         return key,paths,(key,boundary)
     finally:memory.structural=previous
@@ -221,8 +230,7 @@ def _compare_bits(engine, op, scope, compare, update_compare, saved_controls, st
                 require_disjoint_windows(sk, sources, dk, destinations)
                 require_disjoint_windows(rk, references, dk, destinations)
             if offset >= len(destinations):
-                member = any(isinstance(part, str) for part in result_path[1])
-                fault = CompareExtentError if member else ArrayBoundsError
+                fault = CompareExtentError if result_path[1] else ArrayBoundsError
                 raise fault(f'{op.name} result position exceeds the selected array boundary (Type 4 Code 20)')
             if op.name == 'DDT':
                 reference ^= bit_mask
@@ -257,7 +265,7 @@ def description():
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/held/done/invalid compare calls skip live indices; no CONTROL.POS-dependent starts',
                 sampling='Read each reached DINT word once per comparison call. FBC matches identical word addresses without reading values. Charge each compared bit and sample the result start on the first mismatch before writes.',
                 storage='Live disjoint DINT windows may share an array member. DDT source and reference must be disjoint, and the reached result window must be disjoint from both inputs. CONTROL records must use distinct storage.',
-                aoi='RLL bodies with exact one-dimensional DINT InOut/local arrays and selected element starts; authored Prescan restores both controls on a reached omitted index and skips the invocation tail',
+                aoi='RLL bodies with one-dimensional DINT InOut/local arrays, including bound matrix rows, with selected element starts; authored Prescan restores both controls on a reached omitted index and skips the invocation tail',
                 native_runtime_parity=False,
                 remaining=['Broader AOI shapes/lifecycle and additional languages', 'Overlapping writable roles and native address-sampling parity',
                            'Other controller profiles and complete native cursor/status/fault/partial-write parity'])

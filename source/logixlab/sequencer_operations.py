@@ -29,7 +29,6 @@ def starting_array(memory, ref, scope, *, writable=False, structural=False):
         boundary = controls.require_aoi_array_start(
             memory, ref, scope, parts, value,
             'AOI sequencers require a selected element of a one-dimensional array',
-            within_binding=True,
         )
         memory.region(ref, 0, scope, within_binding=True)
         return key, parts, controls.array_member_path(parts, boundary=boundary)
