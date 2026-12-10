@@ -622,15 +622,23 @@
         }
         boxes.push(box);placed.set(node.id, box);
       }
-      const width = Math.max(760, ...boxes.map(b => b.x + b.width + 40)), height = Math.max(200, ...boxes.map(b => b.y + b.height + 24));
+      const width = Math.max(760, ...boxes.map(b => b.x + b.width + 40));
+      const height = Math.max(200, ...boxes.map(b => b.y + b.height + 24))
+        + (graph.wires.some(wire => wire.feedback) ? 16 : 0);
       const picture = svg('svg', {class: 'lv-fbd', viewBox: `0 0 ${width} ${height}`, width: width * zoom, height: height * zoom, 'aria-label': 'Function block diagram'});
       const doc = {instructions: new Map(), svg: picture, width, height, paths: new Map()};documents.push(doc);
       const signalSources = new Map(graph.nodes.map(node => [node.id, node.signal_source ?? node.id]));
       for (const wire of graph.wires) {
         const a = placed.get(wire.source), b = placed.get(wire.target);if (!a || !b) continue;
         const x = a.x + a.width, y = a.y + 60 + a.outgoing.indexOf(wire.source_pin) * 23, tx = b.x, ty = b.y + 60 + b.incoming.indexOf(wire.target_pin) * 23;
-        const path = svg('path', {class: 'lv-fbd-wire', d: `M${x} ${y} H${(x + tx) / 2} V${ty} H${tx}`});
-        path.append(svg('title', {}, `${wire.source}.${wire.source_pin} → ${wire.target}.${wire.target_pin}`));picture.append(path);doc.paths.set(path, signalSources.get(wire.source));
+        const route = wire.feedback
+          ? `M${x} ${y} H${x + 14} V${height - 20} H${tx - 14} V${ty} H${tx}`
+          : `M${x} ${y} H${(x + tx) / 2} V${ty} H${tx}`;
+        const path = svg('path', {class: 'lv-fbd-wire' + (wire.feedback ? ' lv-fbd-feedback' : ''), d: route});
+        const label = `${wire.source}.${wire.source_pin} → ${wire.target}.${wire.target_pin}`;
+        path.append(svg('title', {}, wire.feedback ? 'Feedback · sampled at routine entry · ' + label : label));
+        picture.append(path);
+        if (!wire.feedback) doc.paths.set(path, signalSources.get(wire.source));
       }
       for (const node of graph.nodes) {
         const p = placed.get(node.id), id = current.routine.key + ':fbd:' + node.id;

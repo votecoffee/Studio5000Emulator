@@ -11,7 +11,7 @@ graph semantics remain unfinished.
 ## Supported graph
 
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
-supports `IRef`, `ORef`, `Block`, `Wire`, and named `ICon` and `OCon` connectors.
+supports `IRef`, `ORef`, `Block`, `Wire`, `FeedbackWire`, and named `ICon` and `OCon` connectors.
 SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
 SCL uses `SCALE`; HLL/SNEG/SSUM reuse `HL_LIMIT`, `SELECTABLE_NEGATE` and
 `SELECTED_SUMMER`. Their numerical/status calculations are shared with the
@@ -24,7 +24,7 @@ Wires connect elements on the same sheet. One wired `OCon` can drive several
 `ICon` connectors by name within a routine, on the same sheet or across sheets.
 Names match case-insensitively. Signals retain their type across connectors and
 depend on the producer even if its sheet appears later. Duplicate producers,
-unmatched or unwired connectors, and cycles are rejected before execution.
+unmatched or unwired connectors, and cycles among current-value wires are rejected before execution.
 The viewer shows each sheet with its description and connector names.
 
 References accept static scalar BOOL, DINT and REAL tags/members or typed input
@@ -33,8 +33,8 @@ Wire types must match exactly; conversions, expression references and bit/indire
 references are blocked. Every ORef needs one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
-IRefs are sampled once before blocks execute. Acyclic wire dependencies determine
-block order, with numeric drawing ID as a deterministic tie rule. Block outputs
+IRefs and feedback source pins are sampled once before blocks execute. Current-value wire
+dependencies determine block order, with numeric drawing ID as a deterministic tie rule. Block outputs
 are captured after each block; ORefs are written after all blocks. This software
 policy has not been compared with native execution order. Backing records must
 be distinct. Output references cannot overlap one another, inputs or backing
@@ -98,6 +98,22 @@ Step once to see `Scale` on Sheet 2 publish `Scaled` to both connectors on
 Sheet 1. The starting `RawValue` of 6 produces `MirroredValue` of 12 and
 `AdjustedValue` of 13. Change `RawValue` or `Offset` and step again to see
 both outputs update.
+
+## Feedback lab
+
+Choose **Examples → FBD feedback lab**. The ADD block takes the value held by
+`Correction.Dest` at routine entry and adds `Increment`. The SUB block takes
+that scan's sum and subtracts `Trim`. The saved correction value is 10,
+so three steps display `Accumulated` values of 12, 14 and 16. Turn off
+`ExecuteGraph` to skip the call and hold the total.
+
+The dashed wire shows an L5X `FeedbackWire`, corresponding to **Assume Data
+Available** in Studio 5000. A wire from a block's output to its own input also
+uses the sampled value. A named connector can carry a delayed block input
+across sheets when the wire into the receiving block is marked as feedback.
+Feedback takes its initial value from the backing record after prescan and
+resamples that record on each reached call. It shares the existing tag rollback
+if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=15)
 
 ## Selector lab
 
@@ -196,7 +212,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 
 ## Remaining work and references
 
-Feedback wires, explicit execution orders,
+Additional feedback endpoints, explicit execution orders,
 other blocks/functions, FBD calls/AOIs, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.

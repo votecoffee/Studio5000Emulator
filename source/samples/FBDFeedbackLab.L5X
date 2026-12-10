@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="FBDFeedbackLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="FBDFeedbackLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <Tags>
+      <Tag Name="ExecuteGraph" TagType="Base" DataType="BOOL">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="1" /></Data>
+      </Tag>
+      <Tag Name="Increment" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="3.0" /></Data>
+      </Tag>
+      <Tag Name="Trim" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="1.0" /></Data>
+      </Tag>
+      <Tag Name="Accumulated" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
+      <Tag Name="Adder" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="Correction" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="10.0" />
+        </Structure></Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="MainRoutine" Type="RLL">
+            <RLLContent>
+              <Rung Number="0" Type="N"><Text>XIC(ExecuteGraph)JSR(UpdateTotal,0);</Text></Rung>
+            </RLLContent>
+          </Routine>
+          <Routine Name="UpdateTotal" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Carry the corrected total into the next call</Description>
+                <IRef ID="1" X="24" Y="120" Operand="Increment" />
+                <IRef ID="2" X="280" Y="210" Operand="Trim" />
+                <Block ID="20" X="280" Y="36" Type="ADD" Operand="Adder" VisiblePins="SourceA SourceB Dest" />
+                <Block ID="10" X="540" Y="36" Type="SUB" Operand="Correction" VisiblePins="SourceA SourceB Dest" />
+                <ORef ID="30" X="800" Y="36" Operand="Accumulated" />
+                <Wire FromID="1" FromParam="In" ToID="20" ToParam="SourceB" />
+                <Wire FromID="2" FromParam="In" ToID="10" ToParam="SourceB" />
+                <Wire FromID="20" FromParam="Dest" ToID="10" ToParam="SourceA" />
+                <Wire FromID="10" FromParam="Dest" ToID="30" ToParam="Out" />
+                <FeedbackWire FromID="10" FromParam="Dest" ToID="20" ToParam="SourceA" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

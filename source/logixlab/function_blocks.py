@@ -1,4 +1,4 @@
-"""Bounded acyclic FBD execution with typed wires and named sheet connectors."""
+"""Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
 from . import fbd_blocks
@@ -10,11 +10,12 @@ MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
 CONNECTORS=('ICon','OCon')
+WIRE_ATTRS={'FromID','FromParam','ToID','ToParam'}
 ATTRS={
     'IRef':{'ID','X','Y','Operand','HideDesc'},'ORef':{'ID','X','Y','Operand','HideDesc'},
     'ICon':{'ID','X','Y','Name'},'OCon':{'ID','X','Y','Name'},
     'Block':{'ID','X','Y','Type','Operand','VisiblePins','HideDesc'},
-    'Wire':{'FromID','FromParam','ToID','ToParam'}}
+    'Wire':WIRE_ATTRS,'FeedbackWire':WIRE_ATTRS}
 
 
 def uint(text,label,limit=0xffffffff):
@@ -76,9 +77,11 @@ def parse_sheet(sheet):
         if kind not in ATTRS:raise ModelError('Unsupported FBD element '+kind)
         if set(child.attrib)-ATTRS[kind] or len(child) or (child.text or '').strip():
             raise ModelError('Unsupported FBD '+kind+' attributes/content')
-        if kind=='Wire':
-            wires.append(dict(source=uint(child.get('FromID'),'FromID'),source_pin=child.get('FromParam',''),
-                              target=uint(child.get('ToID'),'ToID'),target_pin=child.get('ToParam','')))
+        if kind in ('Wire','FeedbackWire'):
+            wire=dict(source=uint(child.get('FromID'),'FromID'),source_pin=child.get('FromParam',''),
+                      target=uint(child.get('ToID'),'ToID'),target_pin=child.get('ToParam',''))
+            if kind=='FeedbackWire':wire['feedback']=True
+            wires.append(wire)
             continue
         ident=uint(child.get('ID'),'element ID')
         if ident in nodes:raise ModelError('Duplicate FBD element ID')
@@ -107,6 +110,9 @@ def parse_sheet(sheet):
         if source is None or target is None:raise ModelError('FBD wire references a missing element on its sheet')
         if source['kind'] in ('ORef','OCon') or target['kind'] in ('IRef','ICon'):
             raise ModelError('Invalid FBD wire direction')
+        if wire.get('feedback') and (source['kind'] not in ('Block','ICon') or target['kind']!='Block'):
+            raise ModelError('FBD feedback requires a block output and block input')
+        if wire['source']==wire['target']:wire['feedback']=True
         if source['kind'] in ('IRef','ICon') and not wire['source_pin']:wire['source_pin']='In'
         if target['kind'] in ('ORef','OCon') and not wire['target_pin']:wire['target_pin']='Out'
         source_pins=('In',) if source['kind'] in ('IRef','ICon') else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
@@ -169,6 +175,7 @@ def resolve_connectors(nodes,wires):
         source=nodes[wire['source']]
         if source['kind']=='ICon':
             ident,pin=resolved[source['name'].casefold()]
+            if ident==wire['target']:wire['feedback']=True
             wire=dict(wire,source=ident,source_pin=pin)
         signal_wires.append(wire)
     return executable,signal_wires
@@ -176,8 +183,16 @@ def resolve_connectors(nodes,wires):
 
 def execution_order(nodes,wires):
     dependencies={ident:set() for ident in nodes}
+    flow={}
     for wire in wires:
-        dependencies[wire['target']].add(wire['source'])
+        source,target=wire['source'],wire['target']
+        feedback=wire.get('feedback',False)
+        if feedback and nodes[source]['kind']!='Block':
+            raise ModelError('FBD feedback requires a block output, including through named connectors')
+        if nodes[source]['kind']==nodes[target]['kind']=='Block':
+            if flow.setdefault((source,target),feedback)!=feedback:
+                raise ModelError('FBD wires in the same direction between two blocks must use consistent feedback')
+        if not feedback:dependencies[target].add(source)
     # Stable ID tie ordering is a software policy, not a native execution-order claim.
     followers={ident:[] for ident in nodes};degree={ident:len(deps) for ident,deps in dependencies.items()}
     for ident,deps in dependencies.items():
@@ -188,7 +203,7 @@ def execution_order(nodes,wires):
         for target in followers[ident]:
             degree[target]-=1
             if not degree[target]:heapq.heappush(ready,target)
-    if len(order)!=len(nodes):raise ModelError('Cyclic FBD wires/feedback remain unsupported')
+    if len(order)!=len(nodes):raise ModelError('Cyclic FBD wires require feedback to break the dependency cycle')
     return order
 
 
@@ -244,8 +259,13 @@ class FunctionBlocks:
 
     def execute(self,routine,scope,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
-        inputs={ident:[] for ident in nodes}
-        for wire in graph['wires']:inputs[wire['target']].append(wire)
+        inputs={ident:[] for ident in nodes};prior={}
+        for wire in graph['wires']:
+            inputs[wire['target']].append(wire)
+            if wire.get('feedback'):
+                source,pin=wire['source'],wire['source_pin']
+                if (source,pin) not in prior:
+                    prior[(source,pin)]=self.raw(nodes[source]['operand']+'.'+pin,scope)
         # Sample every IRef once before block writes; unknowns travel on wires.
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
@@ -260,7 +280,9 @@ class FunctionBlocks:
             self.charge()
             if kind=='Block':
                 for wire in inputs[ident]:
-                    self.charge();value=values[(wire['source'],wire['source_pin'])]
+                    self.charge()
+                    samples=prior if wire.get('feedback') else values
+                    value=samples[(wire['source'],wire['source_pin'])]
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
                     self.memory.store(key,parts,None if value is None else coerce(value,dtype))
                 fbd_blocks.execute(self.engine,node,scope,wired_enable=any(w['target_pin']=='EnableIn' for w in inputs[ident]))
@@ -279,10 +301,10 @@ class FunctionBlocks:
 
 def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
-                graph='One FBDContent with ordered sheets; IRef/ORef, named ICon/OCon, supported blocks and typed acyclic wires',
-                ordering='IRefs sampled once; dependency order with numeric-ID ties; ORefs written after all blocks',
+                graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
+                ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records; no ORef/input/record overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
-                remaining=['Feedback, explicit execution orders and implicit tag dependencies',
+                remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
                            'Other blocks/functions, FBD JSR/SBR/RET/AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])
