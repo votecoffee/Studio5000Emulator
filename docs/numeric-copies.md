@@ -162,6 +162,23 @@ unknown-byte and rollback rules above apply. [Matching whole-record copies](aggr
 have a logical path and a qualified ladder path for nested byte spans.
 [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
+### Nested records inside an unqualified parent
+
+A whole record with a supported layout can exchange bytes even when its
+parent contains an unsupported field, such as a PID. In that case the
+emulator lays out the selected record independently. The transfer can
+reach later elements in its own array, and stops at the end of that
+array or scalar record. The same boundary applies to aliases and
+records selected inside an AOI InOut binding.
+
+For example, `CPS(InputBytes[0],Package.Rows[1],1000)` can fill the
+remaining qualified rows in a package that also holds a PID record.
+`COP(Package.Rows[1],OutputBytes[0],1000)` can read the same region.
+Both retain the existing partial-field, omitted-byte and rollback
+rules. A byte copy of the entire package still requires a supported
+layout for all of its fields. Native clipping for this case remains
+unverified.
+
 ### Time and date fields inside ladder UDTs
 
 A qualified ladder copy can carry TIME32, TIME, LTIME, DT and LDT fields

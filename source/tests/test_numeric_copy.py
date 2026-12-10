@@ -265,6 +265,64 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Dst'),
                          [None if index in padding else value for index, value in enumerate(payload)] + [99])
 
+    @classmethod
+    def nested_packets_with_pid(cls, root):
+        cls.nested_string_packets(root)
+        members = root.find('Controller/DataTypes/DataType[@Name="TextEnvelope"]/Members')
+        E.SubElement(members, 'Member', Name='Loop', DataType='PID', Dimension='0')
+
+    def test_ladder_byte_copies_use_a_nested_record_array_with_an_opaque_parent_layout(self):
+        first = struct.pack('<ii5s3si', 11, 3, b'OneXY', b'pad', 111)
+        second = struct.pack('<ii5s3si', 22, 3, b'TwoYZ', b'pad', 222)
+        payload = list(struct.unpack('<44b', first + second + b'extr'))
+        engine = self.checked(['CPS(Src[0],Catalog.Rows[0],100000);', 'COP(Catalog.Rows[1],Dst[0],100000);'],
+                              source_type='SINT', source=payload, source_dims=(44,),
+                              dest_type='SINT', dest=[99] * 22, dest_dims=(22,),
+                              mutate=self.nested_packets_with_pid)
+        memory = engine.memory
+        memory.write('Catalog.Caption', 'guard')
+        memory.write('Catalog.Loop.CTL', 13)
+        engine.step()
+        self.assertEqual([row['Code'] for row in memory.read('Catalog.Rows')], [11, 22])
+        self.assertEqual([row['Result'] for row in memory.read('Catalog.Rows')], [111, 222])
+        self.assertEqual(memory.string('Catalog.Rows[0].Label'), 'One')
+        self.assertEqual(memory.string('Catalog.Rows[1].Label'), 'Two')
+        image = list(struct.unpack('<20b', second))
+        self.assertEqual(memory.read('Dst'), image[:13] + [None] * 3 + image[16:] + [99, 99])
+        self.assertEqual(memory.string('Catalog.Caption'), 'guard')
+        self.assertEqual(memory.read('Catalog.Loop.CTL'), 13)
+        self.assertEqual(memory.read('Catalog.Tail'), 777)
+
+    def test_aoi_byte_copy_uses_the_nested_layout_inside_an_inout_binding(self):
+        from test_aggregate_copy import AggregateCopyTests
+
+        def bind(root):
+            self.nested_packets_with_pid(root)
+            AggregateCopyTests.bound_copy_logic(
+                root, [('Target', 'TextEnvelope', 0), ('Bytes', 'SINT', 24)],
+                'CPS(Bytes[0],Target.Rows[1],100000);')
+
+        row = struct.pack('<ii5s3si', 22, 3, b'TwoYZ', b'pad', 222)
+        payload = list(struct.unpack('<24b', row + b'extr'))
+        engine = self.checked(['BoundCopy(Worker,Catalog,Src,CopyLength);'],
+                              source_type='SINT', source=payload, source_dims=(24,), mutate=bind)
+        memory = engine.memory
+        memory.write('Catalog.Caption', 'keep')
+        guard = copy.deepcopy(memory.read('Catalog.Rows[0]'))
+        engine.step()
+        self.assertEqual(memory.read('Catalog.Rows[1]'), {
+            'Code': 22, 'Label': {'LEN': 3, 'DATA': list(b'TwoYZ')}, 'Result': 222,
+        })
+        self.assertEqual(memory.read('Catalog.Rows[0]'), guard)
+        self.assertEqual(memory.string('Catalog.Caption'), 'keep')
+
+    def test_ladder_rejects_whole_opaque_records_as_byte_operands(self):
+        for ref in ('Catalog', 'Catalog.Loop'):
+            with self.subTest(ref=ref):
+                engine = self.engine([f'CPS(Src[0],{ref},1);'], mutate=self.nested_packets_with_pid)
+                self.assertTrue(any('identical declared element types' in b for b in engine.blockers),
+                                engine.blockers)
+
     def test_ladder_short_copy_into_nested_string_rolls_back_and_preserves_backing_bytes(self):
         engine = self.checked(['MOV(41,Catalog.Sequence);', 'CPS(Src[0],RowLabel,1);',
                                'COP(RowLabel.LEN,Dst[0],2);'],

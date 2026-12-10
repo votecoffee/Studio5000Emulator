@@ -140,8 +140,8 @@ def preflight(engine,op,scope,*,ladder=False):
         source = memory.resolve(op.args[0], scope)
         dest = memory.check_writable(op.args[1], scope)
         records = ladder and source[2] != dest[2]
-        if not all(operand_size(memory, key, dtype, ref, scope, records=records)
-                   for ref, (key, _, dtype) in zip(op.args[:2], (source, dest))):
+        if not all(operand_size(memory, key, dtype, records=records)
+                   for key, _, dtype in (source, dest)):
             return False
         location(memory,op.args[0],scope);location(memory,op.args[1],scope,writable=True)
         try:count=block_literal(op.args[2])
@@ -303,16 +303,12 @@ def record_base(memory, key, ref, scope, *, temporal_fields=False):
     return [], base_record_fields(memory, key, temporal_fields=temporal_fields)
 
 
-def operand_size(memory, key, dtype, ref, scope, *, records=False):
+def operand_size(memory, key, dtype, *, records=False):
     if dtype in FORMATS:
         return SIZES[dtype]
     if records:
-        _, layout = record_base(memory, key, ref, scope, temporal_fields=True)
-        if layout is None:
-            return
-        if memory.project.tags[key].dtype.upper() != dtype:
-            layout = record_fields(memory.project, dtype, {}, 8, temporal_fields=True)
-        if isinstance(layout, RecordLayout):
+        layout = base_record_fields(memory, key, dtype, temporal_fields=True)
+        if layout is not None:
             return layout.size
 
 
@@ -449,6 +445,12 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
         return NumericWindow(key, [], dtype, byte_extent=0)
     if base_tag and (dtype not in FORMATS or any(isinstance(part, str) for part in parts)):
         root, layout = record_base(memory, key, ref, scope, temporal_fields=temporal_fields)
+        if layout is None and dtype not in FORMATS:
+            layout = base_record_fields(memory, key, dtype, temporal_fields=temporal_fields)
+            if layout is not None:
+                # Use the record's array only when it stays inside the bound root.
+                array_root = candidate[0] if candidate is not None else parts
+                root = array_root if array_root[:len(root)] == root else parts
         if layout is not None:
             return record_window(memory, key, parts, dtype, byte_length, root=root, layout=layout)
     width = SIZES[dtype]
@@ -461,8 +463,8 @@ def plan(engine,op,scope,count,*,ladder=False):
     source_key, _, st = memory.resolve(op.args[0], scope)
     dest_key, _, dt = memory.check_writable(op.args[1], scope)
     records = ladder and st != dt and available(memory.project)
-    width = operand_size(memory, dest_key, dt, op.args[1], scope, records=records)
-    if not width or not operand_size(memory, source_key, st, op.args[0], scope, records=records):
+    width = operand_size(memory, dest_key, dt, records=records)
+    if not width or not operand_size(memory, source_key, st, records=records):
         return None
     if not available(memory.project):
         if st==dt:return None
@@ -695,6 +697,7 @@ def description(project):
                 partial='Preserve uncopied bytes in final destination element; its prior value must be known',
                 boundaries='Scalar, member or array region; ladder operands in qualifying numeric UDTs use the aligned base-tag boundary',
                 ladder_aoi_spans='Ladder byte windows clip separately to each bound AOI Local or InOut record or array.',
+                nested_layout='If the enclosing layout is unsupported, a qualified whole record can still exchange bytes within its own record or array boundary.',
                 temporal_record_fields='Qualified ladder UDT spans carry TIME32, TIME, LTIME, DT and LDT field bytes with exact tick range checks.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
