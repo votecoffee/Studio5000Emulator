@@ -3,7 +3,7 @@ import heapq
 import re
 from . import fbd_blocks
 from .calls import overlaps
-from .model import ModelError,coerce,literal
+from .model import ModelError,Op,coerce,literal
 
 SCALARS=('BOOL','DINT','REAL')
 MAX_NODES=512
@@ -15,6 +15,7 @@ ATTRS={
     'IRef':{'ID','X','Y','Operand','HideDesc'},'ORef':{'ID','X','Y','Operand','HideDesc'},
     'ICon':{'ID','X','Y','Name'},'OCon':{'ID','X','Y','Name'},
     'Block':{'ID','X','Y','Type','Operand','VisiblePins','HideDesc'},
+    'JSR':{'ID','X','Y','Routine','In','Ret'},
     'Wire':WIRE_ATTRS,'FeedbackWire':WIRE_ATTRS}
 
 
@@ -90,6 +91,10 @@ def parse_sheet(sheet):
             name=child.get('Name','').strip()
             if not name:raise ModelError('FBD connector name is required')
             node['name']=name
+        elif kind=='JSR':
+            routine=child.get('Routine','').strip()
+            if not re.fullmatch(r'[A-Za-z_]\w*',routine):raise ModelError('Invalid FBD JSR routine name')
+            node.update(type='JSR',operand=routine,inputs=child.get('In','').split(),returns=child.get('Ret','').split())
         else:
             operand=child.get('Operand','').strip()
             if not operand:raise ModelError('FBD operand is required')
@@ -108,7 +113,7 @@ def parse_sheet(sheet):
     for wire in wires:
         source,target=nodes.get(wire['source']),nodes.get(wire['target'])
         if source is None or target is None:raise ModelError('FBD wire references a missing element on its sheet')
-        if source['kind'] in ('ORef','OCon') or target['kind'] in ('IRef','ICon'):
+        if source['kind'] in ('ORef','OCon','JSR') or target['kind'] in ('IRef','ICon'):
             raise ModelError('Invalid FBD wire direction')
         if wire.get('feedback') and (source['kind'] not in ('Block','ICon') or target['kind']!='Block'):
             raise ModelError('FBD feedback requires a block output and block input')
@@ -118,6 +123,7 @@ def parse_sheet(sheet):
         source_pins=('In',) if source['kind'] in ('IRef','ICon') else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
         if wire['source_pin'] not in source_pins:raise ModelError('Invalid FBD source pin')
         if target['kind'] in ('ORef','OCon'):target_pins=('Out',)
+        elif target['kind']=='JSR':target_pins=('EnableIn',)
         else:
             dtype=fbd_blocks.TYPES[target['type']]
             target_pins=set(fbd_blocks.SCHEMAS[dtype])-set(fbd_blocks.OUTPUTS[dtype])
@@ -207,6 +213,11 @@ def execution_order(nodes,wires):
     return order
 
 
+def jump(node):
+    inputs=node['inputs']
+    return Op('JSR',[node['operand'],str(len(inputs)),*inputs,*node['returns']])
+
+
 class FunctionBlocks:
     def __init__(self,engine):self.engine=engine;self.memory=engine.memory
 
@@ -217,7 +228,7 @@ class FunctionBlocks:
             raise ModelError('FBD requires the v35 ControlLogix 5580 software profile')
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
-        types={};readers=[];writers=[];records=[]
+        types={};readers=[];writers=[];records=[];callees=[]
         for node in graph['nodes']:
             kind=node['kind'];ref=node['operand']
             if kind=='Block':
@@ -227,6 +238,10 @@ class FunctionBlocks:
                 records.append(value)
                 dtype=fbd_blocks.TYPES[node['type']]
                 types[node['id']]=fbd_blocks.PINS[dtype]
+            elif kind=='JSR':
+                key,_,_=self.engine.calls.call_spec(jump(node),scope)
+                callees.append(key)
+                types[node['id']]={'EnableIn':'BOOL'}
             else:
                 value=self.engine.calls.operand(ref,scope,writable=kind=='ORef')
                 if value.dtype not in SCALARS or value.dims:raise ModelError('FBD references require scalar BOOL, DINT or REAL with static indices')
@@ -240,6 +255,7 @@ class FunctionBlocks:
         for wire in graph['wires']:
             if types[wire['source']][wire['source_pin']]!=types[wire['target']][wire['target_pin']]:
                 raise ModelError('FBD wires require matching scalar types; implicit conversions remain unsupported')
+        return callees
 
     def raw(self,ref,scope):
         key,parts,_=self.memory.resolve(ref,scope);value=self.memory.values[key]
@@ -257,7 +273,7 @@ class FunctionBlocks:
         self.engine.budget-=1
         if self.engine.budget<0:raise ModelError('FBD instruction/wire budget exceeded')
 
-    def execute(self,routine,scope,context=''):
+    def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
         inputs={ident:[] for ident in nodes};prior={}
         for wire in graph['wires']:
@@ -278,7 +294,14 @@ class FunctionBlocks:
             node=nodes[ident];kind=node['kind']
             if kind=='IRef':continue
             self.charge()
-            if kind=='Block':
+            if kind=='JSR':
+                enabled=True
+                if inputs[ident]:
+                    wire=inputs[ident][0];self.charge()
+                    enabled=values[(wire['source'],wire['source_pin'])]
+                    if type(enabled) is not bool:raise ModelError('FBD JSR EnableIn is unknown or not BOOL')
+                if enabled:self.engine.calls.call(jump(node),scope,depth)
+            elif kind=='Block':
                 for wire in inputs[ident]:
                     self.charge()
                     samples=prior if wire.get('feedback') else values
@@ -289,12 +312,13 @@ class FunctionBlocks:
                 for pin in fbd_blocks.OUTPUTS[fbd_blocks.TYPES[node['type']]]:
                     values[(ident,pin)]=self.raw(node['operand']+'.'+pin,scope)
                 enabled=bool(values[(ident,'EnableOut')])
-                self.engine.trace.append(dict(routine=routine.key,context=context,number=str(ident),language='FBD',
-                    power=enabled,events=[],detail=node['type'],task=self.engine._executing_task,release_ms=self.engine.time_ms))
             else:
                 wire=inputs[ident][0];self.charge();value=values[(wire['source'],wire['source_pin'])]
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
                 pending.append((node['operand'],value))
+                continue
+            self.engine.trace.append(dict(routine=routine.key,context=context,number=str(ident),language='FBD',
+                power=enabled,events=[],detail=node['type'],task=self.engine._executing_task,release_ms=self.engine.time_ms))
         for ref,value in pending:self.memory.write(ref,value,scope)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
 
@@ -303,8 +327,9 @@ def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
+                calls='FBD JSR with optional BOOL EnableIn uses same-program typed routine transfers and the shared call limit',
                 references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records; no ORef/input/record overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
-                           'Other blocks/functions, FBD JSR/SBR/RET/AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])
+                           'Other blocks/functions, FBD SBR/RET/AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])

@@ -12,6 +12,7 @@ graph semantics remain unfinished.
 
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
 supports `IRef`, `ORef`, `Block`, `Wire`, `FeedbackWire`, and named `ICon` and `OCon` connectors.
+An FBD `JSR` can call another routine in the same Program.
 SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
 SCL uses `SCALE`; HLL/SNEG/SSUM reuse `HL_LIMIT`, `SELECTABLE_NEGATE` and
 `SELECTED_SUMMER`. Their numerical/status calculations are shared with the
@@ -115,6 +116,23 @@ Feedback takes its initial value from the backing record after prescan and
 resamples that record on each reached call. It shares the existing tag rollback
 if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=15)
 
+## Subroutine lab
+
+Choose **Examples → FBD subroutine lab**. The diagram calls `ComputeScale` in
+Structured Text with two DINT inputs. The subroutine also calls ladder logic
+to record the completed call. One step returns 21 in `ScaledValue` and increments
+`CompletedCalls`. Set `ExecuteCall` false to skip the call and retain both values.
+
+L5X `JSR` elements name the target in `Routine` and list space-separated tag
+operands or supported literals in `In` and writable return destinations in
+`Ret`. They share the existing JSR contract for parameter validation and
+copying. Ladder and Structured Text targets may declare parameters through
+`SBR` and `RET`. FBD and SFC targets currently take no parameters. The optional
+`EnableIn` wire must carry BOOL and defaults true when unwired. Calls share the
+existing reachability, recursion, nesting and rollback checks. Prescan covers
+reachable targets without performing the call or transferring parameters.
+[Rockwell JSR, SBR and RET reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
+
 ## Selector lab
 
 `SelectorLab.L5X` contains 14 root tags, a ladder caller and one FBD sheet with ten
@@ -213,7 +231,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, FBD calls/AOIs, decorations beyond descriptions, packed
+other blocks/functions, FBD SBR/RET and AOIs, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 

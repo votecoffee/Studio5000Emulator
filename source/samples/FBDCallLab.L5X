@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="FBDCallLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="FBDCallLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <Tags>
+      <Tag Name="ExecuteCall" TagType="Base" DataType="BOOL">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="1" /></Data>
+      </Tag>
+      <Tag Name="RawValue" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="7" /></Data>
+      </Tag>
+      <Tag Name="Gain" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="3" /></Data>
+      </Tag>
+      <Tag Name="ScaledValue" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="CompletedCalls" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags>
+          <Tag Name="Sample" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="Factor" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="Product" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+        </Tags>
+        <Routines>
+          <Routine Name="MainRoutine" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Route a typed call into Structured Text</Description>
+                <IRef ID="1" X="24" Y="32" Operand="ExecuteCall" />
+                <JSR ID="10" X="300" Y="32" Routine="ComputeScale" In="RawValue Gain" Ret="ScaledValue" />
+                <Wire FromID="1" FromParam="In" ToID="10" ToParam="EnableIn" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+          <Routine Name="ComputeScale" Type="ST">
+            <STContent>
+              <Line Number="0"><![CDATA[SBR(Sample, Factor);]]></Line>
+              <Line Number="1"><![CDATA[Product := Sample * Factor;]]></Line>
+              <Line Number="2"><![CDATA[JSR(CountCalls,0);]]></Line>
+              <Line Number="3"><![CDATA[RET(Product);]]></Line>
+            </STContent>
+          </Routine>
+          <Routine Name="CountCalls" Type="RLL">
+            <RLLContent>
+              <Rung Number="0" Type="N"><Text>ADD(CompletedCalls,1,CompletedCalls);</Text></Rung>
+            </RLLContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

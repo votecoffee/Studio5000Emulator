@@ -40,7 +40,8 @@ def replacement_engine(engine, project):
 
 def record_revision(previous, project, key, base_revision, *, rung_origins=None):
     project.instruction_counts=Counter(op.name for r in project.routines.values() for rung in r.rungs for op in operations(rung['nodes']))
-    project.instruction_counts.update(node['type'] for r in project.routines.values() for node in r.diagram.get('nodes',[]) if node['kind']=='Block')
+    project.instruction_counts.update(node['type'] for r in project.routines.values() if r.kind=='FBD'
+                                      for node in r.diagram.get('nodes',[]) if node['kind'] in ('Block','JSR'))
     prior_edited=set(getattr(previous,'runtime_edited_routines',()))
     origins=dict(getattr(previous,'runtime_rung_origins',{}))
     if rung_origins is not None:

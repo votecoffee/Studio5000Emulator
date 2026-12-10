@@ -235,8 +235,9 @@ numerical/status/fault/lifecycle parity remain open.
   evaluation rules; current expressions evaluate operands eagerly.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 63 blocks over typed wires and named connectors with block-input feedback, enables, status and rollback.
+  FBD JSR calls ladder and ST with typed transfers and calls FBD and SFC without parameters.
   Complete remaining feedback endpoints, native execution order, retained state, sample
-  periods, other FBD instructions/functions/AOIs and native transfer/edit support.
+  periods, FBD SBR/RET, other instructions/functions/AOIs and native transfer/edit support.
 - [ ] **L04 — SFC execution:** [Sequential, selection and simultaneous charts](sequential-function-charts.md)
   execute steps, Boolean transitions, non-stored actions and Stop. Complete
   nested parallel branches, user-defined selection priorities, stored and timed actions, pause/reset,

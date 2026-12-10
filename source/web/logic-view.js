@@ -655,6 +655,15 @@
           group.append(svg('title', {}, `${node.kind === 'ICon' ? 'Receives' : 'Sends'} ${node.name}`));
           continue;
         }
+        if (node.kind === 'JSR') {
+          bind(group, id, `JSR ${node.operand}. Select call details.`);
+          const fields = [
+            ...node.inputs.map((ref, index) => ({label: 'Input ' + (index + 1), ref})),
+            ...node.returns.map((ref, index) => ({label: 'Return ' + (index + 1), ref})),
+          ];
+          doc.instructions.set(id, {group, node: {...node, opcode: 'JSR', operands: [node.operand]}, fields, monitors: []});
+          continue;
+        }
         const value = svg('text', {x: p.width - 9, y: 20, class: 'lv-param-value'});group.append(value);
         bind(group, id, `${node.type || node.kind} ${node.operand}. Select details.`);
         const members = current.state.tags.filter(row => row.name.toLowerCase().startsWith((node.operand + '.').toLowerCase())).slice(0, 40);

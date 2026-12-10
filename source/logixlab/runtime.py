@@ -516,8 +516,10 @@ class Engine:
             try:self.calls.validate_routine(r,entry=key in self.entries or program_fault or key == self.project.fault_handler_routine)
             except ModelError as e:self.blockers.append(str(e))
             if r.kind=='FBD' and r.diagram:
-                try:self.function_blocks.validate(r,r.program)
+                try:callees=self.function_blocks.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))
+                else:
+                    for callee in callees:visit(callee)
             if r.kind=='SFC' and r.diagram:
                 try:self.sequential_charts.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))
@@ -1305,7 +1307,7 @@ class Engine:
         memory.rung_carry = None
         memory.rung_negative = memory.rung_zero = memory.rung_overflow = False
         try:
-            if routine.kind=='FBD':self.function_blocks.execute(routine,scope,context);return
+            if routine.kind=='FBD':self.function_blocks.execute(routine,scope,depth,context);return
             if routine.kind=='SFC':self.sequential_charts.execute(routine,scope,depth,context);return
             if routine.kind=='ST':self.structured.execute(routine,scope,depth,context);return
             pc=0;enabled=True;plan=self._mcr_plans.get(routine.key.lower(),{})

@@ -799,7 +799,7 @@ class Project:
                 routine.diagram=parse(r)
                 if count:
                     for node in routine.diagram['nodes']:
-                        if node['kind']=='Block':self.instruction_counts[node['type']]+=1
+                        if node['kind'] in ('Block','JSR'):self.instruction_counts[node['type']]+=1
             except ModelError as error:routine.problems.append(str(error))
             return routine
         if routine.kind=='ST':
