@@ -35,8 +35,8 @@ Prioritize the major language gaps and mixed-language projects before finer
 implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
 The current model has 112 built-in ladder instruction entries, a bounded
-Structured Text subset, single-sheet FBD signal graphs, and sequential SFC
-execution. **PLC language lab** runs all four languages in one scheduled
+Structured Text subset, single-sheet FBD signal graphs, and sequential and
+selection SFC execution. **PLC language lab** runs all four languages in one scheduled
 program. [Run the mixed-language example](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

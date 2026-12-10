@@ -1,4 +1,4 @@
-"""One active step per Sequential Function Chart invocation."""
+"""Sequential and selection paths with one active step per chart."""
 from dataclasses import dataclass
 import re
 
@@ -40,11 +40,79 @@ def element_id(element):
     return value
 
 
+def compile_links(nodes, branches, links, initial):
+    roles = {identity: node['kind'] for identity, node in nodes.items()}
+    converging_legs = {}
+    for identity, branch in branches.items():
+        flow, legs = branch
+        roles[identity] = flow
+        for leg in legs:
+            roles[leg] = flow + 'Leg'
+            if flow == 'Converge':
+                converging_legs[leg] = identity
+
+    allowed = {
+        'Step': {'Transition', 'Diverge'},
+        'DivergeLeg': {'Transition'},
+        'Transition': {'Step', 'Stop', 'ConvergeLeg'},
+        'Converge': {'Step', 'Stop'},
+    }
+    successors, incoming = {}, set()
+    for start, target in links:
+        target_role = roles.get(target)
+        if target_role not in allowed.get(roles.get(start), ()):
+            raise ModelError('Invalid SFC directed link between chart elements')
+        if start in successors or (target in incoming and target_role not in ('Step', 'Stop')):
+            raise ModelError('SFC element has conflicting directed links')
+        successors[start] = target
+        incoming.add(target)
+    for identity, role in roles.items():
+        if (role in allowed and identity not in successors
+                or role in ('Diverge', 'Transition', 'ConvergeLeg') and identity not in incoming):
+            raise ModelError(f'SFC chart has an unconnected {role} element')
+
+    choices, targets = {}, {}
+    for identity, node in nodes.items():
+        if node['kind'] == 'Step':
+            destination = successors[identity]
+            if roles[destination] == 'Diverge':
+                transitions = [successors[leg] for leg in branches[destination][1]]
+                coordinates = [nodes[item]['x'] for item in transitions]
+                if None in coordinates or len(set(coordinates)) != len(coordinates):
+                    raise ModelError('Default SFC selection priority requires distinct transition X positions')
+                choices[identity] = sorted(transitions, key=lambda item: nodes[item]['x'])
+            else:
+                choices[identity] = [destination]
+        elif node['kind'] == 'Transition':
+            destination = successors[identity]
+            if destination in converging_legs:
+                destination = successors[converging_legs[destination]]
+            targets[identity] = destination
+
+    # Preserve the existing single-successor representation for sequential charts.
+    paths = targets | {step: options[0] for step, options in choices.items() if len(options) == 1}
+    ordered = {}
+    pending = [initial]
+    while pending:
+        identity = pending.pop()
+        if identity in ordered:
+            continue
+        ordered[identity] = nodes[identity]
+        if identity in choices:
+            pending.extend(reversed(choices[identity]))
+        elif identity in targets:
+            pending.append(targets[identity])
+    if len(ordered) != len(nodes):
+        raise ModelError('SFC chart contains unreachable elements')
+    return {'initial': initial, 'nodes': ordered, 'order': list(ordered),
+            'links': paths, 'choices': choices}
+
+
 def parse(source, routine):
     contents = source.findall('SFCContent')
     if len(contents) != 1 or contents[0].get('OnlineEditType') not in (None, 'Original'):
         raise ModelError('SFC requires one saved, readable SFCContent')
-    nodes, links, actions = {}, [], {}
+    nodes, links, actions, branches = {}, [], {}, {}
     used_ids = set()
     initial = None
     for element in contents[0]:
@@ -54,12 +122,30 @@ def parse(source, routine):
         if kind == 'DirectedLink':
             links.append((element.get('FromID'), element.get('ToID')))
             continue
-        if kind not in ('Step', 'Transition', 'Stop'):
+        if kind not in ('Step', 'Transition', 'Stop', 'Branch'):
             raise ModelError(f'SFC {kind} is outside the sequential chart profile')
         identity = element_id(element)
-        if identity in used_ids or len(nodes) >= MAX_NODES:
+        if identity in used_ids or len(used_ids) >= MAX_NODES:
             raise ModelError('Duplicate SFC element ID or chart size limit exceeded')
         used_ids.add(identity)
+        if kind == 'Branch':
+            flow = element.get('BranchFlow')
+            if (element.get('BranchType') != 'Selection' or flow not in ('Diverge', 'Converge')
+                    or element.get('Priority', 'Default') != 'Default' or 'Force' in element.attrib):
+                raise ModelError('SFC Branch requires default-priority selection diverge or converge')
+            legs = []
+            for leg in element:
+                if leg.tag != 'Leg' or 'Force' in leg.attrib:
+                    raise ModelError('SFC selection branches require unforced Leg elements')
+                leg_id = element_id(leg)
+                if leg_id in used_ids or len(used_ids) >= MAX_NODES:
+                    raise ModelError('Duplicate SFC leg ID or chart size limit exceeded')
+                used_ids.add(leg_id)
+                legs.append(leg_id)
+            if len(legs) < 2:
+                raise ModelError('SFC selection branches require at least two legs')
+            branches[identity] = (flow, legs)
+            continue
         name = operand(element, optional=kind == 'Transition')
         node = {'id': identity, 'kind': kind, 'operand': name}
         nodes[identity] = node
@@ -94,36 +180,17 @@ def parse(source, routine):
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
                 node['actions'].append({'id': action_id, 'operand': operand(action), 'source': text})
         elif kind == 'Transition':
+            x = element.get('X', '')
+            node['x'] = int(x) if re.fullmatch(r'[0-9]{1,10}', x) else None
             condition = st_source(element.find('Condition/STContent')).strip()
             node['condition'] = condition.removesuffix(';').rstrip()
             if not node['condition']:
                 raise ModelError('SFC transition condition is empty')
     if initial is None:
         raise ModelError('SFC requires exactly one initial step')
-    successors = {}
-    predecessors = set()
-    for start, target in links:
-        if start not in nodes or target not in nodes or start in successors:
-            raise ModelError('SFC requires one outgoing directed link per step or transition')
-        kind, destination = nodes[start]['kind'], nodes[target]['kind']
-        if kind == 'Step' and destination == 'Transition' and target not in predecessors:
-            predecessors.add(target)
-        elif kind != 'Transition' or destination not in ('Step', 'Stop'):
-            raise ModelError('SFC links must alternate Step → Transition → Step or Stop')
-        successors[start] = target
-    path = {}
-    current = initial
-    while current not in path:
-        node = path[current] = nodes[current]
-        if node['kind'] == 'Stop':
-            break
-        if current not in successors:
-            raise ModelError('SFC chart has an unconnected step or transition')
-        current = successors[current]
-    if len(path) != len(nodes):
-        raise ModelError('SFC chart contains unreachable elements')
+    diagram = compile_links(nodes, branches, links, initial)
     routine.sfc_actions = actions
-    return {'initial': initial, 'nodes': path, 'order': list(path), 'links': successors}
+    return diagram
 
 
 @dataclass(frozen=True)
@@ -211,9 +278,6 @@ class SequentialCharts:
         step = nodes[state.active]
         if step['kind'] == 'Stop':
             return
-        engine.budget -= 1
-        if engine.budget < 0:
-            raise ModelError('SFC instruction budget exceeded')
         first = state.started_ms is None
         started = engine.time_ms if first else state.started_ms
         elapsed = min(0x7fffffff, engine.time_ms - started)
@@ -224,27 +288,35 @@ class SequentialCharts:
         done = state.done or elapsed >= preset
         for field, value in (('X', True), ('FS', first), ('T', elapsed), ('DN', done)):
             memory.write(name + '.' + field, value, scope)
-        transition = nodes[links[state.active]]
-        advance = engine.structured.boolean(transition['condition'], scope)
-        if transition['operand']:
-            memory.write(transition['operand'], advance, scope)
-        engine.trace.append({'routine': routine.key, 'context': context, 'number': transition['id'],
-                             'language': 'SFC', 'power': advance, 'events': [],
-                             'task': engine._executing_task, 'release_ms': engine.time_ms})
+        chosen = None
+        for transition_id in routine.diagram['choices'][state.active]:
+            engine.budget -= 1
+            if engine.budget < 0:
+                raise ModelError('SFC instruction budget exceeded')
+            transition = nodes[transition_id]
+            advance = engine.structured.boolean(transition['condition'], scope)
+            if transition['operand']:
+                memory.write(transition['operand'], advance, scope)
+            engine.trace.append({'routine': routine.key, 'context': context, 'number': transition_id,
+                                 'language': 'SFC', 'power': advance, 'events': [],
+                                 'task': engine._executing_task, 'release_ms': engine.time_ms})
+            if advance:
+                chosen = transition_id
+                break
         if len(engine.trace) > 5000:
             del engine.trace[:-5000]
         for action in step['actions']:
-            self._action_status(action, scope, not advance)
+            self._action_status(action, scope, chosen is None)
             body = routine.sfc_actions.get(action['id'])
-            if not advance and body is not None:
+            if chosen is None and body is not None:
                 previous_first_scan = memory.first_scan
                 memory.first_scan = first
                 try:
                     engine.structured.execute(body, scope, depth, context)
                 finally:
                     memory.first_scan = previous_first_scan
-        if advance:
-            target = nodes[links[transition['id']]]
+        if chosen is not None:
+            target = nodes[links[chosen]]
             memory.write(name + '.X', False, scope)
             memory.write(name + '.FS', False, scope)
             memory.write(target['operand'] + '.X', True, scope)
@@ -258,5 +330,6 @@ class SequentialCharts:
 def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
+                          'default-priority selection diverge and converge',
                           'non-stored ST and Boolean actions', 'Stop'],
             'execution': 'CurrentActive with DontScan; one transition per invocation'}

@@ -641,10 +641,12 @@
     function renderSFC() {
       const graph = current.routine.diagram;
       if (!graph?.order?.length) return;
-      const chart = html('ol', 'lv-sfc');
+      const branching = Object.values(graph.choices || {}).some(options => options.length > 1);
+      const chart = html('ol', branching ? 'lv-sfc lv-sfc-branching' : 'lv-sfc');
       chart.setAttribute('aria-label', 'Sequential function chart');
       for (const id of graph.order) {
         const node = graph.nodes[id];
+        if (branching && node.kind === 'Transition') continue;
         const item = html('li', 'lv-sfc-node lv-sfc-' + node.kind.toLowerCase());
         item.dataset.sfcId = id;
         const heading = html('div', 'lv-sfc-heading');
@@ -656,10 +658,23 @@
           item.append(html('div', 'lv-sfc-action', action.operand));
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
+        if (branching && graph.choices[id]?.length) {
+          const options = html('ol', 'lv-sfc-choices');
+          options.setAttribute('aria-label', 'Transitions in priority order');
+          for (const transitionId of graph.choices[id]) {
+            const transition = graph.nodes[transitionId];
+            const target = graph.nodes[graph.links[transitionId]];
+            const option = html('li', 'lv-sfc-choice');
+            option.append(html('code', 'lv-sfc-condition', transition.condition),
+                          html('span', 'lv-sfc-target', ' → ' + target.operand));
+            options.append(option);
+          }
+          item.append(options);
+        }
         chart.append(item);
       }
       const end = graph.order.at(-1), loop = graph.links[end];
-      if (loop !== undefined) {
+      if (!branching && loop !== undefined) {
         chart.lastElementChild.append(html('p', 'lv-sfc-loop', 'Return to ' + graph.nodes[loop].operand));
       }
       canvas.append(chart);

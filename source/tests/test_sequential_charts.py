@@ -101,7 +101,7 @@ class SequentialChartTests(unittest.TestCase):
     def test_transition_can_loop_back_with_one_transition_per_invocation(self):
         def loop(_, chart):
             chart.remove(chart.find('Stop'))
-            chart.find("DirectedLink[@FromID='4']").set('ToID', '0')
+            chart.find("DirectedLink[@FromID='10']").set('ToID', '0')
             chart.find(".//Transition[@ID='4']//Line").text = 'TRUE;'
 
         engine = self.checked(loop)
@@ -110,9 +110,35 @@ class SequentialChartTests(unittest.TestCase):
             engine.step(10)
             self.assertEqual(self.active(engine), expected)
 
+    def test_default_selection_uses_x_order_and_stops_at_the_first_true_transition(self):
+        def later_fault(_, chart):
+            branches = chart.find("Branch[@BranchFlow='Diverge']")
+            branches[:] = list(reversed(branches))
+            chart.find(".//Transition[@ID='1']//Line").text = '1 / WorkScans > 0;'
+
+        engine = self.checked(later_fault)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('BypassWork', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '5')
+        transitions = [(item['number'], item['power']) for item in engine.trace if item.get('language') == 'SFC']
+        self.assertEqual(transitions, [('9', True)])
+        self.assertTrue(memory.read('Finished'))
+        self.assertFalse(memory.read('Working.X'))
+        self.assertEqual(memory.read('WorkScans'), 0)
+
+    def test_default_selection_waits_when_both_conditions_are_false(self):
+        engine = self.checked()
+        engine.memory.write('BypassWork', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        transitions = [(item['number'], item['power']) for item in engine.trace if item.get('language') == 'SFC']
+        self.assertEqual(transitions, [('9', False), ('1', False)])
+
     def test_blocks_unimplemented_graphs_and_invalid_transition_types(self):
         def branch(_, chart):
-            ET.SubElement(chart, 'Branch', ID='99', BranchType='Selection')
+            chart.find("Branch[@BranchFlow='Diverge']").set('BranchType', 'Simultaneous')
 
         def numeric(_, chart):
             chart.find('.//Condition/STContent/Line').text = '12;'
@@ -120,7 +146,15 @@ class SequentialChartTests(unittest.TestCase):
         def execution(controller, _):
             controller.set('SFCExecutionControl', 'UntilFalse')
 
-        for edit, problem in ((branch, 'Branch'), (numeric, 'requires BOOL'), (execution, 'CurrentActive')):
+        def unconnected(_, chart):
+            chart.remove(chart.find("DirectedLink[@FromID='8']"))
+
+        def custom_priority(_, chart):
+            chart.find("Branch[@BranchFlow='Diverge']").set('Priority', 'UserDefined')
+
+        cases = ((branch, 'Branch'), (numeric, 'requires BOOL'), (execution, 'CurrentActive'),
+                 (unconnected, 'unconnected'), (custom_priority, 'default-priority'))
+        for edit, problem in cases:
             with self.subTest(edit=edit.__name__):
                 engine = self.engine(edit)
                 self.assertTrue(any(problem in message for message in engine.blockers), engine.blockers)
