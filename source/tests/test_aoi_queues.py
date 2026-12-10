@@ -17,6 +17,24 @@ def logic(root,texts,name='Logic'):
     for i,text in enumerate(texts):E.SubElement(E.SubElement(content,'Rung',Number=str(i),Type='N'),'Text').text=text
 
 
+def bind_queue_rows(root, *, shift=False):
+    for name, bound_row in (('BufferA', 0), ('BufferB', 1)):
+        tag = root.find(f"./Controller/Tags/Tag[@Name='{name}']")
+        tag.set('Dimensions', '2,6')
+        array = tag.find('Data/Array')
+        array.set('Dimensions', '2,6')
+        for column, element in enumerate(list(array)):
+            element.set('Index', f'[{bound_row},{column}]')
+            E.SubElement(array, 'Element', Index=f'[{1-bound_row},{column}]', Value=str(700 + column))
+
+    for rung_text in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung_text.text = rung_text.text.replace(',BufferA,', ',BufferA[0],').replace(',BufferB,', ',BufferB[1],')
+
+    if shift:
+        for rung_text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+            rung_text.text = rung_text.text.replace('BSL(Bits[0],', 'BSL(Buffer[Index],')
+
+
 class AOIQueueTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -47,6 +65,67 @@ class AOIQueueTests(unittest.TestCase):
         for a,b in ((11,21),(12,22)):
             self.pulse(e,'Unload');self.assertEqual((e.memory.read('ItemA'),e.memory.read('ItemB')),(a,b))
         self.assertEqual(e.memory.read('BufferA'),[101,0,0,0,0,901]);self.assertEqual(e.memory.read('StateA.POS'),0)
+
+    def test_bound_rows_accept_fifo_load_and_unload(self):
+        engine = self.checked(bind_queue_rows)
+        engine.step()
+        self.pulse(engine, 'Load', ValueA=11, ValueB=22)
+        memory = engine.memory
+        self.assertEqual(memory.read('BufferA[0]'), [101, 11, 0, 0, 0, 901])
+        self.assertEqual(memory.read('BufferB[1]'), [102, 0, 22, 0, 0, 902])
+
+        self.write(engine, Load=False)
+        self.pulse(engine, 'Unload')
+        self.assertEqual((memory.read('ItemA'), memory.read('ItemB')), (11, 22))
+        self.assertEqual(memory.read('BufferA[1]'), list(range(700, 706)))
+        self.assertEqual(memory.read('BufferB[0]'), list(range(700, 706)))
+
+    def test_bound_row_queue_overrun_rolls_back(self):
+        engine = self.checked(bind_queue_rows)
+        engine.step()
+        self.write(engine, Load=True, IndexA=5, **{'StateA.POS': 1})
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'FFL load position exceeds the array boundary'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
+    def test_bound_row_lifo_checks_configured_extent_before_pop(self):
+        def use_external_stack(root):
+            bind_queue_rows(root)
+            for rung_text in root.findall('.//AddOnInstructionDefinition/Routines/Routine/RLLContent/Rung/Text'):
+                rung_text.text = (rung_text.text.replace('FFL(Value,Buffer[Index]', 'LFL(Value,Buffer[Index]')
+                                               .replace('FFU(Buffer[Index]', 'LFU(Buffer[Index]'))
+
+        engine = self.checked(use_external_stack)
+        engine.step()
+        self.pulse(engine, 'Load', IndexA=5, ValueA=14)
+        self.assertEqual(engine.memory.read('BufferA[0,5]'), 14)
+
+        self.write(engine, Load=False, Unload=True)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'LFU LEN exceeds the remaining array elements'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+        self.write(engine, **{'StateA.LEN': 1})
+        engine.step()
+        self.assertEqual(engine.memory.read('ItemA'), 14)
+        self.assertEqual(engine.memory.read('BufferA[0,5]'), 0)
+        self.assertEqual(engine.memory.read('BufferA[1]'), list(range(700, 706)))
+
+    def test_bound_row_bit_shift_stays_in_row(self):
+        engine = self.checked(lambda root: bind_queue_rows(root, shift=True))
+        engine.step()
+        self.write(engine, Shift=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('BufferA[0]'), [101, 1, 0, 0, 0, 901])
+        self.assertEqual(engine.memory.read('BufferA[1]'), list(range(700, 706)))
+        self.write(engine, Shift=False)
+        engine.step()
+        self.write(engine, Shift=True, IndexA=5)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'BSL LEN exceeds the remaining array bits'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
 
     def test_local_stacks_unload_to_disjoint_members_of_same_instance(self):
         e=self.checked();e.step()

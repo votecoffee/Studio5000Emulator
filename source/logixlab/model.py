@@ -1631,7 +1631,7 @@ class Memory:
             self._store_undo.append((array, window, array[window]))
         array[window] = values
 
-    def region(self,ref,count,scope='',*,offset=0,minimum_extent=0):
+    def region(self,ref,count,scope='',*,offset=0,minimum_extent=0,within_binding=False):
         """Return the requested addresses after checking the required extent."""
         if isinstance(count,bool) or not isinstance(count,int) or not 0<=count<=100000:
             raise ModelError('Block length must be an integer in 0..100000')
@@ -1642,11 +1642,14 @@ class Memory:
         required = max(offset + count, minimum_extent)
         key,parts,dtype=self.resolve(ref,scope)
         if key is None or any(isinstance(p,tuple) for p in parts) or dtype=='BOOL':raise ModelError('Block operand cannot be a bit')
-        value=self.values[key];candidate=None
-        for i,part in enumerate(parts):
-            if isinstance(value,list) and (i==0 or not isinstance(parts[i-1],int)):
-                candidate=(parts[:i],value)
-            value=value[part]
+        binding = self.resolve_operand_binding(ref, scope) if within_binding else None
+        root = binding[1] if binding is not None else []
+        value = self.at(key, root, mutable=False)
+        candidate = None
+        for i, part in enumerate(parts[len(root):], start=len(root)):
+            if isinstance(value, list) and (i == len(root) or not isinstance(parts[i - 1], int)):
+                candidate = (parts[:i], value)
+            value = value[part]
         if isinstance(value,list) and candidate is None:candidate=(parts,value)
         addresses=[]
         if candidate is not None:

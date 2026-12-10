@@ -77,8 +77,8 @@ class QueueReferenceTests(unittest.TestCase):
         with patch.object(e.memory, 'region', wraps=e.memory.region) as region:
             e.step()
         windows = [call for call in region.call_args_list if 'minimum_extent' in call.kwargs]
-        self.assertEqual([(call.args[1], call.kwargs) for call in windows],
-                         [(1, {'offset': 2047, 'minimum_extent': 4095})])
+        self.assertEqual([(call.args[1], call.kwargs['offset'], call.kwargs['minimum_extent'])
+                          for call in windows], [(1, 2047, 4095)])
         self.assertEqual(e.memory.read('Outgoing'), 1729)
         self.assertEqual(e.memory.read('Queue[2048]'), 0)
         self.assertEqual(e.memory.read('Queue[2049]'), 42)
@@ -101,8 +101,8 @@ class QueueReferenceTests(unittest.TestCase):
             with patch.object(e.memory, 'region', wraps=e.memory.region) as region:
                 e.step()
             windows = [call for call in region.call_args_list if 'minimum_extent' in call.kwargs]
-            self.assertEqual([(call.args[1], call.kwargs) for call in windows],
-                             [(0, {'offset': 0, 'minimum_extent': 3})])
+            self.assertEqual([(call.args[1], call.kwargs['offset'], call.kwargs['minimum_extent'])
+                              for call in windows], [(0, 0, 3)])
             self.assertEqual(e.memory.read('Outgoing'), 0)
             self.assertEqual(e.memory.read('Queue'), [101, 11, 22, 33])
             self.assertTrue(e.memory.read('Ctl.EM'))

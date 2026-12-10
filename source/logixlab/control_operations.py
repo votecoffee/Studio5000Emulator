@@ -159,14 +159,18 @@ def static_array(memory, ref, scope, *, writable=True):
     return key, parts, dtype
 
 
-def require_aoi_array_start(memory, ref, scope, parts, value, message):
-    """Require a one-dimensional element selection inside the AOI binding."""
+def require_aoi_array_start(memory, ref, scope, parts, value, message, *, within_binding=False):
+    """Require a one-dimensional element selection and return the minimum array path depth."""
     binding = memory.resolve_operand_binding(ref, scope)
-    if binding is not None and (len(parts) <= len(binding[1])
-            or not isinstance(parts[-1], int)
-            or (len(parts) > 1 and isinstance(parts[-2], int))
+    if binding is None:
+        return 0
+    bound_depth = len(binding[1])
+    boundary = bound_depth if within_binding else 0
+    if (len(parts) <= bound_depth or not isinstance(parts[-1], int)
+            or (len(parts) > boundary + 1 and isinstance(parts[-2], int))
             or isinstance(value, list)):
         raise ModelError(message)
+    return boundary
 
 
 def starting_array(memory, ref, scope, *, structural=False):
@@ -185,9 +189,9 @@ def starting_array(memory, ref, scope, *, structural=False):
     try:
         if structural:memory.structural=True
         if not extended:
-            result=static_array(memory,ref,scope)
-            memory.region(ref,0,scope)
-            return result
+            key, parts, dtype = static_array(memory, ref, scope)
+            memory.region(ref, 0, scope)
+            return key, parts, dtype, array_member_path(parts)
         key,parts,dtype=memory.check_writable(ref,scope)
         if not fifo_values.supported(memory,dtype):
             raise ModelError('Shift/FIFO operand requires a qualified numeric, string or explicit UDT array')
@@ -196,12 +200,13 @@ def starting_array(memory, ref, scope, *, structural=False):
         if not isinstance(value,list) and not any(isinstance(memory.at(key,parts[:i],mutable=False),list)
                                                 for i,part in enumerate(parts) if isinstance(part,int)):
             raise ModelError('Shift/FIFO operand must address an array')
-        require_aoi_array_start(memory, ref, scope, parts, value,
-                               'AOI shift/FIFO starts require a selected element of a one-dimensional array')
-        # Verify an actual selected array/member boundary, not a scalar member
-        # inside an array of records. Structural indices never consume data.
-        memory.region(ref,0,scope)
-        return key,parts,dtype
+        boundary = require_aoi_array_start(
+            memory, ref, scope, parts, value,
+            'AOI shift/FIFO starts require a selected element of a one-dimensional array',
+            within_binding=True,
+        )
+        memory.region(ref, 0, scope, within_binding=True)
+        return key, parts, dtype, array_member_path(parts, boundary=boundary)
     finally:memory.structural=previous
 
 
@@ -209,7 +214,7 @@ def array_region(memory, ref, count, scope, *, writable=True, references=False):
     if references:starting_array(memory,ref,scope)
     else:static_array(memory, ref, scope, writable=writable)
     _check_element_limit(count)
-    return memory.region(ref, count, scope)
+    return memory.region(ref, count, scope, within_binding=references)
 
 
 def _check_element_limit(count):
@@ -266,7 +271,7 @@ def _validate(memory, op, scope):
     if a[3:] != (['?'] if shift else ['?', '?']):
         raise ModelError('Use neutral-text ? pseudo-operands; CONTROL.LEN/POS hold saved values')
     array = a[1] if n in ('FFL', 'LFL') else a[0]
-    key, parts, dtype = starting_array(memory, array, scope, structural=True)
+    key, parts, dtype, array_parts = starting_array(memory, array, scope, structural=True)
     ck, cp, _ = memory.resolve(ctrl, scope)
     if shift:
         if ck == key and (parts[:len(cp)] == cp or cp[:len(parts)] == parts):
@@ -275,7 +280,7 @@ def _validate(memory, op, scope):
         check_shift_source(memory, op, scope, (ck, cp))
     else:
         if not fifo_values.supported(memory,dtype):raise ModelError('FIFO element type remains unqualified')
-        array_address = key, array_member_path(parts)
+        array_address = key, array_parts
         control_address = ck, cp
         check_control_overlap(memory, op, scope, array, array_address, control_address, 'Array')
         unloading = n in ('FFU', 'LFU')
@@ -286,9 +291,9 @@ def _validate(memory, op, scope):
             check_load_source(memory, op, scope, dtype, control_address)
 
 
-def array_member_path(parts):
+def array_member_path(parts, *, boundary=0):
     end = len(parts)
-    while end and isinstance(parts[end - 1], int):
+    while end > boundary and isinstance(parts[end - 1], int):
         end -= 1
     return parts[:end]
 
@@ -389,27 +394,27 @@ def reset(memory, ref, scope):
 
 
 def _transfer_region(memory, name, ref, count, scope, *, position=None):
-    _, parts, _ = starting_array(memory, ref, scope)
+    _, _, _, array_parts = starting_array(memory, ref, scope)
     _check_element_limit(count)
     qualified = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
     loading = name in ('FFL', 'LFL')
     try:
         if qualified and loading:
-            key, paths, dtype = memory.region(ref, 1, scope, offset=position)
+            key, paths, dtype = memory.region(ref, 1, scope, offset=position, within_binding=True)
         elif name == 'LFU' or (name == 'FFU' and position == 0):
             key, paths, dtype = memory.region(ref, int(position > 0), scope,
-                                              offset=max(0, position - 1), minimum_extent=count)
+                                              offset=max(0, position - 1), minimum_extent=count, within_binding=True)
         else:
-            key, paths, dtype = memory.region(ref, count, scope)
+            key, paths, dtype = memory.region(ref, count, scope, within_binding=True)
             if loading:
                 paths = paths[position:position + 1]
-        return key, paths, dtype, parts
+        return key, paths, dtype, array_parts
     except BlockExtentError as error:
         if not qualified:
             raise
         if name in ('BSL', 'BSR'):
             raise ShiftExtentError(f'{name} LEN exceeds the remaining array bits (Type 4 Code 20)') from error
-        member = any(isinstance(part, str) for part in parts)
+        member = bool(array_parts)
         if loading:
             raise QueueExtentError(f'{name} load position exceeds the array boundary (Type 4 Code 20)',
                                    set_error=member) from error
@@ -526,7 +531,7 @@ def _fifo_transfer(memory, op, scope, obj, length, position, loading, control_ad
     a = op.args
     array = a[1] if loading else a[0]
     key, paths, dtype, array_parts = _transfer_region(memory, op.name, array, length, scope, position=position)
-    array_address = key, array_member_path(array_parts)
+    array_address = key, array_parts
     check_control_overlap(memory, op, scope, array, array_address, control_address, 'Array')
     if loading:
         check_load_source(memory, op, scope, dtype, control_address)
@@ -579,7 +584,7 @@ def description():
                 array_recovery='Whole-project Type 4 Code 20 covers reached subscripts and v35 5580 shift/queue array extents. Queue recovery restores CONTROL and queue data, with ER set for member extent faults and LFU length overruns.',
                 reset_selection='v35 5580 CONTROL RES skips live indices on false/prescan; true establishes POS/flags, retains LEN and clears modeled incremental progress',
                 lifecycle='v35 5580 shift/queue prescan skips absent CONTROL indices. Selected queue controls still require LEN/POS, and normal scans resolve the live CONTROL.',
-                aoi_arrays='v35 5580 RLL: selected elements in one-dimensional exact-type InOut arrays or represented local arrays; disjoint instance members permitted',
+                aoi_arrays='v35 5580 RLL: selected elements in one-dimensional exact-type InOut arrays or represented local arrays; bound matrix rows and disjoint instance members permitted',
                 max_elements=MAX_ELEMENTS, native_control_layout=False, native_fault_classification=False,
                 remaining=['FIFO scalar wide/unsigned types, native overflow conversions and broader predefined/AOI records', 'Remaining FIFO/LIFO/sequencer forms and file consumers',
                            'Broader AOI array shapes/lifecycle and indirect/alias starts for separate file/sequencer consumers', 'Native invalid-state and scan parity'])
