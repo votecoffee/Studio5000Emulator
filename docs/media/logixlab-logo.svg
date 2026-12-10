@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">LogixLab logo</title>
+  <rect x="8" y="8" width="240" height="240" rx="51" fill="#0b1c2c"/>
+  <rect x="10" y="10" width="236" height="236" rx="49" fill="none" stroke="#28445a" stroke-width="4"/>
+  <path d="M58 58v140m140-140v140" fill="none" stroke="#7ce4c0" stroke-width="12" stroke-linecap="round"/>
+  <path d="M58 91h46m48 0h46M58 165h44m52 0h44" fill="none" stroke="#7ce4c0" stroke-width="10" stroke-linecap="round"/>
+  <path d="M112 67v48m32-48v48" stroke="#f0f7fb" stroke-width="10" stroke-linecap="round"/>
+  <path d="M113 144c-13 12-13 30 0 42m30-42c13 12 13 30 0 42" fill="none" stroke="#f0f7fb" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="128" cy="165" r="6" fill="#7ce4c0"/>
+</svg>

@@ -1,10 +1,27 @@
 # Studio5000Emulator
 
+<img src="docs/media/logixlab-logo.svg" width="72" height="72" align="right" alt="LogixLab logo">
+
+**[Download LogixLab for Windows](https://github.com/votecoffee/Studio5000Emulator/releases/latest/download/LogixLab.exe)**
+(x64 portable executable) · [Release notes and SHA-256 checksum](https://github.com/votecoffee/Studio5000Emulator/releases/latest)
+
 An experimental offline Logix v35 emulator with a browser UI and local EtherNet/IP endpoint.
 
 Execute supported ladder, Structured Text and FBD signal logic, inspect scan
 traces and connect external device simulators. The app and executable use the
 name **LogixLab**.
+
+![LogixLab running the ConveyorDemo ladder logic with the motor output on and five parts counted in Tag Watch](docs/media/logixlab-screenshot.png)
+
+## Conveyor demo
+
+Open the bundled project, step the conveyor startup timer, pulse the part sensor
+five times, and stop the conveyor. The animation shows the ladder power flow and
+tag values from the same scans.
+
+![ConveyorDemo starts the motor, counts five part sensor pulses, and stops](docs/media/conveyor-demo.gif)
+
+## Release highlights
 
 Versions use `YY.MMDD.HHmmss`. The running version appears in the browser title,
 page header, Windows tray and executable properties; all use the same value.
@@ -1455,6 +1472,8 @@ and dominant latches.
 
 ## Table of Contents
 
+- [Conveyor demo](#conveyor-demo)
+- [Release highlights](#release-highlights)
 - [Background](#background)
 - [Install](#install)
 - [Usage](#usage)
@@ -1479,7 +1498,16 @@ runs independently after import and does not depend on FactoryTalk Logix Echo.
 
 ## Install
 
-### Dependencies
+### Portable Windows executable
+
+Download and open **LogixLab.exe** to launch the app in your browser. The
+portable build includes the sample projects and runs L5X files without a
+separate Python installation. ACD import uses the optional converter listed
+below. [Windows releases and checksums](https://github.com/votecoffee/Studio5000Emulator/releases/latest)
+
+### Run from source
+
+#### Dependencies
 
 - Windows and Python 3.13 for the tested source workflow.
 - Optional ACD import: compatible Studio 5000/Logix Designer SDK tooling and an
