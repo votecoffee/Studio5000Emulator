@@ -6,6 +6,10 @@ and Structured Text. Types and writable destinations are checked before running;
 values and ranges are checked when the instruction executes.
 See [string_operations.py](../source/logixlab/string_operations.py).
 
+A reached null AOI InOut in ladder Logic or EnableInFalse can raise
+[Type 4 Code 95](controller-handlers.md#recover-a-null-aoi-inout-access) before
+the instruction changes its result. A false rung skips the live operands.
+
 ## Supported behavior
 
 - FIND performs a case-sensitive search starting at a one-based position. It

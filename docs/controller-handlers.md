@@ -439,9 +439,10 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [standalone math instructions](math-operations.md), `COP`, `CPS`, `FLL`,
 `SIZE`, `TRN`, `TON`, `TOF`, `RTO`, `CTU`, `CTD`, powered `RES`,
 [shifts and queues](control-operands.md), [sequencers](sequencer-operations.md),
-[`MVM` and `BTD`](bit-transfer.md), and [`FRD`, `TOD` and `SWPB`](numeric-conversions.md).
-The
-[Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
+[`MVM` and `BTD`](bit-transfer.md), [`FRD`, `TOD` and `SWPB`](numeric-conversions.md),
+[`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md), and
+[`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md).
+The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
 
@@ -463,10 +464,14 @@ reaches a null destination after moving the queue, it also restores the
 queue slots before the handler runs. The next valid call can retry the same
 pending edge or position. Masked moves, bit field moves and numeric
 conversions leave their destinations intact when an operand is null.
-A powered zero-mask `MVM` still checks operand addresses.
+A powered zero-mask `MVM` still checks operand addresses. String
+operations resolve the required operands before writing the result. An
+absent reference leaves the destination `LEN` and backing `DATA` unchanged,
+including when a string is both an input and the destination.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
-calculations, bit transfers, conversions, `XIC`, `XIO`, `OTL`, `OTU`, `RES` and `SQI`. False or
+calculations, bit transfers, conversions, string operations, `XIC`, `XIO`,
+`OTL`, `OTU`, `RES` and `SQI`. False or
 held queue loads skip the payload. A zero-mask `SQO` skips its output.
 Timers, counters, shifts, queues, `SQL`, `SQO`, `OTE` and one-shots can
 still require a record or bit on a false rung. An ordinary prescan write

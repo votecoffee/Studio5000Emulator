@@ -148,13 +148,13 @@ def nested_aoi_array_fault_fixture(root, *, clear=True, bad_call_operand=False,
 
 def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Optional[0],Scaled)',
                            false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);',
-                           optional_dtype='DINT', record_dtype=None):
+                           optional_dtype='DINT', record_dtype=None, extra_bindings=()):
     nested_aoi_array_fault_fixture(root, clear=clear, work=work, fault_code=95, handler_tail=handler_tail)
     bindings = [('Optional', optional_dtype, '0')]
     if record_dtype:
         add_fault_record_array(root, record_dtype)
         bindings.append(('RecordData', record_dtype, 'LabRecords'))
-    bind_nested_aoi_inouts(root, *bindings)
+    bind_nested_aoi_inouts(root, *bindings, *extra_bindings)
     definitions = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
     for definition in definitions:
         definition.find('./Parameters/Parameter[@Name="Optional"]').set('CanBeNull', 'true')
@@ -636,13 +636,17 @@ def add_string_recovery_tags(root):
         ET.SubElement(array,'Element',Index=f'[{index}]',Value=value)
 
 
-def nested_aoi_string_fault_fixture(root, work):
-    nested_aoi_array_fault_fixture(root, work=work)
+def nested_aoi_string_fault_fixture(root, work, *, optional_dtype=None):
     add_string_recovery_tags(root)
-    bind_nested_aoi_inouts(root, ('TextSource', 'STRING', 'LabText'),
-                           ('TextResult', 'STRING', 'LabTextResults'),
-                           ('Positions', 'DINT', 'LabPositions'),
-                           ('RealValues', 'REAL', 'LabReals'))
+    bindings = (('TextSource', 'STRING', 'LabText'),
+                ('TextResult', 'STRING', 'LabTextResults'),
+                ('Positions', 'DINT', 'LabPositions'),
+                ('RealValues', 'REAL', 'LabReals'))
+    if optional_dtype:
+        aoi_null_fault_fixture(root, work=work, optional_dtype=optional_dtype, extra_bindings=bindings)
+    else:
+        nested_aoi_array_fault_fixture(root, work=work)
+        bind_nested_aoi_inouts(root, *bindings)
 
 
 def omitted_authored_prescan_string_fixture(root, instruction):
@@ -2718,6 +2722,63 @@ class ProgramFaultTests(unittest.TestCase):
                 event = next(e for row in engine.trace for e in row['events'] if e.get('recovered_fault'))
                 self.assertTrue(event['out'])
                 self.assertEqual(event['recovered_fault'], {'type': 4, 'code': 95})
+
+    def test_code_95_from_null_string_operands_preserves_destination_data(self):
+        cases = (
+            ('CONCAT(TextResult[0],Optional[0],TextResult[0])', 'STRING'),
+            ('MID(Optional[0],2,2,TextResult[0])', 'STRING'),
+            ('MID(TextSource[0],Optional[0],2,TextResult[0])', 'DINT'),
+            ('FIND(TextSource[0],Optional[0],1,Positions[0])', 'STRING'),
+            ('FIND(TextSource[0],TextSource[1],1,Optional[0])', 'DINT'),
+            ('INSERT(TextSource[0],Optional[0],2,TextResult[0])', 'STRING'),
+            ('DELETE(TextSource[0],2,1,Optional[0])', 'STRING'),
+            ('LOWER(Optional[0],TextResult[0])', 'STRING'),
+            ('UPPER(TextSource[0],Optional[0])', 'STRING'),
+            ('DTOS(Optional[0],TextResult[0])', 'DINT'),
+            ('STOD(TextSource[0],Optional[0])', 'DINT'),
+            ('STOD(Optional[0],Positions[0])', 'STRING'),
+            ('STOR(TextSource[0],Optional[0])', 'REAL'),
+            ('STOR(Optional[0],RealValues[0])', 'STRING'),
+            ('RTOS(RealValues[0],Optional[0])', 'STRING'),
+            ('RTOS(Optional[0],TextResult[0])', 'REAL'),
+        )
+        for work, dtype in cases:
+            with self.subTest(work=work):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: nested_aoi_string_fault_fixture(
+                    root, work, optional_dtype=dtype))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write_string('LabText[0]', '12.5')
+                watched = ('LabText', 'LabTextResults', 'LabPositions', 'LabReals')
+                before = copy.deepcopy([memory.read(tag) for tag in watched])
+                memory.write('StartPB', True)
+                memory.write('SpeedCommand', 50)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                opcode = work.partition('(')[0]
+                self.assertIn(f'AOI:LabScale/Logic, {opcode}:', fault['detail'])
+                self.assertEqual([memory.read(tag) for tag in watched], before)
+                self.assertEqual(memory.read('LabValues[0]'), 88)
+                self.assertEqual(memory.read('SpeedCommand'), 51)
+
+    def test_false_string_operations_skip_null_operands(self):
+        cases = (('INSERT(TextSource[0],Optional[0],2,TextResult[0])', 'STRING'),
+                 ('LOWER(Optional[0],TextResult[0])', 'STRING'),
+                 ('DTOS(Optional[0],TextResult[0])', 'DINT'))
+        for work, dtype in cases:
+            with self.subTest(work=work):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: nested_aoi_string_fault_fixture(
+                    root, 'XRP(Optional)' + work, optional_dtype=dtype))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy(memory.read('LabTextResults'))
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertIsNone(engine.last_cleared_program_fault)
+                self.assertEqual(memory.read('LabTextResults'), before)
 
     def test_code_95_from_matching_record_copy_or_fill_preserves_the_array(self):
         cases = (('COP(Optional[0],RecordData[0],2)', 'TIMER'),
