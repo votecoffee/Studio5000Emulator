@@ -29,9 +29,8 @@ def region(memory, ref, count, scope, *, writable=False, structural=False):
             value=value[part]
         if isinstance(value,list) and boundary is None:boundary=parts
         if boundary is None:raise ModelError('FBC/DDT operand must address an array')
-        if scope in memory.frames and (not parts or not isinstance(parts[-1],int) or
-                len(parts)>1 and isinstance(parts[-2],int) or isinstance(value,list)):
-            raise ModelError('AOI FBC/DDT require selected elements of one-dimensional arrays')
+        controls.require_aoi_array_start(memory, ref, scope, parts, value,
+                                         'AOI FBC/DDT require selected elements of one-dimensional arrays')
         _, paths, _ = prefix(memory, ref, scope, count)
         return key,paths,(key,boundary)
     finally:memory.structural=previous

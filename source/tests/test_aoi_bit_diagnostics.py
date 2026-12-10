@@ -10,6 +10,19 @@ from logixlab.runtime import Engine
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/AOIBitLab.L5X'
 
 
+def bind_scalar_array_element(root, formal, index):
+    definition = root.find('.//AddOnInstructionDefinition')
+    definition.find(f"./Parameters/Parameter[@Name='{formal}']").set('Dimensions', '0')
+    for rung_text in definition.findall('./Routines/Routine/RLLContent/Rung/Text'):
+        rung_text.text = rung_text.text.replace(f'{formal}[{index}]', formal)
+
+    actual_a = 'SourceView' if formal == 'Source' else formal + 'A'
+    actual_b = formal + 'B'
+    for rung_text in root.findall('./Controller/Programs/Program/Routines/Routine/RLLContent/Rung/Text'):
+        rung_text.text = (rung_text.text.replace(f',{actual_a},', f',{actual_a}[1],')
+                                       .replace(f',{actual_b},', f',{actual_b}[1],'))
+
+
 class AOIBitDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
@@ -124,6 +137,20 @@ class AOIBitDiagnosticTests(unittest.TestCase):
         e=self.checked();self.write(e,EnabledA=False);e.memory.values['sourceindexa']=None;before=self.snapshot(e)
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(self.snapshot(e),before)
+
+    def test_scalar_inout_cannot_supply_bit_diagnostic_arrays(self):
+        roles = (
+            ('FBC', 'Source', 'SourceIndex'),
+            ('FBC', 'Reference', 'ReferenceIndex'),
+            ('FBC', 'CompareResults', 'ResultIndex'),
+            ('DDT', 'Learned', 'ReferenceIndex'),
+            ('DDT', 'DetectResults', 'ResultIndex'),
+        )
+        for instruction, formal, index in roles:
+            with self.subTest(instruction=instruction, formal=formal):
+                e = self.engine(lambda root: bind_scalar_array_element(root, formal, index))
+                self.assertTrue(any(f'{instruction}: AOI FBC/DDT require selected elements' in blocker
+                                    for blocker in e.blockers), e.blockers)
 
     def test_aoi_whole_array_and_multidimensional_starts_stay_unqualified(self):
         def whole(root):

@@ -2,7 +2,9 @@
 
 The bounded v35 ControlLogix 5580 ladder profile supports alias chains and
 indirect DINT starts for FBC/DDT. RLL AOI bodies can use exact one-dimensional
-InOut arrays and represented saved local arrays, with selected element starts.
+InOut arrays and represented saved local arrays. Each source, reference and
+result operand must select an element within its AOI binding. Preflight rejects
+scalar InOut operands even when the caller binds them to elements of arrays.
 [Bit offsets, modes, list wrapping and CONTROL transitions](file-bit-compare.md)
 remain unchanged. ST/FBD forms and broader AOI shapes remain unqualified.
 

@@ -1158,9 +1158,10 @@ was omitted.
 DTR and [ladder sequencers](docs/sequencer-operations.md) support grouped DINT
 radix immediates in their source and mask operands.
 [FBC/DDT references and AOIs](docs/bit-diagnostic-references.md) add alias/indirect
-starts, disjoint windows within one array and stable per-call result windows. Choose
-**AOI bit diagnostics lab** to compare independent result lists and local/external
-learning.
+starts, disjoint windows within one array and stable per-call result windows.
+AOI source, reference and result operands select elements within their own
+array bindings. Choose **AOI bit diagnostics lab** to compare independent
+result lists and local/external learning.
 
 [File bit diagnostics](docs/file-bit-compare.md) add FBC/DDT array comparisons,
 recoverable input and result overruns, invalid result status, and result writes
