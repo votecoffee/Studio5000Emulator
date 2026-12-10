@@ -15,6 +15,7 @@ FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDIN
 FIELD_FORMATS = {**FORMATS, 'TIME32': 'i', 'TIME': 'q', 'LTIME': 'q', 'DT': 'Q', 'LDT': 'Q'}
 SIZES={name:struct.calcsize('<'+fmt) for name,fmt in FIELD_FORMATS.items()}
 FIELD_SIZES = {**SIZES, 'BOOL': 1}  # A packed group occupies one byte.
+BIT_HOST_TYPES = ('SINT', 'INT', 'DINT')
 MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
@@ -25,7 +26,7 @@ class RecordLayout(NamedTuple):
     size: int
     alignment: int
     padded: bool
-    zero_prefix: int = 0
+    zero_offsets: tuple[int, ...] = ()
 
 
 class PackedBoolByte(NamedTuple):
@@ -184,7 +185,7 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         fields = {flag: (3, PackedBoolBit(7 - index)) for index, flag in enumerate(flags)}
         fields[first] = 4, 'DINT'
         fields[second] = 8, 'DINT'
-        return RecordLayout(fields, 12, 4, False, zero_prefix=3)
+        return RecordLayout(fields, 12, 4, False, zero_offsets=(0, 1, 2))
     if record_type == 'STRING':
         end = 4 + project.string_capacity(dtype)
         size = end + (-end % 4)
@@ -216,6 +217,7 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
     member_names = set()
     hosts = {}
     bits = set()
+    empty_host_bytes = set()
     for member in members:
         field = member.get('Name', '')
         extent = dimensions(member.get('Dimension', '0'))
@@ -229,22 +231,29 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         target = member.get('Target')
         bit_text = member.get('BitNumber')
         if member_type == 'BIT':
-            if hidden != 'false' or extent or target not in hosts or not re.fullmatch('[0-7]', bit_text or ''):
+            if hidden != 'false' or extent or target not in hosts or not re.fullmatch('[0-9]{1,2}', bit_text or ''):
                 return
             bit = int(bit_text)
-            if (target, bit) in bits:
+            host_offset, host_size = hosts[target]
+            if bit >= host_size * 8 or (target, bit) in bits:
                 return
             bits.add((target, bit))
-            fields[field] = hosts[target], PackedBoolBit(bit)
+            byte_offset = host_offset + bit // 8
+            empty_host_bytes.discard(byte_offset)
+            fields[field] = byte_offset, PackedBoolBit(bit % 8)
             next_bool_bit = 0
             continue
         if target or bit_text:
             return
         if hidden != 'false':
-            if hidden != 'true' or member_type != 'SINT' or extent:
+            if hidden != 'true' or member_type not in BIT_HOST_TYPES or extent:
                 return
-            hosts[field] = offset
-            offset += 1
+            host_size = SIZES[member_type]
+            start = offset + (-offset % host_size)
+            padded |= start != offset
+            hosts[field] = start, host_size
+            offset = start + host_size
+            empty_host_bytes.update(range(start, offset))
             next_bool_bit = 0
             continue
         packed_bool = member_type.upper() == 'BOOL'
@@ -282,7 +291,8 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         if hosts:
             fields = dict(sorted(fields.items(), key=lambda item: item[1][0]))
         size = offset + (-offset % alignment)
-        layout = RecordLayout(fields, size, alignment, padded or size != offset)
+        layout = RecordLayout(fields, size, alignment, padded or size != offset,
+                              zero_offsets=tuple(sorted(empty_host_bytes)))
         layouts[cache_key] = layout
         return layout
 
@@ -389,14 +399,17 @@ def record_slots(value, schema, start, path=(), offset=0):
     if not isinstance(value, dict) or value.keys() != fields.keys():
         raise ModelError('Numeric record storage differs from its declared fields')
 
-    if not start:
-        for index in range(schema.zero_prefix):
-            yield PackedBoolByte((), record_path=path), 'BOOL', offset + index
     names = list(fields)
     first = names.index(start[0]) if start else 0
+    zero_index = bisect_left(schema.zero_offsets, fields[names[first]][0]) if start else 0
+    zero_offsets = iter(schema.zero_offsets[zero_index:])
+    zero_offset = next(zero_offsets, schema.size)
     for index in range(first, len(names)):
         name = names[index]
         member_offset, member = fields[name]
+        while zero_offset < member_offset:
+            yield PackedBoolByte((), record_path=path), 'BOOL', offset + zero_offset
+            zero_offset = next(zero_offsets, schema.size)
         if isinstance(member, PackedBoolBit):
             if index == first or fields[names[index - 1]][0] != member_offset:
                 end = index + 1
@@ -407,6 +420,9 @@ def record_slots(value, schema, start, path=(), offset=0):
             continue
         child_start = start[1:] if index == first else ()
         yield from record_slots(value[name], member, child_start, path + (name,), offset + member_offset)
+    while zero_offset < schema.size:
+        yield PackedBoolByte((), record_path=path), 'BOOL', offset + zero_offset
+        zero_offset = next(zero_offsets, schema.size)
 
 
 def record_window(memory, key, parts, dtype, length, *, root, layout):
@@ -729,7 +745,7 @@ def description(project):
                 temporal_record_fields='Qualified ladder UDT spans carry TIME32, TIME, LTIME, DT and LDT field bytes with exact tick range checks.',
                 mixed_width_udt='Ladder copies span naturally aligned 8-, 16-, 32- and 64-bit numeric fields and whole numeric UDT elements, including documented padding',
                 string_operands='Ladder byte copies include aligned standard and custom string layouts. Whole strings, LEN, DATA and other supported numeric members can start a base-tag span.',
-                packed_bools='Scalar BOOLs, aligned BOOL member arrays and explicit hidden SINT host BIT mappings participate in ladder UDT byte spans with per-bit omissions',
+                packed_bools='Scalar BOOLs, aligned BOOL member arrays and BIT mappings to hidden SINT, INT or DINT hosts participate in ladder UDT byte spans with per-bit omissions',
                 timer_counter_operands='Ladder byte copies span 12-byte TIMER and COUNTER records, including modeled status bits, PRE and ACC. Internal timer history is independent.',
                 control_operands='Ladder byte copies span 12-byte CONTROL records, including EN through FD, LEN and POS.',
                 wide_udt_base_record='Ladder LINT, ULINT and LREAL members in explicit 64-bit-only records use their declared byte images through the base-tag boundary',

@@ -715,6 +715,38 @@ class NumericCopyTests(unittest.TestCase):
         self.assertEqual(memory.read('Dst'),
                          [11, 0, 0, 0, -127, None, 0x34, 0x12, 4, None, None, None, 0x78, 0x56, 0x34, 0x12, 99])
 
+    @classmethod
+    def wide_bit_records(cls, root):
+        cls.hidden_bit_records(root)
+        for name in ('HostPacket', 'HostMirror'):
+            members = root.find(f"Controller/DataTypes/DataType[@Name='{name}']/Members")
+            members.find("Member[@Name='Header']").set('DataType', 'SINT')
+            members.find("Member[@Name='ZZZZZZZZZZStatus']").set('DataType', 'DINT')
+            members.find("Member[@Name='ZZZZZZZZZZAux']").set('DataType', 'INT')
+            members.find("Member[@Name='High']").set('BitNumber', '31')
+            members.find("Member[@Name='AuxActive']").set('BitNumber', '14')
+        for name in ('HostRows', 'HostCopy'):
+            for header in root.findall(f"Controller/Tags/Tag[@Name='{name}']//DataValueMember[@Name='Header']"):
+                header.set('DataType', 'SINT')
+
+    def test_ladder_wide_BIT_hosts_copy_named_bits_across_aligned_bytes(self):
+        payload = [11, 0, 0, 0, -1, 123, 19, -1, 0x34, 0x12, -1, 0x40, 0x78, 0x56, 0x34, 0x12]
+        engine = self.checked(
+            ['CPS(Src[0],HostView,1);', 'CPS(HostView,HostCopy,1);',
+             'COP(HostCopy,Dst[0],16);', 'COP(HostCopy.Count,Dst[16],4);'],
+            source_type='SINT', source=payload, source_dims=(16,),
+            dest_type='SINT', dest=[99] * 21, dest_dims=(21,), mutate=self.wide_bit_records)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('HostRows[0]'))
+        engine.step()
+        record = dict(Header=11, Count=0x1234, High=True, Ready=True, AuxActive=True, Tail=0x12345678)
+        self.assertEqual(memory.read('HostRows[0]'), guard)
+        self.assertEqual(memory.read('HostRows[1]'), record)
+        self.assertEqual(memory.read('HostCopy'), record)
+        self.assertEqual(memory.read('Dst'),
+                         [11, None, None, None, 1, 0, 0, -128, 0x34, 0x12, 0, 0x40,
+                          0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0, 0x40, 99])
+
     def test_ladder_explicit_BIT_hosts_preserve_omissions_and_roll_back_numeric_readback(self):
         engine = self.checked(['CPS(HostRows[0],HostCopy,1);', 'XIC(StartPB)COP(HostCopy.Header,Dst[0],16);'],
                               dest_type='SINT', dest=[99] * 16, dest_dims=(16,), mutate=self.hidden_bit_records)

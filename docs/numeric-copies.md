@@ -297,15 +297,16 @@ rollback rules apply when an incoming numeric field would be only partly known.
 ## Explicit BIT hosts in ladder
 
 Ladder byte spans also support visible BIT members mapped to a preceding
-hidden scalar SINT in an explicit UDT. The host takes one byte at its
-declared position. Each visible member gets the bit specified by
+hidden scalar SINT, INT or DINT in an explicit UDT. The host takes one,
+two or four bytes, aligned to its width. Each visible member gets the bit specified by
 `Target` and `BitNumber`, including when intervening numeric fields or
 other hosts appear before the visible member declaration.
 [Rockwell L5X member attributes](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=75).
 
-For example, visible flags at bits 0 and 7 pack as 0x81 when both are true.
-Writes update the visible flags, readback uses zero for unused bit
-positions, and omitted flags carry through copies between packed records.
+For example, DINT host flags at bits 0 and 31 pack as the little-endian
+bytes `01 00 00 80` when both are true. Writes update the visible flags.
+Readback uses zero for unused host bits and unknown values for alignment
+padding. Omitted flags carry through copies between packed records.
 Partly unknown numeric results use the same rollback rules as other packed
 fields.
 

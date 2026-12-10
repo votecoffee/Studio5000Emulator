@@ -703,6 +703,25 @@ class AggregateFillTests(unittest.TestCase):
         memory.write('HostRows[1].Ready', False)
         self.assertIs(memory.read('HostRows[2].Ready'), True)
 
+    def test_whole_packed_fill_maps_bits_above_the_first_byte_of_hidden_hosts(self):
+        from test_numeric_copy import NumericCopyTests, tag
+
+        def fixture(root):
+            NumericCopyTests.wide_bit_records(root)
+            tag(root.find('Controller/Tags'), 'FillImage', 'SINT', [99] * 17, dims=(17,))
+
+        engine = self.checked(['FLL(16#C040_0001,HostView,1);', 'COP(HostView,FillImage[0],17);'], fixture)
+        memory = engine.memory
+        guard = copy.deepcopy(memory.read('HostRows[0]'))
+        engine.step()
+        signed_pattern = 0xc0400001 - (1 << 32)
+        self.assertEqual(memory.read('HostView'),
+                         dict(Header=1, Count=1, High=True, Ready=True, AuxActive=True,
+                              Tail=signed_pattern))
+        self.assertEqual(memory.read('HostRows[0]'), guard)
+        self.assertEqual(memory.read('FillImage'),
+                         [1, None, None, None, 1, 0, 0, -128, 1, 0, 0, 64, 1, 0, 64, -64, 99])
+
     def test_whole_packed_pattern_uses_offsets_for_scalar_flags_and_nested_flag_arrays(self):
         from test_numeric_copy import NumericCopyTests
 

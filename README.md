@@ -1339,7 +1339,7 @@ Ladder copies can also start at LEN, a DATA element or another numeric
 member in the same layout.
 [Packed scalar BOOL fields](docs/numeric-copies.md#packed-scalar-bool-fields-in-ladder)
 and [BOOL member arrays](docs/numeric-copies.md#packed-bool-member-arrays-in-ladder),
-along with [explicit BIT host mappings](docs/numeric-copies.md#explicit-bit-hosts-in-ladder),
+along with [BIT mappings to hidden SINT, INT or DINT hosts](docs/numeric-copies.md#explicit-bit-hosts-in-ladder),
 can participate in byte copies of supported UDTs. When overlapping spans
 cover matching complete packed fields, a forward copy can initialize
 successive records from the first record.
