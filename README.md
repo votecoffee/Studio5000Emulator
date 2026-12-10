@@ -294,7 +294,8 @@ required scalar Inputs in ladder and Structured Text.
 give AOI logic read-only access to referenced caller data.
 [Nullable AOI InOut parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
 accept a matching tag or literal `0`. Ladder `XRP` and `XRN` guard accesses based
-on whether the caller supplied a reference.
+on whether the caller supplied a reference. An unguarded `MOV` or `CLR` can
+reach a [Type 4 Code 95 fault handler](docs/controller-handlers.md#recover-a-null-aoi-inout-access).
 [One-dimensional InOut arrays](docs/aoi-constants.md#one-dimensional-inout-arrays)
 can bind larger same-type arrays and read their actual length with SIZE.
 [Scalar string InOut bindings](docs/size-truncate.md#direct-string-capacity)

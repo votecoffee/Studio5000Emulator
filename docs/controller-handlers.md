@@ -429,6 +429,22 @@ Type 4 Code 20 as described above. Native controller behavior remains unverified
 
 [Rockwell prescan fault reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/access-remote-i-o/clearing-a-major-fault-during-prescan.html)
 
+### Recover a null AOI InOut access
+
+In the v35 ControlLogix 5580 model, a reached `MOV` source or destination
+or a `CLR` destination bound to a null InOut can reach the Program fault
+routine as Type 4 Code 95 during AOI Logic or EnableInFalse. The
+[Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
+through the existing fallback. A flat DINT MajorFaultRecord stores
+`6225924` (`16#005F_0004`) in word 2.
+
+A clear resumes after the outermost AOI call with its incoming rung power.
+The interrupted call skips its Output copies and retains completed local
+and InOut writes. The fault detail identifies the routine, instruction and
+operand. An uncleared fault rolls back the scan. Recovery in this profile
+covers `MOV` and `CLR` during normal scans. Native execution remains
+unverified. [Rockwell general instructions reference, p. 155](https://hiteksol.com/wp-content/uploads/2024/09/Compact-Logix-Programming-Manual.pdf#page=155)
+
 ### Recover negative timing values
 
 In the v35 ControlLogix 5580 model, a negative DINT PRE or ACC raises

@@ -36,6 +36,15 @@ class ModelError(Exception):
     pass
 
 
+class NullInOutReferenceError(ModelError):
+    """A reached data operand refers to an absent AOI InOut."""
+
+    code = 95
+
+    def __init__(self, operand):
+        super().__init__(f'Type 4 Code {self.code}: Null AOI InOut reference: {operand}')
+
+
 class UnknownValueError(ModelError):
     """The project export omitted a required initial value."""
 
@@ -1271,7 +1280,7 @@ class Memory:
             if binding is None:
                 binding = self.null_validation_bindings.get(scope, {}).get(name_key)
                 if binding is None:
-                    raise ModelError(f'Null AOI InOut reference: {ref}')
+                    raise NullInOutReferenceError(ref)
             target,owner=binding
             return self.resolve(target+self.bound_suffix(ref[m.end():],scope),owner,seen)
         key = f"Program:{scope}.{name}".lower()

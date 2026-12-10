@@ -17,7 +17,7 @@ from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
 from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
 from .model import (
-    ARITIES, PRIMITIVE_ARRAY_TYPES, ArrayBoundsError, Branch, Memory, ModelError, Op,
+    ARITIES, PRIMITIVE_ARRAY_TYPES, ArrayBoundsError, Branch, Memory, ModelError, NullInOutReferenceError, Op,
     SubscriptOverflowBoundsError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError,
     operations, unknown_shape,
 )
@@ -97,6 +97,8 @@ def _ladder_value_fault_code(opcode, error):
         return 21
     if isinstance(error, NegativeTimerValueError) and opcode in ('TON', 'TOF', 'RTO'):
         return 34
+    if isinstance(error, NullInOutReferenceError) and opcode in ('MOV', 'CLR'):
+        return error.code
     return None
 
 
@@ -1337,7 +1339,7 @@ class Engine:
                     result=self._op(node,incoming,scope,depth,event=event)
                     power=False if force_false else result
                 except (ArrayBoundsError, control_operations.NegativeFileCursorError,
-                        NegativeTimerValueError, AddOnBodyFault) as error:
+                        NegativeTimerValueError, NullInOutReferenceError, AddOnBodyFault) as error:
                     routine = self._executing_routine
                     operand_fault = (isinstance(error, CallOperandBoundsError) and error.call is node
                                      and node.name in self.project.aois)
@@ -1351,7 +1353,8 @@ class Engine:
                         if not self.addons.prescanning:
                             value_code = _ladder_value_fault_code(node.name, error)
                             if value_code is not None:
-                                raise AddOnBodyFault(value_code, f'{routine.key}, {error}') from error
+                                detail = f'{node.name}: {error}' if isinstance(error, NullInOutReferenceError) else str(error)
+                                raise AddOnBodyFault(value_code, f'{routine.key}, {detail}') from error
                     code = self._recover_ladder_fault(node, scope, error)
                     if code is None:
                         raise

@@ -146,6 +146,21 @@ def nested_aoi_array_fault_fixture(root, *, clear=True, bad_call_operand=False,
     set_fault_instruction(root,f'LabWrapper(NestedScale,{raw},SpeedCommand,LabIndex,LabValues)')
 
 
+def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Optional[0],Scaled)'):
+    nested_aoi_array_fault_fixture(root, clear=clear, work=work, fault_code=95)
+    definitions = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
+    for definition in definitions:
+        ET.SubElement(definition.find('Parameters'), 'Parameter', Name='Optional',
+                      TagType='Base', DataType='DINT', Dimensions='2', Usage='InOut',
+                      Required='true', Visible='true', CanBeNull='true')
+    wrapper = next(definition for definition in definitions if definition.get('Name') == 'LabWrapper')
+    logic = wrapper.find('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
+    logic.text = logic.text.replace('Index,Samples)', 'Index,Samples,Optional)')
+    if false_logic:
+        set_aoi_false_routine(wrapper, 'MOV(7,Result)CLR(Optional[0])MOV(100,Result);')
+    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,0)')
+
+
 def minor_subscript_status_fixture(root, *, reporting=True, nested=False):
     controller = root.find('Controller')
     if reporting is not None:
@@ -2628,6 +2643,56 @@ class ProgramFaultTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values,before)
         self.assertEqual(engine.scan_count,0)
+        self.assertIsNone(engine.last_cleared_program_fault)
+
+    def test_code_95_from_nested_aoi_move_resumes_after_outer_call(self):
+        for work in ('MOV(Optional[0],Scaled)', 'MOV(40,Optional[0])'):
+            with self.subTest(work=work):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, work=work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('SpeedCommand', 50)
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code']), (4, 95))
+                self.assertEqual(fault['instruction'], 'LABWRAPPER')
+                self.assertIn('AOI:LabScale/Logic, MOV:', fault['detail'])
+                self.assertEqual(fault['handler'], {'routine': 'MainProgram/RecoverMove', 'status': 'cleared'})
+                self.assertEqual(memory.read('CapturedFault'), (95 << 16) | 4)
+                self.assertEqual(memory.read('SpeedCommand'), 51)
+                self.assertEqual(memory.read('SpeedSetpoint'), 91)
+                self.assertEqual(memory.read('NestedScale.Result'), 7.0)
+                self.assertEqual(memory.read('NestedScale.Core.Result'), 73.0)
+                self.assertEqual(memory.read('LabValues'), [88, 13])
+                event = next(e for row in engine.trace for e in row['events'] if e.get('recovered_fault'))
+                self.assertTrue(event['out'])
+                self.assertEqual(event['recovered_fault'], {'type': 4, 'code': 95})
+
+    def test_code_95_from_false_aoi_clear_keeps_false_rung_power(self):
+        engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, false_logic=True))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SpeedCommand', 50)
+        engine.step()
+        fault = engine.last_cleared_program_fault
+        self.assertEqual((fault['type'], fault['code']), (4, 95))
+        self.assertIn('AOI:LabWrapper/EnableInFalse, CLR:', fault['detail'])
+        self.assertEqual(engine.memory.read('SpeedCommand'), 50)
+        self.assertEqual(engine.memory.read('NestedScale.Result'), 7.0)
+        self.assertFalse(engine.memory.read('NestedScale.EnableOut'))
+        event = next(e for row in engine.trace for e in row['events'] if e.get('recovered_fault'))
+        self.assertFalse(event['out'])
+
+    def test_uncleared_code_95_rolls_back_body_and_handler_changes(self):
+        engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(root, clear=False))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StartPB', True)
+        before = copy.deepcopy((engine.memory.values, engine.memory.frames))
+        with self.assertRaisesRegex(ModelError, 'Program fault 4/95.*completed without clearing'):
+            engine.step()
+        self.assertEqual((engine.memory.values, engine.memory.frames), before)
+        self.assertEqual(engine.scan_count, 0)
         self.assertIsNone(engine.last_cleared_program_fault)
 
     def test_unhandled_nested_aoi_fault_rolls_back_local_and_reference_writes(self):

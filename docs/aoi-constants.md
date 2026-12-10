@@ -201,11 +201,12 @@ whose value is zero still satisfies `XRP`. For example,
 caller supplies an array reference. A nested AOI can receive the bare
 reference through its own nullable InOut.
 
-Reaching an unguarded null data access raises a simulation error and rolls
-back the scan. An instruction that resolves its data during prescan or on a
-false rung can still encounter the absent reference. Native fault codes,
-native prescan parity and reference guards in other languages remain
-unverified. See the [Logix Designer parameter editor reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/add-on-instructions/edit-an-add-on-instruction/add-on-instruction-definition-editor---parameters.html).
+A reached null data access raises Type 4 Code 95. Ladder `MOV` and `CLR`
+in AOI Logic or EnableInFalse support [handler recovery](controller-handlers.md#recover-a-null-aoi-inout-access).
+An uncleared fault rolls back the scan. Instructions that resolve their data
+during prescan or on a false rung can still encounter an absent reference.
+Native prescan behavior and reference guards in other languages remain
+unverified. [Logix Designer parameter editor reference](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/add-on-instructions/edit-an-add-on-instruction/add-on-instruction-definition-editor---parameters.html)
 
 ## Grouped DINT inputs
 
