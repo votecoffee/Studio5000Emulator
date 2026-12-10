@@ -26,6 +26,7 @@ from .function_blocks import FunctionBlocks,description as fbd_description
 from .addons import AddOns, OmittedPrescanAddress
 from .calls import CallOperandBoundsError, Calls, BreakLoop, MAX_NESTING
 from .structured import Structured
+from .sequential_charts import SequentialCharts, description as sfc_description
 from . import __version__
 
 
@@ -174,6 +175,7 @@ class Engine:
         self.calls = Calls(self)
         self.structured = Structured(self)
         self.function_blocks = FunctionBlocks(self)
+        self.sequential_charts = SequentialCharts(self)
         self._program_timings = {}
         self._timing_advance = None
         self._task_measurements = None
@@ -516,6 +518,9 @@ class Engine:
             if r.kind=='FBD' and r.diagram:
                 try:self.function_blocks.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))
+            if r.kind=='SFC' and r.diagram:
+                try:self.sequential_charts.validate(r,r.program)
+                except ModelError as e:self.blockers.append(r.key+': '+str(e))
             if r.kind=='ST':
                 try:self.structured.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))
@@ -810,6 +815,7 @@ class Engine:
 
     def _prescan_routine(self,routine,scope,depth):
         if routine.kind=='FBD':self.function_blocks.prescan(routine,scope);return
+        if routine.kind=='SFC':self.sequential_charts.prescan(routine,scope);return
         if routine.kind=='ST':self.structured.prescan(routine,scope,depth);return
         for rung in routine.rungs:
             for op in operations(rung['nodes']):
@@ -1300,6 +1306,7 @@ class Engine:
         memory.rung_negative = memory.rung_zero = memory.rung_overflow = False
         try:
             if routine.kind=='FBD':self.function_blocks.execute(routine,scope,context);return
+            if routine.kind=='SFC':self.sequential_charts.execute(routine,scope,depth,context);return
             if routine.kind=='ST':self.structured.execute(routine,scope,depth,context);return
             pc=0;enabled=True;plan=self._mcr_plans.get(routine.key.lower(),{})
             model_math_flags = bit_logic.available(self.project)
@@ -1666,6 +1673,7 @@ class Engine:
                 'size_truncate':size_truncate.description(self.project),
                 'numeric_comparisons':comparisons.description(self.project),
                 'function_blocks':fbd_description(),
+                'sequential_function_charts':sfc_description(),
                 'data_transition':data_transition.description(),
                 'file_bit_compare':file_bit_compare.description(),
                 'st_timers':st_timers.description(),
@@ -1727,7 +1735,7 @@ class Engine:
                            "RLL/ST AOIs support required scalar Input/Output and exact-type InOut bindings; optional parameters use instance members",
                            "Hidden saved AOI locals stay unknown until written; definition defaults are never substituted for saved values",
                            "RLL FAL supports matching exact wide integers and bounded binary64 expressions; FSC shares the bounded wide/mixed integer and binary64 CMP profiles. ALL/numeric/idle-source INC retain modeled progress and rollback",
-                           "AOI alias/constant/nullable parameters, JSR/FOR/BRK inside AOIs, general FBD, SFC/Postscan, motion, CIP/network, module I/O and safety execution are unsupported",
+                           "AOI alias/constant/nullable parameters, JSR/FOR/BRK inside AOIs, general FBD, SFC branches and Postscan, motion, CIP/network, module I/O and safety execution are unsupported",
                            "ST supports a bounded typed subset and reached-statement calls; FOR bounds/step must remain unchanged by its body; dynamic counter references are blocked",
                            "ST [:=] clears during prescan; ordinary assignments retain imported values until executed; native runtime equivalence is unverified",
                            "COP/CPS byte regions use the v35 5580 model. Ladder includes whole numeric UDTs and STRING operands; logical record copies require matching types",

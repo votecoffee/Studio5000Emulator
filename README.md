@@ -30,13 +30,14 @@ Scan rollback and change history track isolated scalar writes and record
 replacements without copying their entire containing tag, including records
 whose members were written earlier in the same scan.
 
-**Development focus: full ladder support, then Structured Text, then FBD, then SFC.**
-Complete and qualify ladder and ST before adding new FBD/SFC features. Full
-emulation remains ahead of further Studio 5000 connectivity work.
-The current model is partial: 112 built-in RLL instruction entries, a bounded ST
-subset, supported AOIs/UDTs, explicit custom strings and a limited FBD signal
-graph. General FBD, SFC, motion, cyclic module I/O and EDS-driven device models
-remain unfinished.
+**Development focus: core execution across ladder, Structured Text, FBD and SFC.**
+Prioritize the major language gaps and mixed-language projects before finer
+implementation details. Full emulation remains ahead of further Studio 5000
+connectivity work.
+The current model has 112 built-in ladder instruction entries, a bounded
+Structured Text subset, single-sheet FBD signal graphs, and sequential SFC
+execution. **PLC language lab** runs all four languages in one scheduled
+program. [Run the mixed-language example](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),
 [222-entry predefined type inventory](docs/predefined-data-types.md) and
@@ -1747,12 +1748,14 @@ conventions.
 
 ## Roadmap
 
-1. Complete and qualify ladder instruction families, operand/type forms, task and
-   scan lifecycle, faults/status, arrays/strings/UDTs and ordinary AOIs. Common forms come first.
-2. Complete Structured Text on the same runtime, including expressions, control
-   flow, calls, AOI lifecycle and equivalent type/fault behavior.
-3. After both language gates pass, expand FBD; complete its gate before SFC.
-   Preserve the existing bounded graph support while this work is deferred.
+1. Establish runnable core coverage for ladder, Structured Text, FBD and SFC.
+   Exercise each language in a normal scheduled Program and in mixed-language
+   projects.
+2. Fill the largest remaining language gaps, including common ladder and ST
+   instruction forms, FBD multi-sheet/feedback execution, and SFC branching
+   and actions.
+3. Qualify detailed operand, status, fault and lifecycle behavior against
+   explicit fixtures and reference evidence.
 4. Build generic cyclic I/O and device models, including EDS mappings, POINT I/O
    and FANUC handshakes; then virtual drive/motion execution.
 5. Qualify mixed-feature projects with explicit conformance evidence.

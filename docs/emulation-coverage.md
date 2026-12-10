@@ -1,9 +1,9 @@
 # Emulation coverage and remaining work
 
-Coverage as of app `26.1119.172950` includes bounded RLL and Structured Text
-execution and a limited FBD signal graph.
-Development prioritizes **full ladder support, then ST, then FBD, then SFC**.
-New FBD/SFC features wait for ladder and ST coverage and qualification gates.
+Core execution includes bounded RLL and Structured Text, single-sheet FBD
+signals and sequential SFC charts.
+Development prioritizes **runnable core coverage across ladder, ST, FBD and SFC**.
+Language breadth and mixed-language execution come before detailed edge cases.
 Studio 5000 compatibility expansion follows the emulation foundations.
 
 This inventory separates parsing/storage, execution, protocol access and native
@@ -237,10 +237,10 @@ numerical/status/fault/lifecycle parity remain open.
   now execute sixty-three blocks over typed acyclic wires with enable/status/rollback. Complete multiple
   sheets, connectors, feedback, native execution order, retained state, sample
   periods, other FBD instructions/functions/AOIs and native transfer/edit support.
-- [ ] **L04 — SFC execution:** active steps and transitions, selection/parallel
-  branches, action execution/qualifiers, step timers, stored actions, stop/reset,
-  restart/pause, first/last scans, Postscan, forces and cross-language calls.
-  Add visual state monitoring after semantic tests exist.
+- [ ] **L04 — SFC execution:** [Sequential charts](sequential-function-charts.md)
+  execute steps, Boolean transitions, non-stored actions and Stop. Complete
+  selection and parallel branches, stored and timed actions, pause/reset,
+  additional scan modes, forces and general cross-language calls.
 - [ ] **A01 — AOI parameters:** additional compatible Input/Output aggregates,
   arrays/strings, visible-host bit overlays, other built-in record aliases, null
   InOut arguments, additional optional parameters and cross-call aliasing rules.

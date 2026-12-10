@@ -1,8 +1,8 @@
 # Roadmap
 
-Language order: **ladder → Structured Text → FBD → SFC**. Complete and qualify
-ladder and ST before new FBD/SFC feature work. Existing partial language
-implementations remain available; their presence does not complete these gates.
+Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
+Fill missing execution paths and validate mixed-language projects before
+expanding detailed operands, edge cases and native conformance.
 
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
 can transfer matching unsigned integers, finite LREAL values, and time or
@@ -1895,8 +1895,8 @@ finite float32 labels, lists/ranges, first-match execution and Text Lab examples
 
 ## Current priority: emulation first
 
-As of 2026-11-02, prioritize complete ladder, then ST, then FBD, then SFC.
-Defer new FBD/SFC features until ladder and ST coverage and qualification pass.
+As of 2026-12-10, build the core execution model in all four PLC languages.
+Prioritize missing language features and representative mixed-language scans.
 Build the runtime toward complete, explicitly qualified Logix
 emulation before expanding Studio 5000 connectivity. Keep accepted connection,
 transfer and bounded edit profiles working. Do not use transfer acceptance as
@@ -2015,8 +2015,8 @@ scan modes, faults/status and AOI parameters/lifecycle; then complete ST
 expressions, constructs and calls on the same typed memory and clock. Each gate
 requires a published form-by-form coverage matrix and positive, negative,
 conditional-scan and fault checks. Keep native equivalence claims evidence-bound.
-After both gates pass, complete FBD graphs and stateful instructions; then SFC
-steps/actions/transitions. New FBD/SFC features are deferred until those gates pass.
+Develop FBD graph execution and SFC steps, transitions, actions and branches
+alongside ladder and ST. Use the gates as completion criteria for each language.
 
 Acceptance: mixed-language calls, nested instances, Prescan/EnableInFalse/
 Postscan, feedback and parallel-chart behavior; deterministic traces and

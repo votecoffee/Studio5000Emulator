@@ -363,6 +363,7 @@ class Routine:
     lines: list = field(default_factory=list)
     statements: list = field(default_factory=list)
     diagram: dict = field(default_factory=dict)
+    sfc_actions: dict = field(default_factory=dict)
 
     @property
     def key(self): return f"{self.program}/{self.name}"
@@ -574,6 +575,11 @@ class Project:
             raise ModelError("Import a complete Controller L5X export")
         c = root.find("Controller")
         if c is None: raise ModelError("Controller element is missing")
+        self.sfc_settings = {
+            'execution': c.get('SFCExecutionControl', 'CurrentActive'),
+            'restart': c.get('SFCRestartPosition', 'MostRecent'),
+            'last_scan': c.get('SFCLastScan', 'DontScan'),
+        }
         self.motion_catalog = MotionCatalog.from_source(root, c)
         self.alarm_catalog = AlarmCatalog.from_source(root, c)
         self.aoi_catalog = AOICatalog.from_source(root, c)
@@ -776,6 +782,16 @@ class Project:
 
     def _routine(self,r,scope,count=True):
         routine=Routine(scope,r.get('Name',''),r.get('Type','unknown'))
+        if routine.kind=='SFC':
+            if scope.startswith('AOI:'):
+                routine.problems.append('SFC within AOIs remains unsupported')
+                return routine
+            from .sequential_charts import parse
+            try:
+                routine.diagram = parse(r, routine)
+            except ModelError as error:
+                routine.problems.append(str(error))
+            return routine
         if routine.kind=='FBD':
             if scope.startswith('AOI:'):routine.problems.append('FBD within AOIs remains unsupported');return routine
             from .function_blocks import parse

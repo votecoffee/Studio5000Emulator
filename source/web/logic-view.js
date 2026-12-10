@@ -638,6 +638,32 @@
       }
       canvas.append(picture);
     }
+    function renderSFC() {
+      const graph = current.routine.diagram;
+      if (!graph?.order?.length) return;
+      const chart = html('ol', 'lv-sfc');
+      chart.setAttribute('aria-label', 'Sequential function chart');
+      for (const id of graph.order) {
+        const node = graph.nodes[id];
+        const item = html('li', 'lv-sfc-node lv-sfc-' + node.kind.toLowerCase());
+        item.dataset.sfcId = id;
+        const heading = html('div', 'lv-sfc-heading');
+        heading.append(html('strong', '', node.operand || node.kind),
+                       html('span', 'lv-sfc-status', ''));
+        item.append(heading);
+        if (node.condition) item.append(html('code', 'lv-sfc-condition', node.condition));
+        for (const action of node.actions || []) {
+          item.append(html('div', 'lv-sfc-action', action.operand));
+          if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
+        }
+        chart.append(item);
+      }
+      const end = graph.order.at(-1), loop = graph.links[end];
+      if (loop !== undefined) {
+        chart.lastElementChild.append(html('p', 'lv-sfc-loop', 'Return to ' + graph.nodes[loop].operand));
+      }
+      canvas.append(chart);
+    }
     function rebuild() {
       endDrag();
       indicateResize(null);
@@ -647,10 +673,19 @@
       if (current.routine.kind === 'RLL') renderLadder();
       else if (current.routine.kind === 'ST') renderST();
       else if (current.routine.kind === 'FBD') renderFBD();
+      else if (current.routine.kind === 'SFC') renderSFC();
       if (!canvas.children.length) canvas.append(html('p', 'lv-empty', current.routine.problems.join('\n') || 'This routine has no displayable logic.'));
       canvas.scrollLeft = scroll.left;canvas.scrollTop = scroll.top;update();
     }
     function update() {
+      if (current.routine.kind === 'SFC') {
+        for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
+          const active = element.dataset.sfcId === current.routine.sfc_active;
+          element.classList.toggle('lv-sfc-active', active);
+          element.querySelector('.lv-sfc-status').textContent = active ?
+            (element.classList.contains('lv-sfc-stop') ? 'Stopped' : 'Active') : '';
+        }
+      }
       lastTraces = new Map();
       for (const item of current.state.trace || []) if (!current.draft && item.routine === current.routine.key && (!current.context || item.context === current.context)) {
         lastTraces.set(item.rung_index ?? String(item.number), item);
