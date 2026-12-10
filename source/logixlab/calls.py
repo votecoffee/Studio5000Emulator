@@ -132,11 +132,16 @@ class Calls:
 
     def signature(self,routine):
         if routine.key.lower() in self.signatures:return self.signatures[routine.key.lower()]
-        ops=[op for rung in routine.rungs for op in operations(rung['nodes'])]
+        if routine.kind=='FBD':
+            ops=[Op(node['kind'],node['parameters']) for node in routine.diagram.get('nodes',[])
+                 if node['kind'] in ('SBR','RET')]
+        else:
+            ops=[op for rung in routine.rungs for op in operations(rung['nodes'])]
         headers=[op for op in ops if op.name=='SBR'];returns=[op for op in ops if op.name=='RET']
         if len(headers)>1:raise ModelError(routine.key+': only one SBR is permitted')
         first=routine.statements[0].op if routine.kind=='ST' and routine.statements and routine.statements[0].kind=='call' else None
-        if headers and ((routine.kind=='ST' and first is not headers[0]) or (routine.kind!='ST' and (not routine.rungs or not routine.rungs[0]['nodes'] or routine.rungs[0]['nodes'][0] is not headers[0]))):
+        if headers and routine.kind!='FBD' and ((routine.kind=='ST' and first is not headers[0])
+                or (routine.kind!='ST' and (not routine.rungs or not routine.rungs[0]['nodes'] or routine.rungs[0]['nodes'][0] is not headers[0]))):
             raise ModelError(routine.key+': SBR must be the first unbranched instruction')
         main=self.engine.project.programs[routine.program]['main']
         if routine.name.lower()==main.lower() and returns:raise ModelError(routine.key+': RET in a main routine is invalid')

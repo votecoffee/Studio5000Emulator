@@ -30,6 +30,12 @@
           <Tag Name="Product" TagType="Base" DataType="DINT">
             <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
           </Tag>
+          <Tag Name="DiagramInput" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="DiagramOutput" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
         </Tags>
         <Routines>
           <Routine Name="MainRoutine" Type="FBD">
@@ -46,9 +52,22 @@
             <STContent>
               <Line Number="0"><![CDATA[SBR(Sample, Factor);]]></Line>
               <Line Number="1"><![CDATA[Product := Sample * Factor;]]></Line>
-              <Line Number="2"><![CDATA[JSR(CountCalls,0);]]></Line>
-              <Line Number="3"><![CDATA[RET(Product);]]></Line>
+              <Line Number="2"><![CDATA[JSR(PublishValue,1,Product,Product);]]></Line>
+              <Line Number="3"><![CDATA[JSR(CountCalls,0);]]></Line>
+              <Line Number="4"><![CDATA[RET(Product);]]></Line>
             </STContent>
+          </Routine>
+          <Routine Name="PublishValue" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Receive the computed value and return the diagram output</Description>
+                <IRef ID="11" X="24" Y="120" Operand="DiagramInput" />
+                <ORef ID="12" X="300" Y="120" Operand="DiagramOutput" />
+                <SBR ID="20" X="24" Y="24" In="DiagramInput" />
+                <RET ID="1" X="300" Y="220" Ret="DiagramOutput" />
+                <Wire FromID="11" FromParam="In" ToID="12" ToParam="Out" />
+              </Sheet>
+            </FBDContent>
           </Routine>
           <Routine Name="CountCalls" Type="RLL">
             <RLLContent>

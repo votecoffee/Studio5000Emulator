@@ -794,12 +794,12 @@ class Project:
             return routine
         if routine.kind=='FBD':
             if scope.startswith('AOI:'):routine.problems.append('FBD within AOIs remains unsupported');return routine
-            from .function_blocks import parse
+            from .function_blocks import INSTRUCTION_KINDS,parse
             try:
                 routine.diagram=parse(r)
                 if count:
                     for node in routine.diagram['nodes']:
-                        if node['kind'] in ('Block','JSR'):self.instruction_counts[node['type']]+=1
+                        if node['kind'] in INSTRUCTION_KINDS:self.instruction_counts[node['type']]+=1
             except ModelError as error:routine.problems.append(str(error))
             return routine
         if routine.kind=='ST':

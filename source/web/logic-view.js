@@ -645,7 +645,7 @@
         const connector = node.kind === 'ICon' || node.kind === 'OCon';
         const group = svg('g', {class: 'lv-fbd-node' + (connector ? ' lv-fbd-connector' : ''), transform: `translate(${p.x},${p.y})`});
         group.append(svg('rect', {class: 'lv-fbd-box', width: p.width, height: p.height}), svg('text', {x: 10, y: 20, class: 'lv-block-opcode'}, node.type || node.kind),
-          svg('text', {x: 10, y: 40, class: 'lv-param-reference'}, short(node.name ?? node.operand, 28)));
+          svg('text', {x: 10, y: 40, class: 'lv-param-reference'}, short(node.name ?? node.operand ?? '', 28)));
         for (const [direction, pins] of [['in', p.incoming], ['out', p.outgoing]]) pins.forEach((pin, i) => {
           const x = direction === 'in' ? 0 : p.width, y = 60 + i * 23;
           group.append(svg('circle', {class: 'lv-fbd-pin', cx: x, cy: y, r: 3}), svg('text', {class: 'lv-fbd-pin-name', x: x + (direction === 'in' ? 9 : -9), y: y - 5, 'text-anchor': direction === 'in' ? 'start' : 'end'}, short(pin, 18)));
@@ -655,13 +655,16 @@
           group.append(svg('title', {}, `${node.kind === 'ICon' ? 'Receives' : 'Sends'} ${node.name}`));
           continue;
         }
-        if (node.kind === 'JSR') {
-          bind(group, id, `JSR ${node.operand}. Select call details.`);
+        if (['JSR', 'SBR', 'RET'].includes(node.kind)) {
+          const name = node.kind === 'JSR' ? 'JSR ' + node.operand : node.kind;
+          bind(group, id, name + '. Select transfer details.');
+          const inputs = node.kind === 'SBR' ? node.parameters : node.inputs || [];
+          const returns = node.kind === 'RET' ? node.parameters : node.returns || [];
           const fields = [
-            ...node.inputs.map((ref, index) => ({label: 'Input ' + (index + 1), ref})),
-            ...node.returns.map((ref, index) => ({label: 'Return ' + (index + 1), ref})),
+            ...inputs.map((ref, index) => ({label: 'Input ' + (index + 1), ref})),
+            ...returns.map((ref, index) => ({label: 'Return ' + (index + 1), ref})),
           ];
-          doc.instructions.set(id, {group, node: {...node, opcode: 'JSR', operands: [node.operand]}, fields, monitors: []});
+          doc.instructions.set(id, {group, node: {...node, opcode: node.kind, operands: [node.operand]}, fields, monitors: []});
           continue;
         }
         const value = svg('text', {x: p.width - 9, y: 20, class: 'lv-param-value'});group.append(value);

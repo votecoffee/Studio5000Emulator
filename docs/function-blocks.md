@@ -12,7 +12,8 @@ graph semantics remain unfinished.
 
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
 supports `IRef`, `ORef`, `Block`, `Wire`, `FeedbackWire`, and named `ICon` and `OCon` connectors.
-An FBD `JSR` can call another routine in the same Program.
+An FBD `JSR` can call another routine in the same Program. FBD subroutines
+receive parameters with `SBR` and return them with `RET`.
 SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
 SCL uses `SCALE`; HLL/SNEG/SSUM reuse `HL_LIMIT`, `SELECTABLE_NEGATE` and
 `SELECTED_SUMMER`. Their numerical/status calculations are shared with the
@@ -119,18 +120,27 @@ if the advance fails. [Rockwell FBD programming manual](https://literature.rockw
 ## Subroutine lab
 
 Choose **Examples → FBD subroutine lab**. The diagram calls `ComputeScale` in
-Structured Text with two DINT inputs. The subroutine also calls ladder logic
-to record the completed call. One step returns 21 in `ScaledValue` and increments
+Structured Text with two DINT inputs. That routine sends the product through the
+`PublishValue` FBD subroutine and calls ladder logic to count the completed call.
+One step returns 21 in `ScaledValue` and increments
 `CompletedCalls`. Set `ExecuteCall` false to skip the call and retain both values.
 
 L5X `JSR` elements name the target in `Routine` and list space-separated tag
 operands or supported literals in `In` and writable return destinations in
 `Ret`. They share the existing JSR contract for parameter validation and
-copying. Ladder and Structured Text targets may declare parameters through
-`SBR` and `RET`. FBD and SFC targets currently take no parameters. The optional
+copying. Ladder, Structured Text and FBD targets can receive and return
+parameters. SFC targets currently take no parameters. The optional
 `EnableIn` wire must carry BOOL and defaults true when unwired. Calls share the
 existing reachability, recursion, nesting and rollback checks. Prescan covers
 reachable targets without performing the call or transferring parameters.
+
+One FBD `SBR` receives its values before the diagram samples its input and
+feedback references. One `RET` returns values after the output references are
+published. Both execute at these boundaries regardless of sheet placement or
+drawing ID. Transfer operands are tag references with static indices, or
+supported literals where readable. The unwired boundary form uses `In` for
+`SBR` and `Ret` for `RET`. The importer also accepts the reversed attribute
+names listed in the Import/Export manual when only one list is populated.
 [Rockwell JSR, SBR and RET reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
 
 ## Selector lab
@@ -231,7 +241,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, FBD SBR/RET and AOIs, decorations beyond descriptions, packed
+other blocks/functions, wired FBD transfer nodes and AOIs, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 

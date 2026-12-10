@@ -10,12 +10,15 @@ MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
 CONNECTORS=('ICon','OCon')
+TRANSFERS=('SBR','RET')
+INSTRUCTION_KINDS=('Block','JSR',*TRANSFERS)
 WIRE_ATTRS={'FromID','FromParam','ToID','ToParam'}
 ATTRS={
     'IRef':{'ID','X','Y','Operand','HideDesc'},'ORef':{'ID','X','Y','Operand','HideDesc'},
     'ICon':{'ID','X','Y','Name'},'OCon':{'ID','X','Y','Name'},
     'Block':{'ID','X','Y','Type','Operand','VisiblePins','HideDesc'},
     'JSR':{'ID','X','Y','Routine','In','Ret'},
+    **dict.fromkeys(TRANSFERS,{'ID','X','Y','Routine','In','Ret'}),
     'Wire':WIRE_ATTRS,'FeedbackWire':WIRE_ATTRS}
 
 
@@ -36,8 +39,8 @@ def parse(element):
     if not 0<len(content)<=MAX_SHEETS or any(sheet.tag!='Sheet' for sheet in content):
         raise ModelError('FBD requires Sheet elements within the routine sheet limit')
     sheets=[];node_count=wire_count=0
-    for element in content:
-        sheet=parse_sheet(element)
+    for worksheet in content:
+        sheet=parse_sheet(worksheet)
         sheets.append(sheet)
         node_count+=len(sheet['nodes']);wire_count+=len(sheet['wires'])
         if node_count>MAX_NODES or wire_count>MAX_WIRES:
@@ -61,6 +64,15 @@ def parse(element):
             wire['target']=ids[wire['target']]
         wires.extend(sheet['wires'])
     graph=dict(number=sheets[0]['number'])
+    transfers={}
+    for ident,node in nodes.items():
+        kind=node['kind']
+        if kind not in TRANSFERS:continue
+        if kind in transfers:raise ModelError('Only one FBD '+kind+' is permitted per routine')
+        if node.get('routine') and node['routine'].casefold()!=element.get('Name','').casefold():
+            raise ModelError('FBD '+kind+' Routine must name its containing routine')
+        transfers[kind]=ident
+    if transfers:graph['transfers']=transfers
     if len(sheets)>1 or any(node['kind'] in CONNECTORS for node in nodes.values()):
         graph['sheets']=sheets
         nodes,wires=resolve_connectors(nodes,wires)
@@ -95,6 +107,12 @@ def parse_sheet(sheet):
             routine=child.get('Routine','').strip()
             if not re.fullmatch(r'[A-Za-z_]\w*',routine):raise ModelError('Invalid FBD JSR routine name')
             node.update(type='JSR',operand=routine,inputs=child.get('In','').split(),returns=child.get('Ret','').split())
+        elif kind in TRANSFERS:
+            inputs=child.get('In','').split()
+            returns=child.get('Ret','').split()
+            if inputs and returns:raise ModelError('Ambiguous FBD '+kind+' parameter attributes')
+            node.update(type=kind,parameters=inputs or returns)
+            if child.get('Routine','').strip():node['routine']=child.get('Routine').strip()
         else:
             operand=child.get('Operand','').strip()
             if not operand:raise ModelError('FBD operand is required')
@@ -113,6 +131,8 @@ def parse_sheet(sheet):
     for wire in wires:
         source,target=nodes.get(wire['source']),nodes.get(wire['target'])
         if source is None or target is None:raise ModelError('FBD wire references a missing element on its sheet')
+        if source['kind'] in TRANSFERS or target['kind'] in TRANSFERS:
+            raise ModelError('FBD SBR and RET are routine boundaries and do not accept wires in this profile')
         if source['kind'] in ('ORef','OCon','JSR') or target['kind'] in ('IRef','ICon'):
             raise ModelError('Invalid FBD wire direction')
         if wire.get('feedback') and (source['kind'] not in ('Block','ICon') or target['kind']!='Block'):
@@ -188,7 +208,7 @@ def resolve_connectors(nodes,wires):
 
 
 def execution_order(nodes,wires):
-    dependencies={ident:set() for ident in nodes}
+    dependencies={ident:set() for ident,node in nodes.items() if node['kind'] not in TRANSFERS}
     flow={}
     for wire in wires:
         source,target=wire['source'],wire['target']
@@ -200,7 +220,7 @@ def execution_order(nodes,wires):
                 raise ModelError('FBD wires in the same direction between two blocks must use consistent feedback')
         if not feedback:dependencies[target].add(source)
     # Stable ID tie ordering is a software policy, not a native execution-order claim.
-    followers={ident:[] for ident in nodes};degree={ident:len(deps) for ident,deps in dependencies.items()}
+    followers={ident:[] for ident in dependencies};degree={ident:len(deps) for ident,deps in dependencies.items()}
     for ident,deps in dependencies.items():
         for source in deps:followers[source].append(ident)
     ready=[i for i,n in degree.items() if not n];heapq.heapify(ready);order=[]
@@ -209,7 +229,7 @@ def execution_order(nodes,wires):
         for target in followers[ident]:
             degree[target]-=1
             if not degree[target]:heapq.heappush(ready,target)
-    if len(order)!=len(nodes):raise ModelError('Cyclic FBD wires require feedback to break the dependency cycle')
+    if len(order)!=len(dependencies):raise ModelError('Cyclic FBD wires require feedback to break the dependency cycle')
     return order
 
 
@@ -230,7 +250,11 @@ class FunctionBlocks:
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[]
         for node in graph['nodes']:
-            kind=node['kind'];ref=node['operand']
+            kind=node['kind']
+            if kind in TRANSFERS:
+                self.engine.calls.validate_operands(Op(kind,node['parameters']),scope,kind='FBD')
+                continue
+            ref=node['operand']
             if kind=='Block':
                 fbd_blocks.validate(self.engine,node['type'],ref,scope)
                 value=self.engine.calls.operand(ref,scope,writable=True)
@@ -275,6 +299,12 @@ class FunctionBlocks:
 
     def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
+        transfers=graph.get('transfers',{})
+        if 'SBR' in transfers:
+            node=nodes[transfers['SBR']]
+            self.charge()
+            self.engine.calls.receive(Op('SBR',node['parameters']),scope)
+            self.visit(routine,node,context,True)
         inputs={ident:[] for ident in nodes};prior={}
         for wire in graph['wires']:
             inputs[wire['target']].append(wire)
@@ -317,19 +347,27 @@ class FunctionBlocks:
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
                 pending.append((node['operand'],value))
                 continue
-            self.engine.trace.append(dict(routine=routine.key,context=context,number=str(ident),language='FBD',
-                power=enabled,events=[],detail=node['type'],task=self.engine._executing_task,release_ms=self.engine.time_ms))
+            self.visit(routine,node,context,enabled)
         for ref,value in pending:self.memory.write(ref,value,scope)
+        if 'RET' in transfers:
+            node=nodes[transfers['RET']]
+            self.charge()
+            self.engine.calls.returned(Op('RET',node['parameters']),scope)
+            self.visit(routine,node,context,True)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
+
+    def visit(self,routine,node,context,enabled):
+        self.engine.trace.append(dict(routine=routine.key,context=context,number=str(node['id']),language='FBD',
+            power=enabled,events=[],detail=node['type'],task=self.engine._executing_task,release_ms=self.engine.time_ms))
 
 
 def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
-                calls='FBD JSR with optional BOOL EnableIn uses same-program typed routine transfers and the shared call limit',
+                calls='Typed same-program JSR, optional BOOL EnableIn, FBD SBR before source sampling and RET after output references are written',
                 references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records; no ORef/input/record overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
-                           'Other blocks/functions, FBD SBR/RET/AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])
+                           'Other blocks/functions, wired FBD SBR/RET and AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])

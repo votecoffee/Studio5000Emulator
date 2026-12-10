@@ -1,4 +1,4 @@
-"""FBD JSR admission, cross-language calls and reached parameter transfers."""
+"""FBD JSR/SBR/RET admission and reached cross-language parameter transfers."""
 import copy
 import tempfile
 import unittest
@@ -37,14 +37,20 @@ class FunctionBlockCallTests(unittest.TestCase):
             with self.subTest(routine=routine):
                 engine = self.engine(routine=routine)
                 self.assertEqual(engine.blockers, [])
-                self.assertEqual(engine.project.instruction_counts['JSR'], 2)
+                self.assertEqual(engine.project.instruction_counts['JSR'], 3)
                 self.assertIn('mainprogram/computescale', engine.active)
                 self.assertIn('mainprogram/countcalls', engine.active)
+                self.assertIn('mainprogram/publishvalue', engine.active)
                 self.assertEqual(engine.memory.read('CompletedCalls'), 0)
+                self.assertEqual(engine.memory.read('Program:MainProgram.DiagramOutput'), 0)
                 engine.step()
                 self.assertEqual(engine.memory.read('ScaledValue'), 21)
                 self.assertEqual(engine.memory.read('CompletedCalls'), 1)
                 self.assertEqual(self.call_trace(engine), [('10', True)])
+                boundaries = [(visit['number'], visit['detail']) for visit in engine.trace
+                              if visit['routine'].lower().endswith('/publishvalue')]
+                self.assertEqual(boundaries, [('20', 'SBR'), ('1', 'RET')])
+                self.assertEqual(engine.memory.read('Program:MainProgram.DiagramOutput'), 21)
                 engine.memory.write('RawValue', 10)
                 engine.memory.write('Gain', -2)
                 engine.step()
@@ -69,6 +75,7 @@ class FunctionBlockCallTests(unittest.TestCase):
             routine = root.find('.//STContent')
             routine[1].text = 'JSR(CountCalls,0);'
             routine[2].text = 'Product := Sample / Factor;'
+            routine[3].text = 'JSR(PublishValue,1,Product,Product);'
         engine = self.engine(edit)
         self.assertEqual(engine.blockers, [])
         engine.memory.write('ExecuteCall', False)
@@ -114,6 +121,70 @@ class FunctionBlockCallTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.read('CompletedCalls'), 1)
 
+    def test_fbd_caller_uses_the_documented_alternate_transfer_attributes(self):
+        def route(root):
+            root.find('.//JSR').attrib.update(Routine='PublishValue', In='RawValue', Ret='ScaledValue')
+            receive = root.find('.//SBR')
+            receive.attrib.update(Routine='PublishValue', Ret=receive.attrib.pop('In'))
+            returned = root.find('.//RET')
+            returned.attrib.update(Routine='PublishValue', In=returned.attrib.pop('Ret'))
+        engine = self.engine(route, routine=MAIN)
+        self.assertEqual(engine.blockers, [])
+        for raw in (7, -16):
+            engine.memory.write('RawValue', raw)
+            engine.step()
+            self.assertEqual(engine.memory.read('ScaledValue'), raw)
+            self.assertEqual(engine.memory.read('Program:MainProgram.DiagramInput'), raw)
+        self.assertEqual(engine.project.instruction_counts['SBR'], 2)
+        self.assertEqual(engine.project.instruction_counts['RET'], 2)
+
+    def test_late_caller_fault_rolls_back_completed_fbd_transfer(self):
+        def route(root):
+            routines = root.find('.//Routines')
+            routines.find('Routine[@Name="MainRoutine"]').set('Name', 'UnusedCaller')
+            caller = E.SubElement(routines, 'Routine', Name='MainRoutine', Type='RLL')
+            content = E.SubElement(caller, 'RLLContent')
+            for number, source in enumerate(('JSR(PublishValue,1,RawValue,ScaledValue);', 'CPT(Gain,1/(Gain-3));')):
+                E.SubElement(E.SubElement(content, 'Rung', Number=str(number), Type='N'), 'Text').text = source
+        engine = self.engine(route)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('ScaledValue'), 0)
+        self.assertEqual(engine.memory.read('Program:MainProgram.DiagramInput'), 0)
+        self.assertEqual(engine.memory.read('Program:MainProgram.DiagramOutput'), 0)
+        self.assertEqual(engine.calls.stack, [])
+        engine.memory.write('Gain', 4)
+        engine.step()
+        self.assertEqual(engine.memory.read('ScaledValue'), 7)
+
+    def test_fbd_transfer_boundary_validation(self):
+        name = 'MainProgram/PublishValue'
+        self.assertIn('requires a JSR caller', ' '.join(self.engine(routine=name).blockers))
+
+        def duplicate(root):
+            sheet = root.find('.//SBR/..')
+            E.SubElement(sheet, 'RET', ID='25', Ret='DiagramOutput')
+
+        def ambiguous(root):
+            root.find('.//SBR').set('Ret', 'DiagramInput')
+
+        def wire_boundary(root):
+            sheet = root.find('.//SBR/..')
+            E.SubElement(sheet, 'Wire', FromID='11', FromParam='In', ToID='1', ToParam='EnableIn')
+
+        def main_ret(root):
+            root.find('.//Program').set('MainRoutineName', 'PublishValue')
+
+        for edit, expected in (
+            (duplicate, 'Only one FBD RET'),
+            (ambiguous, 'Ambiguous FBD SBR'),
+            (wire_boundary, 'routine boundaries'),
+            (main_ret, 'RET in a main routine'),
+        ):
+            with self.subTest(edit=edit.__name__):
+                self.assertIn(expected, ' '.join(self.engine(edit).blockers))
+
     def test_call_target_parameter_pin_and_recursion_errors(self):
         for attribute, value, expected in (
             ('Routine', 'Missing', 'is missing'),
@@ -136,7 +207,7 @@ class FunctionBlockCallTests(unittest.TestCase):
             route = E.SubElement(routines, 'Routine', Name='Route', Type='FBD')
             sheet = E.SubElement(E.SubElement(route, 'FBDContent'), 'Sheet', Number='1')
             E.SubElement(sheet, 'JSR', ID='1', Routine='ComputeScale', In='RawValue Gain', Ret='ScaledValue')
-            root.find('.//STContent')[2].text = 'JSR(Route,0);'
+            root.find('.//STContent')[3].text = 'JSR(Route,0);'
         self.assertIn('Recursive JSR/FOR cycle', ' '.join(self.engine(recursive, routine=MAIN).blockers))
 
 
