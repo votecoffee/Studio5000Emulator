@@ -35,7 +35,7 @@ Dest and EnableOut can drive BOOL ORefs, selector controls, timer controls and
 other qualified BOOL pins. Exact wire types remain required. Whole-advance
 rollback includes comparison flags, earlier/later graph changes, downstream
 selector/timer histories, time, trace and scheduling. Supported detached RLL
-caller replacement preserves that state. The [single-sheet graph rules](function-blocks.md)
+caller replacement preserves that state. The [FBD graph rules](function-blocks.md)
 still apply.
 
 Choose **FBD comparison lab** for `FBDCompareLab.L5X`: 33 roots, nine blocks,

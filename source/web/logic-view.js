@@ -600,6 +600,16 @@
     }
     function renderFBD() {
       const graph = current.routine.diagram;if (!graph?.nodes?.length) return;
+      const sheets = graph.sheets || [graph];
+      for (const sheet of sheets) {
+        if (sheets.length > 1) {
+          const title = 'Sheet ' + sheet.number + (sheet.description ? ' · ' + sheet.description : '');
+          canvas.append(html('h3', 'lv-fbd-sheet-heading', title));
+        }
+        renderFBDSheet(sheet);
+      }
+    }
+    function renderFBDSheet(graph) {
       const placed = new Map(), boxes = [];
       for (const node of [...graph.nodes].sort((a, b) => a.y - b.y || a.x - b.x)) {
         const incoming = [...new Set(graph.wires.filter(w => w.target === node.id).map(w => w.target_pin))];
@@ -615,26 +625,32 @@
       const width = Math.max(760, ...boxes.map(b => b.x + b.width + 40)), height = Math.max(200, ...boxes.map(b => b.y + b.height + 24));
       const picture = svg('svg', {class: 'lv-fbd', viewBox: `0 0 ${width} ${height}`, width: width * zoom, height: height * zoom, 'aria-label': 'Function block diagram'});
       const doc = {instructions: new Map(), svg: picture, width, height, paths: new Map()};documents.push(doc);
+      const signalSources = new Map(graph.nodes.map(node => [node.id, node.signal_source ?? node.id]));
       for (const wire of graph.wires) {
         const a = placed.get(wire.source), b = placed.get(wire.target);if (!a || !b) continue;
         const x = a.x + a.width, y = a.y + 60 + a.outgoing.indexOf(wire.source_pin) * 23, tx = b.x, ty = b.y + 60 + b.incoming.indexOf(wire.target_pin) * 23;
         const path = svg('path', {class: 'lv-fbd-wire', d: `M${x} ${y} H${(x + tx) / 2} V${ty} H${tx}`});
-        path.append(svg('title', {}, `${wire.source}.${wire.source_pin} → ${wire.target}.${wire.target_pin}`));picture.append(path);doc.paths.set(path, wire.source);
+        path.append(svg('title', {}, `${wire.source}.${wire.source_pin} → ${wire.target}.${wire.target_pin}`));picture.append(path);doc.paths.set(path, signalSources.get(wire.source));
       }
       for (const node of graph.nodes) {
         const p = placed.get(node.id), id = current.routine.key + ':fbd:' + node.id;
-        const group = svg('g', {class: 'lv-fbd-node', transform: `translate(${p.x},${p.y})`});
+        const connector = node.kind === 'ICon' || node.kind === 'OCon';
+        const group = svg('g', {class: 'lv-fbd-node' + (connector ? ' lv-fbd-connector' : ''), transform: `translate(${p.x},${p.y})`});
         group.append(svg('rect', {class: 'lv-fbd-box', width: p.width, height: p.height}), svg('text', {x: 10, y: 20, class: 'lv-block-opcode'}, node.type || node.kind),
-          svg('text', {x: 10, y: 40, class: 'lv-param-reference'}, short(node.operand, 28)));
+          svg('text', {x: 10, y: 40, class: 'lv-param-reference'}, short(node.name ?? node.operand, 28)));
         for (const [direction, pins] of [['in', p.incoming], ['out', p.outgoing]]) pins.forEach((pin, i) => {
           const x = direction === 'in' ? 0 : p.width, y = 60 + i * 23;
           group.append(svg('circle', {class: 'lv-fbd-pin', cx: x, cy: y, r: 3}), svg('text', {class: 'lv-fbd-pin-name', x: x + (direction === 'in' ? 9 : -9), y: y - 5, 'text-anchor': direction === 'in' ? 'start' : 'end'}, short(pin, 18)));
         });
+        picture.append(group);
+        if (connector) {
+          group.append(svg('title', {}, `${node.kind === 'ICon' ? 'Receives' : 'Sends'} ${node.name}`));
+          continue;
+        }
         const value = svg('text', {x: p.width - 9, y: 20, class: 'lv-param-value'});group.append(value);
         bind(group, id, `${node.type || node.kind} ${node.operand}. Select details.`);
         const members = current.state.tags.filter(row => row.name.toLowerCase().startsWith((node.operand + '.').toLowerCase())).slice(0, 40);
         doc.instructions.set(id, {group, node: {...node, opcode: node.type || node.kind}, fields: members.length ? members.map(row => ({label: row.name.slice(node.operand.length + 1), ref: row.name})) : [{label: 'Operand', ref: node.operand}], monitors: [{el: value, ref: node.operand}]});
-        picture.append(group);
       }
       canvas.append(picture);
     }

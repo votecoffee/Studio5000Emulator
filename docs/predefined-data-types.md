@@ -40,7 +40,7 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Derivative model, partial | 1 | [ST/FBD DERV](fbd-process-signals.md), timed rate of change, bypass and history |
 | Curve/delay models, partial | 2 | [ST FGEN/DEDT](st-curves-delay.md), piecewise curves, sample delay queues, resizing and health recovery |
 | PI software model, partial | 1 | [ST PI](st-pi-regulation.md), linear/shaped gains, integral holds/limits, initialization and history |
-| FBD selector models, partial | 2 | [SEL/MUX](function-blocks.md), typed single-sheet graphs, enables and retained output |
+| FBD selector models, partial | 2 | [SEL/MUX](function-blocks.md), typed multi-sheet graphs, enables and retained output |
 | FBD Boolean models, partial | 4 | [BAND/BOR/BNOT/BXOR](fbd-boolean.md), strict BOOL records and graph execution |
 | FBD math models, bounded | 2 | [Basic](fbd-arithmetic.md) and [advanced math](fbd-advanced-math.md), 19 finite REAL forms over the same two logical records |
 | FBD comparison models, bounded | 2 | [EQU/NEQ/GRT/GEQ/LES/LEQ/LIM](fbd-comparisons.md), finite REAL operands and BOOL results |

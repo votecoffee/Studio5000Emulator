@@ -46,7 +46,7 @@ Clock, DInput and Clear drive flip-flops; SetInput/ResetInput drive both latches
 BlockEnable gates blocks, ExecuteGraph skips the call, and FaultDivisor zero
 demonstrates a late fault. Restore it to 1 to retry without a duplicate toggle.
 
-The [single-sheet graph rules](function-blocks.md) still apply. Boolean names are
+The [FBD graph rules](function-blocks.md) still apply. Boolean names are
 enabled as FBD **Block** forms only; tagless FBD Function and ST/RLL forms remain
 blocked. Integer bitwise instructions are separate. Native initialization,
 postscan, disabled behavior, packed layouts and complete fault/status parity

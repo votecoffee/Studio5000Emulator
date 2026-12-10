@@ -34,7 +34,7 @@ Other graph blocks retain their existing prescan behavior. Graph wires, all
 destinations, enables, earlier block changes, later RLL errors, time and task
 scheduling participate in the existing transaction. Periodic/Event/harness calls
 and supported detached RLL caller replacement use the same stateless math model.
-The [single-sheet graph rules](function-blocks.md) still apply.
+The [FBD graph rules](function-blocks.md) still apply.
 
 Choose **FBD arithmetic lab** for `FBDMathLab.L5X`: 23 roots, six blocks, 19 nodes
 and 23 wires. It calculates `(A+B-Offset)*Gain/Divisor`, then NEG and ABS. Initial

@@ -62,7 +62,7 @@ controls expose health, selection/control requests, override, bypass and timing.
 BlockEnable gates both; ExecuteGraph skips their routine. FaultDivisor zero
 demonstrates a late fault; restore it to 1 to retry with current inputs.
 
-The [single-sheet graph restrictions](function-blocks.md) still apply. Logical
+The [FBD graph restrictions](function-blocks.md) still apply. Logical
 schemas, language forms and pins were checked against installed v35 help 14821.htm
 and 19659.htm. Native initialization, simultaneous requests, health/override/reset/
 median ordering, timing transitions, precision, packed layouts and full status/

@@ -1,4 +1,4 @@
-"""Bounded single-sheet acyclic FBD execution with explicit typed wires."""
+"""Bounded acyclic FBD execution with typed wires and named sheet connectors."""
 import heapq
 import re
 from . import fbd_blocks
@@ -8,8 +8,11 @@ from .model import ModelError,coerce,literal
 SCALARS=('BOOL','DINT','REAL')
 MAX_NODES=512
 MAX_WIRES=4096
+MAX_SHEETS=512
+CONNECTORS=('ICon','OCon')
 ATTRS={
     'IRef':{'ID','X','Y','Operand','HideDesc'},'ORef':{'ID','X','Y','Operand','HideDesc'},
+    'ICon':{'ID','X','Y','Name'},'OCon':{'ID','X','Y','Name'},
     'Block':{'ID','X','Y','Type','Operand','VisiblePins','HideDesc'},
     'Wire':{'FromID','FromParam','ToID','ToParam'}}
 
@@ -28,8 +31,42 @@ def parse(element):
     content=contents[0]
     if set(content.attrib)-{'SheetSize','SheetOrientation'}:
         raise ModelError('FBD content attributes/online edits remain unsupported')
-    if len(content)!=1 or content[0].tag!='Sheet':raise ModelError('FBD currently requires exactly one Sheet')
-    sheet=content[0]
+    if not 0<len(content)<=MAX_SHEETS or any(sheet.tag!='Sheet' for sheet in content):
+        raise ModelError('FBD requires Sheet elements within the routine sheet limit')
+    sheets=[];node_count=wire_count=0
+    for element in content:
+        sheet=parse_sheet(element)
+        sheets.append(sheet)
+        node_count+=len(sheet['nodes']);wire_count+=len(sheet['wires'])
+        if node_count>MAX_NODES or wire_count>MAX_WIRES:
+            raise ModelError('FBD routine node/wire limits exceeded')
+    if len({sheet['number'] for sheet in sheets})!=len(sheets):
+        raise ModelError('Duplicate FBD sheet number')
+    if not node_count:raise ModelError('FBD empty routine')
+    # Drawing IDs are local to their sheet. Preserve IDs where possible for trace consumers.
+    next_id=max(node['id'] for sheet in sheets for node in sheet['nodes'])+1
+    nodes={};wires=[]
+    for sheet in sheets:
+        ids={}
+        for node in sheet['nodes']:
+            original=node['id']
+            ident=next_id if original in nodes else original
+            if ident==next_id:next_id+=1
+            ids[original]=node['id']=ident
+            nodes[ident]=node
+        for wire in sheet['wires']:
+            wire['source']=ids[wire['source']]
+            wire['target']=ids[wire['target']]
+        wires.extend(sheet['wires'])
+    graph=dict(number=sheets[0]['number'])
+    if len(sheets)>1 or any(node['kind'] in CONNECTORS for node in nodes.values()):
+        graph['sheets']=sheets
+        nodes,wires=resolve_connectors(nodes,wires)
+    graph.update(nodes=list(nodes.values()),wires=wires,order=execution_order(nodes,wires))
+    return graph
+
+
+def parse_sheet(sheet):
     if set(sheet.attrib)-{'Number'}:raise ModelError('Unsupported FBD Sheet attribute')
     number=uint(sheet.get('Number'),'sheet number');nodes={};wires=[]
     if len(sheet)>MAX_NODES+MAX_WIRES+1:raise ModelError('FBD sheet size limit exceeded')
@@ -45,9 +82,16 @@ def parse(element):
             continue
         ident=uint(child.get('ID'),'element ID')
         if ident in nodes:raise ModelError('Duplicate FBD element ID')
-        operand=child.get('Operand','').strip()
-        if not operand:raise ModelError('FBD operand is required')
-        node=dict(id=ident,kind=kind,operand=operand,x=uint(child.get('X','0'),'X',10000),y=uint(child.get('Y','0'),'Y',10000))
+        node=dict(id=ident,kind=kind)
+        if kind in CONNECTORS:
+            name=child.get('Name','').strip()
+            if not name:raise ModelError('FBD connector name is required')
+            node['name']=name
+        else:
+            operand=child.get('Operand','').strip()
+            if not operand:raise ModelError('FBD operand is required')
+            node['operand']=operand
+        node.update(x=uint(child.get('X','0'),'X',10000),y=uint(child.get('Y','0'),'Y',10000))
         if kind=='Block':
             name=child.get('Type','')
             if name not in fbd_blocks.TYPES:raise ModelError('Unsupported FBD block '+name)
@@ -56,24 +100,84 @@ def parse(element):
             if any(pin not in schema for pin in child.get('VisiblePins','').split()):
                 raise ModelError('Unknown FBD visible pin')
         nodes[ident]=node
-    if not nodes or len(nodes)>MAX_NODES or len(wires)>MAX_WIRES:raise ModelError('FBD node/wire limits exceeded or empty sheet')
-    incoming={};dependencies={ident:set() for ident in nodes}
+    if len(nodes)>MAX_NODES or len(wires)>MAX_WIRES:raise ModelError('FBD sheet node/wire limits exceeded')
+    incoming=set();outgoing=set()
     for wire in wires:
         source,target=nodes.get(wire['source']),nodes.get(wire['target'])
-        if source is None or target is None:raise ModelError('FBD wire references a missing element')
-        if source['kind']=='ORef' or target['kind']=='IRef':raise ModelError('Invalid FBD wire direction')
-        source_pins=('In',) if source['kind']=='IRef' else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
+        if source is None or target is None:raise ModelError('FBD wire references a missing element on its sheet')
+        if source['kind'] in ('ORef','OCon') or target['kind'] in ('IRef','ICon'):
+            raise ModelError('Invalid FBD wire direction')
+        if source['kind'] in ('IRef','ICon') and not wire['source_pin']:wire['source_pin']='In'
+        if target['kind'] in ('ORef','OCon') and not wire['target_pin']:wire['target_pin']='Out'
+        source_pins=('In',) if source['kind'] in ('IRef','ICon') else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
         if wire['source_pin'] not in source_pins:raise ModelError('Invalid FBD source pin')
-        if target['kind']=='ORef':target_pins=('Out',)
+        if target['kind'] in ('ORef','OCon'):target_pins=('Out',)
         else:
             dtype=fbd_blocks.TYPES[target['type']]
             target_pins=set(fbd_blocks.SCHEMAS[dtype])-set(fbd_blocks.OUTPUTS[dtype])
         if wire['target_pin'] not in target_pins:raise ModelError('Invalid FBD destination pin')
         pin=(wire['target'],wire['target_pin'])
         if pin in incoming:raise ModelError('Multiple FBD wires drive one input')
-        incoming[pin]=wire;dependencies[wire['target']].add(wire['source'])
+        incoming.add(pin);outgoing.add(wire['source'])
     for ident,node in nodes.items():
-        if node['kind']=='ORef' and (ident,'Out') not in incoming:raise ModelError('FBD ORef requires one incoming wire')
+        if node['kind'] in ('ORef','OCon') and (ident,'Out') not in incoming:
+            raise ModelError('FBD '+node['kind']+' requires one incoming wire')
+        if node['kind']=='ICon' and ident not in outgoing:
+            raise ModelError('FBD ICon requires an outgoing wire')
+    result=dict(number=number,nodes=list(nodes.values()),wires=wires)
+    description=sheet.findtext('Description','').strip()
+    if description:result['description']=description
+    return result
+
+
+def resolve_connectors(nodes,wires):
+    drivers={wire['target']:wire for wire in wires if nodes[wire['target']]['kind']=='OCon'}
+    producers={}
+    consumers=set()
+    for ident,node in nodes.items():
+        if node['kind']=='OCon':
+            name=node['name'].casefold()
+            if name in producers:raise ModelError('Duplicate FBD OCon name: '+node['name'])
+            producers[name]=drivers[ident]
+        elif node['kind']=='ICon':
+            consumers.add(node['name'].casefold())
+    if producers.keys()!=consumers:
+        names=', '.join(sorted(producers.keys() ^ consumers))
+        raise ModelError('Unmatched FBD connector names: '+names)
+    resolved={}
+    for name in producers:
+        current=name
+        pending=set()
+        while current not in resolved:
+            if current in pending:raise ModelError('Cyclic FBD connector path: '+current)
+            pending.add(current)
+            wire=producers[current]
+            source=nodes[wire['source']]
+            if source['kind']!='ICon':
+                resolved[current]=(wire['source'],wire['source_pin'])
+                break
+            current=source['name'].casefold()
+        for link in pending:
+            resolved[link]=resolved[current]
+    for node in nodes.values():
+        if node['kind']=='ICon':
+            node['signal_source']=resolved[node['name'].casefold()][0]
+    executable={ident:node for ident,node in nodes.items() if node['kind'] not in CONNECTORS}
+    signal_wires=[]
+    for wire in wires:
+        if nodes[wire['target']]['kind']=='OCon':continue
+        source=nodes[wire['source']]
+        if source['kind']=='ICon':
+            ident,pin=resolved[source['name'].casefold()]
+            wire=dict(wire,source=ident,source_pin=pin)
+        signal_wires.append(wire)
+    return executable,signal_wires
+
+
+def execution_order(nodes,wires):
+    dependencies={ident:set() for ident in nodes}
+    for wire in wires:
+        dependencies[wire['target']].add(wire['source'])
     # Stable ID tie ordering is a software policy, not a native execution-order claim.
     followers={ident:[] for ident in nodes};degree={ident:len(deps) for ident,deps in dependencies.items()}
     for ident,deps in dependencies.items():
@@ -85,7 +189,7 @@ def parse(element):
             degree[target]-=1
             if not degree[target]:heapq.heappush(ready,target)
     if len(order)!=len(nodes):raise ModelError('Cyclic FBD wires/feedback remain unsupported')
-    return dict(number=number,nodes=list(nodes.values()),wires=wires,order=order)
+    return order
 
 
 class FunctionBlocks:
@@ -174,11 +278,11 @@ class FunctionBlocks:
 
 
 def description():
-    return dict(profile='v35-5580-single-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
-                graph='One FBDContent/Sheet; IRef, ORef, Qualified Boolean/math/selector/signal/stateful Block and typed acyclic Wire',
+    return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
+                graph='One FBDContent with ordered sheets; IRef/ORef, named ICon/OCon, supported blocks and typed acyclic wires',
                 ordering='IRefs sampled once; dependency order with numeric-ID ties; ORefs written after all blocks',
                 references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records; no ORef/input/record overlap',
-                limits=dict(nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
+                limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
-                remaining=['Multiple sheets, named connectors, feedback, explicit execution orders and implicit tag dependencies',
+                remaining=['Feedback, explicit execution orders and implicit tag dependencies',
                            'Other blocks/functions, FBD JSR/SBR/RET/AOIs, native transfer/edit integration and complete lifecycle/status/fault parity'])

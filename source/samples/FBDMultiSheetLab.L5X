@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="FBDMultiSheetLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="FBDMultiSheetLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <Tags>
+      <Tag Name="RawValue" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="6.0" /></Data>
+      </Tag>
+      <Tag Name="Offset" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="1.0" /></Data>
+      </Tag>
+      <Tag Name="MirroredValue" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
+      <Tag Name="AdjustedValue" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
+      <Tag Name="Scale" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="Adjust" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="ProcessSignal" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="ProcessSignal" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Use the shared signal</Description>
+                <IRef ID="1" X="24" Y="100" Operand="Offset" />
+                <Block ID="10" X="280" Y="36" Type="ADD" Operand="Adjust" VisiblePins="SourceA SourceB Dest" />
+                <ORef ID="11" X="544" Y="36" Operand="AdjustedValue" />
+                <ORef ID="12" X="544" Y="208" Operand="MirroredValue" />
+                <ICon ID="13" X="24" Y="20" Name="Scaled" />
+                <ICon ID="14" X="24" Y="208" Name="Scaled" />
+                <Wire FromID="13" FromParam="In" ToID="10" ToParam="SourceA" />
+                <Wire FromID="1" FromParam="In" ToID="10" ToParam="SourceB" />
+                <Wire FromID="10" FromParam="Dest" ToID="11" ToParam="Out" />
+                <Wire FromID="14" FromParam="In" ToID="12" ToParam="Out" />
+              </Sheet>
+              <Sheet Number="2">
+                <Description>Scale and publish</Description>
+                <IRef ID="21" X="24" Y="24" Operand="RawValue" />
+                <IRef ID="22" X="24" Y="100" Operand="2.0" />
+                <Block ID="30" X="280" Y="36" Type="MUL" Operand="Scale" VisiblePins="SourceA SourceB Dest" />
+                <OCon ID="31" X="544" Y="36" Name="Scaled" />
+                <Wire FromID="21" FromParam="In" ToID="30" ToParam="SourceA" />
+                <Wire FromID="22" FromParam="In" ToID="30" ToParam="SourceB" />
+                <Wire FromID="30" FromParam="Dest" ToID="31" ToParam="Out" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

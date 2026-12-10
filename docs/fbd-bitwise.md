@@ -40,7 +40,7 @@ result to selectors/timers. Values, enables, outputs, timer/selector history,
 later errors, time, task scheduling and trace use the existing whole-advance
 transaction. Continuous/Periodic/instruction-only Event tasks, routine harnesses
 and supported detached RLL caller replacements use the same models. The
-[single-sheet graph rules](function-blocks.md) still apply.
+[FBD graph rules](function-blocks.md) still apply.
 
 Choose **FBD bitwise lab** for `FBDBitwiseLab.L5X`: 32 roots, eight blocks, 28
 nodes and 37 wires. A 170 and B 204 produce AND 136, OR 238, XOR 102 and NOT -103.

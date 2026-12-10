@@ -218,13 +218,13 @@ class FunctionBlockTests(unittest.TestCase):
         for kind in ('duplicate','missing','badpin','direction','twodrivers','type','unconnected','unknownblock','attributes','nodechild','visible','id','coords','cycle','feedback','connector','function'):
             with self.subTest(kind=kind):self.assertTrue(self.engine(lambda root:cases(root,kind)).blockers)
 
-    def test_missing_protected_multiple_sheet_and_edit_variants_block(self):
-        for kind in ('missing','protected','multisheet','edits','twoorig'):
+    def test_missing_protected_duplicate_sheet_and_edit_variants_block(self):
+        for kind in ('missing','protected','duplicate_sheet','edits','twoorig'):
             def mutate(root):
                 routine=root.find('.//Routine[@Name="SelectSignals"]');content=routine.find('FBDContent')
                 if kind=='missing':routine.remove(content)
                 elif kind=='protected':E.SubElement(routine,'EncryptedContent')
-                elif kind=='multisheet':content.append(copy.deepcopy(content[0]))
+                elif kind=='duplicate_sheet':content.append(copy.deepcopy(content[0]))
                 elif kind=='edits':content.set('OnlineEditType','PendingEdits')
                 else:routine.append(copy.deepcopy(content))
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)

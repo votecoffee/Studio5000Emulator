@@ -59,7 +59,7 @@ seed and hold controls exercise each algorithm. BlockEnable gates both blocks;
 ExecuteGraph skips the routine. FaultDivisor zero demonstrates a late fault;
 restore it to 1 to retry without consuming another total update or integral sample.
 
-The [single-sheet graph rules](function-blocks.md) still apply. Operand schemas,
+The [FBD graph rules](function-blocks.md) still apply. Operand schemas,
 language forms and pins were checked against installed v35 help 14773.htm and
 14789.htm. Native lifecycle, intermediate precision, initialization/limit/hold
 ordering, packed layouts, nonfinite/status/fault parity, Studio import/Verify and

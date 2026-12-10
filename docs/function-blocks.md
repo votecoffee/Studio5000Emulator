@@ -10,13 +10,22 @@ graph semantics remain unfinished.
 
 ## Supported graph
 
-One unprotected `FBDContent` containing one `Sheet` supports `IRef`, `ORef`,
-`Block` and `Wire`. SEL uses a logical `SELECT` record; MUX uses `MULTIPLEXER`.
+One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
+supports `IRef`, `ORef`, `Block`, `Wire`, and named `ICon` and `OCon` connectors.
+SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
 SCL uses `SCALE`; HLL/SNEG/SSUM reuse `HL_LIMIT`, `SELECTABLE_NEGATE` and
 `SELECTED_SUMMER`. Their numerical/status calculations are shared with the
 [existing ST models](st-signals.md), including [scaling](st-scaling.md).
-Drawing IDs must be unique unsigned integers. Coordinates are bounded to 10000;
-admission is limited to 512 nodes and 4096 wires. Descriptions do not affect execution.
+Drawing IDs must be unique unsigned integers on each sheet. The simulator assigns
+distinct trace IDs when drawings on different sheets reuse an ID. Coordinates
+are bounded to 10000. Each routine can have up to 512 sheets, 512 nodes and 4096 wires.
+
+Wires connect elements on the same sheet. One wired `OCon` can drive several
+`ICon` connectors by name within a routine, on the same sheet or across sheets.
+Names match case-insensitively. Signals retain their type across connectors and
+depend on the producer even if its sheet appears later. Duplicate producers,
+unmatched or unwired connectors, and cycles are rejected before execution.
+The viewer shows each sheet with its description and connector names.
 
 References accept static scalar BOOL, DINT and REAL tags/members or typed input
 literals. Program-local tags, aliases and static nested/array members work.
@@ -82,7 +91,15 @@ tasks can execute these graphs. Nodes and wires share the instruction budget.
 Whole-advance rollback includes values, selector history and scheduling state;
 detached replacement of a supported RLL caller retains graph history.
 
-## Lab
+## Multi-sheet lab
+
+Choose **Examples → Multi-sheet FBD lab** to open `FBDMultiSheetLab.L5X`.
+Step once to see `Scale` on Sheet 2 publish `Scaled` to both connectors on
+Sheet 1. The starting `RawValue` of 6 produces `MirroredValue` of 12 and
+`AdjustedValue` of 13. Change `RawValue` or `Offset` and step again to see
+both outputs update.
+
+## Selector lab
 
 `SelectorLab.L5X` contains 14 root tags, a ladder caller and one FBD sheet with ten
 drawing nodes, two blocks and eleven wires. Initially SelectedOutput and
@@ -179,7 +196,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 
 ## Remaining work and references
 
-Multiple sheets, named connectors, feedback wires, explicit execution orders,
+Feedback wires, explicit execution orders,
 other blocks/functions, FBD calls/AOIs, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.

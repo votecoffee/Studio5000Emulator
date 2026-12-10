@@ -47,7 +47,7 @@ initialize again. Whole-advance rollback includes wires, outputs, diagnostic rat
 corrections, clocks and extrema. A supported detached RLL caller replacement
 preserves that state. Native lifecycle/timing/precision/packed-layout and complete
 status/fault parity remain unqualified. General graph restrictions still follow
-the [single-sheet rules](function-blocks.md).
+the [FBD graph rules](function-blocks.md).
 
 Choose **FBD rate/capture lab** for `FBDTrendLab.L5X`: 27 roots, three blocks,
 23 drawing nodes and 25 wires. Signal feeds RLIM, whose Out feeds MAXC and MINC.

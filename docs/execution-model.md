@@ -538,7 +538,7 @@ resets history and whole-advance rollback preserves it on failure.
 
 ## Function block signals
 
-[Single-sheet FBD selector graphs](function-blocks.md) sample IRefs once, execute
+[FBD signal graphs](function-blocks.md) sample IRefs once, execute
 SEL/MUX/SCL/HLL/SNEG/SSUM by wire dependency with numeric-ID ties, and publish
 ORefs after all
 blocks. Distinct backing records and explicit typed wires prevent ambiguous
