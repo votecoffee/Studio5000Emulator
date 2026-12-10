@@ -138,6 +138,7 @@ def description(project):
                 packed_bits='Partial writes require known backing integers to preserve neighboring bits',
                 array_recovery='Whole-project handlers can clear Type 4 Code 20 and skip the faulting instruction or its outer ladder AOI call',
                 pulse_recovery='OSR/OSF restore the original storage value before handling an out-of-bounds output index',
+                null_reference_recovery='In ladder AOI Logic or EnableInFalse, a reached null InOut can recover as Type 4 Code 95. OSR/OSF restore storage before the handler.',
                 minor_status='S:MINOR contacts and coils outside AOI bodies; task-local scan flag for reported DINT subscript overflow',
                 carry_status='S:C contacts, OTE and OTL share the rung flag set by integer ADD/SUB. Each rung starts clear and nested routines keep independent state.',
                 numeric_status='S:N and S:Z contacts, OTE, OTL and OTU share independent rung flags. A modeled stored numeric result replaces both flags after destination conversion.',

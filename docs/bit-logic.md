@@ -39,8 +39,12 @@ Native packed BOOL layout remains unqualified. In a whole-project scan,
 and [OSR and OSF](controller-handlers.md#recover-osr-and-osf-array-faults)
 can recover out-of-bounds array subscripts when a fault handler clears Type 4
 Code 20. OSR and OSF restore storage before a fault handler runs if the
-pulse output subscript is out of bounds. Reached unknowns, unrecovered faults
-and later errors roll back the complete advance, including established BOOLs,
+pulse output subscript is out of bounds. In ladder AOI Logic or EnableInFalse,
+a reached null InOut bit can also recover through a
+[Type 4 Code 95 handler](controller-handlers.md#recover-a-null-aoi-inout-access).
+OSR and OSF restore the original storage before that handler runs if the
+pulse destination is null. Reached unknowns, unrecovered faults and later
+errors roll back the complete advance, including established BOOLs,
 edge storage, task/time state and existing AOI bindings.
 
 Choose **Bit lab**, step once with `LogicInput` false, then toggle it. Inspect

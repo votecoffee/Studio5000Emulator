@@ -97,7 +97,9 @@ def _ladder_value_fault_code(opcode, error):
         return 21
     if isinstance(error, NegativeTimerValueError) and opcode in ('TON', 'TOF', 'RTO'):
         return 34
-    if isinstance(error, NullInOutReferenceError) and opcode in ('MOV', 'CLR'):
+    # These AOI instructions leave no partial writes on a null access.
+    # OSR and OSF roll back their storage write if the pulse address faults.
+    if isinstance(error, NullInOutReferenceError) and (opcode in bit_logic.INSTRUCTIONS or opcode in ('MOV', 'CLR')):
         return error.code
     return None
 
