@@ -7,9 +7,10 @@ INSTRUCTIONS = frozenset(('FIND', 'INSERT', 'DELETE'))
 INTEGERS = frozenset(('SINT', 'INT', 'DINT'))
 STRING_LENGTH_FAULT = 51
 STRING_DESTINATION_FAULT = 52
+STRING_NUMERIC_RANGE_FAULT = 53
 STRING_POSITION_FAULT = 56
-_SOURCE_LENGTH_CONTINUATION_OPS = INSTRUCTIONS | {'MID', 'LOWER', 'UPPER'}
-_SOURCE_LENGTH_FAULT_OPS = _SOURCE_LENGTH_CONTINUATION_OPS | {'CONCAT', 'STOD', 'STOR'}
+_SOURCE_LENGTH_CONTINUATION_OPS = INSTRUCTIONS | {'MID', 'LOWER', 'UPPER', 'STOR'}
+_SOURCE_LENGTH_FAULT_OPS = _SOURCE_LENGTH_CONTINUATION_OPS | {'CONCAT', 'STOD'}
 _OUTPUT_CAPACITY_CODES = dict.fromkeys(
     ('MID', 'DELETE', 'LOWER', 'UPPER', 'DTOS', 'RTOS'), STRING_DESTINATION_FAULT,
 ) | {'CONCAT': STRING_LENGTH_FAULT}
@@ -22,7 +23,7 @@ def fault_code(opcode, error):
     if isinstance(error, StringCapacityError):
         return _OUTPUT_CAPACITY_CODES.get(opcode)
     if isinstance(error, StringNumericRangeError) and opcode in ('STOD', 'STOR'):
-        return 53
+        return STRING_NUMERIC_RANGE_FAULT
     if isinstance(error, StringPositionError) and opcode in INSTRUCTIONS | {'MID'}:
         return STRING_POSITION_FAULT
     return None
@@ -30,7 +31,8 @@ def fault_code(opcode, error):
 
 def continues_after_fault(opcode, code):
     return (code in (STRING_DESTINATION_FAULT, STRING_POSITION_FAULT)
-            or code == STRING_LENGTH_FAULT and opcode in _SOURCE_LENGTH_CONTINUATION_OPS)
+            or code == STRING_LENGTH_FAULT and opcode in _SOURCE_LENGTH_CONTINUATION_OPS
+            or code == STRING_NUMERIC_RANGE_FAULT and opcode == 'STOR')
 
 
 def string_operand(memory, ref, scope, *, destination=False):

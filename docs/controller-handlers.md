@@ -566,7 +566,9 @@ The emulator retains the destination and continues the rung. MID, DELETE,
 LOWER, UPPER, FIND and INSERT use the same continuation when a source LEN
 produces Code 51, retaining the previous result. FIND, INSERT, MID and DELETE
 also record Code 56 for the qualified position and quantity errors and
-continue the rung with the prior result.
+continue the rung with the prior result. STOD and STOR record Codes 51 and 53
+for oversized source LEN and numeric overflow. STOD clears the destination
+and STOR keeps its prior REAL before the rung continues.
 
 If a runtime index starts within a DINT array tag but fewer than 11 elements
 remain, GSV leaves the whole destination intact and records Type 4, Code 7 in
@@ -933,11 +935,10 @@ skips its string or numeric result write and passes incoming rung power to the
 next instruction. A skipped string result keeps its LEN and every DATA byte.
 
 A later valid scan evaluates the current operands. False rungs skip live
-operands. Unknown consumed values, invalid string positions and quantities,
-invalid numeric text and destination capacity errors use scan rollback.
-[Ladder string diagnostics](string-operations.md#ladder-capacity-diagnostics)
-report selected Type 4 Codes 51, 52, 53 and 56. Structured Text calls retain
-their existing rollback behavior.
+operands. [Ladder string diagnostics](string-operations.md#ladder-capacity-diagnostics)
+describe which Type 4 Codes 51, 52, 53 and 56 can continue. Unknown consumed
+values, invalid numeric text and other unhandled errors roll back the scan.
+Structured Text uses transactional rollback for these faults.
 
 [Rockwell ASCII string instructions](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/ascii-string-instructions.html)
 

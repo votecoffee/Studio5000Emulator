@@ -37,8 +37,8 @@ v35 5580 profile; reached calls still require their actual inputs.
 
 In scheduled Standard v35 5580 ladder, LOWER and UPPER validate source LEN and
 report Type 4 Code 52 if the result exceeds destination capacity, even if
-active source bytes are missing from the export. The scan rolls back, retaining
-the previous output. Once the result fits, conversion needs every active byte.
+active source bytes are missing from the export. The rung continues with the
+previous output. Once the result fits, conversion needs every active byte.
 [LOWER reference](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/ascii-conversion-instructions/lower-case-lower.html)
 and [UPPER reference](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/ascii-conversion-instructions/upper-case-upper.html).
 
@@ -60,7 +60,9 @@ boundaries remains unverified.
 
 Empty/no-digit input, malformed decimal/sign runs and exponent notation are
 explicitly unqualified and fail. Their native edge behavior is not guessed.
-Output overflow and nonfinite values also fail.
+In scheduled ladder, STOR records Code 53 for a decimal outside the finite REAL
+range and keeps the previous output. A reached oversized source LEN records
+Code 51 with the same behavior.
 
 RTOS uses a deterministic software formatting policy: finite binary32 values
 are rounded to nine significant decimal digits, with exponents expanded to
@@ -76,9 +78,9 @@ This format is not offered as a complete controller formatting contract.
 
 A cleared Type 4 Code 20 in a ladder string conversion
 [skips its result write](controller-handlers.md#recover-string-operation-and-conversion-array-faults).
-Other conversion errors roll back the whole modeled advance, including earlier
-text/numeric/AOI writes, time and scheduler state. Native fault continuation
-and partial writes remain unverified.
+Unhandled conversion errors roll back the whole modeled advance, including
+earlier text/numeric/AOI writes, time and scheduler state. Native fault
+continuation and partial writes remain unverified.
 
 ## STOD decimal input
 
@@ -87,9 +89,16 @@ first signed decimal run to a SINT, INT or DINT tag. A leading decimal point
 starts a number with a zero whole-number part. For example, `W=-.75/99` gives
 `0`, and `W=-12.75/99` gives `-12`. This follows the non-fractional-part
 rule in installed v35 help 14549 and the published [STOD reference](https://www.rockwellautomation.com/en-cz/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/ascii-conversion-instructions/string-to-dint-stod.html).
-The software writes zero when the input has no numeric run and rolls back the
-advance when the result exceeds the destination's range. In ladder, STOD and
-STOR include Type 4 Code 53 in that error.
+The software writes zero when the input has no numeric run.
+
+In scheduled ladder, including AOIs, a reached oversized source LEN reports
+Type 4 Code 51. Numeric overflow reports Code 53. The simulator applies the
+documented STOD destination clear by storing zero on those faults. STOR keeps
+its prior REAL result. Both continue the rung and record the fault in the
+calling Program. The fault sets `S:MINOR` and preserves the arithmetic flags
+from preceding instructions. Actual destination and flag behavior on a native
+v35 fault remains unverified. Outside scheduled ladder, a reached Code 51 or
+53 uses transactional rollback.
 
 ### Ladder math status
 

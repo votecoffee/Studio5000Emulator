@@ -4,9 +4,9 @@ import math
 import re
 
 from .integer_math import CONTROLLERS
-from .model import ModelError, StringNumericRangeError, coerce, literal
+from .model import ModelError, StringLengthError, StringNumericRangeError, coerce, literal
 from .real_math import round_ratio_to_real
-from .string_operations import INTEGERS, scheduled_ladder_context, string_operand
+from .string_operations import INTEGERS, fault_code, scheduled_ladder_context, string_operand
 
 INSTRUCTIONS = frozenset(('LOWER', 'UPPER', 'STOR', 'RTOS'))
 DECIMAL = re.compile(r'-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)')
@@ -63,17 +63,32 @@ def parse_integer(text, *, complete=True):
     return -value if integral.startswith('-') else value
 
 
+def _integer_destination(memory, ref, scope):
+    key, parts, dtype = memory.check_writable(ref, scope)
+    if dtype not in INTEGERS or isinstance(memory.at(key, parts, mutable=False), (list, dict)):
+        raise ModelError('STOD requires a scalar SINT, INT or DINT destination')
+    return key, parts, dtype
+
+
 def write_integer(engine, source, ref, scope):
     memory = engine.memory
-    text, complete = numeric_text(engine, source, scope)
-    value = parse_integer(text, complete=complete)
-    key, parts, dtype = memory.check_writable(ref, scope)
-    if dtype not in INTEGERS or isinstance(memory.at(key, parts), (list, dict)):
-        raise ModelError('STOD requires a scalar SINT, INT or DINT destination')
     try:
-        value = coerce(value, dtype)
-    except ModelError as error:
-        raise StringNumericRangeError(str(error)) from error
+        text, complete = numeric_text(engine, source, scope)
+        value = parse_integer(text, complete=complete)
+        key, parts, dtype = _integer_destination(memory, ref, scope)
+        try:
+            value = coerce(value, dtype)
+        except ModelError as error:
+            raise StringNumericRangeError(str(error)) from error
+    except (StringLengthError, StringNumericRangeError) as error:
+        if not scheduled_ladder_context(engine, scope, allow_aois=True):
+            raise
+        # STOD clears its destination before conversion. A missing or
+        # out-of-bounds destination must still fault before that write.
+        key, parts, _ = _integer_destination(memory, ref, scope)
+        memory.store(key, parts, 0)
+        engine._record_instruction_minor_fault(fault_code('STOD', error))
+        return
     memory.store(key, parts, value)
     memory.record_math_result(value)
 
@@ -148,7 +163,7 @@ def description():
                 operands='Scalar tags, including aliases, array elements and UDT members; no immediate/expression operands',
                 prescan='No initialization; false rung/skipped ST branch retains destinations',
                 case_capacity_diagnostics='Scheduled ladder LOWER and UPPER preserve the destination and record Code 52 before reading active DATA when valid source LEN exceeds destination capacity',
-                result_range_diagnostics='Ladder STOD and STOR report Type 4 Code 53 for numeric result overflow and roll back the advance',
+                result_range_diagnostics='Scheduled ladder STOD and STOR continue on Codes 51 and 53. STOD clears the integer destination. STOR retains the REAL result.',
                 math_status='Successful STOD and STOR update S:N and S:Z from the stored result and clear S:V in the current ladder rung. S:C is retained.',
                 native_formatting_parity=False, native_math_status=False, native_fault_classification=False,
                 remaining=['Native RTOS precision/trailing-zero/exponent formatting', 'STOR exponent/no-digit/malformed input parity',

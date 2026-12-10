@@ -457,7 +457,9 @@ Standalone comparisons can use partially exported strings when lengths or the fi
 settle the result. MID, DELETE, LOWER, UPPER, DTOS and RTOS also continue
 with Code 52 when a result does not fit, preserving the destination.
 MID, DELETE, LOWER, UPPER, FIND and INSERT likewise preserve their result
-and continue when a source LEN produces Code 51.
+and continue when a source LEN produces Code 51. On Code 51 or 53, scheduled
+ladder STOD clears the integer destination and STOR keeps the prior REAL.
+Both record the minor fault and continue the rung.
 [Aggregate LEDStatus](docs/gsv-configuration.md#simulated-module-ledstatus)
 summarizes a complete simulated module inventory.
 

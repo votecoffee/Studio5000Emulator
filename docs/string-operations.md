@@ -222,8 +222,10 @@ In scheduled ladder, including AOIs, FIND, INSERT, MID and DELETE report
 Code 56 for the position and quantity cases listed above. The simulator
 retains the prior result and rung condition and records the fault in the
 calling Program. Invalid MID immediates can still block preflight.
-Type 4 Code 53 describes a well-formed numeric input outside the destination
-range. Those conversion faults roll back the advance.
+Scheduled ladder [STOD and STOR](string-conversions.md#stod-decimal-input)
+also continue on Code 51 for an oversized input LEN and Code 53 for numeric
+overflow. The emulator clears the STOD destination and keeps the prior STOR
+result.
 Major Fault Handlers are reserved for the separately modeled major faults.
 The code table uses installed Studio 5000 v35 help topics 14548, 14549,
 14561-14564, 14566-14568, 14570 and 14579. Native parity for the modeled CONCAT path remains unverified.

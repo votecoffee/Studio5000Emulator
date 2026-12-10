@@ -117,7 +117,8 @@ class StringConversionTests(unittest.TestCase):
 
     def test_stor_rounds_to_maximum_finite_real_before_overflow_boundary(self):
         boundary = 2**128 - 2**103
-        engine = self.checked(['MOV(77,SpeedCommand);', 'STOR(SourceA,RealDest);'])
+        engine = self.checked(['MOV(77,SpeedCommand);', 'STOR(SourceA,RealDest);',
+                               'XIC(S:MINOR)OTE(RunLatch);'])
         for sign, bits in ((1, 0x7F7FFFFF), (-1, 0xFF7FFFFF)):
             with self.subTest(sign=sign):
                 engine.memory.write('SourceA', str(sign * (boundary - 1)))
@@ -127,10 +128,11 @@ class StringConversionTests(unittest.TestCase):
 
                 engine.memory.write('SourceA', str(sign * boundary))
                 engine.memory.write('SpeedCommand', 123)
-                before = copy.deepcopy((engine.memory.values, engine.time_ms, engine.scan_count))
-                with self.assertRaisesRegex(ModelError, 'STOR: Type 4 Code 53:.*finite REAL'):
-                    engine.step()
-                self.assertEqual((engine.memory.values, engine.time_ms, engine.scan_count), before)
+                engine.step()
+                self.assertEqual(struct.pack('>f', engine.memory.read('RealDest')),
+                                 struct.pack('>I', bits))
+                self.assertEqual(engine.memory.read('SpeedCommand'), 77)
+                self.assertTrue(engine.memory.read('RunLatch'))
 
     def test_successful_string_number_conversions_publish_same_rung_status(self):
         for instruction, dest, values in (
@@ -227,19 +229,25 @@ class StringConversionTests(unittest.TestCase):
 
     def test_confirmed_stod_overflow_and_stor_exponent_fault_with_unknown_suffix(self):
         for instruction, prefix, destination, diagnostic in (
-            ('STOD', '2147483648/', 'Result', 'STOD: Type 4 Code 53:'),
+            ('STOD', '2147483648/', 'Result', None),
             ('STOR', '2e+3/', 'RealDest', 'scientific-notation'),
         ):
             with self.subTest(instruction=instruction):
-                engine = self.checked([f'{instruction}(SourceA,{destination});'])
+                engine = self.checked([f'{instruction}(SourceA,{destination});',
+                                       'XIC(S:MINOR)OTE(RunLatch);'])
                 memory = engine.memory
                 memory.write('SourceA', prefix + '9')
                 key, parts, _ = memory.resolve(f'SourceA.DATA[{len(prefix)}]')
                 memory.store(key, parts, None)
-                before = copy.deepcopy(memory.values)
-                with self.assertRaisesRegex(ModelError, diagnostic):
+                if diagnostic is None:
                     engine.step()
-                self.assertEqual(memory.values, before)
+                    self.assertEqual(memory.read(destination), 0)
+                    self.assertTrue(memory.read('RunLatch'))
+                else:
+                    before = copy.deepcopy(memory.values)
+                    with self.assertRaisesRegex(ModelError, diagnostic):
+                        engine.step()
+                    self.assertEqual(memory.values, before)
 
     def test_stor_establishes_unknown_destination(self):
         e=self.checked(['STOR(SourceA,RealDest);']);e.memory.values['realdest']=None;e.step()
@@ -251,8 +259,8 @@ class StringConversionTests(unittest.TestCase):
             with self.assertRaises(ModelError):e.step()
             self.assertEqual(e.memory.values,before)
 
-    def test_stor_overflow_rolls_back_and_underflow_uses_float32_rounding(self):
-        e=self.checked(['STOR(SourceA,RealDest);']);e.memory.write('SourceA','9'*40);before=copy.deepcopy(e.memory.values)
+    def test_stor_st_overflow_rolls_back_and_underflow_uses_float32_rounding(self):
+        e=self.checked(['STOR(SourceA,RealDest);'], st=True);e.memory.write('SourceA','9'*40);before=copy.deepcopy(e.memory.values)
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(e.memory.values,before)
         e=self.checked(['STOR(SourceA,RealDest);']);e.memory.write('SourceA','0.'+'0'*60+'1');e.step()
@@ -272,7 +280,7 @@ class StringConversionTests(unittest.TestCase):
                     e.step()
                     self.assertEqual(e.memory.read('Result'), expected)
 
-    def test_stod_retains_destination_and_prior_writes_on_range_failure(self):
+    def test_stod_range_failure_clears_the_integer_and_continues_in_ladder(self):
         def narrow(root):
             tag = root.find('./Controller/Tags/Tag[@Name="Result"]')
             tag.set('DataType', 'SINT')
@@ -280,13 +288,21 @@ class StringConversionTests(unittest.TestCase):
 
         for value in ('128.1', '-129.1', '9' * 82):
             with self.subTest(value=value):
-                e = self.checked(['MOV(77,SpeedCommand);', 'STOD(SourceA,Result);'], mutate=narrow)
+                e = self.checked(['MOV(77,SpeedCommand);', 'STOD(SourceA,Result);',
+                                  'XIC(S:MINOR)OTE(RunLatch);'], mutate=narrow)
                 e.memory.write('SourceA', value)
-                before = copy.deepcopy(e.memory.values)
-                with self.assertRaisesRegex(ModelError, 'SINT overflow|signed DINT range'):
-                    e.step()
-                self.assertEqual(e.memory.values, before)
-                self.assertEqual((e.scan_count, e.time_ms), (0, 0))
+                e.step()
+                self.assertEqual(e.memory.read('Result'), 0)
+                self.assertEqual(e.memory.read('SpeedCommand'), 77)
+                self.assertTrue(e.memory.read('RunLatch'))
+                self.assertEqual((e.scan_count, e.time_ms), (1, 10))
+
+        e = self.checked(['SpeedCommand := 77;', 'STOD(SourceA,Result);'], st=True, mutate=narrow)
+        e.memory.write('SourceA', '128.1')
+        before = copy.deepcopy(e.memory.values)
+        with self.assertRaisesRegex(ModelError, 'SINT overflow'):
+            e.step()
+        self.assertEqual(e.memory.values, before)
 
     def test_dtos_real_rounds_binary32_to_signed_dint_in_ladder_and_st(self):
         for st in (False, True):
@@ -353,7 +369,7 @@ class StringConversionTests(unittest.TestCase):
     def test_invalid_source_len_or_active_bytes_fault_and_inactive_tail_is_not_read(self):
         for name in ('LOWER','UPPER','STOR'):
             destination = 'RealDest' if name == 'STOR' else 'Dest'
-            for st, length in ((False, -1), (False, None), (name != 'STOR', 83)):
+            for st, length in ((False, -1), (False, None), (True, 83)):
                 e = self.checked([f'{name}(SourceA,{destination});'], st=st)
                 e.memory.values['sourcea']['LEN'] = length
                 with self.assertRaises(ModelError):e.step()
