@@ -42,8 +42,11 @@ must be valid when the instruction executes.
 A string array and its directly selected elements keep their existing array
 dimensions. For example, SIZE on either `Labels` or `Labels[1]` returns 2 for a
 two-element string array. Use `Labels[1].DATA` to obtain that element's string
-capacity. The v35 examples use explicit DATA operands; native verification of
-the emulator's direct scalar form remains open.
+capacity. In an AOI, SIZE starts at the bound parameter's storage. A scalar
+InOut bound to `Labels[1]` reports the string capacity within the AOI. An array
+InOut reports the actual dimensions of its bound array. The v35 examples
+use explicit DATA operands. Native verification of the emulator's direct
+scalar form remains open.
 
 The documented dimension operand is an immediate 0, 1 or 2. Ladder and ST can
 express it as a grouped unsuffixed binary, octal or hexadecimal DINT word,

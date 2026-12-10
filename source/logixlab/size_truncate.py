@@ -22,7 +22,12 @@ def shape(memory, ref, scope):
     key, parts, dtype = memory.resolve(ref, scope)
     if key is None or any(isinstance(part, tuple) for part in parts):
         raise ModelError('SIZE source must address an array or scalar string')
-    value = memory.values[key]
+    bound_root = []
+    if scope in memory.frames:
+        formal = ref.split('.', 1)[0].split('[', 1)[0]
+        _, bound_root, _ = memory.resolve(formal, scope)
+    value = memory.at(key, bound_root, mutable=False)
+    parts = parts[len(bound_root):]
     array = None
     for index, part in enumerate(parts):
         # A scalar member of an array element is not itself an array operand.
@@ -124,7 +129,7 @@ def handle(engine, op, scope, *, execute=False):
 def description(project):
     return dict(available=project.version == '35' and project.processor.upper() in CONTROLLERS,
                 profile='v35-5580-SIZE-TRN', size_languages=['RLL', 'ST'], trn_languages=['RLL'],
-                size='Whole arrays or selected elements, closest logical member array, or capacity of scalar strings; no leaf-value reads',
+                size='Whole arrays or selected elements, closest logical member array, or scalar string capacity within the resolved AOI binding. No leaf-value reads.',
                 size_result_conversion='SIZE stores the low bits of its DINT count in SINT/INT destinations and preserves the existing math status.',
                 size_destinations=sorted(NARROW), trn_source='REAL/LREAL tag, bounded DINT/finite REAL immediate or finite floating L/l LREAL immediate',
                 trn_destinations=sorted(TRN_DESTINATIONS), truncation='Preserve tagged REAL float32 or LREAL binary64 source precision; truncate toward zero before destination conversion',

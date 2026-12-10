@@ -1303,6 +1303,36 @@ class AddOnTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('TotalA'),4)
         self.assertEqual(engine.memory.read('SharedA'),[10,20,30,40])
 
+    def scalar_string_size_fixture(self):
+        shared = self.definition().find('Parameters/Parameter[@Name="Shared"]')
+        shared.set('DataType', 'STRING_32')
+        tags = self.root.find('Controller/Tags')
+        tag = E.SubElement(tags, 'Tag', Name='TextSlots', TagType='Base', DataType='STRING_32', Dimensions='2')
+        data = E.SubElement(tag, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='STRING_32', Dimensions='2')
+        for index in range(2):
+            E.SubElement(E.SubElement(array, 'Element', Index=f'[{index}]'), 'Structure', DataType='STRING_32')
+        E.SubElement(tags, 'Tag', Name='TextView', TagType='Alias', AliasFor='TextSlots[1]')
+        self.body()[0].find('Text').text = 'SIZE(Shared,0,Total)SIZE(Shared.DATA[0],0,Count);'
+
+    def test_size_of_a_scalar_string_inout_stays_inside_the_binding(self):
+        self.scalar_string_size_fixture()
+        engine = self.engine(['LabAccumulator(AccumulatorA,StepA,TotalA,TextView);',
+                              'SIZE(TextSlots[1],0,TotalB);'])
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('TotalA'), 32)
+        self.assertEqual(engine.memory.read('AccumulatorA.Count'), 32)
+        self.assertEqual(engine.memory.read('TotalB'), 2)
+        self.assertIsNone(engine.memory.read('TextSlots[1]')['LEN'])
+
+    def test_size_rejects_a_scalar_numeric_inout_bound_to_an_array_element(self):
+        self.set_dint_array('SharedA', (10, 20, 30, 40))
+        self.body()[0].find('Text').text = 'SIZE(Shared,0,Total);'
+        engine = self.engine(['XIC(EnableA)LabAccumulator(AccumulatorA,StepA,TotalA,SharedA[1]);'])
+        self.assertTrue(any('SIZE source must address an array or scalar string' in blocker
+                            for blocker in engine.blockers), engine.blockers)
+
     def test_inout_extension_rejects_shorter_arrays_other_ranks_and_older_profiles(self):
         parameter,_ = self.larger_inout_array()
         rung = ['LabAccumulator(AccumulatorA,StepA,TotalA,SharedA);']
