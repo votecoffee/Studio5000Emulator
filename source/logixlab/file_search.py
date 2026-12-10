@@ -5,12 +5,12 @@ from . import control_operations as controls
 from . import file_incremental as incremental
 from . import string_operations
 from .integer_math import CONTROLLERS
-from .model import ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError
+from .model import ArrayBoundsError, ModelError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError
 
 INSTRUCTIONS = frozenset(('FSC',))
 
 
-def validate(engine, op, scope, *, check_saved=True):
+def validate(engine, op, scope, *, runtime=False):
     memory = engine.memory
     if engine.project.version != '35' or engine.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FSC requires the v35 ControlLogix 5580 software profile')
@@ -25,14 +25,18 @@ def validate(engine, op, scope, *, check_saved=True):
         memory.structural = True
         controls.control(memory, op.args[0], scope, mutable=False)
         expression.validate(memory, scope)
+    except NullInOutReferenceError:
+        # During a call, defer nullable data to the iteration that consumes it.
+        if not runtime:
+            raise
     finally:memory.structural = previous
-    if count == 'INC' and check_saved:
+    if count == 'INC' and not runtime:
         incremental.preflight(engine, op.args[0], scope)
     return count, expression
 
 
 def execute(engine, op, power, scope):
-    count, expression = validate(engine, op, scope, check_saved=False)
+    count, expression = validate(engine, op, scope, runtime=True)
     memory = engine.memory
     key, parts, dtype = memory.check_writable(op.args[0], scope)
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
@@ -50,7 +54,7 @@ def execute(engine, op, power, scope):
             control_id = key, tuple(parts)
             return incremental.execute(engine, op.name, power, obj, control_id, update_control, compare)
         return _execute(engine, power, obj, count, compare, update_control)
-    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError):
+    except (ArrayBoundsError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError):
         update_control(previous)
         raise
 

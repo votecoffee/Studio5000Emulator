@@ -184,6 +184,15 @@ def switch_aoi_nullable_queue_fixture(root, work, value=33):
     switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype='DINT', actual='LabDest')
 
 
+def switch_aoi_nullable_file_fixture(root, work):
+    from logixlab.control_operations import default
+
+    switch_aoi_nullable_queue_fixture(root, work)
+    record = root.find('./Controller/Tags/Tag[@Name="LabRecords"]/Data/Array/Element[@Index="[0]"]/Structure')
+    for member, value in (default() | dict(LEN=2)).items():
+        record.find(f'DataValueMember[@Name="{member}"]').set('Value', str(int(value)))
+
+
 def switch_aoi_nullable_clock_fixture(root, work, words):
     add_fault_dint_array(root.find('./Controller/Tags'), 'LabClockWords', words)
     switch_aoi_nullable_record_fixture(root, 'CONTROL', work, optional_dtype='DINT', actual='LabClockWords')
@@ -3160,6 +3169,111 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertEqual(memory.read('LabQueue'), [99, 2, 4, 6, 77])
         self.assertEqual(memory.read('LabRecords[0].POS'), 0)
         self.assertTrue(memory.read('LabRecords[0].DN'))
+
+    def test_code_95_from_null_file_operands_preserves_all_control(self):
+        position = 'RecordData[0].POS'
+        samples, optional = f'Samples[{position}]', f'Optional[{position}]'
+        cases = (('FAL', f'{samples},{optional}'), ('FAL', f'{optional},{samples}'),
+                 ('FSC', f'{optional}=13'))
+        for opcode, operands in cases:
+            with self.subTest(opcode=opcode, operands=operands):
+                self.setUp()
+                work = f'{opcode}(RecordData[0],?,?,ALL,{operands})'
+                engine = self.engine(mutate=lambda root: switch_aoi_nullable_file_fixture(root, work))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy(memory.read('LabRecords'))
+                memory.write('StartPB', True)
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), before)
+                self.assertEqual(memory.read('LabValues'), [12, 13])
+                self.assertEqual(memory.read('LabDest'), [33, 99])
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertTrue(memory.read('LabRecords[0].DN'))
+                self.assertEqual(memory.read('LabRecords[0].POS'), 1)
+
+    def test_null_file_operand_retry_keeps_prior_chunk_and_pending_edge(self):
+        for opcode in ('FAL', 'FSC'):
+            for mode in ('1', 'INC'):
+                with self.subTest(opcode=opcode, mode=mode):
+                    self.setUp()
+                    position = 'RecordData[0].POS'
+                    source = f'Optional[{position}]'
+                    operands = f'Samples[{position}],{source}' if opcode == 'FAL' else f'{source}=99'
+                    work = f'XIC(Index.0){opcode}(RecordData[0],?,?,{mode},{operands})'
+                    engine = self.engine(mutate=lambda root: switch_aoi_nullable_file_fixture(root, work))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    memory.write('LabIndex', 1)
+                    engine.step()
+                    committed = [33, 13] if opcode == 'FAL' else [12, 13]
+                    self.assertEqual(memory.read('LabValues'), committed)
+                    self.assertTrue(memory.read('LabRecords[0].EN'))
+                    memory.write('StartPB', True)
+                    memory.write('LabIndex', 0)
+                    if mode == 'INC':
+                        engine.step()
+                        self.assertIsNone(engine.last_cleared_program_fault)
+                        self.assertFalse(memory.read('LabRecords[0].EN'))
+                        memory.write('LabIndex', 1)
+                    before = copy.deepcopy(memory.read('LabRecords'))
+                    progress = engine._file_incremental.copy()
+                    engine.step()
+                    fault = engine.last_cleared_program_fault
+                    self.assertEqual((fault['type'], fault['code']), (4, 95))
+                    self.assertIn(f'AOI:LabWrapper/EnableInFalse, {opcode}:', fault['detail'])
+                    self.assertEqual(memory.read('LabRecords'), before)
+                    self.assertEqual(memory.read('LabValues'), committed)
+                    self.assertEqual(engine._file_incremental, progress)
+                    memory.write('StartPB', False)
+                    engine.step()
+                    self.assertEqual(memory.read('LabRecords[0].POS'), 1)
+                    self.assertTrue(memory.read('LabRecords[0].DN'))
+                    self.assertIs(memory.read('LabRecords[0].FD'), opcode == 'FSC')
+                    self.assertEqual(memory.read('LabValues'), [33, 99] if opcode == 'FAL' else committed)
+
+    def test_inactive_file_operations_skip_null_data(self):
+        for opcode, operands in (('FAL', 'Samples[0],Optional[0]'), ('FSC', 'Optional[0]=33')):
+            for gate, mode, control in (
+                ('XRP(Optional)', 'ALL', {}),
+                ('XRP(Optional)', '1', {}),
+                ('', 'INC', {'EN': True}),
+                ('', 'ALL', {'ER': True}),
+                ('', '1', {'DN': True}),
+            ):
+                with self.subTest(opcode=opcode, gate=gate, mode=mode, control=control):
+                    self.setUp()
+                    work = f'{gate}{opcode}(RecordData[0],?,?,{mode},{operands})'
+                    engine = self.engine(mutate=lambda root: switch_aoi_nullable_file_fixture(root, work))
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    for member, value in (dict(LEN=2) | control).items():
+                        memory.write(f'LabRecords[0].{member}', value)
+                    before = copy.deepcopy(memory.read('LabRecords'))
+                    memory.write('StartPB', True)
+                    engine.step()
+                    self.assertIsNone(engine.last_cleared_program_fault)
+                    self.assertEqual(memory.read('LabRecords'), before)
+                    self.assertEqual(memory.read('LabValues'), [12, 13])
+
+    def test_null_file_control_is_required_even_on_false_rung(self):
+        for opcode, operands in (('FAL', 'Samples[0],1'), ('FSC', 'Samples[0]=13')):
+            for mode in ('ALL', 'INC'):
+                with self.subTest(opcode=opcode, mode=mode):
+                    self.setUp()
+                    work = f'XRP(Optional){opcode}(Optional[0],?,?,{mode},{operands})'
+                    engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+                        root, work=work, optional_dtype='CONTROL'))
+                    self.assertEqual(engine.blockers, [])
+                    engine.memory.write('StartPB', True)
+                    engine.step()
+                    fault = engine.last_cleared_program_fault
+                    self.assertEqual((fault['type'], fault['code']), (4, 95))
+                    self.assertIn(f'AOI:LabScale/Logic, {opcode}:', fault['detail'])
 
     def test_false_and_held_array_operations_skip_null_array(self):
         for opcode, call in (('AVE', 'AVE(Optional[1],0,StatsResult[0],RecordData[0],?,?)'),

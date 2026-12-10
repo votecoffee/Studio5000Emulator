@@ -443,7 +443,7 @@ handle access faults from `MOV`, `CLR`, ladder bit instructions,
 [`CONCAT`, `MID`, `FIND`, `INSERT` and `DELETE`](string-operations.md),
 [`DTOS`, `STOD`, `LOWER`, `UPPER`, `STOR` and `RTOS`](string-conversions.md),
 supported `GSV` and `SSV` attributes, [`AVE` and `STD`](array-statistics.md),
-and [`SRT`](array-sort.md).
+[`SRT`](array-sort.md), `FAL` and `FSC`.
 The [Controller Fault Handler](#escalate-an-uncleared-program-fault) can also clear it
 through the existing fallback. A flat DINT MajorFaultRecord stores
 `6225924` (`16#005F_0004`) in word 2.
@@ -481,6 +481,13 @@ an oversized source window still checks the result address before latching
 the extent error. A null result raises Code 95 before that latch changes.
 False or inhibited calls skip data operands while keeping the instruction's
 CONTROL rules.
+
+`FAL` and `FSC` restore the CONTROL fields and any destination writes from the
+interrupted call before entering the handler. Numeric mode keeps the work from
+earlier scans, including when a pending chunk runs on a false rung. Incremental
+mode keeps its previous progress so the next valid call can retry the pending
+edge. The CONTROL reference is still needed to apply false-rung and latch
+behavior. Data operands are resolved when an array element is processed.
 
 A false rung skips the operands of copies, fills, size checks, comparisons,
 calculations, bit transfers, conversions, string operations, `GSV`, `SSV`, `XIC`, `XIO`,

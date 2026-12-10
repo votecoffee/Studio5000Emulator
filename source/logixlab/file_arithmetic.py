@@ -7,7 +7,7 @@ from .integer_math import CONTROLLERS, WIDE_TYPES, integer_bounds
 from .comparisons import INTEGER_RANK
 from . import lreal_expressions, wide_st, time_values
 from .model import (
-    INT_BITS, ArrayBoundsError, ModelError, UnknownArrayIndexError, UnknownBitIndexError, coerce,
+    INT_BITS, ArrayBoundsError, ModelError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError, coerce,
 )
 from .numeric_copy import reference_inside_record
 
@@ -84,7 +84,7 @@ def calculate(engine,expression,scope,dtype,*,execute=False):
     expression.validate(memory, scope, calculation_type)
 
 
-def validate(engine, op, scope, *, check_saved=True):
+def validate(engine, op, scope, *, runtime=False):
     memory = engine.memory
     if engine.project.version != '35' or engine.project.processor.upper() not in CONTROLLERS:
         raise ModelError('FAL requires the v35 ControlLogix 5580 software profile')
@@ -97,14 +97,18 @@ def validate(engine, op, scope, *, check_saved=True):
         memory.structural = True
         controls.control(memory, op.args[0], scope, mutable=False)
         calculate(engine,expression,scope,destination(memory,op,scope)[2])
+    except NullInOutReferenceError:
+        # During a call, defer nullable data to the iteration that consumes it.
+        if not runtime:
+            raise
     finally:memory.structural = previous
-    if count == 'INC' and check_saved:
+    if count == 'INC' and not runtime:
         incremental.preflight(engine, op.args[0], scope)
     return count, expression
 
 
 def execute(engine, op, power, scope):
-    count, expression = validate(engine, op, scope, check_saved=False)
+    count, expression = validate(engine, op, scope, runtime=True)
     memory = engine.memory
     key, parts, dtype = memory.check_writable(op.args[0], scope)
     obj = controls.control_at(memory, key, parts, dtype, mutable=False)
@@ -137,7 +141,7 @@ def execute(engine, op, power, scope):
         update_control(dict(ER=True, DN=False))
         engine.set_instruction_flag(engine._file_arithmetic_retry, control_id, True)
         return power
-    except (ArrayBoundsError, UnknownArrayIndexError, UnknownBitIndexError):
+    except (ArrayBoundsError, NullInOutReferenceError, UnknownArrayIndexError, UnknownBitIndexError):
         for (key, parts), value in writes.items():
             memory.store(key, parts, value)
         update_control(previous)
