@@ -4,6 +4,9 @@ The v35 ControlLogix 5580 L81E–L85E software profile gives matching TIMER,
 COUNTER, CONTROL, STRING, PID and explicit nested qualified UDT copies structural
 validation and lazy live operands. Ladder and ST support logical record copies.
 Ladder also supports [qualified nested byte spans](#ladder-copies-starting-at-nested-records).
+During AOI Logic or EnableInFalse, a [Type 4 Code 95 handler](controller-handlers.md#recover-a-null-aoi-inout-access)
+can clear a reached null source, destination or length. The interrupted copy
+leaves the destination window intact.
 See [implementation](../source/logixlab/aggregate_copy.py) and
 [checks](../source/tests/test_aggregate_copy.py).
 

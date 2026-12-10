@@ -62,7 +62,7 @@ AOI_ARRAY_FAULT_RECOVERY_OPS = (
 # In particular, OSR and OSF restore storage when their pulse address faults.
 AOI_NULL_FAULT_RECOVERY_OPS = (
     numeric_storage.INSTRUCTIONS | bit_logic.INSTRUCTIONS | comparisons.INSTRUCTIONS
-    | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | {'CMP', 'CPT'}
+    | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS | {'CMP', 'CPT', 'COP', 'CPS', 'FLL', 'SIZE', 'TRN'}
 )
 # These instructions leave no partial writes when an omitted index prevents selection.
 _AOI_PRESCAN_OMITTED_INDEX_OPS = (

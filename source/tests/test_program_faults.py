@@ -147,19 +147,20 @@ def nested_aoi_array_fault_fixture(root, *, clear=True, bad_call_operand=False,
 
 
 def aoi_null_fault_fixture(root, *, clear=True, false_logic=False, work='MOV(Optional[0],Scaled)',
-                           false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);', optional_dtype='DINT'):
+                           false_work='CLR(Optional[0])', handler_tail='MOV(0,LabIndex);',
+                           optional_dtype='DINT', record_dtype=None):
     nested_aoi_array_fault_fixture(root, clear=clear, work=work, fault_code=95, handler_tail=handler_tail)
+    bindings = [('Optional', optional_dtype, '0')]
+    if record_dtype:
+        add_fault_record_array(root, record_dtype)
+        bindings.append(('RecordData', record_dtype, 'LabRecords'))
+    bind_nested_aoi_inouts(root, *bindings)
     definitions = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
     for definition in definitions:
-        ET.SubElement(definition.find('Parameters'), 'Parameter', Name='Optional',
-                      TagType='Base', DataType=optional_dtype, Dimensions='2', Usage='InOut',
-                      Required='true', Visible='true', CanBeNull='true')
-    wrapper = next(definition for definition in definitions if definition.get('Name') == 'LabWrapper')
-    logic = wrapper.find('./Routines/Routine[@Name="Logic"]/RLLContent/Rung/Text')
-    logic.text = logic.text.replace('Index,Samples)', 'Index,Samples,Optional)')
+        definition.find('./Parameters/Parameter[@Name="Optional"]').set('CanBeNull', 'true')
     if false_logic:
+        wrapper = next(definition for definition in definitions if definition.get('Name') == 'LabWrapper')
         set_aoi_false_routine(wrapper, f'MOV(7,Result){false_work}MOV(100,Result);')
-    set_fault_instruction(root, 'LabWrapper(NestedScale,2.5,SpeedCommand,LabIndex,LabValues,0)')
 
 
 def minor_subscript_status_fixture(root, *, reporting=True, nested=False):
@@ -2659,9 +2660,15 @@ class ProgramFaultTests(unittest.TestCase):
                       'ADD(Optional[0],1,Samples[1])', 'DIV(8,0,Optional[0])',
                       'NEG(Optional[0],Samples[1])', 'NOT(Optional[0],Samples[1])',
                       'XOR(Optional[0],Optional[0],Samples[1])',
-                      'SQR(Optional[0],Samples[1])', 'XPY(2,Optional[0],Samples[1])')
+                      'SQR(Optional[0],Samples[1])', 'XPY(2,Optional[0],Samples[1])',
+                      'COP(Optional[0],Samples[0],2)', 'CPS(Samples[0],Optional[0],2)',
+                      'COP(Samples[0],Samples[0],Optional[0])',
+                      'FLL(Optional[0],Samples[0],2)', 'FLL(7,Optional[0],2)', 'FLL(7,Samples[0],Optional[0])',
+                      'SIZE(Optional,0,Samples[1])', 'SIZE(Samples,Optional[0],Samples[1])',
+                      'SIZE(Samples,0,Optional[0])', 'TRN(4.2,Optional[0])')
         cases = [(work, 'DINT') for work in work_items]
-        cases.extend((('ISNAN(Optional[0])', 'REAL'), ('ISINF(Optional[0])', 'REAL')))
+        cases.extend((('ISNAN(Optional[0])', 'REAL'), ('ISINF(Optional[0])', 'REAL'),
+                      ('TRN(Optional[0],Samples[1])', 'REAL')))
         for work, dtype in cases:
             with self.subTest(work=work):
                 self.setUp()
@@ -2688,11 +2695,42 @@ class ProgramFaultTests(unittest.TestCase):
                 self.assertTrue(event['out'])
                 self.assertEqual(event['recovered_fault'], {'type': 4, 'code': 95})
 
+    def test_code_95_from_matching_record_copy_or_fill_preserves_the_array(self):
+        cases = (('COP(Optional[0],RecordData[0],2)', 'TIMER'),
+                 ('CPS(RecordData[0],Optional[0],2)', 'TIMER'),
+                 ('FLL(0,Optional[0],2)', 'TIMER'),
+                 ('FLL(Optional[0],RecordData[0],2)', 'DINT'),
+                 ('FLL(0,RecordData[0],Optional[0])', 'DINT'))
+        for work, dtype in cases:
+            with self.subTest(work=work):
+                self.setUp()
+                engine = self.engine(mutate=lambda root: aoi_null_fault_fixture(
+                    root, work=work, optional_dtype=dtype, record_dtype='TIMER',
+                    handler_tail='MOV(LabRecords[0].ACC,LabIndex);'))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('StartPB', True)
+                memory.write('SpeedCommand', 50)
+                memory.write('LabRecords[0].ACC', 19)
+                memory.write('LabRecords[1].ACC', 31)
+                saved = copy.deepcopy(memory.read('LabRecords'))
+                engine.step()
+                fault = engine.last_cleared_program_fault
+                self.assertEqual((fault['type'], fault['code'], fault['instruction']), (4, 95, 'LABWRAPPER'))
+                opcode = work.partition('(')[0]
+                self.assertIn(f'AOI:LabScale/Logic, {opcode}:', fault['detail'])
+                self.assertEqual(memory.read('LabRecords'), saved)
+                self.assertEqual(memory.read('LabIndex'), 19)
+                self.assertEqual(memory.read('SpeedCommand'), 51)
+
     def test_null_guard_skips_operands_on_false_rungs(self):
         instructions = ('XIC(Optional[0].0)', 'XIO(Optional[0].0)', 'OTL(Optional[0].0)', 'OTU(Optional[0].0)',
                         'EQU(Optional[0],1)', 'CMP(Optional[0] > 0)', 'LIM(0,Optional[0],100)',
                         'MEQ(Optional[0],255,0)', 'CPT(Samples[1],Optional[0]+1)',
-                        'ADD(1,2,Optional[0])', 'XOR(Optional[0],0,Samples[1])', 'SQR(Optional[0],Samples[1])')
+                        'ADD(1,2,Optional[0])', 'XOR(Optional[0],0,Samples[1])', 'SQR(Optional[0],Samples[1])',
+                        'COP(Optional[0],Samples[0],2)', 'CPS(Samples[0],Optional[0],2)',
+                        'FLL(Optional[0],Samples[0],2)', 'SIZE(Optional,0,Samples[1])',
+                        'TRN(4.2,Optional[0])')
         for instruction in instructions:
             with self.subTest(instruction=instruction):
                 self.setUp()
