@@ -132,6 +132,67 @@ class AggregateCopyTests(unittest.TestCase):
         self.assertIsNone(e.memory.read('Boxed.Cells')[2]['Count'])
 
     @staticmethod
+    def matching_timed_windows(root):
+        fill.AggregateFillTests.timed_member_window(root)
+        controller = root.find('Controller')
+        types = controller.find('DataTypes')
+        schema = copy.deepcopy(types.find('DataType[@Name="TimedEvent"]'))
+        schema.set('Name', 'TimedReplica')
+        E.SubElement(schema.find('Members'), 'Member', Name='Guard', DataType='LINT', Dimension='0')
+        types.append(schema)
+
+        tags = controller.find('Tags')
+        replica = copy.deepcopy(tags.find('Tag[@Name="EventPacket"]'))
+        replica.attrib.update(Name='Replica', DataType='TimedReplica')
+        record = replica.find('Data/Structure')
+        record.set('DataType', 'TimedReplica')
+        record.find('DataValueMember[@Name="Stamp"]').set('Value', '1000000000000000')
+        record.find('DataValueMember[@Name="Tail"]').set('Value', '105')
+        last = record.find('ArrayMember/Element[@Index="[1]"]/Structure/DataValueMember')
+        last.set('Value', '-9')
+        E.SubElement(record, 'DataValueMember', Name='Guard', DataType='LINT', Value='901')
+        tags.append(replica)
+        E.SubElement(tags, 'Tag', Name='DestRow', TagType='Alias', AliasFor='Replica.Rows[1]')
+
+    def test_matching_ladder_copies_follow_both_base_tag_extents(self):
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                e = self.checked([f'{op}(LastRow,DestRow,Lengths[0]);'], self.matching_timed_windows)
+                memory = e.memory
+                source = copy.deepcopy(memory.read('EventPacket'))
+                original = memory.read('Replica')['Stamp']
+                memory.write('Lengths[0]', 3)
+                e.step()
+                self.assertEqual(memory.read('Replica'), {
+                    'Head': 77, 'Rows': [{'Value': 111}, {'Value': 222}],
+                    'Stamp': (original & ~0xffffffff) | (source['Stamp'] & 0xffffffff),
+                    'Tail': 105, 'Guard': 901,
+                })
+
+                memory.write('Lengths[0]', 100000)
+                e.step()
+                self.assertEqual(memory.read('Replica'), {**source, 'Guard': 901})
+                self.assertEqual(memory.read('EventPacket'), source)
+
+    def test_matching_ladder_copy_rolls_back_omitted_partial_fields_and_retries(self):
+        e = self.checked(['MOV(55,SpeedCommand);', 'CPS(LastRow,DestRow,Lengths[0]);'],
+                         self.matching_timed_windows)
+        memory = e.memory
+        memory.write('Lengths[0]', 3)
+        memory.store('eventpacket', ['Stamp'], None)
+        before = self.snapshot(e)
+        with self.assertRaisesRegex(ModelError, 'omitted bytes in only part'):
+            e.step()
+        self.assertEqual(self.snapshot(e), before)
+
+        memory.write('Lengths[0]', 4)
+        e.step()
+        replica = memory.read('Replica')
+        self.assertIsNone(replica['Stamp'])
+        self.assertEqual(replica['Rows'][1]['Value'], 222)
+        self.assertEqual((replica['Tail'], replica['Guard']), (105, 901))
+
+    @staticmethod
     def aoi_logic(root):
         fill.AggregateFillTests.aoi_logic(root)
         texts = root.findall('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="FillWorker"]/Routines/Routine/RLLContent/Rung/Text')

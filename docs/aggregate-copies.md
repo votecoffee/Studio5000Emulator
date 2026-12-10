@@ -2,8 +2,9 @@
 
 The v35 ControlLogix 5580 L81E–L85E software profile gives matching TIMER,
 COUNTER, CONTROL, STRING, PID and explicit nested qualified UDT copies structural
-validation and lazy live operands. Existing ladder and ST calls use the same
-profile. See [implementation](../source/logixlab/aggregate_copy.py) and
+validation and lazy live operands. Ladder and ST support logical record copies.
+Ladder also supports [qualified nested byte spans](#ladder-copies-starting-at-nested-records).
+See [implementation](../source/logixlab/aggregate_copy.py) and
 [checks](../source/tests/test_aggregate_copy.py).
 
 ```text
@@ -68,10 +69,28 @@ both copy gates before changing the source to observe detached storage. Enable
 ClearCopiedPart to apply a [typed zero fill](aggregate-fill.md#precise-udt-zero-fills).
 These are level-sensitive operations, independent of the queue edge controls.
 
-This extends the matching logical schema; it does not add native packed layouts,
-mixed record conversion, cross-member traversal or native CPS synchronization.
+The logical schema copies the represented time/date values. Ladder byte spans
+use the same tick ranges and include storage alignment.
 
-## Selection and complete records
+## Ladder copies starting at nested records
+
+When matching structure operands resolve to separate backing tags with
+qualified byte layouts, a ladder copy can continue beyond a selected
+structure member or member array. Length counts elements of the destination
+structure. The copy clips at the shorter remaining base-tag span. An AOI
+operand uses its resolved storage boundary.
+
+A Length of three at a four-byte record requests twelve bytes. That span
+can reach four bytes of an aligned eight-byte date field after padding. The emulator
+retains the other four bytes and validates the completed value. A fully
+covered omitted source field transfers as unknown. A partly omitted field
+or an invalid decoded value faults and rolls back the advance.
+Copies that stay within the selected matching records use the logical
+path below. Copies sharing one backing tag also use that path for matching
+records and retain sequential overlap.
+[Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
+
+## Logical selection and complete records
 
 Length is a scalar SINT/INT/DINT tag or an integer immediate in 0..100000.
 The immediate accepts decimal and grouped binary, octal and hexadecimal DINT
@@ -82,10 +101,9 @@ values. Oversized static windows clip to the selected logical region.
 False ladder rungs, skipped ST statements and prescan perform no copy and
 skip these live operands. Existing ST FOR destination protections remain.
 
-Reached calls capture Length and complete source/destination windows before
-writing. The count clips to the shorter remaining source/destination logical
-scalar/member/array region; sibling members are never traversed. A read-only
-source array requires no rollback snapshot. Each destination store journals
+Reached logical copies capture Length and complete source/destination windows
+before writing. The count clips to the shorter remaining logical region.
+A read-only source array requires no rollback snapshot. Each destination store journals
 the written tag and detaches the installed record. See
 [clipped aggregate operations](clipped-aggregates.md), including ST FOR effects.
 Zero length still resolves both live addresses, and reads no record values.
@@ -107,18 +125,16 @@ fields that selected them; source values are read per element.
 
 ## Work limits and boundaries
 
-Each actual copied scalar member consumes one advance-budget unit. Budget failures,
+Logical copies consume one advance-budget unit per scalar member. Extended
+ladder byte spans consume one unit per copied byte. Budget failures,
 invalid windows/lengths/indices and later instruction faults restore earlier
 record writes, AOI bindings, time and scheduling within the modeled advance.
 Completed prescan is a separate lifecycle boundary.
 
-This is a logical matching-record model. It does not infer packed byte layouts,
-permit mixed aggregate types, clip across native base-tag boundaries, reset
-private timer/counter histories or establish native partial-fault, scan or
-CPS synchronization behavior. [Numeric ladder copies](numeric-copies.md#whole-numeric-udt-operands-in-ladder)
-support raw buffers and different numeric UDT types through separate
-byte-image, clipping and byte-budget rules. No new instruction
-mnemonics, ST syntax or FBD/SFC execution forms are added.
+The destination retains its own private timer and counter histories. Native
+packed layouts, partial effects, scan behavior and CPS synchronization remain
+unverified. [Numeric ladder copies](numeric-copies.md#whole-numeric-udt-operands-in-ladder)
+support raw buffers and different numeric UDT types.
 
 ## Data lab
 

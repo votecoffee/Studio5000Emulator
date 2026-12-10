@@ -686,14 +686,16 @@ selected by POS. BSL, BSR, FFU and LFU check the window specified by LEN.
 In the v35 5580 profile, a slot or window that overruns an array member
 sets ER for the fault handler.
 
-[Clipped record operations](docs/clipped-aggregates.md) stop COP/CPS and zero
-FLL at the selected logical region. **Data lab** demonstrates source-limited
+[Clipped record operations](docs/clipped-aggregates.md) stop logical COP/CPS
+and zero FLL at the selected region. **Data lab** demonstrates source-limited
 copies with preserved neighboring records.
 
 [Matching aggregate copies](docs/aggregate-copies.md), including
 [LREAL and time/date UDT fields](docs/aggregate-copies.md#precise-udt-fields), give COP/CPS structural
 validation, lazy live operands, complete unknown-value copies and bounded work
 for basic records, strings and nested UDTs.
+[Matching ladder copies from nested records](docs/aggregate-copies.md#ladder-copies-starting-at-nested-records)
+can follow the aligned byte span between separate qualified tags.
 
 [All-ones record fills](docs/aggregate-fill.md#all-ones-record-fills) add `FLL(-1,...)`
 for integral/Boolean records, with exact unsigned fields and existing clipping/rollback.

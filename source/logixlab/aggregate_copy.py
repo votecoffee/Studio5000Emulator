@@ -1,8 +1,42 @@
 """Matching basic-record COP/CPS with structural, lazy operand selection."""
 from .integer_math import CONTROLLERS
 from .model import ModelError
-from .numeric_copy import block_literal, operand_size, prefix, static_reference
+from .numeric_copy import (
+    block_literal, execute as execute_byte_copy, location, logical_paths,
+    operand_size, prefix, record_base, record_fields, record_window, static_reference,
+)
 from .numeric_fill import aggregate_template, scalar_count, MAX_ELEMENTS, AGGREGATE_SCALARS
+
+
+def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
+    """Extend matching ladder copies past a member in separately backed tags."""
+    memory = engine.memory
+    layouts = []
+    nested = False
+    for ref, (key, parts, dtype, _) in zip(op.args[:2], operands):
+        root, layout = record_base(memory, key, ref, scope, temporal_fields=True)
+        if layout is None:
+            return False
+        nested |= any(isinstance(part, str) for part in parts[len(root):])
+        layouts.append((key, parts, dtype, root, layout))
+    if not nested:
+        return False
+
+    element = record_fields(engine.project, operands[1][2], {}, 8, temporal_fields=True)
+    if element is None:
+        return False
+    clipped = count * element.size
+    logical_bytes = logical_count * element.size
+    windows = []
+    for key, parts, dtype, root, layout in layouts:
+        window = record_window(memory, key, parts, dtype, clipped, root=root, layout=layout)
+        windows.append(window)
+        clipped = min(clipped, window.byte_size)
+        if clipped <= logical_bytes:
+            return False
+    source_window, dest_window = windows
+    execute_byte_copy(engine, (source_window, dest_window, clipped))
+    return True
 
 
 def handle(engine, op, scope, *, execute=False, ladder=False):
@@ -45,9 +79,17 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
         raise ModelError('Aggregate COP/CPS length must be an integer in 0..100000')
     # Capture all addresses before writing, including indices/lengths stored
     # inside the copied records. Values retain sequential overlap propagation.
-    sk, sources, _ = prefix(memory, op.args[0], scope, count)
-    dk, destinations, _ = prefix(memory, op.args[1], scope, count, writable=True)
+    source_location = location(memory, op.args[0], scope)
+    dest_location = location(memory, op.args[1], scope, writable=True)
+    sk, source_parts, _, source_array = source_location
+    dk, dest_parts, _, dest_array = dest_location
+    sources = logical_paths(source_parts, source_array, count)
+    destinations = logical_paths(dest_parts, dest_array, count)
     size = min(len(sources), len(destinations))
+    if (ladder and sk != dk and count > size
+            and any(isinstance(part, str) for part in (*source_parts, *dest_parts))
+            and copy_nested_byte_span(engine, op, scope, (source_location, dest_location), count, size)):
+        return True
     sources, destinations = sources[:size], destinations[:size]
     engine.budget -= len(destinations) * scalar_count(template)
     if engine.budget < 0:raise ModelError('Aggregate COP/CPS scalar-member budget exceeded')
@@ -85,12 +127,13 @@ def description(project):
                 length='Scalar SINT/INT/DINT tag or decimal/grouped radix DINT immediate, 0..100000',
                 selection='Structural preflight; false/prescan skip saved lengths, values and dynamic indices',
                 execution='Capture length and clipped source/destination windows before sequential stores; copy the minimum remaining element count',
-                clipping=True,clipping_boundary='Selected logical array/member or scalar; no crossing sibling members',
+                clipping=True,clipping_boundary='Logical copies clip to the selected array, member or scalar. Reached ladder byte spans clip at both qualified base tags.',
+                ladder_member_span='Matching ladder copies between separate backing tags can extend beyond a structure member using aligned bytes and the starting record size.',
                 st_for_effects='Complete clipped static windows; changing/alias/AOI selections conservatively cover the enclosing array',
                 zero_length='Resolve both live addresses without reading record values',
                 unknowns='Copy logical unknowns, full records and all string DATA; each destination owns independent storage',
                 overlap='Forward sequential propagation for both instructions, retaining existing logical-copy behavior',
-                work='One budget unit per actual scalar member copied; logical clipping and whole-advance rollback',
-                remaining=['Packed layouts, mixed aggregate types, native byte clipping and cross-member/base-tag traversal',
+                work='Logical copies charge per represented scalar. Extended ladder spans charge per copied byte. Both use whole-advance rollback.',
+                remaining=['Other packed layouts, mixed aggregate types and same-tag overlapping byte spans beyond the logical region',
                            'Other operational/AOI aggregate schemas, private instruction-history transfer and native synchronization/fault/lifecycle parity'],
                 native_runtime_parity=False)

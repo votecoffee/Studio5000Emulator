@@ -1,6 +1,6 @@
 # Clipped aggregate operations
 
-For the v35 L81E–L85E software profile, oversized matching COP/CPS and logical
+For the v35 L81E–L85E software profile, oversized logical COP/CPS and logical
 zero FLL stop at the selected array/member or scalar. A copy stops at the shorter
 remaining source or destination. Complete TIMER, COUNTER, CONTROL, STRING,
 explicit user strings and nested basic UDT records retain their existing
@@ -19,6 +19,8 @@ Multidimensional arrays traverse row-major. A logical transfer into a member
 array stops before its sibling members.
 [Aligned ladder FLL](aggregate-fill.md#starting-at-a-nested-record) can also
 start at a nested record and follow the qualified base-tag byte span.
+[Aligned ladder COP/CPS](aggregate-copies.md#ladder-copies-starting-at-nested-records)
+can do the same between separate backing tags.
 
 The [all-ones integral record form](aggregate-fill.md#all-ones-record-fills) uses
 the same clipped window and scalar-work budget as zero fills in the logical profile.
@@ -41,9 +43,8 @@ including earlier writes, AOI bindings, time and scheduling.
 
 ## Existing ST calls
 
-COP/CPS use the same record rules in ladder and ST. The existing emulator ST
-FLL extension shares zero-fill behavior; installed v35 help does not list native
-ST FLL availability. This revision adds no language availability.
+ST COP/CPS use the logical record rules. The existing emulator ST FLL
+extension shares zero-fill behavior. Installed v35 help lists FLL for ladder.
 
 ST FOR analysis includes every destination record. A direct static copy uses
 the source-limited clipped destination window; a static fill uses its clipped

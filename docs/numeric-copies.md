@@ -158,8 +158,9 @@ later fields or bytes in the final field unchanged.
 The backing layout can contain supported numeric fields, nested UDTs and
 [supported string members](#whole-string-operands-in-ladder), plus
 [consecutive scalar BOOL fields](#packed-scalar-bool-fields-in-ladder). The alignment,
-unknown-byte and rollback rules above apply. [Matching whole-record copies](aggregate-copies.md) use the logical
-record-copy profile. [Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
+unknown-byte and rollback rules above apply. [Matching whole-record copies](aggregate-copies.md)
+have a logical path and a qualified ladder path for nested byte spans.
+[Rockwell COP/CPS reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
 ### Time and date fields inside ladder UDTs
 
@@ -210,8 +211,8 @@ following field or array element. Length uses the selected destination
 element width, and the shorter base-tag span clips the request.
 [Rockwell COP/CPS base-tag rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html).
 
-ST uses logical member selection. Copies between matching
-whole string types use [logical record selection](aggregate-copies.md).
+ST uses logical member selection. Matching string records follow the
+[matching aggregate rules](aggregate-copies.md).
 
 ## Ladder AOI byte copies
 
@@ -225,7 +226,7 @@ bytes. Other fields in `Envelope` stay outside the span.
 [Rockwell Add-On Instructions reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=9).
 
 The selected destination field or record still determines the Length
-unit. Matching whole records use logical record copies. A bounds fault
+unit. [Matching aggregate rules](aggregate-copies.md) apply to whole records. A bounds fault
 or a later scan fault restores writes to the caller's InOut records and
 the AOI's Local records. Native execution remains unverified.
 
@@ -251,7 +252,7 @@ numeric member to the same member of the second record can initialize
 successive records with the first record's values. This also applies to
 BOOL member arrays and explicit BIT hosts. Spans with different layouts,
 partial fields, or different base tags capture the source before writing.
-Matching whole UDTs use [logical record copies](aggregate-copies.md).
+Matching whole UDTs follow the [matching aggregate rules](aggregate-copies.md).
 
 ## Packed BOOL member arrays in ladder
 
@@ -298,7 +299,7 @@ base tag. When source and destination represent the same status bit, an
 omitted flag carries through the copy. Combining an omitted flag with known
 bits in a numeric destination faults and rolls back the advance.
 
-Matching whole records still follow [logical record copy rules](aggregate-copies.md).
+Matching whole records follow the [matching aggregate rules](aggregate-copies.md).
 Timer execution history stays with the destination timer. Native private
 status bits and timer-clock transfer remain unverified.
 
