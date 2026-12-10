@@ -641,12 +641,14 @@
     function renderSFC() {
       const graph = current.routine.diagram;
       if (!graph?.order?.length) return;
-      const branching = Object.values(graph.choices || {}).some(options => options.length > 1);
+      const branching = Object.keys(graph.parallel || {}).length > 0
+        || Object.values(graph.choices || {}).some(options => options.length > 1);
       const chart = html('ol', branching ? 'lv-sfc lv-sfc-branching' : 'lv-sfc');
       chart.setAttribute('aria-label', 'Sequential function chart');
-      for (const id of graph.order) {
+      const order = branching ? ['Step', 'Stop'].flatMap(kind =>
+        graph.order.filter(id => graph.nodes[id].kind === kind)) : graph.order;
+      for (const id of order) {
         const node = graph.nodes[id];
-        if (branching && node.kind === 'Transition') continue;
         const item = html('li', 'lv-sfc-node lv-sfc-' + node.kind.toLowerCase());
         item.dataset.sfcId = id;
         const heading = html('div', 'lv-sfc-heading');
@@ -658,15 +660,20 @@
           item.append(html('div', 'lv-sfc-action', action.operand));
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
-        if (branching && graph.choices[id]?.length) {
+        const join = graph.joins?.[id];
+        const transitions = join ? [join] : graph.choices?.[id] || [];
+        if (branching && transitions.length) {
           const options = html('ol', 'lv-sfc-choices');
-          options.setAttribute('aria-label', 'Transitions in priority order');
-          for (const transitionId of graph.choices[id]) {
+          options.setAttribute('aria-label', join ? 'Shared convergence transition' : 'Transitions in priority order');
+          for (const transitionId of transitions) {
             const transition = graph.nodes[transitionId];
-            const target = graph.nodes[graph.links[transitionId]];
+            const fork = graph.parallel?.[transitionId];
+            const targets = fork ? fork.lanes.map(lane => graph.nodes[lane[0]].operand).join(' + ') :
+              graph.nodes[graph.links[transitionId]].operand;
             const option = html('li', 'lv-sfc-choice');
+            if (join) option.append(html('span', '', 'Join when '));
             option.append(html('code', 'lv-sfc-condition', transition.condition),
-                          html('span', 'lv-sfc-target', ' → ' + target.operand));
+                          html('span', 'lv-sfc-target', ' → ' + targets));
             options.append(option);
           }
           item.append(options);
@@ -694,8 +701,9 @@
     }
     function update() {
       if (current.routine.kind === 'SFC') {
+        const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
-          const active = element.dataset.sfcId === current.routine.sfc_active;
+          const active = activeSteps.has(element.dataset.sfcId);
           element.classList.toggle('lv-sfc-active', active);
           element.querySelector('.lv-sfc-status').textContent = active ?
             (element.classList.contains('lv-sfc-stop') ? 'Stopped' : 'Active') : '';

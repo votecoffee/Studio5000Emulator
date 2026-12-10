@@ -92,7 +92,7 @@ with its existing integer, REAL and LREAL destination types.
 | Safety Instructions | — | — | `CROUT`, `DCA`, `DCAF`, `DCM`, `DCS`, `DCSRT`, `DCST`, `DCSTL`, `DCSTM`, `DIN`, `ENPEN`, `ESTOP`, `FPMS`, `FSBM`, `LC`, `RIN`, `ROUT`, `SMAT`, `THRS`, `THRSE`, `TSAM`, `TSSM` |
 | Select/Limit Instructions | — | — | — (FBD-only SEL/MUX, ST/FBD HLL/SNEG/SSUM and ST/FBD ESEL/RLIM listed above) |
 | Sequencer Instructions | `SQI`, `SQL`, `SQO` | — | — |
-| Sequential Function Chart (SFC) Instructions | [Step, Boolean ST Transition, Selection Branch, Non-Stored Action and Stop](sequential-function-charts.md) | — | Simultaneous branches, custom selection priority, additional action qualifiers, pause and reset |
+| Sequential Function Chart (SFC) Instructions | [Step, Boolean ST Transition, Selection and Simultaneous Branches, Non-Stored Action and Stop](sequential-function-charts.md) | — | Nested simultaneous branches, custom selection priority, additional action qualifiers, pause and reset |
 | Special Instructions | `DDT`, `DTR`, `FBC`, `PID` | — | — |
 | Statistical Instructions | — | — | — (ST-only MAVE/MSTD and ST/FBD MAXC/MINC listed above) |
 | Timer/Counter Instructions | `CTD`, `CTU`, `RES`, `RTO`, `TOF`, `TON` | — | — (ST/FBD variants listed above) |

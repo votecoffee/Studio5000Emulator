@@ -1735,7 +1735,7 @@ class Engine:
                            "RLL/ST AOIs support required scalar Input/Output and exact-type InOut bindings; optional parameters use instance members",
                            "Hidden saved AOI locals stay unknown until written; definition defaults are never substituted for saved values",
                            "RLL FAL supports matching exact wide integers and bounded binary64 expressions; FSC shares the bounded wide/mixed integer and binary64 CMP profiles. ALL/numeric/idle-source INC retain modeled progress and rollback",
-                           "AOI alias/constant/nullable parameters, JSR/FOR/BRK inside AOIs, general FBD, SFC branches and Postscan, motion, CIP/network, module I/O and safety execution are unsupported",
+                           "AOI alias/constant/nullable parameters, JSR/FOR/BRK inside AOIs, general FBD, nested SFC parallel branches and Postscan, motion, CIP/network, module I/O and safety execution are unsupported",
                            "ST supports a bounded typed subset and reached-statement calls; FOR bounds/step must remain unchanged by its body; dynamic counter references are blocked",
                            "ST [:=] clears during prescan; ordinary assignments retain imported values until executed; native runtime equivalence is unverified",
                            "COP/CPS byte regions use the v35 5580 model. Ladder includes whole numeric UDTs and STRING operands; logical record copies require matching types",

@@ -655,6 +655,7 @@ $('copy-demo').onclick=()=>loadDemo('CopyLab');
 $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');
 $('language-demo').onclick=()=>loadDemo('LanguageLab');
+$('parallel-sfc-demo').onclick=()=>loadDemo('ParallelSFCLab');
 $('fbd-state-demo').onclick=()=>loadDemo('FBDStateLab');
 $('fbd-logic-demo').onclick=()=>loadDemo('FBDLogicLab');
 $('fbd-trend-demo').onclick=()=>loadDemo('FBDTrendLab');

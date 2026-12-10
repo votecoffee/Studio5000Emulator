@@ -43,7 +43,7 @@ from .runtime import Engine
 from . import __version__
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
-SAMPLES = ('ConveyorDemo', 'LanguageLab', 'DataLab', 'AOILab', 'AOIConstantsLab', 'CallLab', 'TextLab', 'NetworkLab', 'StructureLab', 'LayoutLab', 'FlagLab', 'IntegerLab', 'TaskLab', 'BitLab', 'StringLab', 'ControlLab', 'SequenceLab', 'ConversionLab', 'MathLab', 'StatsLab', 'SystemLab', 'ModuleStatusLab', 'MessageLab', 'EventLab', 'RecordLab', 'TimerLab', 'CounterLab', 'PulseLab', 'ScaleLab', 'SignalLab', 'RateLab', 'LoopLab', 'MovingLab', 'CaptureLab', 'FilterLab', 'DigitalLab', 'AccumulatorLab', 'ProcessLab', 'CurveDelayLab', 'RegulatorLab', 'CopyLab', 'SelectorLab', 'FBDSignalLab', 'FBDStateLab', 'FBDLogicLab', 'FBDTrendLab', 'FBDTotalLab', 'FBDProcessLab', 'FBDMathLab', 'FBDCompareLab','FBDBitwiseLab','FBDAdvancedMathLab','FBDConversionLab','TargetMoveLab','WideExpressionLab','QueueReferenceLab','AOIQueueLab','AOIFileLab','PIDLab','AlarmLab','AOIAlarmLab','AOIPIDLab','AOISequencerLab','AOIStatsLab','AOISortLab','AOIBitLab')
+SAMPLES = ('ConveyorDemo', 'LanguageLab', 'ParallelSFCLab', 'DataLab', 'AOILab', 'AOIConstantsLab', 'CallLab', 'TextLab', 'NetworkLab', 'StructureLab', 'LayoutLab', 'FlagLab', 'IntegerLab', 'TaskLab', 'BitLab', 'StringLab', 'ControlLab', 'SequenceLab', 'ConversionLab', 'MathLab', 'StatsLab', 'SystemLab', 'ModuleStatusLab', 'MessageLab', 'EventLab', 'RecordLab', 'TimerLab', 'CounterLab', 'PulseLab', 'ScaleLab', 'SignalLab', 'RateLab', 'LoopLab', 'MovingLab', 'CaptureLab', 'FilterLab', 'DigitalLab', 'AccumulatorLab', 'ProcessLab', 'CurveDelayLab', 'RegulatorLab', 'CopyLab', 'SelectorLab', 'FBDSignalLab', 'FBDStateLab', 'FBDLogicLab', 'FBDTrendLab', 'FBDTotalLab', 'FBDProcessLab', 'FBDMathLab', 'FBDCompareLab','FBDBitwiseLab','FBDAdvancedMathLab','FBDConversionLab','TargetMoveLab','WideExpressionLab','QueueReferenceLab','AOIQueueLab','AOIFileLab','PIDLab','AlarmLab','AOIAlarmLab','AOIPIDLab','AOISequencerLab','AOIStatsLab','AOISortLab','AOIBitLab')
 
 
 def serialize_nodes(nodes):
@@ -300,7 +300,8 @@ class Application:
                               'harness':(not r.program.startswith('AOI:') and r.key.lower() not in e.project.fault_handler_routines
                                          and r.key.lower() != e.project.program_fault_routines.get(r.program)),
                               'lines':r.lines,'diagram':r.diagram,
-                              **({'sfc_active': e.sequential_charts.active(r)} if r.kind == 'SFC' else {}),
+                              **({'sfc_active': e.sequential_charts.active(r),
+                                  'sfc_active_steps': e.sequential_charts.active_steps(r)} if r.kind == 'SFC' else {}),
                               "rungs": [{"number": x["number"], "text": x["text"], "comment": x["comment"],
                                          "nodes": serialize_nodes(x["nodes"])} for x in r.rungs]}
                              for r in list(e.project.routines.values())+[r for a in e.project.aois.values() for r in a.routines.values()]]}

@@ -8,14 +8,15 @@ from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
+PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 CHART = 'mainprogram/cycle'
 
 
 class SequentialChartTests(unittest.TestCase):
-    def engine(self, edit=None):
+    def engine(self, edit=None, *, sample=SAMPLE):
         if edit is None:
-            return Engine(Project(SAMPLE))
-        root = ET.parse(SAMPLE).getroot()
+            return Engine(Project(sample))
+        root = ET.parse(sample).getroot()
         controller = root.find('Controller')
         chart = controller.find('.//SFCContent')
         edit(controller, chart)
@@ -24,8 +25,8 @@ class SequentialChartTests(unittest.TestCase):
         ET.ElementTree(root).write(path, encoding='utf-8')
         return Engine(Project(path))
 
-    def checked(self, edit=None):
-        engine = self.engine(edit)
+    def checked(self, edit=None, *, sample=SAMPLE):
+        engine = self.engine(edit, sample=sample)
         self.assertEqual(engine.blockers, [])
         return engine
 
@@ -138,7 +139,7 @@ class SequentialChartTests(unittest.TestCase):
 
     def test_blocks_unimplemented_graphs_and_invalid_transition_types(self):
         def branch(_, chart):
-            chart.find("Branch[@BranchFlow='Diverge']").set('BranchType', 'Simultaneous')
+            chart.find("Branch[@BranchFlow='Diverge']").set('BranchType', 'Other')
 
         def numeric(_, chart):
             chart.find('.//Condition/STContent/Line').text = '12;'
@@ -158,3 +159,83 @@ class SequentialChartTests(unittest.TestCase):
             with self.subTest(edit=edit.__name__):
                 engine = self.engine(edit)
                 self.assertTrue(any(problem in message for message in engine.blockers), engine.blockers)
+
+    def test_simultaneous_paths_join_after_each_final_step_runs(self):
+        engine = self.checked(sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        memory.write('Release', True)
+        for steps, left, right in [
+            (('2', '5'), 0, 0), (('2', '5'), 0, 1), (('2', '5'), 0, 2),
+            (('4', '5'), 0, 3), (('4', '5'), 1, 4),
+        ]:
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), steps)
+            self.assertIsNone(engine.sequential_charts.active(routine))
+            self.assertEqual((memory.read('LeftPasses'), memory.read('RightPasses')), (left, right))
+            self.assertFalse(any(entry['number'] == '7' and entry.get('language') == 'SFC'
+                                 for entry in engine.trace))
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('8',))
+        self.assertFalse(memory.read('LeftReady.X'))
+        self.assertFalse(memory.read('RightReady.X'))
+        self.assertFalse(memory.read('LeftAction.A'))
+        self.assertFalse(memory.read('RightAction.A'))
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual((memory.read('LeftPasses'), memory.read('RightPasses')), (1, 4))
+
+    def test_simultaneous_join_waits_for_condition_and_keeps_both_positions_on_run(self):
+        engine = self.checked(sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        for _ in range(6):
+            engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('4', '5'))
+        self.assertEqual((memory.read('LeftPasses'), memory.read('RightPasses')), (2, 5))
+        self.assertTrue(any(entry['number'] == '7' and not entry['power'] for entry in engine.trace
+                            if entry.get('language') == 'SFC'))
+        engine.enter_run()
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('4', '5'))
+        memory.write('Release', True)
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('4', '5'))
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('8',))
+
+    def test_parallel_scan_rolls_back_earlier_path_when_later_action_faults(self):
+        def fault(_, chart):
+            chart.find(".//Action[@Operand='RightAction']//Line").text = 'RightPasses := 1 / RightPasses;'
+
+        engine = self.checked(fault, sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        memory.write('RightPasses', 1)
+        for _ in range(4):
+            engine.step(10)
+        memory.write('RightPasses', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('4', '5'))
+        self.assertEqual((engine.scan_count, memory.read('LeftPasses'), memory.read('RightPasses')), (4, 0, 0))
+        self.assertFalse(memory.read('LeftAction.A'))
+        memory.write('RightPasses', 1)
+        engine.step(10)
+        self.assertEqual((engine.scan_count, memory.read('LeftPasses'), memory.read('RightPasses')), (5, 1, 1))
+
+    def test_parallel_chart_rejects_crossing_into_other_path(self):
+        def cross(_, chart):
+            chart.find("DirectedLink[@FromID='3']").set('ToID', '5')
+
+        blocked = self.engine(cross, sample=PARALLEL_SAMPLE)
+        self.assertTrue(any('disjoint steps' in problem for problem in blocked.blockers), blocked.blockers)
+
+    def test_parallel_chart_rejects_initial_step_inside_one_path(self):
+        def initial_inside(_, chart):
+            chart.find("Step[@ID='0']").set('InitialStep', 'false')
+            chart.find("Step[@ID='2']").set('InitialStep', 'true')
+
+        blocked = self.engine(initial_inside, sample=PARALLEL_SAMPLE)
+        self.assertTrue(any('initial step must be outside' in problem for problem in blocked.blockers), blocked.blockers)
