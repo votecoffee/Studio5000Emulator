@@ -585,11 +585,19 @@ class Project:
         self.version = c.get("MajorRev", root.get("SoftwareRevision", "unknown"))
         self.processor = c.get("ProcessorType", "unknown")
         self.minor_version = c.get('MinorRev','0')
+        from .integer_math import CONTROLLERS
+        qualified = self.version == '35' and self.processor.upper() in CONTROLLERS
+        self.predefined_string_capacities = {'STRING': 82}
+        if qualified:
+            self.predefined_string_capacities.update(STRING_16=16, STRING_32=32)
         if self.version != "35": self.issues.append(f"Revision {self.version}: this prototype targets v35")
         for attr in ("PowerLossProgram", "PowerUpHandlerProgram"):
             if c.get(attr): self.issues.append(f"{attr} execution is unsupported")
         for d in c.findall("./DataTypes/DataType"):
-            self.udts[d.get("Name").lower()] = d
+            name = d.get("Name")
+            if name.upper() in self.predefined_string_capacities and name.upper() != 'STRING':
+                continue
+            self.udts[name.lower()] = d
         for d in c.findall('./AddOnInstructionDefinitions/AddOnInstructionDefinition'):
             aoi=AddOn(d.get('Name',''),list(d.findall('./Parameters/Parameter')),
                       list(d.findall('./LocalTags/LocalTag')), description=d.findtext('Description',''))
@@ -600,9 +608,7 @@ class Project:
             names=set()
             schema=ET.Element('DataType',Name=aoi.name,Class='AOI')
             members=ET.SubElement(schema,'Members')
-            from .integer_math import CONTROLLERS
             copied_types = {'BOOL', *INT_BITS, 'REAL'}
-            qualified = self.version == '35' and self.processor.upper() in CONTROLLERS
             if qualified:copied_types.update(('LREAL', *time_values.TYPES))
             locals_by_name = {item.get('Name', '').lower(): item for item in aoi.locals}
             used_alias_targets = set()
@@ -644,6 +650,7 @@ class Project:
             for mode,enabled in aoi.modes.items():
                 if enabled and mode.lower() not in aoi.routines:aoi.problems.append(mode+' routine is missing or protected')
         builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','RATE_LIMITER','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
+        builtin.update(self.predefined_string_capacities)
         # Decorated structures explicitly describe stored fields, even where an
         # instruction's executable definition is unavailable. Never infer code.
         for data_node in c.findall('.//Data[@Format="Decorated"]'):
@@ -903,7 +910,9 @@ class Project:
         return value
 
     def string_capacity(self, dtype):
-        if dtype.upper()=='STRING':return 82
+        predefined = self.predefined_string_capacities.get(dtype.upper())
+        if predefined is not None:
+            return predefined
         udt=self.udts.get(dtype.lower())
         if udt is None:return None
         members={m.get('Name'):m for m in udt.findall('./Members/Member')}

@@ -189,8 +189,9 @@ def record_fields(project, dtype, layouts, depth, *, temporal_fields=False):
         fields[first] = 4, 'DINT'
         fields[second] = 8, 'DINT'
         return RecordLayout(fields, 12, 4, False, zero_offsets=(0, 1, 2))
-    if record_type == 'STRING':
-        end = 4 + project.string_capacity(dtype)
+    predefined_capacity = project.predefined_string_capacities.get(record_type)
+    if predefined_capacity is not None:
+        end = 4 + predefined_capacity
         size = end + (-end % 4)
         return RecordLayout({'LEN': (0, 'DINT'), 'DATA': (4, 'SINT')}, size, 4, size != end)
     if not depth or record_type in project.aois:

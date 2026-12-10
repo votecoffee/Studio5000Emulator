@@ -63,7 +63,8 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
     try:
         source_key, _, source_type = memory.resolve(op.args[0], scope)
         dest_key, _, dest_type = memory.check_writable(op.args[1], scope)
-        if not any(t in ('TIMER', 'COUNTER', 'CONTROL', 'STRING', 'PID') or t.lower() in project.udts
+        if not any(t in ('TIMER', 'COUNTER', 'CONTROL', 'PID') or t.lower() in project.udts
+                   or t.upper() in project.predefined_string_capacities
                    for t in (source_type, dest_type)):
             return False
         if source_type != dest_type:

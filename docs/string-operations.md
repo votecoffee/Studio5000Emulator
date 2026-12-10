@@ -18,10 +18,13 @@ See [string_operations.py](../source/logixlab/string_operations.py).
   must fit within active source text. Deleting all active text produces an
   empty destination.
 
-Operands can use STRING or explicit user types with scalar DINT LEN and a
-one-dimensional SINT DATA array. Scalars, array elements, UDT members, aliases
-and existing AOI InOut bindings share the same storage. Types may have different
-capacities; result length must fit the destination.
+Operands can use STRING, STRING_16, STRING_32 or explicit user types with
+scalar DINT LEN and a one-dimensional SINT DATA array. In the v35
+ControlLogix 5580 profile, the predefined short strings hold 16 and 32
+bytes and need no user type declaration. Scalars, array elements, UDT
+members, aliases and existing AOI InOut bindings share the same storage.
+Result length must fit the destination.
+[Rockwell predefined string types](https://www.rockwellautomation.com/en-mde/docs/factorytalk-design-studio/current/technical-content/ftds-qs001/web_ftds-qs001-ditamap/create_a_user_defined_string_data_type.html).
 
 Positions, quantities and FIND results use SINT/INT/DINT tags; inputs also accept
 bounded DINT immediates. General expression operands, wide/unsigned types, BOOL,

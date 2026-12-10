@@ -21,7 +21,7 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | LREAL model, bounded | 1 | [Finite storage/MOV/CLR](lreal-storage.md), [matching-tag ladder arithmetic/comparisons](lreal-math.md), [advanced math](lreal-advanced.md), [TRN](lreal-truncate.md), [numeric COP/CPS](lreal-copy.md), [mixed-tag arithmetic](mixed-lreal-math.md), [mixed comparisons/LIM](mixed-lreal-comparisons.md), [integer constants](lreal-constants.md), [mixed XPY powers](mixed-lreal-power.md), [numeric unary sources](lreal-unary-sources.md), [result-selected arithmetic](lreal-destination-math.md) and atomic tag access; mixed types, ST expressions and aggregate layouts remain unfinished |
 | Time/date model, bounded | 5 | [DT, LDT, TIME32, TIME and LTIME storage, same-family moves and relations, exact ADD/SUB and LINT/LDT bridge](time-date-storage.md); lossy conversions and native layouts remain open |
 | Timer/counter model, partial | 2 | TIMER and COUNTER fields plus the implemented instruction subset |
-| STRING model, partial | 1 | Explicit LEN/DATA behavior and selected string instructions; complete built-in wire behavior remains unfinished |
+| STRING model, partial | 3 | [STRING, STRING_16 and STRING_32](string-operations.md) with explicit LEN/DATA behavior and selected string instructions; complete built-in wire behavior remains unfinished |
 | CONTROL model, partial | 1 | Logical members plus [Shifts, numeric FIFO/LIFO and RES](control-operations.md), plus [DINT sequencers](sequencer-operations.md); native layout and remaining forms unfinished |
 | FBD_TIMER model, partial | 1 | [ST/FBD TONR/TOFR/RTOR](st-timers.md), logical fields and deterministic elapsed time; General FBD forms and native parity remain unfinished |
 | FBD_COUNTER model, partial | 1 | [ST/FBD CTUD](st-counter.md), sampled edges and logical up/down state; General FBD forms and native parity remain unfinished |
@@ -51,9 +51,9 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | ALARM_DIGITAL model, partial | 1 | [Ladder ALMD](ladder-alarm.md), Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
 | ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
-| No dedicated model | 158 | No dedicated bounded named runtime model |
+| No dedicated model | 156 | No dedicated bounded named runtime model |
 
-Thus **64 entries have dedicated bounded models**. Each entry retains its
+Thus **66 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -313,8 +313,8 @@ Every dedicated model status still requires the qualifications above.
 | 206 | `SINT` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
 | 207 | `SPLIT_RANGE` | Process/filter/drive | No dedicated model | Listed |
 | 208 | `STRING` | Strings | STRING model (partial) | Listed |
-| 209 | `STRING_16` | Strings | No dedicated model | Listed |
-| 210 | `STRING_32` | Strings | No dedicated model | Listed |
+| 209 | `STRING_16` | Strings | STRING model (partial) | Listed |
+| 210 | `STRING_32` | Strings | STRING model (partial) | Listed |
 | 211 | `S_CURVE` | Process/filter/drive | No dedicated model | Spelling variant |
 | 212 | `THRS_ENHANCED` | Safety | No dedicated model | Listed |
 | 213 | `TIME` | Time/date | Time/date model (bounded) | Listed |

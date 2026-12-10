@@ -145,7 +145,8 @@ def aggregate_template(project,dtype,seen=(),*,instruction="FLL"):
     if dtype.upper() == 'PID' and instruction in ('COP/CPS', 'FLL'):
         if 'pid' in project.udts:raise ModelError('Aggregate '+instruction+' excludes redefined PID records')
         return project.default('PID')
-    if dtype.upper() in ('TIMER','COUNTER','CONTROL','STRING'):return project.default(dtype)
+    if dtype.upper() in ('TIMER', 'COUNTER', 'CONTROL') or dtype.upper() in project.predefined_string_capacities:
+        return project.default(dtype)
     name=dtype.lower();definition=project.udts.get(name)
     if definition is None or dtype.upper() in project.aois:
         raise ModelError('Aggregate '+instruction+' supports basic records and explicit UDTs, not operational/AOI records')
@@ -238,7 +239,9 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     memory=engine.memory;previous=memory.structural;memory.structural=True
     try:
         dest_key, _, dtype = memory.check_writable(op.args[1], scope)
-        if dtype not in ('TIMER','COUNTER','CONTROL','STRING','PID') and dtype.lower() not in project.udts:return False
+        if (dtype not in ('TIMER', 'COUNTER', 'CONTROL', 'PID') and dtype.lower() not in project.udts
+                and dtype.upper() not in project.predefined_string_capacities):
+            return False
         template = aggregate_template(project, dtype)
         layout = None
         if kind == 'RLL' and project.tags[dest_key].tag_class == 'Standard':

@@ -208,8 +208,9 @@ Ladder COP and CPS can copy between a numeric buffer and a whole standard
 STRING or explicit custom string, or between different supported string types.
 The byte layout starts with the four-byte DINT `LEN`, followed by every byte
 of the SINT `DATA` array. A standard STRING occupies 88 bytes, including
-82 DATA bytes and two alignment bytes. Custom strings use their declared
-DATA capacity, rounded up to a four-byte boundary after LEN. Length counts
+82 DATA bytes and two alignment bytes. Predefined STRING_16 and STRING_32
+occupy 20 and 36 bytes. Custom strings use their declared DATA capacity,
+rounded up to a four-byte boundary after LEN. Length counts
 destination elements, so a copy of two standard strings requests 176 bytes.
 [Rockwell string configuration and member types](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=90).
 

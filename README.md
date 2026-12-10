@@ -1334,7 +1334,7 @@ outermost supported layout within the operand's binding.
 retain exact ticks and alignment in those byte copies.
 [Whole string operands](docs/numeric-copies.md#whole-string-operands-in-ladder)
 can copy LEN and all backing DATA bytes between strings and numeric buffers,
-including strings inside supported UDTs.
+including predefined STRING_16 and STRING_32 and strings inside supported UDTs.
 Ladder copies can also start at LEN, a DATA element or another numeric
 member in the same layout.
 [Packed scalar BOOL fields](docs/numeric-copies.md#packed-scalar-bool-fields-in-ladder)

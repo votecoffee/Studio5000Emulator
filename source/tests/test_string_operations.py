@@ -23,6 +23,28 @@ def string_data(parent, text, capacity=82, dtype='STRING', member=None):
     return obj
 
 
+def predefined_string_fixture(root):
+    controller = root.find('Controller')
+    members = E.SubElement(E.SubElement(controller.find('DataTypes'), 'DataType',
+                                      Name='PredefinedTextRow', Class='User'), 'Members')
+    for name, dtype in (('Brief', 'STRING_16'), ('Detail', 'STRING_32'), ('Sequence', 'DINT')):
+        E.SubElement(members, 'Member', Name=name, DataType=dtype, Dimension='0')
+    tags = controller.find('Tags')
+    short = E.SubElement(tags, 'Tag', Name='ShortText', DataType='STRING_16', TagType='Base')
+    E.SubElement(short, 'Data', Format='String', Length='3').text = "'ABC'"
+    copied = E.SubElement(tags, 'Tag', Name='ShortCopy', DataType='STRING_16', TagType='Base')
+    string_data(E.SubElement(copied, 'Data', Format='Decorated'), 'hold', 16, 'STRING_16')
+    rows = E.SubElement(tags, 'Tag', Name='TextRows', DataType='PredefinedTextRow', TagType='Base', Dimensions='2')
+    array = E.SubElement(E.SubElement(rows, 'Data', Format='Decorated'),
+                         'Array', DataType='PredefinedTextRow', Dimensions='2')
+    for index in range(2):
+        element = E.SubElement(array, 'Element', Index=f'[{index}]')
+        row = E.SubElement(element, 'Structure', DataType='PredefinedTextRow')
+        string_data(row, 'low', 16, 'STRING_16', member='Brief')
+        string_data(row, 'initial', 32, 'STRING_32', member='Detail')
+        E.SubElement(row, 'DataValueMember', Name='Sequence', DataType='DINT', Value=str(99 + index))
+
+
 class StringOperationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -381,6 +403,65 @@ class StringOperationTests(unittest.TestCase):
         e.memory.values['dest']['DATA'][10:]=[None]*72
         e.step();self.assertEqual(e.memory.string('Dest'),'123ABC')
         self.assertIsNone(e.memory.values['sourcea']['DATA'][9]);self.assertIsNone(e.memory.values['dest']['DATA'][10])
+
+    def test_predefined_short_strings_share_text_and_aligned_record_operations(self):
+        from test_numeric_copy import tag
+
+        def fixture(root):
+            predefined_string_fixture(root)
+            tag(root.find('Controller/Tags'), 'RawText', 'SINT', [99] * 61, dims=(61,))
+
+        engine = self.checked([
+            'CONCAT(ShortText,TextRows[1].Brief,TextRows[1].Detail);',
+            'CPS(TextRows[1],RawText[0],61);',
+            'COP(ShortText,ShortCopy,1);',
+            'FLL(3,TextRows[0].Brief,1);',
+        ], mutate=fixture)
+        memory = engine.memory
+        self.assertEqual(engine.project.string_capacity('STRING_16'), 16)
+        self.assertEqual(engine.project.string_capacity('STRING_32'), 32)
+        memory.write('TextRows[1].Detail.DATA[31]', 88)
+        engine.step()
+        self.assertEqual(memory.string('ShortCopy'), 'ABC')
+        self.assertEqual(memory.string('TextRows[1].Detail'), 'ABClow')
+        self.assertEqual(memory.read('TextRows[0].Brief'), {'LEN': 3, 'DATA': [3, 0, 0, 0] * 4})
+        self.assertEqual(memory.string('TextRows[0].Detail'), 'initial')
+        image = memory.read('RawText')
+        self.assertEqual(image[:7], [3, 0, 0, 0, *b'low'])
+        self.assertEqual(image[20:30], [6, 0, 0, 0, *b'ABClow'])
+        self.assertEqual(image[55:], [88, 100, 0, 0, 0, 99])
+
+    def test_predefined_short_string_capacity_fault_rolls_back_earlier_edit(self):
+        engine = self.checked(['CONCAT(ShortText,ShortText,TextRows[0].Detail);',
+                               'INSERT(ShortText,ShortText,1,TextRows[0].Brief);'],
+                              mutate=predefined_string_fixture)
+        memory = engine.memory
+        memory.write('ShortText', 'A' * 16)
+        before = copy.deepcopy(memory.read('TextRows'))
+        with self.assertRaisesRegex(ModelError, 'exceeds capacity 16'):
+            engine.step()
+        self.assertEqual(memory.read('TextRows'), before)
+        memory.write('ShortText', 'A' * 8)
+        engine.step()
+        self.assertEqual(memory.string('TextRows[0].Brief'), 'A' * 16)
+        self.assertEqual(memory.string('TextRows[0].Detail'), 'A' * 16)
+
+    def test_predefined_short_string_binds_before_a_same_named_custom_type_on_5580(self):
+        for processor, capacity in (('1756-L85E', 16), ('1756-L73', 8)):
+            with self.subTest(processor=processor):
+                def fixture(root):
+                    controller = root.find('Controller')
+                    controller.set('ProcessorType', processor)
+                    members = E.SubElement(E.SubElement(controller.find('DataTypes'), 'DataType',
+                                                      Name='STRING_16', Class='User'), 'Members')
+                    E.SubElement(members, 'Member', Name='LEN', DataType='DINT', Dimension='0')
+                    E.SubElement(members, 'Member', Name='DATA', DataType='SINT', Dimension='8')
+                    tag = E.SubElement(controller.find('Tags'), 'Tag', Name='Text', DataType='STRING_16', TagType='Base')
+                    E.SubElement(tag, 'Data', Format='String', Length='3').text = "'ABC'"
+
+                engine = self.checked(['NOP();'], mutate=fixture)
+                self.assertEqual(engine.memory.string('Text'), 'ABC')
+                self.assertEqual(len(engine.memory.read('Text.DATA')), capacity)
 
     def test_full_source_append_beyond_capacity_and_invalid_indirect_index_fault(self):
         e=self.checked(['INSERT(SourceA,SourceB,Start,Dest);'])
