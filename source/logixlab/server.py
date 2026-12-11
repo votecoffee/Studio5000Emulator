@@ -277,7 +277,8 @@ class Application:
                 "source_sha256": e.project.sha256,
                 "processor": e.project.processor, "scan": e.scan_count, "ms": e.time_ms,
                 "mode": e.mode, "selected": e.selected, "blockers": e.blockers,
-                'sfc_forces': {'installed': e.sequential_charts.transition_forces + e.sequential_charts.path_forces,
+                'sfc_forces': {'installed': sum(map(len, e.sequential_charts.forces.values())),
+                               'available': any(e.sequential_charts.force_targets.values()),
                                'enabled': e.sequential_charts.forces_enabled},
                 "module_simulation": gsv_configuration.simulated_module_connections(e),
                 'entry_routines':e.entries,
@@ -305,6 +306,7 @@ class Application:
                               **({'sfc_active': e.sequential_charts.active(r),
                                   'sfc_paused': e.sequential_charts.is_paused(r),
                                   'sfc_held_steps': e.sequential_charts.held_steps(r),
+                                  'sfc_force_options': e.sequential_charts.force_options(r),
                                   'sfc_step_through_targets': e.sequential_charts.step_through_targets(r),
                                   'sfc_step_through_pending': e.sequential_charts.pending_step_through(r),
                                   'sfc_active_steps': e.sequential_charts.active_steps(r)} if r.kind == 'SFC' else {}),
@@ -655,9 +657,20 @@ class Application:
                     raise ModelError('SFC forces require the current project generation and a Boolean enable state')
                 if self.scan_inhibited():
                     raise ModelError('Release the native programming preparation before changing simulation forces')
-                if enabled and not (e.sequential_charts.transition_forces or e.sequential_charts.path_forces):
-                    raise ModelError('No saved SFC forces in the execution scope')
+                if enabled and not any(e.sequential_charts.force_targets.values()):
+                    raise ModelError('SFC forces require a chart in the execution scope')
                 e.sequential_charts.forces_enabled = enabled
+            elif action == 'sfc-force-edit':
+                if (not isinstance(data, dict) or set(data) != {'project_generation', 'routine', 'target', 'force'}
+                        or type(data['project_generation']) is not int or data['project_generation'] != self.generation
+                        or not isinstance(data['routine'], str) or not isinstance(data['target'], str)):
+                    raise ModelError('SFC force edit requires the current project generation, routine, target and force')
+                if self.scan_inhibited():
+                    raise ModelError('Release the native programming preparation before changing simulation forces')
+                routine = e.project.routines.get(data['routine'].lower())
+                if routine is None or not e.sequential_charts.force_targets.get(routine.key) or e.blockers:
+                    raise ModelError('SFC force edit requires a runnable chart in the current execution scope')
+                e.sequential_charts.set_force(routine, data['target'], data['force'])
             elif action == 'sfc-step-through':
                 generation, key, target = (data.get(field) for field in ('project_generation', 'routine', 'target'))
                 if (type(generation) is not int or generation != self.generation

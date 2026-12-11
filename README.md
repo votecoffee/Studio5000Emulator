@@ -52,8 +52,8 @@ passes a value through JSR, SBR, a function and RET using diagram wires.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. **Parallel SFC lab** shows
-two active paths rejoining at a shared transition. Enable **Simulate saved SFC
-forces** to hold one path at the split. **Nested SFC lab** shows an
+two active paths rejoining at a shared transition. Check **Enable simulation
+SFC forces** to hold one path at the split. **Nested SFC lab** shows an
 inner split and rejoin while the outer sibling lane continues. **Parallel choice
 SFC lab** shows a lane retrying or stopping while its sibling runs.
 **Stored SFC action lab** shows
@@ -72,7 +72,8 @@ to decide when the chart advances.
 and `GSV` reading both states. Set `PauseTimer` on the step or delayed action
 to hold its timer during the pause.
 **SFC priority lab** shows how saved transition forces affect branch selection
-when you enable **Simulate saved SFC forces**.
+when simulation forces are enabled. Use **Apply force change** in the Logic
+Monitor to install or remove a simulation override.
 Use **Queue Step Through** in the Logic Monitor to override an eligible
 transition or release one held path on the next chart scan.
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,

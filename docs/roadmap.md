@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.163738` adds [live simulation force editing](sequential-function-charts.md#edit-forces-in-the-simulator)
+for SFC transitions and simultaneous paths.
+
 Version `26.1211.163341` adds [SFC Step Through](sequential-function-charts.md#step-through).
 A one-time request can advance a reached transition or release a held path.
 

@@ -491,8 +491,8 @@ class SequentialCharts:
     def __init__(self, engine):
         self.engine = engine
         self.positions = {}
-        self.transition_forces = 0
-        self.path_forces = 0
+        self.force_targets = {}
+        self.forces = {}
         self.forces_enabled = False
         self.backing_tags = set()
         self.shared_actions = {}
@@ -614,8 +614,16 @@ class SequentialCharts:
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
-        self.transition_forces += sum('force' in node for node in routine.diagram['nodes'].values())
-        self.path_forces += sum(len(group.get('forced_starts', ())) for group in routine.diagram['parallel'].values())
+        graph = routine.diagram
+        transitions = {identity: 'Transition' for identity, node in graph['nodes'].items()
+                       if node['kind'] == 'Transition'}
+        paths = {lane[0]: 'Path' for group in graph['parallel'].values() for lane in group['lanes']}
+        self.force_targets[routine.key] = transitions | paths
+        self.forces[routine.key] = {
+            **{identity: graph['nodes'][identity]['force'] for identity in transitions
+               if 'force' in graph['nodes'][identity]},
+            **{start: False for group in graph['parallel'].values() for start in group.get('forced_starts', ())},
+        }
         shared_actions = {}
         for occurrences in shareable.values():
             if len(occurrences) > 1:
@@ -676,6 +684,23 @@ class SequentialCharts:
         position = self.positions.get(routine.key)
         return tuple(step.active for step in position.steps if step.deferred) if position else ()
 
+    def force_options(self, routine):
+        installed = self.forces.get(routine.key, {})
+        return [{'id': identity, 'kind': kind, 'force': installed.get(identity)}
+                for identity, kind in self.force_targets.get(routine.key, {}).items()]
+
+    def set_force(self, routine, identity, value):
+        kind = self.force_targets.get(routine.key, {}).get(identity)
+        if kind is None:
+            raise ModelError('SFC force target must be a transition or a simultaneous path start')
+        if value is not None and (type(value) is not bool or (kind == 'Path' and value)):
+            raise ModelError('SFC force requires TRUE or FALSE for a transition, or FALSE for a path')
+        installed = self.forces[routine.key]
+        if value is None:
+            installed.pop(identity, None)
+        else:
+            installed[identity] = value
+
     def step_through_targets(self, routine):
         position = self.positions.get(routine.key)
         if position is None or position.paused or position.reset_to is not None or not routine.diagram:
@@ -685,7 +710,7 @@ class SequentialCharts:
         targets = []
         for state in position.steps:
             if state.deferred:
-                if self.forces_enabled:
+                if self.forces_enabled and self.forces[routine.key].get(state.active) is False:
                     targets.append(state.active)
                 continue
             targets.extend(graph['choices'].get(state.active, ()))
@@ -1037,12 +1062,13 @@ class SequentialCharts:
         engine = self.engine
         transition = routine.diagram['nodes'][identity]
         step_through = self.positions[routine.key].step_through == identity
-        forced = step_through or (self.forces_enabled and 'force' in transition)
+        value = self.forces[routine.key].get(identity) if self.forces_enabled else None
+        forced = step_through or value is not None
         if step_through:
             self._clear_step_through(routine)
             advance = True
         elif forced:
-            advance = transition['force']
+            advance = value
         elif 'call' in transition:
             advance = engine.calls.call(Op('JSR', transition['call']), scope, depth, transition=True)
         else:
@@ -1305,7 +1331,8 @@ class SequentialCharts:
         entered = []
         for state in states:
             if state.deferred:
-                if not self.forces_enabled or previous.step_through == state.active:
+                if (not self.forces_enabled or self.forces[routine.key].get(state.active) is not False
+                        or previous.step_through == state.active):
                     state, = self._activate(nodes, (state.active,), scope)
             elif not state.entered:
                 self._count_activation(nodes[state.active], scope)
@@ -1374,7 +1401,7 @@ class SequentialCharts:
                         shared_active, first=state.active not in ready_steps)
             fork = graph['parallel'].get(chosen)
             starts = tuple(lane[0] for lane in fork['lanes']) if fork else (links[chosen],)
-            deferred = fork.get('forced_starts', ()) if fork and self.forces_enabled else ()
+            deferred = self.forces[routine.key] if fork and self.forces_enabled else ()
             activated.update(identity for identity in starts if identity not in deferred)
             following.extend(self._activate(nodes, starts, scope, deferred=deferred))
         return tuple(following), activated
@@ -1393,6 +1420,7 @@ def description():
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'reused BOOL transition result tags within one chart',
                           'opt-in simulation of saved SFC transition and simultaneous path forces',
+                          'session-local SFC force installation, replacement and removal',
                           'one-invocation Step Through for a reached transition or a held path',
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',

@@ -4,6 +4,7 @@ let state = null, selected = '', selectedContext = '', running = false, stepping
 let connectivityPoll = null;
 let moduleFormGeneration, modulePending = false;
 let sfcForcePending = false;
+let sfcForceEditPending = false;
 let sfcStepThroughPending = false;
 const moduleStatusLabels = {4096:'Faulted',16384:'Running',24576:'Inhibited',28672:'Waiting'};
 const moduleInputLabels = {clear:'Cleared',running:'Running',faulted:'Faulted'};
@@ -230,7 +231,7 @@ function render() {
   $('save-logic').disabled=!loaded||running||!state?.routine_edits?.l5x_export_available||!!state?.connectivity?.native_programming_lease?.owned;
   $('harness').disabled = !loaded || $('mode').value !== 'routine';
   const forces = state?.sfc_forces;
-  $('sfc-force-control').hidden = !forces?.installed;
+  $('sfc-force-control').hidden = !forces?.available;
   $('sfc-forces').checked = !!forces?.enabled;
   $('sfc-forces').disabled = sfcForcePending || !!state?.connectivity?.native_programming_lease?.scan_inhibited;
   renderConnectivity();
@@ -246,6 +247,7 @@ function render() {
   $('clear-module-fault').hidden = !moduleFault;
   if (!loaded) {
     $('sfc-step-through').hidden = true;
+    $('sfc-force-editor').hidden = true;
     copiedDraftRung = null;
     if (draftReviewDialog.open) draftReviewDialog.close();
     return;
@@ -602,6 +604,7 @@ function renderLadder() {
   const routine = state.routines.find(r => r.key === selected);
   const draft = draftControls(routine);
   renderStepThrough(routine);
+  renderSfcForceEditor(routine);
   if (!routine) return;
   const aoi=routine.key.startsWith('AOI:') ? routine.key.split('/')[0].slice(4) : '';
   const contexts=Object.entries(state.aoi_instances || {}).filter(([name,v])=>v.definition===aoi).map(([name])=>name);
@@ -614,6 +617,49 @@ function renderLadder() {
   $('logic-comments-label').hidden=routine.kind!=='RLL';
   logicView.render({routine, state, context: aoi ? selectedContext : '', recognized, draft});
 }
+function renderSfcForceEditor(routine) {
+  const rows = routine?.sfc_force_options || [];
+  const target = $('sfc-force-target'), value = $('sfc-force-value');
+  $('sfc-force-editor').hidden = !rows.length;
+  const selectedTarget = target.value;
+  const source = JSON.stringify([state.project_generation, routine?.key, rows]);
+  if (target.dataset.source !== source) {
+    target.dataset.source = source;
+    target.replaceChildren();
+    for (const row of rows) {
+      const node = routine.diagram.nodes[row.id];
+      const name = row.kind === 'Path' ? node.operand : `${row.id} · ${node.condition}`;
+      const installed = row.force === null ? '' : ` · Force ${row.force ? 'TRUE' : 'FALSE'}`;
+      target.add(new Option(name + installed, row.id));
+    }
+    if (rows.some(row => row.id === selectedTarget)) target.value = selectedTarget;
+    target.onchange();
+  }
+  const disabled = sfcForceEditPending || !rows.length || state.blockers.length > 0 ||
+    !!state.connectivity?.native_programming_lease?.scan_inhibited;
+  target.disabled = value.disabled = $('sfc-force-apply').disabled = disabled;
+}
+$('sfc-force-target').onchange = () => {
+  const routine = state.routines.find(row => row.key === selected);
+  const target = routine?.sfc_force_options?.find(row => row.id === $('sfc-force-target').value);
+  const value = $('sfc-force-value');
+  value.querySelector('[value="true"]').disabled = target?.kind === 'Path';
+  value.value = target?.force == null ? 'null' : String(target.force);
+};
+$('sfc-force-apply').onclick = async () => {
+  const routine = selected, target = $('sfc-force-target').value;
+  const force = JSON.parse($('sfc-force-value').value);
+  sfcForceEditPending = true;
+  renderSfcForceEditor(state.routines.find(row => row.key === routine));
+  try {
+    await accept(await api('sfc-force-edit', {project_generation: state.project_generation, routine, target, force}));
+  } catch (e) {
+    error(e);
+  } finally {
+    sfcForceEditPending = false;
+    renderSfcForceEditor(state.routines.find(row => row.key === selected));
+  }
+};
 function renderStepThrough(routine) {
   const targets = routine?.sfc_step_through_targets || [];
   const pending = routine?.sfc_step_through_pending;

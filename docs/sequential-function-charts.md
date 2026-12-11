@@ -25,7 +25,7 @@ both final steps run before they leave.
 
 ### Saved simultaneous path forces
 
-Reload **Parallel SFC lab** and enable **Simulate saved SFC forces**.
+Reload **Parallel SFC lab** and check **Enable simulation SFC forces**.
 Set `StartRequest` and `Release`, then step. **LeftDelay** shows
 **Held by force** while **RightReady** runs. Clear the checkbox to start
 the held lane on the next chart scan. Both lanes still have to reach their
@@ -35,8 +35,8 @@ The emulator accepts `Force="false"` on a saved L5X simultaneous
 divergence leg. A held lane keeps its place at the split with its step
 timer and actions inactive. Disabling forces starts it at its first step
 without rechecking the split condition. Enabling forces applies to future
-split entries. A chart reset discards held positions. Live force editing
-and native v35 acceptance remain open.
+split entries. A chart reset discards held positions. Native v35
+acceptance remains open.
 [Rockwell L5X leg Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=273) ·
 [Rockwell simultaneous path force behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=79)
 
@@ -57,6 +57,22 @@ override along with the chart state. The browser can queue the request for
 a manual step or while the simulator is running.
 [Rockwell Step Through command](https://www.rockwellautomation.com/en-cz/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/step-through-command.html) ·
 [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=78)
+
+### Edit forces in the simulator
+
+Select an SFC in the Logic Monitor. Pick a **Force target**, choose **TRUE**,
+**FALSE**, or **Remove force**, then select **Apply force change**.
+Simultaneous paths accept FALSE or removal. The enable checkbox controls
+whether installed overrides take effect. Removing a force from a held path
+allows it to start on the next chart invocation.
+
+Force edits apply to the current simulator engine. The imported L5X stays
+intact. Reloading the project, using the app's Reset command, or changing
+the execution scope restores the imported force list and disables forcing.
+Running a chart's `SFR` instruction clears chart positions and keeps the
+simulation force list.
+[Rockwell Remove Force command](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/remove-force-command.html) ·
+[Rockwell Force FALSE command](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/force-false-command.html)
 
 ## Nested SFC lab
 
@@ -99,7 +115,7 @@ it alone. The Logic Monitor trace still records each evaluation separately.
 ### Saved transition forces
 
 Reload **SFC priority lab**, turn off `AllowLeft` and `AllowCenter`, then
-check **Simulate saved SFC forces** and step once. The saved FALSE force
+check **Enable simulation SFC forces** and step once. The saved FALSE force
 holds the right transition. The left condition is false. The saved TRUE
 force then selects **CenterSelected**.
 

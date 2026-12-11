@@ -3048,7 +3048,8 @@ class SequentialChartTests(unittest.TestCase):
 
         engine = self.checked(faulting_condition, sample=PRIORITY_SAMPLE)
         charts = engine.sequential_charts
-        self.assertEqual(charts.transition_forces, 2)
+        routine = engine.project.routines['mainprogram/prioritysequence']
+        self.assertEqual(charts.forces[routine.key], {'2': True, '3': False})
         self.assertFalse(charts.forces_enabled)
         with self.assertRaisesRegex(ModelError, 'zero'):
             engine.step(10)
@@ -3833,7 +3834,7 @@ class SequentialChartTests(unittest.TestCase):
                 engine = self.checked(configure, sample=PARALLEL_SAMPLE)
                 charts, memory = engine.sequential_charts, engine.memory
                 routine = engine.project.routines['mainprogram/parallel']
-                self.assertEqual(charts.path_forces, 1)
+                self.assertEqual(charts.forces[routine.key], {'2': False, '7': True})
                 charts.forces_enabled = True
                 memory.write('StartRequest', True)
                 for _ in range(4):
@@ -3904,6 +3905,43 @@ class SequentialChartTests(unittest.TestCase):
         self.assertIsNone(charts.pending_step_through(routine))
         self.assertEqual(memory.read('LeftDelay.T'), 0)
         self.assertFalse(memory.read('RightReady.X'))
+
+    def test_runtime_edits_can_replace_and_remove_saved_transition_forces(self):
+        engine = self.checked(sample=PRIORITY_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/prioritysequence']
+        charts.forces_enabled = True
+        charts.set_force(routine, '3', None)
+        charts.set_force(routine, '2', False)
+        charts.set_force(routine, '1', True)
+        memory.write('AllowRight', False)
+        memory.write('AllowLeft', False)
+        engine.step(10)
+        self.assertTrue(memory.read('LeftSelected.X'))
+        self.assertFalse(routine.diagram['nodes']['3']['force'])
+        self.assertTrue(routine.diagram['nodes']['2']['force'])
+        self.assertNotIn('force', routine.diagram['nodes']['1'])
+
+    def test_remove_one_held_path_force_keeps_others_installed(self):
+        engine = self.checked(sample=PARALLEL_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        with self.assertRaisesRegex(ModelError, 'FALSE for a path'):
+            charts.set_force(routine, '5', True)
+        with self.assertRaisesRegex(ModelError, 'target must be'):
+            charts.set_force(routine, '4', False)
+        charts.forces_enabled = True
+        charts.set_force(routine, '5', False)
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(charts.held_steps(routine), ('2', '5'))
+        charts.set_force(routine, '2', None)
+        self.assertEqual(charts.step_through_targets(routine), ('5',))
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('2',))
+        self.assertEqual(charts.held_steps(routine), ('5',))
+        self.assertEqual(memory.read('LeftDelay.T'), 0)
+        self.assertTrue(charts.forces_enabled)
 
     def test_step_through_is_consumed_on_first_visit_even_within_until_false(self):
         def create_loop(controller, chart):
