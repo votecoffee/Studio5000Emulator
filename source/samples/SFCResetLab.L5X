@@ -5,8 +5,10 @@
       <Tag Name="AdvanceRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ResetInitial" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ResetToStop" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ResetInspection" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="Inspect" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Reset" DataType="BOOL" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -26,6 +28,7 @@
       <Tag Name="DelayBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="20"/></Data></Tag>
       <Tag Name="DelayExtraMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="10"/></Data></Tag>
       <Tag Name="TimingWindow" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Reset" DataType="BOOL" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -39,6 +42,7 @@
         <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="Reset" DataType="BOOL" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
     </Tags>
@@ -50,7 +54,8 @@
             <Rung Number="1" Type="N"><Text>XIC(ResumeRequest)JSR(ResumeChart,0);</Text></Rung>
             <Rung Number="2" Type="N"><Text>XIC(ResetInitial)SFR(ComputedSequence,0);</Text></Rung>
             <Rung Number="3" Type="N"><Text>JSR(ResetNamedStep,0);</Text></Rung>
-            <Rung Number="4" Type="N"><Text>JSR(ComputedSequence,0);</Text></Rung>
+            <Rung Number="4" Type="N"><Text>XIC(ResetToStop)SFR(ComputedSequence,Complete);</Text></Rung>
+            <Rung Number="5" Type="N"><Text>JSR(ComputedSequence,0);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="ResumeChart" Type="ST"><STContent>
             <Line Number="0">SFP(ComputedSequence,0);</Line>

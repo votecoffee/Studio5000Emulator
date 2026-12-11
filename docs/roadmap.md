@@ -69,6 +69,8 @@ uses the shared AOI frame to clean up Logic and then run an authored routine.
 lets a parent action postscan its child chart and return it to the initial step.
 [Nested SFC Stops](sequential-function-charts.md#simultaneous-paths-and-monitor)
 let inner and outer simultaneous paths stop independently and restart together with SFR.
+[Named SFC resets](sequential-function-charts.md#reset-to-a-step-or-stop)
+select a step or Stop and expose the pending target through decorated Reset members.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

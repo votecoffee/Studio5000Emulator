@@ -830,13 +830,16 @@
           }
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
-          const active = activeSteps.has(element.dataset.sfcId);
-          const stopped = element.classList.contains('lv-sfc-stop');
+          const id = element.dataset.sfcId;
+          const node = current.routine.diagram.nodes[id];
+          const active = activeSteps.has(id);
+          const stopped = node.kind === 'Stop';
           const paused = active && !stopped && current.routine.sfc_paused;
+          const resetTarget = (node.kind === 'Step' || stopped) && read(node.operand + '.Reset')?.value === true;
           element.classList.toggle('lv-sfc-active', active);
           element.classList.toggle('lv-sfc-paused', Boolean(paused));
-          element.querySelector('.lv-sfc-status').textContent = active ?
-            (stopped ? 'Stopped' : paused ? 'Paused' : 'Active') : '';
+          element.querySelector('.lv-sfc-status').textContent = resetTarget ? 'Reset target' :
+            active ? (stopped ? 'Stopped' : paused ? 'Paused' : 'Active') : '';
         }
       }
       lastTraces = new Map();

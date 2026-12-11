@@ -450,6 +450,7 @@ class ChartPosition:
     pulses: frozenset[str] = frozenset()
     paused: bool = False
     reset_to: str | None = None
+    reset_marker: str | None = None
 
 
 class SequentialCharts:
@@ -461,9 +462,13 @@ class SequentialCharts:
         self.until_false = engine.project.sfc_settings['execution'] == 'UntilFalse'
         self.automatic_reset = engine.project.sfc_settings['last_scan'] == 'AutomaticReset'
         self.programmatic_reset = engine.project.sfc_settings['last_scan'] == 'ProgrammaticReset'
-        step_schema = engine.project.udts.get('sfc_step')
-        members = ({member.get('Name', '').casefold() for member in step_schema.findall('Members/Member')}
-                   if step_schema is not None else set())
+        fields = {}
+        for kind in ('Step', 'Stop'):
+            schema = engine.project.udts.get('sfc_' + kind.lower())
+            fields[kind] = ({member.get('Name', '').casefold() for member in schema.findall('Members/Member')}
+                            if schema is not None else set())
+        self.reset_members = frozenset(kind for kind, members in fields.items() if 'reset' in members)
+        members = fields['Step']
         self.step_last_scan = self.programmatic_reset and 'ls' in members
         self.alarm_limits = frozenset(direction for direction in ALARM_DIRECTIONS
                                       if {'alarmen', 'alarm' + direction.lower(),
@@ -496,6 +501,11 @@ class SequentialCharts:
                     raise ModelError(f'SFC operand {name}.{field} requires {expected}')
 
         step_fields = STEP_FIELDS.copy()
+        stop_fields = {'X': 'BOOL'}
+        if 'Step' in self.reset_members:
+            step_fields['Reset'] = 'BOOL'
+        if 'Stop' in self.reset_members:
+            stop_fields['Reset'] = 'BOOL'
         if self.step_last_scan:
             step_fields['LS'] = 'BOOL'
         if self.alarm_limits:
@@ -528,7 +538,7 @@ class SequentialCharts:
                             except ModelError as error:
                                 raise ModelError(f"SFC action {action['operand']}: {error}") from error
             elif node['kind'] == 'Stop':
-                check(node['operand'], 'SFC_STOP', {'X': 'BOOL'})
+                check(node['operand'], 'SFC_STOP', stop_fields)
             else:
                 if node['operand']:
                     check(node['operand'], 'BOOL', {})
@@ -622,16 +632,27 @@ class SequentialCharts:
         if target == '0':
             return routine, graph['initial']
         for identity, node in graph['nodes'].items():
-            if node['kind'] == 'Step' and node['operand'].casefold() == target:
+            if node['kind'] in ('Step', 'Stop') and node['operand'].casefold() == target:
                 if any(identity in lane for group in graph['parallel'].values() for lane in group['lanes']):
-                    raise ModelError('SFR target step must be outside simultaneous paths')
+                    raise ModelError('SFR target must be outside simultaneous paths')
                 return routine, identity
-        raise ModelError('SFR target must be 0 or a backing tag of a step in the target chart')
+        raise ModelError('SFR target must be 0 or a backing tag of a step or Stop in the target chart')
 
     def request_reset(self, op, scope):
         routine, target = self.reset_spec(op, scope)
-        position = replace(self._position(routine), reset_to=target)
+        previous = self._position(routine)
+        if previous.reset_marker != target:
+            self._write_reset_marker(routine, previous.reset_marker, False, scope)
+        self._write_reset_marker(routine, target, True, scope)
+        position = replace(previous, reset_to=target, reset_marker=target)
         self.engine.set_instruction_record(self.positions, routine.key, position)
+
+    def _write_reset_marker(self, routine, identity, active, scope):
+        if identity is None:
+            return
+        node = routine.diagram['nodes'][identity]
+        if node['kind'] in self.reset_members:
+            self.engine.memory.write(node['operand'] + '.Reset', active, scope)
 
     def _position(self, routine):
         position = self.positions.get(routine.key)
@@ -684,10 +705,10 @@ class SequentialCharts:
         for operand in sorted(position.pulses):
             self._postscan_action(routine, operand, scope, depth=depth)
 
-    def _reset_chart(self, routine, position, scope, target, depth):
+    def _reset_chart(self, routine, position, scope, target, depth, *, reset_marker=None):
         if self.automatic_reset:
             self._postscan_chart(routine, position, scope, depth)
-        restarted = ChartPosition((StepState(target),), paused=position.paused)
+        restarted = ChartPosition((StepState(target),), paused=position.paused, reset_marker=reset_marker)
         self.engine.set_instruction_record(self.positions, routine.key, restarted)
         self._publish_position(routine, restarted, scope, reset=True)
         return restarted
@@ -707,6 +728,8 @@ class SequentialCharts:
             name = node['operand']
             if node['kind'] in ('Step', 'Stop'):
                 memory.write(name + '.X', identity in active, scope)
+            if node['kind'] in self.reset_members:
+                memory.write(name + '.Reset', identity == position.reset_marker, scope)
             if node['kind'] == 'Step':
                 memory.write(name + '.FS', False, scope)
                 if self.step_last_scan:
@@ -968,9 +991,14 @@ class SequentialCharts:
             self.prescan(routine, scope)
         previous = self.positions[routine.key]
         if previous.reset_to is not None:
-            previous = self._reset_chart(routine, previous, scope, previous.reset_to, depth)
+            previous = self._reset_chart(routine, previous, scope, previous.reset_to, depth,
+                                         reset_marker=previous.reset_marker)
         if previous.paused:
             return
+        if previous.reset_marker is not None:
+            self._write_reset_marker(routine, previous.reset_marker, False, scope)
+            previous = replace(previous, reset_marker=None)
+            self.engine.set_instruction_record(self.positions, routine.key, previous)
         graph = routine.diagram
         nodes = graph['nodes']
         for operand in sorted(previous.pulses):
@@ -1067,6 +1095,6 @@ def description():
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts with Restart at Initial Step',
-                          'SFP pause and resume', 'SFR reset to an initial or named step',
+                          'SFP pause and resume', 'SFR reset to an initial step, named step or Stop, with optional Reset members',
                           'Stop for a whole chart or an independently ending simultaneous path, including nested splits'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

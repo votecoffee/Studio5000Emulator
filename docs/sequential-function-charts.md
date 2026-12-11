@@ -263,7 +263,7 @@ simulation time during the pause. Resume preserves a chart already at Stop.
 [Rockwell SFP reference](https://www.rockwellautomation.com/en-ca/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html)
 [Rockwell SFC timer execution](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=50)
 
-### Reset to a step from logic
+### Reset to a step or Stop
 
 Choose **SFC reset lab** and open `ComputedSequence`. Step once to latch
 `StoredSignal`. Turn on `AdvanceRequest` and step to `Inspect`, then turn
@@ -273,14 +273,21 @@ active at Stop. Clear the two transition requests and turn on
 the stored action. Clear `ResetInspection` and turn on `ResetInitial` to
 restart at `TimingWindow`.
 
-Use `SFR(Chart,0)` to select the initial step or provide a step's backing tag
-to select a named step outside simultaneous paths. Ladder queues the reset
+To see the reset target in the Logic Monitor, clear the transition requests,
+set `PauseRequest` and `ResetToStop`, then step. `Complete` shows **Reset target**.
+Clear those two requests, set `ResumeRequest`, and step. The marker clears
+and `Complete` shows **Stopped**.
+
+Use `SFR(Chart,0)` to select the initial step or provide the backing tag
+of a step or Stop outside simultaneous paths. Ladder queues the reset
 on a true rung and ST queues it when reached. At its next invocation the
 chart clears its stored and pulse actions, resets elapsed timers, preserves
-presets and selects the new step. An existing pause stays in effect until
+presets and selects the new position. If the L5X includes the BOOL `Reset`
+member, it marks the requested step or Stop until the chart runs. An existing pause stays in effect until
 `SFP(Chart,0)` resumes execution. A reset from within a called action routine
 takes effect on the next invocation of that chart.
-[Rockwell SFR reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html)
+[Rockwell SFR reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html) ·
+[Rockwell Step and Stop reset status](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=48)
 
 ### Programmatic last scan
 
@@ -451,7 +458,7 @@ transitions in priority order.
 General postscan for other instructions, called-chart Automatic Reset with
 MostRecent restart, Programmatic Reset
 final actions during a whole-chart `SFR` reset, mixed terminal and converging
-routes in one simultaneous lane, SFR targets within simultaneous paths, the native Reset status member,
+routes in one simultaneous lane, SFR targets within simultaneous paths,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

@@ -789,6 +789,7 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertTrue(engine.sequential_charts.is_paused(chart))
         self.assertTrue(memory.read('Inspect.X'))
+        self.assertTrue(memory.read('Inspect.Reset'))
         self.assertFalse(memory.read('Inspect.FS'))
         self.assertFalse(memory.read('StoredSignal.Q'))
         memory.write('PauseRequest', False)
@@ -797,7 +798,60 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertFalse(engine.sequential_charts.is_paused(chart))
         self.assertTrue(memory.read('Inspect.FS'))
+        self.assertFalse(memory.read('Inspect.Reset'))
         self.assertEqual(memory.read('Inspect.T'), 0)
+
+    def test_sfr_can_select_a_stop_and_clear_its_marker_at_resume(self):
+        engine = self.checked(sample=RESET_SAMPLE)
+        memory = engine.memory
+        chart = engine.project.routines['mainprogram/computedsequence']
+        engine.step(10)
+        memory.write('PauseRequest', True)
+        memory.write('ResetInspection', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Inspect.Reset'))
+        memory.write('ResetInspection', False)
+        memory.write('ResetToStop', True)
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(chart), ('2',))
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('Complete.Reset'))
+        self.assertFalse(memory.read('Inspect.Reset'))
+        self.assertFalse(memory.read('StoredSignal.Q'))
+        memory.write('PauseRequest', False)
+        memory.write('ResetToStop', False)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.Reset'))
+        memory.write('ResumeRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('Complete.Reset'))
+        memory.write('ResumeRequest', False)
+        memory.write('ResetInitial', True)
+        engine.step(10)
+        self.assertTrue(memory.read('TimingWindow.FS'))
+        self.assertFalse(memory.read('TimingWindow.Reset'))
+        self.assertFalse(memory.read('Complete.X'))
+
+    def test_sfr_stop_request_is_visible_when_the_called_chart_is_skipped(self):
+        def contingent(controller, _):
+            rung = controller.find(".//Routine[@Name='Control']/RLLContent/Rung[@Number='5']/Text")
+            rung.text = 'XIO(PauseRequest)JSR(ComputedSequence,0);'
+        engine = self.checked(contingent, sample=RESET_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('PauseRequest', True)
+        memory.write('ResetToStop', True)
+        engine.step(10)
+        self.assertTrue(memory.read('TimingWindow.X'))
+        self.assertTrue(memory.read('Complete.Reset'))
+        self.assertFalse(memory.read('Complete.X'))
+        memory.write('PauseRequest', False)
+        memory.write('ResetToStop', False)
+        memory.write('ResumeRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('Complete.Reset'))
 
     def test_sfr_from_an_action_callee_is_consumed_on_the_next_chart_invocation(self):
         def edit(controller, chart):
@@ -820,7 +874,7 @@ class SequentialChartTests(unittest.TestCase):
     def test_sfr_and_cleared_outputs_roll_back_if_a_later_rung_faults(self):
         def edit(controller, _):
             control = controller.find(".//Routine[@Name='Control']/RLLContent")
-            rung = ET.SubElement(control, 'Rung', Number='5', Type='N')
+            rung = ET.SubElement(control, 'Rung', Number='6', Type='N')
             ET.SubElement(rung, 'Text').text = 'JSR(FailLater,0);'
             routines = controller.find('.//Routines')
             fail = ET.SubElement(routines, 'Routine', Name='FailLater', Type='ST')
@@ -840,15 +894,16 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(engine.memory.read('TimingWindow.X'))
         self.assertTrue(engine.memory.read('StoredSignal.Q'))
         self.assertFalse(engine.memory.read('Inspect.X'))
+        self.assertFalse(engine.memory.read('Inspect.Reset'))
         engine.memory.write('StepExtraMs', 10)
         engine.step(10)
         self.assertTrue(engine.memory.read('Inspect.X'))
         self.assertFalse(engine.memory.read('StoredSignal.Q'))
 
-    def test_sfr_requires_a_step_in_its_target_and_outside_simultaneous_paths(self):
+    def test_sfr_requires_a_chart_position_outside_simultaneous_paths(self):
         def invalid_step(controller, _):
-            controller.find(".//Routine[@Name='ResetNamedStep']/STContent/Line").text = 'SFR(ComputedSequence,Complete);'
-        self.assertIn('backing tag of a step', ' '.join(self.engine(invalid_step, sample=RESET_SAMPLE).blockers))
+            controller.find(".//Routine[@Name='ResetNamedStep']/STContent/Line").text = 'SFR(ComputedSequence,StoredSignal);'
+        self.assertIn('backing tag of a step or Stop', ' '.join(self.engine(invalid_step, sample=RESET_SAMPLE).blockers))
 
         def parallel_step(controller, chart):
             main = controller.find('.//Program')
@@ -859,6 +914,12 @@ class SequentialChartTests(unittest.TestCase):
             ET.SubElement(rung, 'Text').text = f'SFR({target},LeftDelay);'
         self.assertIn('outside simultaneous paths',
                       ' '.join(self.engine(parallel_step, sample=PARALLEL_SAMPLE).blockers))
+
+        def parallel_stop(controller, _):
+            rung = controller.find(".//Routine[@Name='MainRoutine']//Rung/Text")
+            rung.text = 'SFR(NestedStops,InspectComplete);'
+        self.assertIn('outside simultaneous paths',
+                      ' '.join(self.engine(parallel_stop, sample=NESTED_STOPS_SAMPLE).blockers))
 
     def test_ladder_pauses_chart_and_st_resumes_with_elapsed_time(self):
         engine = self.checked(sample=PAUSE_SAMPLE)
