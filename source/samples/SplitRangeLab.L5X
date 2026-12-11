@@ -1,0 +1,260 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SplitRangeLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SplitRangeLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="Demand" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="75" />
+        </Data>
+      </Tag>
+      <Tag Name="CycleSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="HeatFullDemand" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="100" />
+        </Data>
+      </Tag>
+      <Tag Name="HeatStartDemand" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="50" />
+        </Data>
+      </Tag>
+      <Tag Name="CoolFullDemand" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CoolStartDemand" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="50" />
+        </Data>
+      </Tag>
+      <Tag Name="HeatMaxSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="HeatMinSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CoolMaxSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="CoolMinSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STState" TagType="Base" DataType="SPLIT_RANGE" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="SPLIT_RANGE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HeatOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CoolOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CycleTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxHeatIn" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="MinHeatIn" DataType="REAL" Value="50.0" />
+            <DataValueMember Name="MaxCoolIn" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinCoolIn" DataType="REAL" Value="50.0" />
+            <DataValueMember Name="MaxHeatTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinHeatTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxCoolTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinCoolTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HeatTimePercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CoolTimePercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="STHeat" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCool" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STHeatPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCoolPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="SPLIT_RANGE" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="SPLIT_RANGE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HeatOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CoolOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CycleTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxHeatIn" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="MinHeatIn" DataType="REAL" Value="50.0" />
+            <DataValueMember Name="MaxCoolIn" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinCoolIn" DataType="REAL" Value="50.0" />
+            <DataValueMember Name="MaxHeatTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinHeatTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxCoolTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinCoolTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HeatTimePercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CoolTimePercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphHeat" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCool" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphHeatPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCoolPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Main" Disabled="false" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="Main" Type="ST">
+            <STContent>
+              <Line Number="0">STState.In := Demand;</Line>
+              <Line Number="1">STState.CycleTime := CycleSeconds;</Line>
+              <Line Number="2">STState.MaxHeatIn := HeatFullDemand;</Line>
+              <Line Number="3">STState.MinHeatIn := HeatStartDemand;</Line>
+              <Line Number="4">STState.MaxCoolIn := CoolFullDemand;</Line>
+              <Line Number="5">STState.MinCoolIn := CoolStartDemand;</Line>
+              <Line Number="6">STState.MaxHeatTime := HeatMaxSeconds;</Line>
+              <Line Number="7">STState.MinHeatTime := HeatMinSeconds;</Line>
+              <Line Number="8">STState.MaxCoolTime := CoolMaxSeconds;</Line>
+              <Line Number="9">STState.MinCoolTime := CoolMinSeconds;</Line>
+              <Line Number="10">SRTP(STState);</Line>
+              <Line Number="11">STHeat := STState.HeatOut;</Line>
+              <Line Number="12">STCool := STState.CoolOut;</Line>
+              <Line Number="13">STHeatPercent := STState.HeatTimePercent;</Line>
+              <Line Number="14">STCoolPercent := STState.CoolTimePercent;</Line>
+              <Line Number="15">STStatus := STState.Status;</Line>
+              <Line Number="16">STEnabled := STState.EnableOut;</Line>
+              <Line Number="17">JSR(GraphSplitRange,0);</Line>
+              <Line Number="18">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphSplitRange" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare heating and cooling pulses in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="45" Operand="Demand" />
+                <IRef ID="2" X="20" Y="90" Operand="CycleSeconds" />
+                <IRef ID="3" X="20" Y="135" Operand="HeatFullDemand" />
+                <IRef ID="4" X="20" Y="180" Operand="HeatStartDemand" />
+                <IRef ID="5" X="20" Y="225" Operand="CoolFullDemand" />
+                <IRef ID="6" X="20" Y="270" Operand="CoolStartDemand" />
+                <IRef ID="7" X="20" Y="315" Operand="HeatMaxSeconds" />
+                <IRef ID="8" X="20" Y="360" Operand="HeatMinSeconds" />
+                <IRef ID="9" X="20" Y="405" Operand="CoolMaxSeconds" />
+                <IRef ID="10" X="20" Y="450" Operand="CoolMinSeconds" />
+                <IRef ID="11" X="20" Y="495" Operand="GraphEnable" />
+                <Block ID="100" X="350" Y="50" Type="SRTP" Operand="GraphState" VisiblePins="In CycleTime MaxHeatIn MinHeatIn MaxCoolIn MinCoolIn MaxHeatTime MinHeatTime MaxCoolTime MinCoolTime EnableIn HeatOut CoolOut HeatTimePercent CoolTimePercent Status EnableOut" />
+                <ORef ID="101" X="710" Y="67" Operand="GraphHeat" />
+                <ORef ID="102" X="710" Y="134" Operand="GraphCool" />
+                <ORef ID="103" X="710" Y="201" Operand="GraphHeatPercent" />
+                <ORef ID="104" X="710" Y="268" Operand="GraphCoolPercent" />
+                <ORef ID="105" X="710" Y="335" Operand="GraphStatus" />
+                <ORef ID="106" X="710" Y="402" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="In" />
+                <Wire FromID="2" ToID="100" ToParam="CycleTime" />
+                <Wire FromID="3" ToID="100" ToParam="MaxHeatIn" />
+                <Wire FromID="4" ToID="100" ToParam="MinHeatIn" />
+                <Wire FromID="5" ToID="100" ToParam="MaxCoolIn" />
+                <Wire FromID="6" ToID="100" ToParam="MinCoolIn" />
+                <Wire FromID="7" ToID="100" ToParam="MaxHeatTime" />
+                <Wire FromID="8" ToID="100" ToParam="MinHeatTime" />
+                <Wire FromID="9" ToID="100" ToParam="MaxCoolTime" />
+                <Wire FromID="10" ToID="100" ToParam="MinCoolTime" />
+                <Wire FromID="11" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="HeatOut" ToID="101" />
+                <Wire FromID="100" FromParam="CoolOut" ToID="102" />
+                <Wire FromID="100" FromParam="HeatTimePercent" ToID="103" />
+                <Wire FromID="100" FromParam="CoolTimePercent" ToID="104" />
+                <Wire FromID="100" FromParam="Status" ToID="105" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="106" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

@@ -61,15 +61,20 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
+def elapsed_ms(name, now, state):
+    elapsed = now - state['at'] if state else 0
+    if elapsed < 0:
+        raise ModelError(name+' simulation clock moved backwards')
+    return elapsed
+
+
 def _interval(engine, name, mode, read, state):
     now = engine.time_ms
     status = 0
     if mode == 0:
         scheduler = engine._task_scheduler
         task = next((t for t in scheduler.tasks if t.name == engine._executing_task), None) if scheduler else None
-        elapsed = now - state['at'] if state else 0
-        if elapsed < 0:
-            raise ModelError(name+' simulation clock moved backwards')
+        elapsed = elapsed_ms(name, now, state)
         dt = real((task.period if task is not None and task.kind == 'Periodic' else elapsed) / 1000)
     elif mode == 1:
         dt = read('OversampleDT')

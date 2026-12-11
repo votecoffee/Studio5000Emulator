@@ -7,10 +7,10 @@ from .model import ModelError,Op,UnknownValueError,operand_problem,split_indices
 from .expressions import parse_subscript
 from .st_expression import STExpression
 from . import lreal_expressions, time_values, wide_st
-from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, numeric_fill
+from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 
-ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','GSV','SSV','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
+ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','GSV','SSV','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
 
 
 @dataclass
@@ -276,7 +276,7 @@ class Structured:
                 elif op.name in ('COP','CPS'):extra_writes.extend(numeric_copy.write_effects(self.engine,op,scope))
                 elif op.name=='SRT':extra_writes.extend(array_sort.write_effects(self.memory,op,scope))
                 elif op.name in st_moving.INSTRUCTIONS or op.name=='DEDT':writes.extend(op.args[:2])
-                elif op.name in st_timers.INSTRUCTIONS|st_counter.INSTRUCTIONS|st_oneshot.INSTRUCTIONS|st_scale.INSTRUCTIONS|st_signal.INSTRUCTIONS|st_rate.INSTRUCTIONS|st_capture.INSTRUCTIONS|st_filter.INSTRUCTIONS|st_digital.INSTRUCTIONS|st_accumulate.INSTRUCTIONS|st_discrete.INSTRUCTIONS|st_select.INSTRUCTIONS|st_derivative.INSTRUCTIONS|st_curves.INSTRUCTIONS|st_pi.INSTRUCTIONS|st_bit_moves.INSTRUCTIONS:writes.append(op.args[0])
+                elif op.name in st_timers.INSTRUCTIONS|st_counter.INSTRUCTIONS|st_oneshot.INSTRUCTIONS|st_scale.INSTRUCTIONS|st_signal.INSTRUCTIONS|st_rate.INSTRUCTIONS|st_capture.INSTRUCTIONS|st_filter.INSTRUCTIONS|st_digital.INSTRUCTIONS|st_accumulate.INSTRUCTIONS|st_discrete.INSTRUCTIONS|st_select.INSTRUCTIONS|st_derivative.INSTRUCTIONS|st_curves.INSTRUCTIONS|st_pi.INSTRUCTIONS|st_split_range.INSTRUCTIONS|st_bit_moves.INSTRUCTIONS:writes.append(op.args[0])
                 elif op.name in self.engine.project.aois:
                     writes.append(op.args[0])
                     for p,arg in zip(self.engine.project.aois[op.name].required,op.args[1:]):
@@ -465,6 +465,7 @@ class Structured:
                             elif n.op.name in st_derivative.INSTRUCTIONS:st_derivative.execute(self.engine,n.op,scope)
                             elif n.op.name in st_curves.INSTRUCTIONS:st_curves.execute(self.engine,n.op,scope)
                             elif n.op.name in st_pi.INSTRUCTIONS:st_pi.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_split_range.INSTRUCTIONS:st_split_range.execute(self.engine,n.op,scope)
                             elif n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.execute(self.engine,n.op,scope)
                             elif n.op.name == 'JSR' and active_loops:
                                 # Include nested routines and RET destination writes.
@@ -571,6 +572,7 @@ class Structured:
             elif n.kind=='call' and n.op.name in st_derivative.INSTRUCTIONS:st_derivative.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_curves.INSTRUCTIONS:st_curves.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_pi.INSTRUCTIONS:st_pi.prescan(self.engine,n.op,scope)
+            elif n.kind=='call' and n.op.name in st_split_range.INSTRUCTIONS:st_split_range.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in self.engine.project.aois:
                 self.engine.addons.call(n.op,False,scope,depth+1,prescan=True)

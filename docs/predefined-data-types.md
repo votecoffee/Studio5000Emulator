@@ -55,9 +55,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Pulse multiplier model, partial | 1 | [ST/FBD PMUL](pulse-multiplier.md), signed rollover and fractional carry |
 | S-curve software model, partial | 1 | [ST/FBD SCRV](s-curve.md), sampled jerk, linear ramps and holds |
 | Second-order controller model, partial | 1 | [ST/FBD SOC](second-order-controller.md), software lag and integral |
-| No dedicated model | 146 | No dedicated bounded named runtime model |
+| Split-range duty model, partial | 1 | [ST/FBD SRTP](split-range.md), independent heat and cool pulse durations and diagnostics |
+| No dedicated model | 145 | No dedicated bounded named runtime model |
 
-Thus **76 entries have dedicated bounded models**. Each entry retains its
+Thus **77 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -315,7 +316,7 @@ Every dedicated model status still requires the qualifications above.
 | 204 | `SFC_STOP` | SFC state | No dedicated model | Listed |
 | 205 | `SIGNED_ODOMETER` | Process/filter/drive | No dedicated model | Listed |
 | 206 | `SINT` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
-| 207 | `SPLIT_RANGE` | Process/filter/drive | No dedicated model | Listed |
+| 207 | `SPLIT_RANGE` | Process/filter/drive | Split-range duty model (partial) | Listed |
 | 208 | `STRING` | Strings | STRING model (partial) | Listed |
 | 209 | `STRING_16` | Strings | STRING model (partial) | Listed |
 | 210 | `STRING_32` | Strings | STRING model (partial) | Listed |
