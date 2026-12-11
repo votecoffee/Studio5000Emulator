@@ -84,7 +84,7 @@ before its minimum time.
 **SFC parallel stops lab** shows one path stopping while its sibling keeps
 scanning.
 [**SFC nested stops lab**](docs/sequential-function-charts.md#simultaneous-paths-and-monitor)
-shows two inner paths and an outer sibling reaching their Stops independently.
+shows independent Stops, activation counts, and the longest completed Step time.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

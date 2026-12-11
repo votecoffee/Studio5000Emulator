@@ -448,6 +448,17 @@ Stops while `SlowScans` keeps counting on the outer sibling. Set
 set `ResetRequest`, and step to return to `Waiting` and clear all three
 Stop flags.
 
+The Logic Monitor shows `Count` on Steps and Stops with the DINT member in
+their backing tags. Each entry increments it once, and the counter rolls
+from 2,147,483,647 to zero. A Step's optional `TMax` records the longest
+completed activation in milliseconds. In this lab, each Stop count stays
+at 1 while the chart waits there. Returning to `Waiting` through `SFR`
+increments its count and retains the previous maximums and Stop counts.
+Program-to-Run clears these diagnostics with **Restart at Initial Step**.
+**MostRecent** retains them and does not count the resumed Step or Stop again.
+[Rockwell SFC diagnostics](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=18) ·
+[Rockwell Step timer maximum](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/connect-steps/step-properties---general.html)
+
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and an optional scalar BOOL transition tag. A failed scan rolls back

@@ -4,7 +4,7 @@ import re
 
 from . import sfc_postscan
 from .integer_math import CONTROLLERS
-from .model import ModelError, Op, Routine, coerce, operand_problem, split_indices
+from .model import ModelError, Op, Routine, UnknownValueError, coerce, operand_problem, split_indices
 from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
@@ -435,6 +435,7 @@ class StepState:
     started_ms: int | None = None
     done: bool = False
     deadlines: tuple[tuple[str, int], ...] = ()
+    entered: bool = False
 
 
 @dataclass(frozen=True)
@@ -468,7 +469,9 @@ class SequentialCharts:
             fields[kind] = ({member.get('Name', '').casefold() for member in schema.findall('Members/Member')}
                             if schema is not None else set())
         self.reset_members = frozenset(kind for kind, members in fields.items() if 'reset' in members)
+        self.count_members = frozenset(kind for kind, members in fields.items() if 'count' in members)
         members = fields['Step']
+        self.step_max_time = 'tmax' in members
         self.step_last_scan = self.programmatic_reset and 'ls' in members
         self.alarm_limits = frozenset(direction for direction in ALARM_DIRECTIONS
                                       if {'alarmen', 'alarm' + direction.lower(),
@@ -506,6 +509,12 @@ class SequentialCharts:
             step_fields['Reset'] = 'BOOL'
         if 'Stop' in self.reset_members:
             stop_fields['Reset'] = 'BOOL'
+        if 'Step' in self.count_members:
+            step_fields['Count'] = 'DINT'
+        if 'Stop' in self.count_members:
+            stop_fields['Count'] = 'DINT'
+        if self.step_max_time:
+            step_fields['TMax'] = 'DINT'
         if self.step_last_scan:
             step_fields['LS'] = 'BOOL'
         if self.alarm_limits:
@@ -663,13 +672,21 @@ class SequentialCharts:
     def prescan(self, routine, scope):
         initial = routine.diagram['initial']
         previous = self.positions.get(routine.key)
-        if previous and self.engine.project.sfc_settings['restart'] == 'MostRecent':
-            position = replace(previous, steps=tuple(StepState(step.active) for step in previous.steps),
+        restart_at_initial = self.engine.project.sfc_settings['restart'] == 'InitialStep'
+        if previous and not restart_at_initial:
+            position = replace(previous, steps=tuple(StepState(step.active, entered=step.entered)
+                                                      for step in previous.steps),
                                pulses=frozenset())
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
         self._publish_position(routine, position, scope)
+        if restart_at_initial and (self.count_members or self.step_max_time):
+            for node in routine.diagram['nodes'].values():
+                if node['kind'] in self.count_members:
+                    self.engine.memory.write(node['operand'] + '.Count', 0, scope)
+                if node['kind'] == 'Step' and self.step_max_time:
+                    self.engine.memory.write(node['operand'] + '.TMax', 0, scope)
         for body in routine.sfc_actions.values():
             self.engine.structured.prescan(body, scope, 0)
         if self.automatic_reset:
@@ -708,6 +725,11 @@ class SequentialCharts:
     def _reset_chart(self, routine, position, scope, target, depth, *, reset_marker=None):
         if self.automatic_reset:
             self._postscan_chart(routine, position, scope, depth)
+        if self.step_max_time:
+            for state in position.steps:
+                node = routine.diagram['nodes'][state.active]
+                if node['kind'] == 'Step' and state.started_ms is not None:
+                    self._record_step_max(node, scope)
         restarted = ChartPosition((StepState(target),), paused=position.paused, reset_marker=reset_marker)
         self.engine.set_instruction_record(self.positions, routine.key, restarted)
         self._publish_position(routine, restarted, scope, reset=True)
@@ -750,6 +772,24 @@ class SequentialCharts:
     def _action_status(self, operand, scope, active, *, final=False):
         self.engine.memory.write(operand + '.A', active, scope)
         self.engine.memory.write(operand + '.Q', active and not final, scope)
+
+    def _diagnostic_value(self, reference, scope):
+        try:
+            return self.engine.memory.read(reference, scope)
+        except UnknownValueError:
+            return 0
+
+    def _count_activation(self, node, scope):
+        if node['kind'] in self.count_members:
+            reference = node['operand'] + '.Count'
+            count = self._diagnostic_value(reference, scope)
+            self.engine.memory.write(reference, count + 1 if 0 <= count < 0x7fffffff else 0, scope)
+
+    def _record_step_max(self, step, scope):
+        memory = self.engine.memory
+        reference = step['operand'] + '.TMax'
+        elapsed = memory.read(step['operand'] + '.T', scope)
+        memory.write(reference, max(self._diagnostic_value(reference, scope), elapsed), scope)
 
     def _refresh_step(self, step, state, scope):
         engine, memory = self.engine, self.engine.memory
@@ -931,10 +971,13 @@ class SequentialCharts:
     def _activate(self, nodes, identities, scope):
         for identity in identities:
             self.engine.memory.write(nodes[identity]['operand'] + '.X', True, scope)
-        return tuple(StepState(identity) for identity in identities)
+            self._count_activation(nodes[identity], scope)
+        return tuple(StepState(identity, entered=True) for identity in identities)
 
     def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first):
         memory = self.engine.memory
+        if self.step_max_time:
+            self._record_step_max(step, scope)
         if 'Low' in self.alarm_limits:
             self._check_time_alarm(step, scope, self._elapsed(state.started_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
@@ -1009,6 +1052,11 @@ class SequentialCharts:
         stored = dict(previous.stored)
         scanned = set()
         states = previous.steps
+        if any(not state.entered for state in states):
+            for state in states:
+                if not state.entered:
+                    self._count_activation(nodes[state.active], scope)
+            states = tuple(state if state.entered else replace(state, entered=True) for state in states)
         eligible = {state.active for state in states}
         blocked_joins = set()
         while any(nodes[state.active]['kind'] != 'Stop' for state in states):
@@ -1092,6 +1140,7 @@ def description():
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
                           'latched step high and low time alarms with tag or expression limits',
+                          'optional Step and Stop activation counts and Step maximum completed time',
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts with Restart at Initial Step',

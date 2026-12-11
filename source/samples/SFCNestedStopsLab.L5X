@@ -10,6 +10,8 @@
       <Tag Name="InspectScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="SlowScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="Waiting" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
+        <DataValueMember Name="TMax" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -17,6 +19,8 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="PrepareSplit" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
+        <DataValueMember Name="TMax" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -24,6 +28,8 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="FastPath" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
+        <DataValueMember Name="TMax" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -31,6 +37,8 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="InspectPath" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
+        <DataValueMember Name="TMax" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -38,6 +46,8 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="SlowPath" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
+        <DataValueMember Name="TMax" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -53,12 +63,15 @@
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="InspectComplete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="FastComplete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="SlowComplete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
     </Tags>

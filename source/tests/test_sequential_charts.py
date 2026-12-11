@@ -100,6 +100,9 @@ class SequentialChartTests(unittest.TestCase):
                     self.assertEqual(active(), ('2', '3'))
                     engine.step(10)
                 self.assertEqual(active(), ('34', '35', '3'))
+                self.assertEqual(memory.read('Waiting.Count'), 1)
+                for name in ('PrepareSplit', 'FastPath', 'InspectPath', 'SlowPath'):
+                    self.assertEqual(memory.read(name + '.Count'), 1)
                 inspect, slow = memory.read('InspectScans'), memory.read('SlowScans')
                 memory.write('FastDoneRequest', True)
                 engine.step(10)
@@ -113,17 +116,81 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertTrue(memory.read('InspectComplete.X'))
                 self.assertEqual(memory.read('InspectScans'), inspect + 1)
                 self.assertEqual(memory.read('SlowScans'), slow + 2)
+                self.assertEqual(memory.read('InspectPath.TMax'), memory.read('InspectPath.T'))
+                self.assertGreater(memory.read('InspectPath.TMax'), 0)
                 memory.write('SlowDoneRequest', True)
                 engine.step(10)
                 self.assertEqual(active(), ('6', '38', '7'))
                 for name in ('FastComplete', 'InspectComplete', 'SlowComplete'):
                     self.assertTrue(memory.read(name + '.X'))
+                    self.assertEqual(memory.read(name + '.Count'), 1)
+                engine.step(10)
                 memory.write('StartRequest', False)
                 memory.write('ResetRequest', True)
                 engine.step(10)
                 self.assertEqual(active(), ('0',))
                 for name in ('FastComplete', 'InspectComplete', 'SlowComplete'):
                     self.assertFalse(memory.read(name + '.X'))
+                    self.assertEqual(memory.read(name + '.Count'), 1)
+                self.assertEqual(memory.read('Waiting.Count'), 2)
+
+    def test_sfc_diagnostics_persist_on_most_recent_run_entry_and_clear_on_initial(self):
+        for mode in ('MostRecent', 'InitialStep'):
+            with self.subTest(mode=mode):
+                def configure(controller, _):
+                    controller.set('SFCRestartPosition', mode)
+                engine = self.checked(configure, sample=NESTED_STOPS_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                engine.step(10)
+                memory.write('StartRequest', True)
+                engine.step(10)
+                engine.step(10)
+                self.assertEqual(memory.read('Waiting.TMax'), 20)
+                self.assertEqual(memory.read('InspectPath.Count'), 1)
+                engine.enter_run()
+                retain = mode == 'MostRecent'
+                self.assertEqual(memory.read('Waiting.TMax'), 20 if retain else 0)
+                self.assertEqual(memory.read('InspectPath.Count'), int(retain))
+                memory.write('StartRequest', False)
+                engine.step(10)
+                self.assertEqual(memory.read('Waiting.Count'), 1)
+                self.assertEqual(memory.read('InspectPath.Count'), int(retain))
+
+    def test_sfc_diagnostics_roll_over_count_and_keep_the_longest_completed_time(self):
+        engine = self.checked(sample=NESTED_STOPS_SAMPLE)
+        memory = engine.memory
+        memory.write('Waiting.Count', 0x7fffffff)
+        memory.write('Waiting.TMax', 40)
+        engine.step(10)
+        self.assertEqual(memory.read('Waiting.Count'), 0)
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(memory.read('Waiting.TMax'), 40)
+        memory.write('StartRequest', False)
+        memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertEqual(memory.read('Waiting.Count'), 1)
+        self.assertEqual(memory.read('Waiting.TMax'), 40)
+
+    def test_sfc_diagnostics_roll_back_with_a_failed_scan(self):
+        def late_fault(controller, _):
+            control = controller.find(".//Routine[@Name='MainRoutine']/RLLContent")
+            rung = ET.SubElement(control, 'Rung', Number='2', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(StartRequest)CPT(SlowScans,1/SlowScans);'
+        engine = self.checked(late_fault, sample=NESTED_STOPS_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('StartRequest', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(memory.read('Waiting.TMax'), 0)
+        self.assertEqual(memory.read('PrepareSplit.Count'), 0)
+        self.assertTrue(memory.read('Waiting.X'))
+        memory.write('SlowScans', 1)
+        engine.step(10)
+        self.assertEqual(memory.read('Waiting.TMax'), 10)
+        self.assertEqual(memory.read('PrepareSplit.Count'), 1)
 
     def test_nested_terminal_routes_cannot_share_a_stop_with_an_outer_sibling(self):
         def share_stop(_, chart):

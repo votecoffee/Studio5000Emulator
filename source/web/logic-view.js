@@ -730,6 +730,12 @@
         heading.append(html('strong', '', node.operand || node.kind),
                        html('span', 'lv-sfc-status', ''));
         item.append(heading);
+        if (node.kind === 'Step' || node.kind === 'Stop') {
+          const diagnostics = html('div', 'lv-sfc-step-timer', '');
+          diagnostics.dataset.sfcDiagnostics = id;
+          diagnostics.hidden = true;
+          item.append(diagnostics);
+        }
         if (node.kind === 'Step') {
           const alarm = html('div', 'lv-sfc-alarm', '');
           alarm.setAttribute('aria-live', 'polite');
@@ -811,6 +817,16 @@
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
         for (const timer of canvas.querySelectorAll('[data-sfc-step-timer]')) {
           timer.textContent = sfcTimerText(timer.dataset.sfcStepTimer);
+        }
+        for (const summary of canvas.querySelectorAll('[data-sfc-diagnostics]')) {
+          const node = current.routine.diagram.nodes[summary.dataset.sfcDiagnostics];
+          const count = read(node.operand + '.Count')?.value;
+          const maximum = node.kind === 'Step' ? read(node.operand + '.TMax')?.value : undefined;
+          const values = [];
+          if (Number.isInteger(count)) values.push('Count ' + count);
+          if (Number.isInteger(maximum)) values.push('Max ' + maximum + ' ms');
+          summary.textContent = values.join(' · ');
+          summary.hidden = values.length === 0;
         }
         for (const alarm of canvas.querySelectorAll('[data-sfc-step-alarm]')) {
           const operand = alarm.dataset.sfcStepAlarm;
