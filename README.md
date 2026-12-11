@@ -1383,6 +1383,8 @@ and delay lab** to switch curve tables and compare the two chains.
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable
 `CallGraph` to compare the two outputs on the same process error.
+[Position proportional lab](docs/position-proportional.md) compares open and close
+pulses and feedback stops in ST and FBD.
 [Split-range pulse lab](docs/split-range.md) shows the ST and FBD SRTP heating and
 cooling outputs at the same simulated scan times.
 [Second-order controller lab](docs/second-order-controller.md) compares SOC lag,

@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **114 built-in ladder entries**,
-**68 Structured Text instruction calls** and **80 FBD blocks**. Core ladder,
+**69 Structured Text instruction calls** and **81 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -39,11 +39,12 @@ records. [FGEN and DEDT in ST/FBD](st-curves-delay.md) add piecewise curves and 
 [ST and FBD PI](st-pi-regulation.md) share a PROP_INT software regulator.
 [ST and FBD SOC](second-order-controller.md) use a SEC_ORDER_CONTROLLER record.
 [ST and FBD SRTP](split-range.md) convert analog demand to heat and cool pulses.
+[ST and FBD POSP](position-proportional.md) pulse open or close based on position feedback.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
-operations with logical records. These 40 additional calls are excluded from the RLL dispatch count.
+operations with logical records. These 41 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 80 blocks include 40 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 81 blocks include 41 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -91,7 +92,7 @@ with its existing integer, REAL and LREAL destination types.
 | Move/Logical Instructions | `AND`, `BTD`, `CLR`, `MOV`, `MVM`, `NOT`, `OR`, `SWPB`, `XOR` | — | — (ST/FBD BTDT/MVMT, FBD Boolean blocks and ST/FBD DFF/JKFF/RESD/SETD listed above) |
 | Multi-Axis Coordinated Motion Instructions | — | — | `MCCD`, `MCCM`, `MCLM`, `MCPM`, `MCS`, `MCSD`, `MCSR`, `MCT`, `MCTO`, `MCTP`, `MCTPO`, `MDCC` |
 | PlantPAx instructions | — | — | `PAH`, `PAI`, `PAID`, `PAIM`, `PAO`, `PBL`, `PCMDSRC`, `PD4SD`, `PDBC`, `PDI`, `PDO`, `PDOSE`, `PFO`, `PHLS`, `PINTLK`, `PLLS`, `PMTR`, `PNPOS`, `PPERM`, `PPID`, `PPTC`, `PRI`, `PRT`, `PTST`, `PVLV`, `PVLVMP`, `PVLVS`, `PVSD` |
-| Process Control Instructions | — | — | `ALM`, `CC`, `IMC`, `MMC`, `PIDE`, `POSP`, `RMPS` (SRTP listed above) |
+| Process Control Instructions | — | — | `ALM`, `CC`, `IMC`, `MMC`, `PIDE`, `RMPS` (SRTP and POSP listed above) |
 | Program Control Instructions | `AFI`, `EVENT`, `JMP`, `JSR`, `LBL`, `MCR`, `NOP`, `RET`, `SBR`, `SFP`, `SFR`, `TND`, `UID`, `UIE` | — | `EOT`, `JXR` |
 | Safety Instructions | — | — | `CROUT`, `DCA`, `DCAF`, `DCM`, `DCS`, `DCSRT`, `DCST`, `DCSTL`, `DCSTM`, `DIN`, `ENPEN`, `ESTOP`, `FPMS`, `FSBM`, `LC`, `RIN`, `ROUT`, `SMAT`, `THRS`, `THRSE`, `TSAM`, `TSSM` |
 | Select/Limit Instructions | — | — | — (FBD-only SEL/MUX, ST/FBD HLL/SNEG/SSUM and ST/FBD ESEL/RLIM listed above) |

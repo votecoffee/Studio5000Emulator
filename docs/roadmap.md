@@ -22,6 +22,8 @@ reuses the same feedback timing and alarms and adds a configurable output map.
 [SCRV](s-curve.md) uses the same clock and linear ramp code as RLIM and adds sampled jerk and holds.
 [SOC](second-order-controller.md) shares a lag calculation and trapezoidal integration across ST and FBD.
 [SRTP](split-range.md) shares the simulated clock and calculates independent heating and cooling pulses in ST and FBD.
+[POSP](position-proportional.md) reuses the cycle timer and pulse limits for
+position-based open and close commands in both languages.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

@@ -1,0 +1,310 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="PositionProportionalLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="PositionProportionalLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="Setpoint" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="60" />
+        </Data>
+      </Tag>
+      <Tag Name="ActualPosition" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="20" />
+        </Data>
+      </Tag>
+      <Tag Name="PositionMin" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="PositionMax" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="100" />
+        </Data>
+      </Tag>
+      <Tag Name="CycleSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="OpenRate" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="80" />
+        </Data>
+      </Tag>
+      <Tag Name="CloseRate" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="80" />
+        </Data>
+      </Tag>
+      <Tag Name="MaximumPulse" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="MinimumPulse" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Deadtime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="OpenLimit" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CloseLimit" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STState" TagType="Base" DataType="POSITION_PROP" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="POSITION_PROP">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OpenedFB" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ClosedFB" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OpenOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CloseOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Position" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PositionEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PositionEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CycleTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OpenRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CloseRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxOnTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinOnTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Deadtime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PositionPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OpenTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CloseTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="STEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STOpen" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STClose" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STPositionPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STSPPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STOpenTime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCloseTime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="POSITION_PROP" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="POSITION_PROP">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OpenedFB" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ClosedFB" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OpenOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CloseOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Position" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PositionEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PositionEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CycleTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OpenRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CloseRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MaxOnTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="MinOnTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Deadtime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PositionPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OpenTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CloseTime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOpen" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphClose" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphPositionPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphSPPercent" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOpenTime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCloseTime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Main" Disabled="false" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="Main" Type="ST">
+            <STContent>
+              <Line Number="0">STState.SP := Setpoint;</Line>
+              <Line Number="1">STState.Position := ActualPosition;</Line>
+              <Line Number="2">STState.PositionEUMin := PositionMin;</Line>
+              <Line Number="3">STState.PositionEUMax := PositionMax;</Line>
+              <Line Number="4">STState.CycleTime := CycleSeconds;</Line>
+              <Line Number="5">STState.OpenRate := OpenRate;</Line>
+              <Line Number="6">STState.CloseRate := CloseRate;</Line>
+              <Line Number="7">STState.MaxOnTime := MaximumPulse;</Line>
+              <Line Number="8">STState.MinOnTime := MinimumPulse;</Line>
+              <Line Number="9">STState.Deadtime := Deadtime;</Line>
+              <Line Number="10">STState.OpenedFB := OpenLimit;</Line>
+              <Line Number="11">STState.ClosedFB := CloseLimit;</Line>
+              <Line Number="12">POSP(STState);</Line>
+              <Line Number="13">STEnabled := STState.EnableOut;</Line>
+              <Line Number="14">STOpen := STState.OpenOut;</Line>
+              <Line Number="15">STClose := STState.CloseOut;</Line>
+              <Line Number="16">STPositionPercent := STState.PositionPercent;</Line>
+              <Line Number="17">STSPPercent := STState.SPPercent;</Line>
+              <Line Number="18">STOpenTime := STState.OpenTime;</Line>
+              <Line Number="19">STCloseTime := STState.CloseTime;</Line>
+              <Line Number="20">STStatus := STState.Status;</Line>
+              <Line Number="21">JSR(GraphPosition,0);</Line>
+              <Line Number="22">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphPosition" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare position-proportional pulses in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="40" Operand="Setpoint" />
+                <IRef ID="2" X="20" Y="80" Operand="ActualPosition" />
+                <IRef ID="3" X="20" Y="120" Operand="PositionMin" />
+                <IRef ID="4" X="20" Y="160" Operand="PositionMax" />
+                <IRef ID="5" X="20" Y="200" Operand="CycleSeconds" />
+                <IRef ID="6" X="20" Y="240" Operand="OpenRate" />
+                <IRef ID="7" X="20" Y="280" Operand="CloseRate" />
+                <IRef ID="8" X="20" Y="320" Operand="MaximumPulse" />
+                <IRef ID="9" X="20" Y="360" Operand="MinimumPulse" />
+                <IRef ID="10" X="20" Y="400" Operand="Deadtime" />
+                <IRef ID="11" X="20" Y="440" Operand="OpenLimit" />
+                <IRef ID="12" X="20" Y="480" Operand="CloseLimit" />
+                <IRef ID="13" X="20" Y="520" Operand="GraphEnable" />
+                <Block ID="100" X="350" Y="50" Type="POSP" Operand="GraphState" VisiblePins="SP Position PositionEUMin PositionEUMax CycleTime OpenRate CloseRate MaxOnTime MinOnTime Deadtime OpenedFB ClosedFB EnableIn EnableOut OpenOut CloseOut PositionPercent SPPercent OpenTime CloseTime Status" />
+                <ORef ID="101" X="710" Y="60" Operand="GraphEnabled" />
+                <ORef ID="102" X="710" Y="120" Operand="GraphOpen" />
+                <ORef ID="103" X="710" Y="180" Operand="GraphClose" />
+                <ORef ID="104" X="710" Y="240" Operand="GraphPositionPercent" />
+                <ORef ID="105" X="710" Y="300" Operand="GraphSPPercent" />
+                <ORef ID="106" X="710" Y="360" Operand="GraphOpenTime" />
+                <ORef ID="107" X="710" Y="420" Operand="GraphCloseTime" />
+                <ORef ID="108" X="710" Y="480" Operand="GraphStatus" />
+                <Wire FromID="1" ToID="100" ToParam="SP" />
+                <Wire FromID="2" ToID="100" ToParam="Position" />
+                <Wire FromID="3" ToID="100" ToParam="PositionEUMin" />
+                <Wire FromID="4" ToID="100" ToParam="PositionEUMax" />
+                <Wire FromID="5" ToID="100" ToParam="CycleTime" />
+                <Wire FromID="6" ToID="100" ToParam="OpenRate" />
+                <Wire FromID="7" ToID="100" ToParam="CloseRate" />
+                <Wire FromID="8" ToID="100" ToParam="MaxOnTime" />
+                <Wire FromID="9" ToID="100" ToParam="MinOnTime" />
+                <Wire FromID="10" ToID="100" ToParam="Deadtime" />
+                <Wire FromID="11" ToID="100" ToParam="OpenedFB" />
+                <Wire FromID="12" ToID="100" ToParam="ClosedFB" />
+                <Wire FromID="13" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="101" />
+                <Wire FromID="100" FromParam="OpenOut" ToID="102" />
+                <Wire FromID="100" FromParam="CloseOut" ToID="103" />
+                <Wire FromID="100" FromParam="PositionPercent" ToID="104" />
+                <Wire FromID="100" FromParam="SPPercent" ToID="105" />
+                <Wire FromID="100" FromParam="OpenTime" ToID="106" />
+                <Wire FromID="100" FromParam="CloseTime" ToID="107" />
+                <Wire FromID="100" FromParam="Status" ToID="108" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

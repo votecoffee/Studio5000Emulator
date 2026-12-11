@@ -2,7 +2,7 @@
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .real_math import real
-from .st_accumulate import elapsed_ms
+from .pulse_timing import advance_cycle, bounded_duration, duration_limits
 
 INSTRUCTIONS = frozenset(('SRTP',))
 OUTPUTS = ('EnableOut', 'HeatOut', 'CoolOut', 'HeatTimePercent', 'CoolTimePercent', 'Status')
@@ -49,20 +49,15 @@ def prescan(engine, op, scope):
 
 
 def _pulse(read, channel, demand, cycle):
-    maximum = read(f'Max{channel}Time')
-    minimum = read(f'Min{channel}Time')
-    status = 0
-    if not 0 <= maximum <= cycle:
-        maximum = cycle
-        status |= 1 << STATUS_ALIASES[f'Max{channel}TimeInv']
-    if not 0 <= minimum <= maximum:
-        minimum = 0.0
-        status |= 1 << STATUS_ALIASES[f'Min{channel}TimeInv']
+    minimum, maximum, invalid_min, invalid_max = duration_limits(
+        read(f'Min{channel}Time'), read(f'Max{channel}Time'), cycle)
+    status = (int(invalid_min) << STATUS_ALIASES[f'Min{channel}TimeInv']
+              | int(invalid_max) << STATUS_ALIASES[f'Max{channel}TimeInv'])
     start, end = read(f'Min{channel}In'), read(f'Max{channel}In')
     if end == start:
         return 0.0, status | (1 << STATUS_ALIASES[f'{channel}SpanInv'])
     duration = (demand - start) / (end - start) * cycle
-    return (0.0 if duration < minimum else min(duration, maximum)), status
+    return bounded_duration(duration, minimum, maximum), status
 
 
 def execute(engine, op, scope):
@@ -70,7 +65,6 @@ def execute(engine, op, scope):
     identity = ('ST-SRTP', key, tuple(parts))
     state = engine.last_timer.get(identity)
     now = engine.time_ms
-    elapsed = elapsed_ms('SRTP', now, state)
 
     def read(name):
         value = record[name]
@@ -89,7 +83,7 @@ def execute(engine, op, scope):
     if status:
         status |= 1 << STATUS_ALIASES['InstructFault']
 
-    phase_ms = (state['phase_ms'] + elapsed) % (cycle * 1000) if state and cycle else 0.0
+    phase_ms, _ = advance_cycle('SRTP', now, state, cycle)
     if state is None or not cycle:
         heat, cool = 0.0, 0.0
     record.update(EnableIn=True, EnableOut=True, Status=status,

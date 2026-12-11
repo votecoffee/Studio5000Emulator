@@ -662,6 +662,7 @@ $('curve-demo').onclick=()=>loadDemo('CurveDelayLab');
 $('regulator-demo').onclick=()=>loadDemo('RegulatorLab');
 $('soc-demo').onclick=()=>loadDemo('SecondOrderControllerLab');
 $('split-range-demo').onclick=()=>loadDemo('SplitRangeLab');
+$('position-proportional-demo').onclick=()=>loadDemo('PositionProportionalLab');
 $('copy-demo').onclick=()=>loadDemo('CopyLab');
 $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');

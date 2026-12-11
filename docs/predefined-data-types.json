@@ -218,6 +218,11 @@
       "remaining": "Verified schema/layout plus associated stateful runtime behavior and conformance cases.",
       "source": null
     },
+    "position_pulse_model": {
+      "label": "Position pulse model (partial)",
+      "remaining": "Bounded ST/FBD open and close timing, position scaling and feedback. Native cycle edges, exceptional scaling and packed layout remain open.",
+      "source": "source/logixlab/st_position_proportional.py"
+    },
     "split_range_model": {
       "label": "Split-range duty model (partial)",
       "remaining": "Bounded ST/FBD heat and cool pulse timing, limits and diagnostics. Native cycle edges, resizing and packed layout remain open.",
@@ -363,10 +368,11 @@
   },
   "summary": {
     "entries": 222,
-    "dedicated_bounded_models": 77,
-    "no_dedicated_model": 145,
+    "dedicated_bounded_models": 78,
+    "no_dedicated_model": 144,
     "status_counts": {
-      "no_dedicated_model": 145,
+      "no_dedicated_model": 144,
+      "position_pulse_model": 1,
       "split_range_model": 1,
       "ladder_message_model": 1,
       "ladder_analog_alarm_model": 1,
@@ -1832,7 +1838,7 @@
       "identifier_candidate": "POSITION_PROP",
       "starred": false,
       "family": "process",
-      "model_status": "no_dedicated_model",
+      "model_status": "position_pulse_model",
       "v35_listing": "exact",
       "v35_catalog_name": "POSITION_PROP",
       "notes": []
