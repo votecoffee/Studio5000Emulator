@@ -73,26 +73,43 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
         if None in coordinates or len(set(coordinates)) != len(coordinates):
             raise ModelError('SFC simultaneous paths require distinct first-step X positions')
         for leg in sorted(split.legs, key=lambda item: nodes[successors[item]]['x']):
-            lane = []
-            predecessor, step = leg, successors[leg]
-            while True:
-                if (nodes[step]['kind'] != 'Step' or step in owned
-                        or predecessors[step] != {predecessor}):
+            lane_entries, upstream, finals = {}, {}, []
+            pending = [(leg, successors[leg])]
+            while pending:
+                predecessor, step = pending.pop()
+                if step in lane_entries:
+                    lane_entries[step].add(predecessor)
+                    continue
+                if nodes[step]['kind'] != 'Step' or step in owned:
                     raise ModelError('SFC simultaneous paths must have disjoint steps and one entry')
-                lane.append(step)
+                lane_entries[step] = {predecessor}
                 owned.add(step)
                 if step in end_legs:
-                    endings.append(end_legs[step])
-                    break
-                options = choices[step]
-                if len(options) != 1:
-                    raise ModelError('SFC simultaneous paths require a sequence of steps before convergence')
-                predecessor = options[0]
-                if predecessor in forks:
-                    nested.add(predecessor)
-                    predecessor = compile_group(predecessor)['transition']
-                step = targets[predecessor]
-            lanes.append(lane)
+                    finals.append(step)
+                    continue
+                for transition in reversed(choices[step]):
+                    exit_transition = transition
+                    if transition in forks:
+                        nested.add(transition)
+                        exit_transition = compile_group(transition)['transition']
+                    following = targets[exit_transition]
+                    upstream.setdefault(following, set()).add(step)
+                    pending.append((exit_transition, following))
+            if any(predecessors[step] != entries for step, entries in lane_entries.items()):
+                raise ModelError('SFC simultaneous paths must have disjoint steps and one entry')
+            if len(finals) != 1:
+                raise ModelError('SFC simultaneous lane requires exactly one ending at its convergence')
+            final = finals[0]
+            reachable = {final}
+            pending_steps = [final]
+            while pending_steps:
+                prior = upstream.get(pending_steps.pop(), set()) - reachable
+                reachable.update(prior)
+                pending_steps.extend(prior)
+            if reachable != lane_entries.keys():
+                raise ModelError('Every SFC simultaneous step must have a path to its lane convergence')
+            endings.append(end_legs[final])
+            lanes.append([step for step in lane_entries if step != final] + [final])
         convergence = end_legs[lanes[0][-1]][0]
         if (convergence in used_convergences
                 or set(endings) != {(convergence, leg) for leg in branches[convergence].legs}):
@@ -182,7 +199,13 @@ def compile_links(nodes, branches, links, initial):
                 destination = successors[converging_legs[destination]]
             targets[identity] = destination
 
-    groups, joins = compile_parallel(nodes, branches, successors, incoming, choices, targets, forks, end_legs)
+    # Expand selection convergences to their incoming transitions so a shared
+    # selection join cannot conceal an entry from another simultaneous lane.
+    path_entries = {step: {entry for entry in incoming.get(step, ()) if roles[entry] == 'ParallelDivergeLeg'}
+                    for step in nodes}
+    for transition, target in targets.items():
+        path_entries[target].add(transition)
+    groups, joins = compile_parallel(nodes, branches, successors, path_entries, choices, targets, forks, end_legs)
     if any(initial in lane for group in groups.values() for lane in group['lanes']):
         raise ModelError('SFC initial step must be outside simultaneous paths')
     # Preserve the existing single-successor representation for sequential charts.
@@ -641,7 +664,7 @@ def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
                           'default and user-defined selection priorities',
-                          'simultaneous paths and nested groups with matched convergences',
+                          'simultaneous paths with selection, loops and matched nested groups',
                           'non-stored and stored ST and Boolean actions', 'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',

@@ -32,6 +32,16 @@ The left lane splits into **InnerLeft** and **InnerRight** while
 `CloseOuter`, then step four times to see the inner pair rejoin at
 **LeftReady** before the outer group reaches **Complete**.
 
+## Parallel choice SFC lab
+
+Open **Examples → Parallel choice SFC lab**. Set `StartRequest` and
+step to start both lanes. Set both `RequestRetry` and `AcceptResult`
+and step. The left lane enters **RetryWork** because retry has priority.
+Set `RetryComplete` and step to return to **ChooseResult**. Clear
+`RequestRetry` so the left lane can accept the result on its next scan.
+`RightScans` increases while the right lane waits at **RightReady**.
+Set `Release` once both lanes are ready to let them rejoin.
+
 ## SFC priority lab
 
 Open **Examples → SFC priority lab** and step once with all three inputs
@@ -140,8 +150,10 @@ simultaneous group with its own convergence. The inner group rejoins
 into its owning lane and any other lanes keep running. Each outer
 convergence checks the position at the beginning of the invocation,
 so an inner join cannot complete an outer group in the same invocation.
-The current profile supports lanes made of linear sequences and nested
-groups. Every group has a distinct matched convergence.
+A lane may use selection branches, nested groups and loops. Every lane has
+a single entry and one final step wired to its group's convergence. Every
+step must have a route to that final step. Selection convergence cannot be
+used to enter a lane from outside it.
 
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the imported or edited `PRE`. It updates `A` and `Q` on actions,
@@ -150,7 +162,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Selection and loops inside simultaneous lanes, preset expressions, calls from
+Preset expressions, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

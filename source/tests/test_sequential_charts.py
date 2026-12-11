@@ -11,6 +11,7 @@ from logixlab.runtime import Engine
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 NESTED_SAMPLE = SAMPLE.with_name('NestedSFCLab.L5X')
+LANE_CHOICE_SAMPLE = SAMPLE.with_name('SFCLaneChoiceLab.L5X')
 PRIORITY_SAMPLE = SAMPLE.with_name('SFCPriorityLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
@@ -39,6 +40,101 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_priority_and_retry_loop_inside_lane_keep_the_sibling_running(self):
+        engine = self.checked(sample=LANE_CHOICE_SAMPLE)
+        routine = engine.project.routines['mainprogram/parallelchoice']
+        engine.memory.write('AcceptResult', True)
+        engine.memory.write('Release', True)
+        cases = (
+            ('StartRequest', ('2', '3'), 0),
+            ('RequestRetry', ('5', '3'), 1),
+            ('RetryComplete', ('2', '3'), 2),
+            (None, ('5', '3'), 3),
+            (None, ('2', '3'), 4),
+            ('!RequestRetry', ('6', '3'), 5),
+            (None, ('6', '3'), 6),
+            (None, ('10',), 6),
+        )
+        for request, active, scans in cases:
+            if request:
+                engine.memory.write(request.removeprefix('!'), not request.startswith('!'))
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), active)
+            self.assertEqual(engine.memory.read('RightScans'), scans)
+
+    @staticmethod
+    def merge_lane_choices(chart):
+        branch = ET.SubElement(chart, 'Branch', ID='60', BranchType='Selection', BranchFlow='Converge')
+        ET.SubElement(branch, 'Leg', ID='61')
+        ET.SubElement(branch, 'Leg', ID='62')
+        chart.find("DirectedLink[@FromID='8']").set('ToID', '61')
+        chart.find("DirectedLink[@FromID='7']").set('ToID', '62')
+        ET.SubElement(chart, 'DirectedLink', FromID='60', ToID='6')
+        return branch
+
+    def test_alternative_routes_can_share_a_selection_join_inside_one_lane(self):
+        for retry in (False, True):
+            with self.subTest(retry=retry):
+                engine = self.checked(lambda _, chart: self.merge_lane_choices(chart), sample=LANE_CHOICE_SAMPLE)
+                engine.memory.write('StartRequest', True)
+                engine.memory.write('AcceptResult', True)
+                engine.memory.write('RequestRetry', retry)
+                engine.memory.write('RetryComplete', True)
+                engine.step(10)
+                engine.step(10)
+                if retry:
+                    self.assertTrue(engine.memory.read('RetryWork.X'))
+                    engine.step(10)
+                self.assertTrue(engine.memory.read('LeftReady.X'))
+                self.assertTrue(engine.memory.read('RightReady.X'))
+
+    def test_external_entry_through_a_selection_join_is_rejected(self):
+        def exterior_entry(_, chart):
+            converge = self.merge_lane_choices(chart)
+            ET.SubElement(converge, 'Leg', ID='63')
+            branch = ET.SubElement(chart, 'Branch', ID='70', BranchType='Selection', BranchFlow='Diverge')
+            ET.SubElement(branch, 'Leg', ID='71')
+            ET.SubElement(branch, 'Leg', ID='72')
+            transition = ET.SubElement(chart, 'Transition', ID='73', X='60')
+            content = ET.SubElement(ET.SubElement(transition, 'Condition'), 'STContent')
+            ET.SubElement(content, 'Line', Number='0').text = 'AcceptResult;'
+            chart.find("DirectedLink[@FromID='0']").set('ToID', '70')
+            for start, target in (('71', '1'), ('72', '73'), ('73', '63')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+        self.assertIn('disjoint steps and one entry', ' '.join(self.engine(exterior_entry, sample=LANE_CHOICE_SAMPLE).blockers))
+
+    def test_lane_rejects_a_loop_that_cannot_reach_its_convergence(self):
+        def trapped(_, chart):
+            chart.find("DirectedLink[@FromID='7']").set('ToID', '5')
+        self.assertIn('path to its lane convergence', ' '.join(self.engine(trapped, sample=LANE_CHOICE_SAMPLE).blockers))
+
+    def test_nested_convergence_can_loop_to_the_start_of_its_parent_lane(self):
+        def parent_loop(_, chart):
+            chart.find("DirectedLink[@FromID='7']").set('ToID', '2')
+            branch = ET.SubElement(chart, 'Branch', ID='70', BranchType='Selection', BranchFlow='Diverge')
+            ET.SubElement(branch, 'Leg', ID='71')
+            ET.SubElement(branch, 'Leg', ID='72')
+            transition = ET.SubElement(chart, 'Transition', ID='73', X='200')
+            content = ET.SubElement(ET.SubElement(transition, 'Condition'), 'STContent')
+            ET.SubElement(content, 'Line', Number='0').text = 'CloseOuter;'
+            chart.find("DirectedLink[@FromID='2']").set('ToID', '70')
+            for start, target in (('71', '4'), ('72', '73'), ('73', '8')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+        engine = self.checked(parent_loop, sample=NESTED_SAMPLE)
+        routine = engine.project.routines['mainprogram/nestedsequence']
+        for request, active in (
+            ('StartRequest', ('2', '3')), ('SplitRequest', ('5', '6', '3')),
+            ('CloseInner', ('5', '6', '3')), (None, ('2', '3')),
+        ):
+            if request:
+                engine.memory.write(request, True)
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), active)
+        engine.memory.write('SplitRequest', False)
+        engine.memory.write('CloseOuter', True)
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('8', '3'))
 
     def test_user_priority_uses_saved_leg_order_and_stops_at_first_true(self):
         for disabled, selected, transition_ids in (
