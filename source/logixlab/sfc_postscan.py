@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 
 from . import (
-    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_convert, fbd_math, function_blocks,
+    bit_logic, bit_transfer, fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare,
+    fbd_convert, fbd_math, function_blocks, scalar_math,
     st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
     st_filter, st_moving, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
 )
@@ -24,6 +25,13 @@ FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
+LADDER_NO_POSTSCAN = (
+    (bit_logic.INSTRUCTIONS - {'OTE'})
+    | bit_transfer.INSTRUCTIONS | scalar_math.BITWISE | LADDER_CONVERSIONS
+    | frozenset(INSTRUCTION_RELATIONS)
+    | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
+       'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN'}
+)
 
 
 @dataclass(frozen=True)
@@ -121,11 +129,7 @@ def plan(engine, body, scope):
                             raise ModelError(problem)
                         reset(op.args[0], None if op.name == 'OTE' else op.name)
                     else:
-                        call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'RTO', 'CTU', 'CTD',
-                                  'SBR', 'RET', 'TND', 'EOT',
-                                  'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES',
-                                  *INSTRUCTION_RELATIONS, 'CMP', 'LIM', 'MEQ',
-                                  *LADDER_CONVERSIONS, 'TRN'))
+                        call(op, LADDER_NO_POSTSCAN)
         elif routine.kind == 'FBD':
             nodes = {node['id']: node for node in routine.diagram.get('nodes', ())}
             for ident in routine.diagram.get('order', ()):

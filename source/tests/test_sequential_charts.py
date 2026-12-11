@@ -1210,6 +1210,38 @@ class SequentialChartTests(unittest.TestCase):
             self.assertEqual(memory.read(name), value, name)
         self.assertEqual(memory.read('PublishedDecimal'), 999)
 
+    def test_automatic_reset_keeps_ladder_bit_moves_and_one_shot_state(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        memory.write('GateInput', True)
+        engine.step(10)
+        self.assertFalse(memory.read('OneShotCoil'))
+        self.assertFalse(memory.read('RisePulse'))
+        self.assertFalse(memory.read('FallPulse'))
+
+        memory.write('GateInput', False)
+        memory.write('ClockInput', True)
+        engine.step(10)
+        expected = {
+            'LadderAnd': 3, 'LadderOr': 7, 'LadderXor': 4, 'LadderNot': -4,
+            'PackedBits': 0x3A3, 'OneShotStorage': True,
+            'RiseStorage': True, 'RisePulse': True, 'FallStorage': False, 'FallPulse': True,
+        }
+        self.assertTrue(memory.read('OneShotCoil'))
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+
+        memory.write('BitMask', 12)
+        memory.write('ClockInput', False)
+        memory.write('GateInput', True)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('OneShotCoil'))
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

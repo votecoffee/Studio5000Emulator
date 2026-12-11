@@ -484,9 +484,19 @@ enable bits. Ladder `TOD`, `FRD`, and `TRN` and ladder and ST `SWPB`
 also keep their destinations. Try setting `DecimalInput` to -1 on the
 same scan as `FinishRequest`. The chart stops with the last conversion
 results because postscan reads no conversion inputs or wires.
-Unsupported block types still produce a validation error.
 [Rockwell FRD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/math-conversion-instructions/convert-to-integer--bcd-to-.html) ·
 [Rockwell SWPB execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/move-logical-instructions/swap-byte--swpb-.html)
+
+The called ladder routine also uses `AND`, `OR`, `XOR`, `NOT`, `MVM`
+and `BTD`. Their destinations hold on exit even if `BitMask` changes.
+`ONS`, `OSR` and `OSF` keep their storage bits. The output operands of
+`OSR` and `OSF` hold, while the separate `OTE` driven by `ONS` clears.
+To see the difference, step with `ClockInput` clear, set it true and step,
+then set `FinishRequest` and step again. `RisePulse` stays true and
+`OneShotCoil` clears. Unsupported instructions still produce a
+validation error.
+[Rockwell AND execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/move-logical-instructions/bitwise-and--and-.html) ·
+[Rockwell MVM execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/move-logical-instructions/masked-move--mvm-.html)
 
 #### Add-On Instruction postscan
 

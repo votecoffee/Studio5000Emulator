@@ -229,6 +229,17 @@
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="LadderAnd" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderOr" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderXor" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderNot" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="PackedBits" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="160"/></Data></Tag>
+      <Tag Name="OneShotStorage" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="OneShotCoil" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="RiseStorage" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="RisePulse" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="FallStorage" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="FallPulse" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -355,6 +366,11 @@
             <Rung Number="2" Type="N"><Text>XIC(TimerDemand)RTO(LadderRetentive,?,?);</Text></Rung>
             <Rung Number="3" Type="N"><Text>TOD(DecimalInput,LadderPacked)FRD(LadderPacked,LadderDecoded);</Text></Rung>
             <Rung Number="4" Type="N"><Text>TRN(RawSignal,LadderTruncated)SWPB(DecimalInput,REVERSE,LadderSwapped);</Text></Rung>
+            <Rung Number="5" Type="N"><Text>AND(BitMask,7,LadderAnd)OR(BitMask,7,LadderOr)XOR(BitMask,7,LadderXor)NOT(BitMask,LadderNot);</Text></Rung>
+            <Rung Number="6" Type="N"><Text>MVM(BitMask,15,PackedBits)BTD(BitMask,0,PackedBits,8,4);</Text></Rung>
+            <Rung Number="7" Type="N"><Text>XIC(ClockInput)ONS(OneShotStorage)OTE(OneShotCoil);</Text></Rung>
+            <Rung Number="8" Type="N"><Text>XIC(ClockInput)OSR(RiseStorage,RisePulse);</Text></Rung>
+            <Rung Number="9" Type="N"><Text>XIC(GateInput)OSF(FallStorage,FallPulse);</Text></Rung>
           </RLLContent></Routine>
         </Routines>
       </Program>
