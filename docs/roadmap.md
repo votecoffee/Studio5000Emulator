@@ -74,6 +74,8 @@ clear their enable bits and retain their results. SCL, HLL, SNEG, SSUM and
 PMUL share that cleanup in ST and FBD. RLIM and SCRV also clear their enable
 bits and retain their ramp history when the action ends. DERV and the filter
 blocks LPF, HPF, NTCH, LDL2 and LDLG use the same ST and FBD cleanup.
+MAVE, MSTD, MAXC, MINC and DEDT also clear their enable bits and retain
+their results, samples and history.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

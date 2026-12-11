@@ -165,6 +165,24 @@
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="SignalMean" TagType="Base" DataType="MOVING_AVERAGE"><Data Format="Decorated"><Structure DataType="MOVING_AVERAGE">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="InFault" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Initialize" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="SampleEnable" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="NumberOfSamples" DataType="DINT" Value="3"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+        <DataValueMember Name="UseWeights" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="SignalSamples" TagType="Base" DataType="REAL" Dimensions="3"><Data Format="Decorated"><Array DataType="REAL" Dimensions="3" Radix="Float">
+        <Element Index="[0]" Value="0.0"/>
+        <Element Index="[1]" Value="0.0"/>
+        <Element Index="[2]" Value="0.0"/>
+      </Array></Data></Tag>
+      <Tag Name="PublishedMean" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -250,6 +268,16 @@
                 <Wire FromID="35" FromParam="Out" ToID="36"/>
                 <Wire FromID="35" FromParam="Out" ToID="38" ToParam="In"/>
                 <Wire FromID="38" FromParam="Out" ToID="39"/>
+              </Sheet>
+              <Sheet Number="5">
+                <Description>Sample the raw signal into a rolling average.</Description>
+                <IRef ID="50" X="25" Y="65" Operand="RawSignal"/>
+                <Block ID="51" X="205" Y="30" Type="MAVE" Operand="SignalMean" VisiblePins="EnableIn In NumberOfSamples SampleEnable EnableOut Out Status">
+                  <Array Name="StorageArray" Operand="SignalSamples"/>
+                </Block>
+                <ORef ID="52" X="435" Y="65" Operand="PublishedMean"/>
+                <Wire FromID="50" ToID="51" ToParam="In"/>
+                <Wire FromID="51" FromParam="Out" ToID="52"/>
               </Sheet>
             </FBDContent>
           </Routine>

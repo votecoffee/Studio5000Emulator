@@ -1022,6 +1022,84 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(memory.read('FilterState'), {**before, 'EnableIn': False, 'EnableOut': False})
                 self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_retains_wired_moving_average_and_samples(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedMean'), 80.0)
+        memory.write('RawSignal', 20.0)
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedMean'), 50.0)
+        mean = memory.read('SignalMean').copy()
+        self.assertTrue(mean['EnableOut'])
+        self.assertEqual(memory.read('SignalSamples'), [20.0, 80.0, 0.0])
+
+        memory.write('RawSignal', 100.0)
+        memory.write('PublishedMean', 99.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('SignalMean'), {**mean, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('SignalSamples'), [20.0, 80.0, 0.0])
+        self.assertEqual(memory.read('PublishedMean'), 99.0)
+
+    def test_automatic_reset_retains_statistic_extrema_and_delay_state_in_st_and_fbd(self):
+        cases = (
+            ('MAVE', 'MovingLab.L5X', 'GraphMeanState', 'GraphMeanSamples', 'ST-MOVING', 8.0),
+            ('MSTD', 'MovingLab.L5X', 'GraphDeviationState', 'GraphDeviationSamples', 'ST-MOVING', 4.0),
+            ('MAXC', 'CaptureLab.L5X', 'HighState', None, 'ST-CAPTURE', 12.0),
+            ('MINC', 'CaptureLab.L5X', 'LowState', None, 'ST-CAPTURE', 4.0),
+            ('DEDT', 'CurveDelayLab.L5X', 'GraphDelayState', 'GraphDelayBuffer', 'ST-DEADTIME', 7.0),
+        )
+        for instruction, fixture, record, storage, history_kind, expected in cases:
+            for language in ('ST', 'FBD'):
+                with self.subTest(instruction=instruction, language=language):
+                    def configure(controller, _):
+                        source = ET.parse(SAMPLE.with_name(fixture))
+                        for name in filter(None, (record, storage)):
+                            controller.find('Tags').append(deepcopy(source.find(f".//Tag[@Name='{name}']")))
+                        if language == 'ST':
+                            body = controller.find('.//Action/Body/STContent')
+                            args = ','.join(filter(None, (record, storage)))
+                            ET.SubElement(body, 'Line', Number='1').text = f'{instruction}({args});'
+                        else:
+                            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='5']")
+                            block = ET.SubElement(sheet, 'Block', ID='53', Type=instruction, Operand=record)
+                            if storage:
+                                ET.SubElement(block, 'Array', Name='StorageArray', Operand=storage)
+
+                    engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                    memory = engine.memory
+                    if instruction == 'DEDT':
+                        memory.write(f'{record}.Deadtime', 0.5)
+                        memory.write(f'{record}.OversampleDT', 0.5)
+                        memory.write(f'{storage}[0]', 7.0)
+                    memory.write(f'{record}.In', 12.0)
+                    engine.step(10)
+                    memory.write(f'{record}.In', 4.0)
+                    engine.step(10)
+
+                    self.assertTrue(memory.read(f'{record}.EnableIn'))
+                    self.assertTrue(memory.read(f'{record}.EnableOut'))
+                    self.assertEqual(memory.read(f'{record}.Out'), expected)
+                    if storage:
+                        samples = list(memory.read(storage))
+                    key, parts, _ = memory.resolve(record)
+                    history_key = (history_kind, key, tuple(parts))
+                    history = deepcopy(engine.last_timer[history_key])
+
+                    memory.write(f'{record}.In', -99.0)
+                    memory.write('FinishRequest', True)
+                    before = memory.read(record).copy()
+                    engine.step(10)
+
+                    self.assertTrue(memory.read('Complete.X'))
+                    self.assertEqual(memory.read(record), {**before, 'EnableIn': False, 'EnableOut': False})
+                    self.assertEqual(engine.last_timer[history_key], history)
+                    if storage:
+                        self.assertEqual(memory.read(storage), samples)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

@@ -453,11 +453,20 @@ over the configured half-second interval, the derivative publishes -2.0.
 On action exit, postscan clears `DERV` enable bits and holds the previous
 sample and output without running the wiring. `LPF`, `HPF`, `NTCH`,
 `LDL2` and `LDLG` use the same cleanup and keep their filter history.
-These rules apply in both ST and FBD. Unsupported block types still
-produce a validation error.
+These rules apply in both ST and FBD.
 [Rockwell DERV execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/filter-instructions/derivative--derv-.html) ·
 [Rockwell LPF execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/filter-instructions/low-pass-filter--lpf-.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
+
+On the fifth FBD sheet, `MAVE` averages the raw signal. Step with the
+default value of 80, set `RawSignal` to 20 and step again to publish 50.
+Set `FinishRequest` and step to clear `SignalMean.EnableIn` and
+`SignalMean.EnableOut`. The result and sample buffer hold at 50 and
+`[20, 80, 0]`. `MSTD`, `MAXC`, `MINC` and `DEDT` follow the same
+rule in ST and FBD. Unsupported block types still produce a validation
+error.
+[Rockwell MAVE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/statistical-instructions/mave.html) ·
+[Rockwell DEDT execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/process-control-instructions/dedt.html)
 
 #### Add-On Instruction postscan
 
