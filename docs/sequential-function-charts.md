@@ -273,6 +273,18 @@ simulation time during the pause. Resume preserves a chart already at Stop.
 [Rockwell SFP reference](https://www.rockwellautomation.com/en-ca/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html)
 [Rockwell SFC timer execution](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=50)
 
+Use `GSV(Routine,ComputedSequence,SFCPaused,ChartPaused)` to read the
+current pause state. `SFCResuming` reads 1 after an `SFP` resume and
+returns to 0 after the chart completes its first resumed invocation. In
+the pause lab, `ResumeBeforeChart` and `ResumeInsideChart` both read 1
+on resume, and `ResumeAfterChart` reads 0. A chart skipped by its caller
+keeps the resume status pending until it executes.
+
+Both attributes accept a named SFC routine in the current scheduled
+program and an exact scalar INT destination. Ladder and ST can read
+these attributes. The emulator uses `SFP` for the state change.
+[Rockwell Routine object](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/input-output-instructions/access-the-routine-object.html)
+
 ### Reset to a step or Stop
 
 Choose **SFC reset lab** and open `ComputedSequence`. Step once to latch

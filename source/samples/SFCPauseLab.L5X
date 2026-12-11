@@ -4,6 +4,10 @@
     <Tags>
       <Tag Name="PauseRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ResumeRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ChartPaused" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
+      <Tag Name="ResumeBeforeChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
+      <Tag Name="ResumeInsideChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
+      <Tag Name="ResumeAfterChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
       <Tag Name="StepBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="30"/></Data></Tag>
       <Tag Name="StepExtraMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="10"/></Data></Tag>
       <Tag Name="DelayBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="20"/></Data></Tag>
@@ -21,17 +25,25 @@
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="SampleResume" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="Control" Class="Standard" Disabled="false">
+        <Tags/>
         <Routines>
           <Routine Name="Control" Type="RLL"><RLLContent>
             <Rung Number="0" Type="N"><Text>XIC(PauseRequest)SFP(ComputedSequence,1);</Text></Rung>
             <Rung Number="1" Type="N"><Text>XIC(ResumeRequest)JSR(ResumeChart,0);</Text></Rung>
-            <Rung Number="2" Type="N"><Text>JSR(ComputedSequence,0);</Text></Rung>
+            <Rung Number="2" Type="N"><Text>GSV(Routine,ComputedSequence,SFCPaused,ChartPaused);</Text></Rung>
+            <Rung Number="3" Type="N"><Text>GSV(Routine,ComputedSequence,SFCResuming,ResumeBeforeChart);</Text></Rung>
+            <Rung Number="4" Type="N"><Text>JSR(ComputedSequence,0);</Text></Rung>
+            <Rung Number="5" Type="N"><Text>GSV(Routine,ComputedSequence,SFCResuming,ResumeAfterChart);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="ResumeChart" Type="ST"><STContent>
             <Line Number="0">SFP(ComputedSequence,0);</Line>
@@ -42,6 +54,9 @@
                 <Preset><STContent><Line Number="0"><![CDATA[StepBaseMs + StepExtraMs;]]></Line></STContent></Preset>
                 <Action ID="10" Operand="DelayedAction" Qualifier="D" IsBoolean="true" PresetUsesExpr="true">
                   <Preset><STContent><Line Number="0"><![CDATA[DelayBaseMs + DelayExtraMs;]]></Line></STContent></Preset>
+                </Action>
+                <Action ID="11" Operand="SampleResume" Qualifier="N" IsBoolean="false">
+                  <Body><STContent><Line Number="0">GSV(Routine,ComputedSequence,SFCResuming,ResumeInsideChart);</Line></STContent></Body>
                 </Action>
               </Step>
               <Transition ID="1" X="120" Y="140"><Condition><STContent><Line Number="0">TimingWindow.DN;</Line></STContent></Condition></Transition>

@@ -450,6 +450,7 @@ class ChartPosition:
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
     paused: bool = False
+    resuming: bool = False
     reset_to: str | None = None
     reset_marker: str | None = None
 
@@ -613,6 +614,10 @@ class SequentialCharts:
         position = self.positions.get(routine.key)
         return position is not None and position.paused
 
+    def is_resuming(self, routine):
+        position = self.positions.get(routine.key)
+        return position is not None and position.resuming
+
     def _control_target(self, op, scope):
         project = self.engine.project
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
@@ -635,7 +640,8 @@ class SequentialCharts:
         routine, paused = self.pause_spec(op, scope)
         position = self._position(routine)
         if position.paused != paused:
-            self.engine.set_instruction_record(self.positions, routine.key, replace(position, paused=paused))
+            self.engine.set_instruction_record(self.positions, routine.key,
+                                               replace(position, paused=paused, resuming=not paused))
 
     def reset_spec(self, op, scope):
         routine = self._control_target(op, scope)
@@ -737,7 +743,8 @@ class SequentialCharts:
                 node = routine.diagram['nodes'][state.active]
                 if node['kind'] == 'Step' and state.started_ms is not None:
                     self._record_step_max(node, scope)
-        restarted = ChartPosition((StepState(target),), paused=position.paused, reset_marker=reset_marker)
+        restarted = ChartPosition((StepState(target),), paused=position.paused, resuming=position.resuming,
+                                  reset_marker=reset_marker)
         self.engine.set_instruction_record(self.positions, routine.key, restarted)
         self._publish_position(routine, restarted, scope, reset=True)
         return restarted
@@ -1022,7 +1029,7 @@ class SequentialCharts:
     def execute(self, routine, scope, depth, context):
         transfer = routine.diagram.get('sbr_ret')
         if transfer is None or not (transfer['in'] or transfer['ret']):
-            self._scan(routine, scope, depth, context)
+            self._execute_scan(routine, scope, depth, context)
             return
         calls = self.engine.calls
         header, returns = calls.signature(routine)
@@ -1030,7 +1037,7 @@ class SequentialCharts:
         if header is not None:
             self._charge()
             calls.receive(header, scope, received)
-        self._scan(routine, scope, depth, context)
+        self._execute_scan(routine, scope, depth, context)
         if returns:
             self._charge()
             calls.returned(returns[0], scope, returned)
@@ -1042,6 +1049,13 @@ class SequentialCharts:
                              'task': engine._executing_task, 'release_ms': engine.time_ms})
         if len(engine.trace) > 5000:
             del engine.trace[:-5000]
+
+    def _execute_scan(self, routine, scope, depth, context):
+        resuming = self.is_resuming(routine)
+        self._scan(routine, scope, depth, context)
+        if resuming and self.is_resuming(routine) and not self.is_paused(routine):
+            position = self.positions[routine.key]
+            self.engine.set_instruction_record(self.positions, routine.key, replace(position, resuming=False))
 
     def _scan(self, routine, scope, depth, context):
         if routine.key not in self.positions:

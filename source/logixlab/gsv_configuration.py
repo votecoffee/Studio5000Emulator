@@ -47,6 +47,7 @@ CONTROLLER_FLAGS = {
     'keeptesteditsonswitchover': ('SINT', 'continue_test_edits'),
     'inhibitautomaticfirmwareupdate': ('BOOL', 'automatic_firmware_update_inhibit'),
 }
+SFC_ROUTINE_ATTRIBUTES = frozenset(('sfcpaused', 'sfcresuming'))
 
 
 def read_caller_context(engine, scope, executing):
@@ -128,6 +129,20 @@ def component_name(engine, cls, instance, scope, *, executing):
     if bound is None or bound.program != owner or bound.name != name:
         raise ModelError('GSV Routine Name requires a Routine in the current Program')
     return name
+
+
+def sfc_routine_status(engine, instance, attribute, scope, *, executing):
+    if scope in engine.memory.frames:
+        raise ModelError('GSV Routine SFC status requires a Program chart outside an AOI')
+    if not instance or instance.casefold() == 'this':
+        raise ModelError('GSV Routine SFC status requires an explicit SFC routine name')
+    name = component_name(engine, 'routine', instance, scope, executing=executing)
+    chart = engine.project.routines.get(f'{scope}/{name}'.casefold())
+    if chart is None or chart.kind != 'SFC' or not chart.diagram or chart.problems:
+        raise ModelError('GSV Routine SFC status requires a readable SFC routine in the current Program')
+    state = engine.sequential_charts
+    value = state.is_paused(chart) if attribute == 'sfcpaused' else state.is_resuming(chart)
+    return 'INT', int(value)
 
 
 AOI_DEFINITION_FIELDS = {
@@ -678,7 +693,9 @@ def source(engine, op, scope='', *, executing=False):
         scope, executing = read_caller_context(engine, scope, executing)
     if cls in ('program','routine') and attribute=='name':
         return 'STRING',component_name(engine,cls,instance,scope,executing=executing)
-    if cls!='task':raise ModelError('GSV configuration supports Task/Controller settings, ControllerDevice identity, Module status and Program/Routine Name')
+    if cls == 'routine' and attribute in SFC_ROUTINE_ATTRIBUTES:
+        return sfc_routine_status(engine, instance, attribute, scope, executing=executing)
+    if cls!='task':raise ModelError('GSV configuration supports Task/Controller settings, ControllerDevice identity, Module status, Program/Routine Name and Routine SFC status')
     instance=current_instance(engine,cls,instance,scope,executing=executing,allow_event=True)
     name=next((n for n in configuration.names if n.casefold()==instance.casefold()),None)
     task=next((t for t in project.tasks if name is not None and t['name']==name),None)
@@ -858,7 +875,8 @@ def description():
                     source='Explicit PTPEnable/Priority1/Priority2 settings; initialized software unsynchronized state and empty PTP ports',
                     priority='Signed SINT storage retains the unsigned 0..255 byte pattern',
                     clock_sampling=False,read_only=True,ptp=False,native_runtime_parity=False),
-                program=['Name'],routine=['Name'],
+                program=['Name'],routine=['Name','SFCPaused','SFCResuming'],
+                routine_sfc_status='Read-only INT status for named SFC routines in the current scheduled Program. SFP resume is visible until the chart completes its next invocation.',
                 aoi_definition=dict(instance='THIS inside Standard AOIs or a definition name in ordinary scheduled Program routines', read_only=True,
                     attributes={name: dtype for name, (dtype, _) in AOI_DEFINITION_FIELDS.items()}),
                 module=['ForceStatus','LEDStatus','Mode','EntryStatus','FaultCode','FaultInfo','Path'],
