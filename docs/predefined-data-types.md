@@ -51,9 +51,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | ALARM_DIGITAL model, partial | 1 | [Ladder ALMD](ladder-alarm.md), Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
 | ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
-| No dedicated model | 151 | No dedicated bounded named runtime model |
+| Discrete device model, partial | 1 | [ST/FBD D2SD](discrete-device.md), two-state commands and feedback |
+| No dedicated model | 150 | No dedicated bounded named runtime model |
 
-Thus **71 entries have dedicated bounded models**. Each entry retains its
+Thus **72 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -146,7 +147,7 @@ Every dedicated model status still requires the qualifications above.
 | 39 | `DEADTIME` | Process/filter/drive | Curve/delay model (partial) | Listed |
 | 40 | `DERIVATIVE` | Process/filter/drive | Derivative model (partial) | Listed |
 | 41 | `DINT` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
-| 42 | `DISCRETE_2STATE` | Process/filter/drive | No dedicated model | Listed |
+| 42 | `DISCRETE_2STATE` | Process/filter/drive | Discrete device model (partial) | Listed |
 | 43 | `DISCRETE_3STATE` | Process/filter/drive | No dedicated model | Listed |
 | 44 | `DIVERSE_INPUT` | Safety | No dedicated model | Listed |
 | 45 | `DOMINANT_RESET` | FBD state/logic | Boolean memory model (partial) | Listed |

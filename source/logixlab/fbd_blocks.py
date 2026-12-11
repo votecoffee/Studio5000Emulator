@@ -1,21 +1,22 @@
 """Qualified FBD block adapters sharing existing logical instruction models."""
-from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi,st_moving,st_curves
+from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_discrete,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi,st_moving,st_curves
 from .model import ModelError,Op
 
 TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,
        **dict.fromkeys(st_timers.INSTRUCTIONS,'FBD_TIMER'),'CTUD':'FBD_COUNTER',
        **dict.fromkeys(st_oneshot.INSTRUCTIONS,'FBD_ONESHOT'),**st_digital.TYPES,**fbd_boolean.TYPES,
-       'RLIM':'RATE_LIMITER',**st_capture.TYPES,**st_accumulate.TYPES,
+       'RLIM':'RATE_LIMITER',**st_capture.TYPES,**st_accumulate.TYPES,**st_discrete.TYPES,
        'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,'PI':'PROP_INT',**st_curves.TYPES,**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
 SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,
          'FBD_TIMER':st_timers.FIELDS,'FBD_COUNTER':st_counter.FIELDS,'FBD_ONESHOT':st_oneshot.FIELDS,**st_digital.SCHEMAS,**fbd_boolean.SCHEMAS,
          'RATE_LIMITER':st_rate.FIELDS,**dict.fromkeys(st_capture.TYPES.values(),st_capture.FIELDS),
-         **st_accumulate.SCHEMAS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
+         **st_accumulate.SCHEMAS,'DISCRETE_2STATE':st_discrete.FIELDS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
          **st_filter.SCHEMAS,'PROP_INT':st_pi.FIELDS,**st_curves.SCHEMAS,**st_moving.SCHEMAS,**fbd_math.SCHEMAS,**fbd_compare.SCHEMAS,**fbd_bitwise.SCHEMAS,**fbd_convert.SCHEMAS,**st_bit_moves.SCHEMAS}
 ALIASES={
     'SELECT_ENHANCED':st_select.STATUS_ALIASES,'DERIVATIVE':st_derivative.STATUS_ALIASES,
     'INTEGRATOR':st_accumulate.STATUS_ALIASES,
     'TOTALIZER':st_accumulate.TOTALIZER_STATUS,
+    'DISCRETE_2STATE':st_discrete.STATUS_ALIASES,
     **st_filter.RECORD_STATUS_ALIASES,'PROP_INT':st_pi.STATUS_ALIASES,
     **dict.fromkeys(st_moving.SCHEMAS, st_moving.STATUS_ALIASES),
     **st_curves.STATUS_ALIASES,
@@ -35,6 +36,7 @@ OUTPUTS={**fbd_select.OUTPUTS,**dict.fromkeys(st_bit_moves.SCHEMAS,('EnableOut',
     'MOVING_STD_DEV': ('EnableOut', 'Out', 'Average', 'Status'),
     'UP_DOWN_ACCUM':('EnableOut','Out'),
     'TOTALIZER':st_accumulate.TOTALIZER_OUTPUTS,
+    'DISCRETE_2STATE':st_discrete.OUTPUTS,
     'INTEGRATOR':('EnableOut','Out','HighAlarm','LowAlarm','DeltaT','Status'),
     'RATE_LIMITER':('EnableOut','Out','DeltaT','Status'),
     **dict.fromkeys(st_capture.TYPES.values(),('EnableOut','Out')),
@@ -56,7 +58,8 @@ ADAPTERS={'SCL':st_scale,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
           **dict.fromkeys(st_oneshot.INSTRUCTIONS,st_oneshot),
           **dict.fromkeys(st_digital.INSTRUCTIONS,st_digital),**dict.fromkeys(fbd_boolean.INSTRUCTIONS,fbd_boolean),
           'RLIM':st_rate,**dict.fromkeys(st_capture.INSTRUCTIONS,st_capture),
-          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,**dict.fromkeys(st_curves.INSTRUCTIONS,st_curves),**dict.fromkeys(st_moving.INSTRUCTIONS,st_moving),**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
+          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),
+          **dict.fromkeys(st_discrete.INSTRUCTIONS,st_discrete),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,**dict.fromkeys(st_curves.INSTRUCTIONS,st_curves),**dict.fromkeys(st_moving.INSTRUCTIONS,st_moving),**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
 
 
 def adapter(name):return ADAPTERS[name]
@@ -122,6 +125,7 @@ def description():
                 rate_capture='RLIM shares timing and previous-output history; MAXC/MINC share retained extrema and level-sensitive reset baselines',
                 accumulation='UPDN shares its per-call total; INTG and TOT share trapezoidal integration and timing with ST; TOT adds scaled time, control requests, cutoff and target flags',
                 process='ESEL shares Program/Operator arbitration; DERV shares reached input, output and simulated clock history with ST',
+                discrete_device=st_discrete.description(),
                 requests='Wired request inputs are reapplied before every reached block; internal request resets do not clear their source tags',
                 filter=st_filter.description() | {'language': 'FBD'},
                 high_pass_filter=st_filter.description('HPF') | {'language': 'FBD'},

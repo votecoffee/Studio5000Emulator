@@ -1365,6 +1365,8 @@ Choose **Accumulator lab** to try both instructions. [FBD accumulation](docs/fbd
 adds the same models to graphs, with an **FBD accumulation lab** for totals,
 integration, initialization, holds and BOOL diagnostics. **Totalizer lab** compares
 ST and FBD TOT with time scaling, start, stop, reset and target flags.
+[Discrete device lab](docs/discrete-device.md) compares D2SD in ST and FBD
+with command permissives and simulated feedback.
 
 [Structured Text process signals](docs/st-process-signals.md) adds ESEL healthy-input
 selection and DERV rate of change. Choose **Process lab** to try selection modes,

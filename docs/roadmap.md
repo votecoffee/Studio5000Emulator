@@ -15,6 +15,8 @@ same first-order solver with time constants, gain and bias.
 
 [TOT](st-accumulation.md#time-scaled-totalizer) reuses INTG integration and
 clock code in ST and FBD and adds time bases, cutoff, requests and target flags.
+[D2SD](discrete-device.md) uses the same two-state command, permissive and
+feedback model in both languages. D3SD remains open.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

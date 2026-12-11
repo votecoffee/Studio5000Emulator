@@ -19,7 +19,7 @@ from .timer_interval import advance_interval
 from .wall_clock import CoordinatedClock, ClockAdjustment, adjusted_microseconds, current_value_microseconds, MAX_SET_MICROSECONDS, SET_INTERVAL_MICROSECONDS
 from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
-from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
+from . import event_status, system_values, integer_math, scalar_math, numeric_storage, bit_logic, bit_transfer, numeric_fill, size_truncate, comparisons, string_operations, control_operations, sequencer_operations, numeric_conversions, real_math, array_statistics, array_sort, file_search, file_arithmetic, string_conversions, event_tasks, file_incremental, wide_st, st_cases, task_inhibit, mcr, data_transition, file_bit_compare, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_bit_moves, numeric_copy, aggregate_copy, ladder_pid, ladder_alarm, ladder_analog_alarm, lreal_expressions, time_values
 from .model import (
     ARITIES, PRIMITIVE_ARRAY_TYPES, ArrayBoundsError, Branch, Memory, ModelError, NullInOutReferenceError, Op,
     SubscriptOverflowBoundsError, UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError,
@@ -598,6 +598,7 @@ class Engine:
         if n in st_filter.INSTRUCTIONS:st_filter.validate(self,op,scope);return
         if n in st_digital.INSTRUCTIONS:st_digital.validate(self,op,scope);return
         if n in st_accumulate.INSTRUCTIONS:st_accumulate.validate(self,op,scope);return
+        if n in st_discrete.INSTRUCTIONS:st_discrete.validate(self,op,scope);return
         if n in st_select.INSTRUCTIONS:st_select.validate(self,op,scope);return
         if n in st_derivative.INSTRUCTIONS:st_derivative.validate(self,op,scope);return
         if n in st_curves.INSTRUCTIONS:st_curves.validate(self,op,scope);return
@@ -1706,6 +1707,7 @@ class Engine:
                 'st_timed_lead_lag_filter':st_filter.description('LDLG'),
                 'st_digital':st_digital.description(),
                 'st_accumulate':st_accumulate.description(),
+                'st_discrete':st_discrete.description(),
                 'st_select':st_select.description(),
                 'st_derivative':st_derivative.description(),
                 'st_curves':st_curves.description(),

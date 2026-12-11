@@ -653,6 +653,7 @@ $('timed-lead-lag-demo').onclick=()=>loadDemo('TimedLeadLagLab');
 $('digital-demo').onclick=()=>loadDemo('DigitalLab');
 $('accumulator-demo').onclick=()=>loadDemo('AccumulatorLab');
 $('totalizer-demo').onclick=()=>loadDemo('TotalizerLab');
+$('discrete-device-demo').onclick=()=>loadDemo('DiscreteDeviceLab');
 $('process-demo').onclick=()=>loadDemo('ProcessLab');
 $('curve-demo').onclick=()=>loadDemo('CurveDelayLab');
 $('regulator-demo').onclick=()=>loadDemo('RegulatorLab');
