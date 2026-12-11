@@ -5,6 +5,15 @@
       <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="TimerDemand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="PublishedElapsed" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="BlockDivisor" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="3.0"/></Data></Tag>
+      <Tag Name="PublishedQuotient" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="BatchMath" TagType="Base" DataType="FBD_MATH"><Data Format="Decorated"><Structure DataType="FBD_MATH">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="SourceA" DataType="REAL" Value="12.0"/>
+        <DataValueMember Name="SourceB" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="REAL" Value="0.0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -74,12 +83,17 @@
           <Routine Name="UpdateBlock" Type="FBD">
             <FBDContent SheetSize="A3" SheetOrientation="Landscape">
               <Sheet Number="1">
-                <Description>Drive the FBD timer, publish its accumulator and run the ladder timer routine.</Description>
+                <Description>Publish the FBD timer and math results and run the ladder timer routine.</Description>
                 <IRef ID="1" X="25" Y="30" Operand="TimerDemand"/>
                 <Block ID="2" X="205" Y="30" Type="TONR" Operand="BlockTimer" VisiblePins="EnableIn TimerEnable PRE EnableOut ACC"/>
                 <ORef ID="3" X="405" Y="30" Operand="PublishedElapsed"/>
                 <JSR ID="4" X="205" Y="225" Routine="UpdateLadder"/>
+                <IRef ID="5" X="25" Y="125" Operand="BlockDivisor"/>
+                <Block ID="6" X="205" Y="125" Type="DIV" Operand="BatchMath" VisiblePins="EnableIn SourceA SourceB EnableOut Dest"/>
+                <ORef ID="7" X="405" Y="125" Operand="PublishedQuotient"/>
                 <Wire FromID="1" ToID="2" ToParam="TimerEnable"/>
+                <Wire FromID="5" ToID="6" ToParam="SourceB"/>
+                <Wire FromID="6" FromParam="Dest" ToID="7"/>
                 <Wire FromID="2" FromParam="ACC" ToID="3"/>
               </Sheet>
             </FBDContent>

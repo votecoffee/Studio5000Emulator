@@ -639,7 +639,12 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(block['EnableIn'])
         self.assertTrue(block['EnableOut'])
         self.assertEqual(memory.read('PublishedElapsed'), 10)
+        math = memory.read('BatchMath').copy()
+        self.assertEqual(math, dict(EnableIn=True, EnableOut=True, SourceA=12.0, SourceB=3.0, Dest=4.0))
+        self.assertEqual(memory.read('PublishedQuotient'), 4.0)
 
+        memory.write('BlockDivisor', 0.0)
+        memory.write('PublishedQuotient', 9.0)
         memory.write('TimerDemand', False)
         memory.write('LadderOff.PRE', 80)
         memory.write('FinishRequest', True)
@@ -650,13 +655,55 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('LadderRetentive'), retentive)
         self.assertEqual(memory.read('BlockTimer'), {**block, 'EnableIn': False, 'EnableOut': False})
         self.assertEqual(memory.read('PublishedElapsed'), 10)
+        self.assertEqual(memory.read('BatchMath'), math)
+        self.assertEqual(memory.read('PublishedQuotient'), 9.0)
+
+    def test_automatic_reset_retains_advanced_fbd_math_block(self):
+        def configure(controller, _):
+            tag = controller.find("./Tags/Tag[@Name='BatchMath']")
+            tag.set('DataType', 'FBD_MATH_ADVANCED')
+            structure = tag.find('./Data/Structure')
+            structure.set('DataType', 'FBD_MATH_ADVANCED')
+            structure.remove(structure.find("DataValueMember[@Name='SourceA']"))
+            structure.find("DataValueMember[@Name='SourceB']").set('Name', 'Source')
+            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet")
+            block = sheet.find("Block[@ID='6']")
+            block.set('Type', 'LN')
+            block.set('VisiblePins', 'EnableIn Source EnableOut Dest')
+            sheet.find("Wire[@ToID='6']").set('ToParam', 'Source')
+
+        engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        memory.write('BlockDivisor', 2.0)
+        engine.step(10)
+        result = memory.read('PublishedQuotient')
+        self.assertAlmostEqual(result, 0.69314718)
+        self.assertTrue(memory.read('BatchMath.EnableOut'))
+
+        memory.write('BlockDivisor', 0.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('BatchMath.Source'), 2.0)
+        self.assertEqual(memory.read('BatchMath.Dest'), result)
+        self.assertTrue(memory.read('BatchMath.EnableOut'))
 
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
-        def unqualified(controller, _):
+        def configure(controller, last_scan):
+            controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet")
-            ET.SubElement(sheet, 'Block', ID='9', Type='ADD', Operand='Unqualified')
-        blockers = self.engine(unqualified, sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD ADD is unsupported',
+            ET.SubElement(sheet, 'Block', ID='9', Type='BNOT', Operand='Invert')
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='Invert',
+                                DataType='FBD_BOOLEAN_NOT', TagType='Base')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            structure = ET.SubElement(data, 'Structure', DataType='FBD_BOOLEAN_NOT')
+            for member in ('EnableIn', 'EnableOut', 'In', 'Out'):
+                ET.SubElement(structure, 'DataValueMember', Name=member, DataType='BOOL', Value='0')
+
+        self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
+        blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
+                               sample=MIXED_POSTSCAN_SAMPLE).blockers
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD BNOT is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):

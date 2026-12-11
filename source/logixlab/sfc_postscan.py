@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from . import fbd_aois, function_blocks, st_counter, st_oneshot, st_timers
+from . import fbd_aois, fbd_math, function_blocks, st_counter, st_oneshot, st_timers
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_copy import static_reference
 from .structured import walk
@@ -120,6 +120,9 @@ def plan(engine, body, scope):
                     addon(fbd_aois.operation(node), fbd=True)
                 elif kind == 'Block' and node['type'] in CLEAR_ENABLES:
                     reset_enables(node['operand'])
+                elif kind == 'Block' and node['type'] in fbd_math.INSTRUCTIONS:
+                    # The math Block tables specify no postscan action.
+                    continue
                 elif kind not in ('IRef', 'ORef', 'Function'):
                     name = node.get('type', kind)
                     raise ModelError(f'SFC Automatic Reset postscan for FBD {name} is unsupported')

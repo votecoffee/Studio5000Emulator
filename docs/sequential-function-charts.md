@@ -391,9 +391,15 @@ current `PRE`. Ladder `RTO`, `CTU` and `CTD` keep their state during action clea
 ST and FBD `TONR`, `TOFR`, `RTOR`, `CTUD`, `OSRI` and `OSFI` clear
 `EnableIn` and `EnableOut` and keep their other fields. FBD wires and
 tagless functions are skipped during cleanup. In the lab, `PublishedElapsed`
-keeps the FBD output last written during a normal action scan. The emulator
-reports a blocker for instructions or routine types outside the qualified
-postscan profile.
+keeps the FBD output last written during a normal action scan.
+
+Supported `FBD_MATH` and `FBD_MATH_ADVANCED` blocks retain their inputs,
+enable bits and destination during postscan. The lab's `DIV` publishes
+4 to `PublishedQuotient`. If you set `BlockDivisor` to 0 along with
+`FinishRequest`, the chart still stops and the division block retains
+its last result. Unsupported block types still produce a validation error.
+[Rockwell FBD DIV execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compute-math-instructions/divide--div-.html) ·
+[Rockwell FBD LOG execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/advanced-math-instructions/log.html)
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan
