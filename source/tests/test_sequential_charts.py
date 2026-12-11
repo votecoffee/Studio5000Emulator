@@ -16,6 +16,7 @@ PRIORITY_SAMPLE = SAMPLE.with_name('SFCPriorityLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
+PRESET_SAMPLE = SAMPLE.with_name('SFCComputedPresetLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -40,6 +41,87 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_preset_expressions_publish_pre_and_use_live_inputs(self):
+        engine = self.checked(sample=PRESET_SAMPLE)
+        memory = engine.memory
+        self.assertEqual(memory.read('TimingWindow.PRE'), 0)
+        self.assertEqual(memory.read('DelayedAction.PRE'), 0)
+        engine.step(10)
+        engine.step(10)
+        self.assertEqual(memory.read('TimingWindow.PRE'), 40)
+        self.assertEqual(memory.read('DelayedAction.PRE'), 30)
+        self.assertFalse(memory.read('DelayedAction.Q'))
+        memory.write('DelayExtraMs', 0)
+        engine.step(10)
+        self.assertEqual(memory.read('DelayedAction.PRE'), 20)
+        self.assertTrue(memory.read('DelayedAction.Q'))
+        memory.write('StepExtraMs', -10)
+        engine.step(10)
+        self.assertEqual(memory.read('TimingWindow.PRE'), 20)
+        self.assertTrue(memory.read('TimingWindow.DN'))
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('DelayedAction.Q'))
+
+    def test_action_numeric_preset_rounds_to_dint_and_disabled_expression_uses_tag(self):
+        def configure(controller, chart):
+            step = chart.find('Step')
+            step.set('PresetUsesExpr', 'false')
+            step.find('Preset/STContent/Line').text = '1 / 0;'
+            tag = controller.find(".//Tag[@Name='TimingWindow']/Data/Structure/DataValueMember[@Name='PRE']")
+            tag.set('Value', '11')
+            chart.find('.//Action/Preset/STContent/Line').text = '10.5;'
+        engine = self.checked(configure, sample=PRESET_SAMPLE)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('TimingWindow.PRE'), 11)
+        self.assertEqual(engine.memory.read('DelayedAction.PRE'), 10)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('DelayedAction.Q'))
+
+    def test_invalid_computed_preset_rolls_back_other_timer_writes(self):
+        def fault(_, chart):
+            chart.find('.//Action/Preset/STContent/Line').text = '30 / DelayExtraMs;'
+        engine = self.checked(fault, sample=PRESET_SAMPLE)
+        engine.memory.write('DelayExtraMs', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('TimingWindow.PRE'), 0)
+        self.assertFalse(engine.memory.read('DelayedAction.A'))
+        engine.memory.write('DelayExtraMs', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('DelayedAction.PRE'), 15)
+        self.assertEqual(engine.memory.read('TimingWindow.PRE'), 40)
+
+    def test_expression_preset_must_be_numeric_and_nonnegative(self):
+        def boolean(_, chart):
+            chart.find('Step/Preset/STContent/Line').text = 'TRUE;'
+        self.assertIn('requires a numeric result', ' '.join(self.engine(boolean, sample=PRESET_SAMPLE).blockers))
+        engine = self.checked(sample=PRESET_SAMPLE)
+        engine.memory.write('StepBaseMs', -20)
+        with self.assertRaisesRegex(ModelError, 'nonnegative DINT PRE'):
+            engine.step(10)
+
+    def test_retained_delay_can_evaluate_its_preset_after_the_step_exits(self):
+        def retained_preset(controller, chart):
+            timer = chart.find(".//Action[@ID='21']")
+            timer.set('PresetUsesExpression', 'Yes')
+            timer.attrib.pop('PresetUsesExpr')
+            content = ET.SubElement(ET.SubElement(timer, 'Preset'), 'STContent')
+            ET.SubElement(content, 'Line', Number='0').text = '40 - CarryScans * 10;'
+            tag = controller.find(".//Tag[@Name='CarriedDelay']/Data/Structure/DataValueMember[@Name='PRE']")
+            tag.set('Value', '90')
+        engine = self.checked(retained_preset, sample=STORED_TIMED_SAMPLE)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('CarriedDelay.PRE'), 40)
+        engine.memory.write('Advance', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('CarryTimers.X'))
+        self.assertEqual(engine.memory.read('CarriedDelay.PRE'), 30)
+        self.assertFalse(engine.memory.read('CarriedDelay.Q'))
+        engine.step(10)
+        self.assertEqual(engine.memory.read('CarriedDelay.PRE'), 20)
+        self.assertTrue(engine.memory.read('CarriedDelay.Q'))
 
     def test_priority_and_retry_loop_inside_lane_keep_the_sibling_running(self):
         engine = self.checked(sample=LANE_CHOICE_SAMPLE)
@@ -457,7 +539,7 @@ class SequentialChartTests(unittest.TestCase):
     def test_timed_actions_require_dint_tag_presets(self):
         def expression(_, chart):
             chart.find(".//Action[@Operand='DelayedAction']").set('PresetUsesExpr', 'true')
-        self.assertIn('require a tag PRE', ' '.join(self.engine(expression, sample=TIMED_SAMPLE).blockers))
+        self.assertIn('requires one Preset element', ' '.join(self.engine(expression, sample=TIMED_SAMPLE).blockers))
 
         def missing(controller, _):
             tag = controller.find(".//Tag[@Name='DelayedAction']/Data/Structure")

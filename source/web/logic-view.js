@@ -692,6 +692,12 @@
         heading.append(html('strong', '', node.operand || node.kind),
                        html('span', 'lv-sfc-status', ''));
         item.append(heading);
+        if (node.preset) {
+          const timer = html('div', 'lv-sfc-step-timer', '');
+          timer.dataset.sfcStepTimer = node.operand;
+          timer.title = 'Preset expression · ' + node.preset;
+          item.append(timer);
+        }
         if (node.condition) item.append(html('code', 'lv-sfc-condition', node.condition));
         for (const action of node.actions || []) {
           const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
@@ -700,7 +706,9 @@
           if (timed || ['S', 'P', 'P1', 'P0'].includes(action.qualifier)) {
             if (timed) {
               row.dataset.sfcTimed = action.operand;
-              row.append(html('span', 'lv-sfc-action-time', ''));
+              const timer = html('span', 'lv-sfc-action-time', '');
+              if (action.preset) timer.title = 'Preset expression · ' + action.preset;
+              row.append(timer);
             } else if (action.qualifier === 'S') row.dataset.sfcStored = action.operand;
             else row.dataset.sfcPulse = action.operand;
             row.append(html('span', 'lv-sfc-action-state', ''));
@@ -748,18 +756,24 @@
       if (!canvas.children.length) canvas.append(html('p', 'lv-empty', current.routine.problems.join('\n') || 'This routine has no displayable logic.'));
       canvas.scrollLeft = scroll.left;canvas.scrollTop = scroll.top;update();
     }
+    function sfcTimerText(operand) {
+      const elapsed = read(operand + '.T')?.value ?? '—';
+      const preset = read(operand + '.PRE')?.value ?? '—';
+      return `${elapsed} / ${preset} ms`;
+    }
     function update() {
       if (current.routine.kind === 'SFC') {
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
+        for (const timer of canvas.querySelectorAll('[data-sfc-step-timer]')) {
+          timer.textContent = sfcTimerText(timer.dataset.sfcStepTimer);
+        }
         for (const action of canvas.querySelectorAll('[data-sfc-stored], [data-sfc-pulse], [data-sfc-timed]')) {
           const operand = action.dataset.sfcStored ?? action.dataset.sfcPulse ?? action.dataset.sfcTimed;
           const active = read(operand + '.A')?.value === true;
           action.classList.toggle('lv-sfc-action-active', active);
           action.querySelector('.lv-sfc-action-state').textContent = active ? 'Active' : '';
           if (action.dataset.sfcTimed) {
-            const elapsed = read(operand + '.T')?.value ?? '—';
-            const preset = read(operand + '.PRE')?.value ?? '—';
-            action.querySelector('.lv-sfc-action-time').textContent = `${elapsed} / ${preset} ms`;
+            action.querySelector('.lv-sfc-action-time').textContent = sfcTimerText(operand);
           }
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {

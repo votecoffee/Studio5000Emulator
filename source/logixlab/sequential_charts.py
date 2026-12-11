@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 import re
 
 from .integer_math import CONTROLLERS
-from .model import ModelError, Routine
+from .model import ModelError, Routine, coerce
 from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
@@ -37,6 +37,23 @@ def st_source(content):
             raise ModelError('SFC STContent requires one source line per sequential Line')
         lines.append(source)
     return '\n'.join(lines)
+
+
+def uses_expression(element, setting):
+    return any(element.get(attribute, '').lower() in ('true', 'yes', '1')
+               for attribute in (setting + 'UsesExpr', setting + 'UsesExpression'))
+
+
+def preset_expression(element):
+    if not uses_expression(element, 'Preset'):
+        return None
+    elements = element.findall('Preset')
+    if len(elements) != 1:
+        raise ModelError('SFC expression preset requires one Preset element')
+    source = st_source(elements[0].find('STContent')).strip().removesuffix(';').strip()
+    if not source:
+        raise ModelError('SFC preset expression is empty')
+    return source
 
 
 def operand(element, *, optional=False):
@@ -291,11 +308,15 @@ def parse(source, routine):
                 if initial is not None:
                     raise ModelError('SFC requires exactly one initial step')
                 initial = identity
-            if any(element.get(field, 'false').lower() == 'true' for field in
-                   ('PresetUsesExpr', 'LimitHighUsesExpr', 'LimitLowUsesExpr')):
-                raise ModelError('SFC step timing expressions are unsupported')
+            if any(uses_expression(element, setting) for setting in ('LimitHigh', 'LimitLow')):
+                raise ModelError('SFC step limit expressions are unsupported')
+            preset = preset_expression(element)
+            if preset is not None:
+                node['preset'] = preset
             node['actions'] = []
             for action in element:
+                if action.tag == 'Preset':
+                    continue
                 if action.tag != 'Action':
                     raise ModelError(f'SFC Step child {action.tag} is unsupported')
                 action_id = element_id(action)
@@ -305,10 +326,9 @@ def parse(source, routine):
                 qualifier = ACTION_QUALIFIERS.get(action.get('Qualifier'))
                 if qualifier is None:
                     raise ModelError(f"SFC action qualifier {action.get('Qualifier')!r} is unsupported")
-                if qualifier in TIMED_QUALIFIERS and (action.find('Preset') is not None or any(
-                        action.get(attribute, '').lower() in ('true', 'yes', '1')
-                        for attribute in ('PresetUsesExpr', 'PresetUsesExpression'))):
-                    raise ModelError('Timed SFC actions require a tag PRE in this profile')
+                preset = preset_expression(action)
+                if preset is not None and qualifier not in TIMED_QUALIFIERS:
+                    raise ModelError('SFC action preset expressions require a timed action qualifier')
                 boolean = action.get('IsBoolean', 'false').lower() == 'true'
                 body = action.find('Body')
                 if qualifier == 'R':
@@ -326,6 +346,8 @@ def parse(source, routine):
                         raise ModelError('SFC action bodies currently support ST statements without calls')
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
                 entry = {'id': action_id, 'operand': operand(action), 'source': text}
+                if preset is not None:
+                    entry['preset'] = preset
                 if qualifier != 'N':
                     entry['qualifier'] = qualifier
                 node['actions'].append(entry)
@@ -405,11 +427,13 @@ class SequentialCharts:
         for node in routine.diagram['nodes'].values():
             if node['kind'] == 'Step':
                 check(node['operand'], 'SFC_STEP', STEP_FIELDS)
+                self._validate_preset(node, scope)
                 for action in node['actions']:
                     if action.get('qualifier') == 'R':
                         continue
                     fields = TIMED_ACTION_FIELDS if action.get('qualifier') in TIMED_QUALIFIERS else ACTION_FIELDS
                     check(action['operand'], 'SFC_ACTION', fields)
+                    self._validate_preset(action, scope)
                     body = routine.sfc_actions.get(action['id'])
                     if body is not None:
                         structured.validate(body, scope)
@@ -421,6 +445,18 @@ class SequentialCharts:
                 if structured.type(node['condition'], scope) != 'bool':
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
+
+    def _validate_preset(self, node, scope):
+        if 'preset' not in node:
+            return
+        memory = self.engine.memory
+        prior = memory.structural
+        memory.structural = True
+        try:
+            if self.engine.structured.type(node['preset'], scope, 'DINT') != 'number':
+                raise ModelError('SFC preset expression requires a numeric result')
+        finally:
+            memory.structural = prior
 
     def active(self, routine):
         steps = self.active_steps(routine)
@@ -465,9 +501,7 @@ class SequentialCharts:
         started = engine.time_ms if first else state.started_ms
         elapsed = self._elapsed(started)
         name = step['operand']
-        preset = memory.read(name + '.PRE', scope)
-        if type(preset) is not int or preset < 0:
-            raise ModelError('SFC step PRE requires a known nonnegative DINT')
+        preset = self._preset(step, scope)
         done = state.done or elapsed >= preset
         for field, value in (('X', True), ('FS', first), ('T', elapsed), ('DN', done)):
             memory.write(name + '.' + field, value, scope)
@@ -476,10 +510,27 @@ class SequentialCharts:
     def _elapsed(self, started_ms):
         return min(0x7fffffff, self.engine.time_ms - started_ms)
 
-    def _preset(self, operand, scope):
-        preset = self.engine.memory.read(operand + '.PRE', scope)
-        if type(preset) is not int or preset < 0:
-            raise ModelError(f'SFC action {operand} requires a known nonnegative DINT PRE')
+    def _preset(self, node, scope):
+        memory = self.engine.memory
+        operand = node['operand']
+        reference = operand + '.PRE'
+        expression = node.get('preset')
+        label = node.get('kind', 'action').lower()
+        problem = f'SFC {label} {operand} requires a known nonnegative DINT PRE'
+        if expression is None:
+            preset = memory.read(reference, scope)
+            if type(preset) is not int or preset < 0:
+                raise ModelError(problem)
+            return preset
+        self._charge()
+        result = self.engine.structured.value(expression, scope, 'DINT')
+        if type(result) not in (int, float) or result < 0:
+            raise ModelError(problem)
+        try:
+            preset = coerce(result, 'DINT')
+        except (ValueError, OverflowError) as error:
+            raise ModelError(problem) from error
+        memory.write(reference, preset, scope)
         return preset
 
     def _charge(self):
@@ -549,7 +600,7 @@ class SequentialCharts:
         identity, operand = action['id'], action['operand']
         limited = action['qualifier'] == 'L'
         crossed = identity in deadlines
-        if not crossed and elapsed >= self._preset(operand, scope):
+        if not crossed and elapsed >= self._preset(action, scope):
             deadlines[identity] = elapsed
         reached = identity in deadlines
         age = deadlines[identity] if limited and reached else elapsed
@@ -567,12 +618,12 @@ class SequentialCharts:
         if qualifier in STORED_TIMED_QUALIFIERS:
             elapsed = self._elapsed(state.started_ms)
             self.engine.memory.write(operand + '.T', elapsed, scope)
-            if qualifier == 'SL' and elapsed >= self._preset(operand, scope):
+            if qualifier == 'SL' and elapsed >= self._preset(action, scope):
                 del stored[identity]
                 self._action_status(operand, scope, False)
                 return
             if not state.active:
-                if elapsed < self._preset(operand, scope):
+                if elapsed < self._preset(action, scope):
                     self._action_status(operand, scope, False)
                     return
                 stored[identity] = replace(state, active=True)
@@ -668,5 +719,5 @@ def description():
                           'non-stored and stored ST and Boolean actions', 'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
-                          'stored timing with DS, SD and SL', 'Stop'],
+                          'stored timing with DS, SD and SL', 'step and action preset expressions', 'Stop'],
             'execution': 'CurrentActive with DontScan; at most one transition per active path'}

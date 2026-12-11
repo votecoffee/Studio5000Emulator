@@ -132,7 +132,7 @@ uses an editable nonnegative DINT preset in milliseconds. Each threshold,
 once reached, stays effective through the current step activation.
 The simulator measures elapsed time from the step's first invocation and
 holds the last action timer sample after departure or an `L` expiry.
-Run entry restarts the timer. The current profile uses a tag preset.
+Run entry restarts the timer.
 [Rockwell action qualifier reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/add-actions-for-each-step/assign-a-qualifier-to-an-action.html)
 
 Stored timed actions arm on the first continuing invocation. `DS` must reach
@@ -141,6 +141,29 @@ waiting after the step exits, and `SL` can keep running after exit until its
 limit. A matching `R` resets an active action or cancels a pending delay.
 Retention also applies at Stop and on a MostRecent restart. InitialStep restart
 clears the stored timers. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=28)
+
+### Computed timer presets
+
+Choose **Computed SFC preset lab** and step in 10 ms increments. The
+`TimingWindow` step computes 40 ms from `StepBaseMs + StepExtraMs`.
+`DelayedAction` computes 30 ms from `DelayBaseMs + DelayExtraMs`. Its
+Boolean output turns on at 30 ms, then clears when the chart reaches
+`Complete` at 40 ms. To see a preset change during a step, set
+`DelayExtraMs` to 0 after two scans. The action starts on the next scan
+at 20 ms. The chart shows elapsed time and the current preset, with the
+expression in the timer tooltip.
+
+The emulator reads L5X `PresetUsesExpr` and the ST expression in
+`Preset/STContent` on steps and timed actions. A disabled flag uses
+the backing tag's existing `PRE`. The emulator evaluates a step's
+expression on each active invocation and an action's expression whenever
+its qualifier checks the threshold, including a retained timing action
+after step exit. It converts the numeric result to a nonnegative DINT
+in milliseconds and writes it to `PRE`. An evaluation failure rolls back
+the entire scan.
+[Rockwell SFC timing expressions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=63)
+
+### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
@@ -156,14 +179,13 @@ step must have a route to that final step. Selection convergence cannot be
 used to enter a lane from outside it.
 
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
-steps, using the imported or edited `PRE`. It updates `A` and `Q` on actions,
+steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and an optional scalar BOOL transition tag. A failed scan rolls back
 the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Preset expressions, calls from
-action bodies, step alarms, pause/reset instructions, packed layouts, and
+Calls from action bodies, step high and low limit alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)
