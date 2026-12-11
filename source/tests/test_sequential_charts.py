@@ -1756,19 +1756,55 @@ class SequentialChartTests(unittest.TestCase):
                 for identity, history in histories.items():
                     self.assertEqual(engine.last_timer[identity], history)
 
-    def test_automatic_reset_reports_an_unqualified_fbd_block(self):
-        def configure(controller, last_scan):
-            controller.set('SFCLastScan', last_scan)
-            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='16', Type='ALM', Operand='GraphState')
-            alarm_lab = ET.parse(SAMPLE.with_name('ProcessAlarmLab.L5X'))
-            controller.find('Tags').append(deepcopy(alarm_lab.find(".//Tag[@Name='GraphState']")))
+    def test_automatic_reset_holds_process_alarm_and_rate_history_in_st_and_fbd(self):
+        def use_text(controller, _):
+            diagram = controller.find(".//Routine[@Name='UpdateBlock']/FBDContent")
+            diagram.remove(diagram.find("Sheet[@Number='12']"))
+            body = controller.find(".//Routine[@Name='UpdateText']/STContent")
+            ET.SubElement(body, 'Line', Number='10').text = (
+                'ProcessAlarm.In := AlarmPressure; ALM(ProcessAlarm); PublishedAlarmHigh := ProcessAlarm.HAlarm;')
 
-        self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
-        blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
-                               sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD ALM is unsupported',
-                      ' '.join(blockers))
+        for language, configure in (('ST', use_text), ('FBD', None)):
+            with self.subTest(language=language):
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                memory.write('AlarmPressure', 89.0)
+                engine.step(125)
+                record = memory.read('ProcessAlarm').copy()
+                self.assertTrue(record['EnableIn'])
+                self.assertTrue(record['EnableOut'])
+                self.assertTrue(record['HAlarm'])
+                self.assertEqual(record['ROC'], 32.0)
+                self.assertTrue(memory.read('PublishedAlarmHigh'))
+                key, parts, _ = memory.resolve('ProcessAlarm')
+                binding = ('ST-ALM', key, tuple(parts))
+                history = deepcopy(engine.last_timer[binding])
+
+                memory.write('AlarmPressure', 50.0)
+                memory.write('PublishedAlarmHigh', False)
+                memory.write('FinishRequest', True)
+                engine.step(125)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('ProcessAlarm'), {**record, 'EnableIn': False, 'EnableOut': False})
+                self.assertEqual(engine.last_timer[binding], history)
+                self.assertFalse(memory.read('PublishedAlarmHigh'))
+
+    def test_automatic_reset_skips_structured_text_file_fill(self):
+        def add_fill(controller, _):
+            body = controller.find(".//Routine[@Name='UpdateText']/STContent")
+            ET.SubElement(body, 'Line', Number='10').text = 'FLL(BitMask,TextSnapshot[0],4);'
+
+        engine = self.checked(add_fill, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('TextSnapshot'), [3, 3, 3, 3])
+        memory.write('BitMask', 9)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('TextSnapshot'), [3, 3, 3, 3])
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):
         for restart, child_stopped in product(('InitialStep', 'MostRecent'), (False, True)):

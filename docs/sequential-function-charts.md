@@ -642,6 +642,17 @@ bound alarm tags.
 [Rockwell ALMD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/alarm-instructions/digital-alarm---almd.html) ·
 [Rockwell ALMA execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/alarm-instructions/analog-alarm---alma.html)
 
+The twelfth FBD sheet uses the same pressure input with the process
+alarm `ALM`. Step once at 10 ms, set `AlarmPressure` to 89, and step
+at 125 ms. `ProcessAlarm.HAlarm` is true and `ProcessAlarm.ROC` is 32.
+Set `AlarmPressure` to 50, clear `PublishedAlarmHigh`, and set
+`FinishRequest` before the next scan. The emulator clears the block's
+enable flags and retains its alarm outputs and rate history. The wires
+are skipped, so `PublishedAlarmHigh` stays false. ST `ALM` uses the
+same cleanup. The emulator's ST `FLL` extension skips the fill during
+postscan, preserving the destination values.
+[Rockwell ALM execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/alm.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

@@ -9,7 +9,7 @@ from . import (
     scalar_math, sequencer_operations,
     st_accumulate, st_bit_moves, st_capture, st_cc, st_counter, st_curves, st_derivative, st_digital,
     st_discrete, st_filter, st_imc, st_mmc, st_moving, st_oneshot, st_pi, st_pide,
-    st_position_proportional, st_ramp_soak, st_rate,
+    st_position_proportional, st_process_alarm, st_ramp_soak, st_rate,
     st_scale, st_select, st_signal, st_split_range, st_timers,
     string_conversions, string_operations,
 )
@@ -28,6 +28,7 @@ CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.I
                  | st_position_proportional.INSTRUCTIONS | st_split_range.INSTRUCTIONS
                  | st_pi.INSTRUCTIONS | st_pide.INSTRUCTIONS | st_imc.INSTRUCTIONS | st_cc.INSTRUCTIONS
                  | st_mmc.INSTRUCTIONS | st_ramp_soak.INSTRUCTIONS
+                 | st_process_alarm.INSTRUCTIONS
                  | {'DEDT'})
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 # The v35 SEL table specifies no postscan action, unlike MUX.
@@ -37,7 +38,7 @@ LADDER_TIMERS = ('TON', 'TOF')
 LADDER_ALARMS = ('ALMD', 'ALMA')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
-                      | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
+                      | {'COP', 'CPS', 'FLL', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
                          'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
@@ -48,7 +49,7 @@ LADDER_NO_POSTSCAN = (
     | file_bit_compare.INSTRUCTIONS
     | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
-       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL', 'IOT', 'MSG'}
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'IOT', 'MSG'}
 )
 
 

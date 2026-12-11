@@ -613,6 +613,28 @@
       <Tag Name="ActionEvents" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="AlarmDemand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="AlarmPressure" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="85.0"/></Data></Tag>
+      <Tag Name="PublishedAlarmHigh" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ProcessAlarm" TagType="Base" DataType="ALARM"><Data Format="Decorated"><Structure DataType="ALARM">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="HHAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="HAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LLAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ROCPosAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ROCNegAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ROC" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="HHLimit" DataType="REAL" Value="90.0"/>
+        <DataValueMember Name="HLimit" DataType="REAL" Value="80.0"/>
+        <DataValueMember Name="LLimit" DataType="REAL" Value="20.0"/>
+        <DataValueMember Name="LLLimit" DataType="REAL" Value="10.0"/>
+        <DataValueMember Name="Deadband" DataType="REAL" Value="2.0"/>
+        <DataValueMember Name="ROCPosLimit" DataType="REAL" Value="10.0"/>
+        <DataValueMember Name="ROCNegLimit" DataType="REAL" Value="10.0"/>
+        <DataValueMember Name="ROCPeriod" DataType="REAL" Value="0.125"/>
+      </Structure></Data></Tag>
       <Tag Name="ActionDigitalAlarm" TagType="Base" DataType="ALARM_DIGITAL" ExternalAccess="Read/Write">
         <Data Format="Alarm"><AlarmDigitalParameters Condition="true" AckRequired="true" MinDurationPRE="0"/></Data>
       </Tag>
@@ -992,6 +1014,16 @@
                 <Wire FromID="110" ToID="112" ToParam="In"/>
                 <Wire FromID="111" ToID="112" ToParam="EnableIn"/>
                 <Wire FromID="112" FromParam="Out" ToID="113"/>
+              </Sheet>
+              <Sheet Number="12">
+                <Description>Monitor process pressure and hold the last alarm on action exit.</Description>
+                <IRef ID="120" X="25" Y="65" Operand="AlarmPressure"/>
+                <IRef ID="121" X="25" Y="105" Operand="AlarmDemand"/>
+                <Block ID="122" X="205" Y="30" Type="ALM" Operand="ProcessAlarm" VisiblePins="In EnableIn HLimit ROCPeriod HAlarm ROC EnableOut Status"/>
+                <ORef ID="123" X="435" Y="65" Operand="PublishedAlarmHigh"/>
+                <Wire FromID="120" ToID="122" ToParam="In"/>
+                <Wire FromID="121" ToID="122" ToParam="EnableIn"/>
+                <Wire FromID="122" FromParam="HAlarm" ToID="123"/>
               </Sheet>
             </FBDContent>
           </Routine>

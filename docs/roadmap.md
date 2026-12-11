@@ -99,6 +99,8 @@ Ladder MSG and IOT run during normal action scans. Pending simulated
 messages continue through the existing scan-boundary service after exit.
 Ladder ALMD and ALMA clear the model's rung enable flags and retain
 their alarm state, operator requests and history, including in ladder AOIs.
+ST and FBD ALM share enable cleanup and preserve sampled alarm state.
+The emulator's ST FLL extension retains the filled data on exit.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)
