@@ -107,7 +107,8 @@ def plan(engine, body, scope):
                         reset(op.args[0], None if op.name == 'OTE' else op.name)
                     else:
                         call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'RTO', 'CTU', 'CTD',
-                                  'SBR', 'RET', 'TND', 'EOT'))
+                                  'SBR', 'RET', 'TND', 'EOT',
+                                  'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES'))
         elif routine.kind == 'FBD':
             nodes = {node['id']: node for node in routine.diagram.get('nodes', ())}
             for ident in routine.diagram.get('order', ()):

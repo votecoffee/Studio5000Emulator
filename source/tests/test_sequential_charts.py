@@ -569,10 +569,18 @@ class SequentialChartTests(unittest.TestCase):
         engine = self.checked(sample=AUTOMATIC_RESET_SAMPLE)
         memory = engine.memory
         outputs = ('InlineCommand', 'TextCommand', 'LadderCommand')
+        self.assertEqual(memory.read('WorkingValue'), 7)
         engine.step(10)
         self.assertTrue(all(memory.read(tag) for tag in outputs))
         self.assertTrue(memory.read('ReturnedValue'))
+        self.assertEqual(memory.read('BatchResult'), 4)
+        self.assertEqual(memory.read('RetainedBatch'), 4)
+        self.assertEqual(memory.read('WorkingValue'), 0)
         memory.write('Supply', False)
+        # None of the ordinary ladder operand reads or writes run during cleanup.
+        memory.write('BatchDivisor', 0)
+        memory.write('BatchResult', 8)
+        memory.write('WorkingValue', 9)
         memory.write('FinishRequest', True)
         engine.step(10)
         self.assertTrue(memory.read('Complete.X'))
@@ -580,6 +588,42 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('RoutineInput'))
         self.assertTrue(memory.read('ReturnedValue'))
         self.assertEqual(memory.read('RetainedScans'), 1)
+        self.assertEqual(memory.read('BatchResult'), 8)
+        self.assertEqual(memory.read('RetainedBatch'), 4)
+        self.assertEqual(memory.read('WorkingValue'), 9)
+
+    def test_automatic_reset_skips_ladder_computations_and_res(self):
+        def configure(controller, _):
+            ladder = controller.find(".//Routine[@Name='UpdateCoil']/RLLContent")
+            text = ladder.find('Rung/Text')
+            text.text = ('XIC(RoutineInput)ADD(BatchInput,6,BatchResult)SUB(BatchResult,2,BatchResult)'
+                         'MUL(BatchResult,2,BatchResult)CPT(RetainedBatch,BatchResult/BatchDivisor)'
+                         'RES(CleanupTimer)OTE(LadderCommand);')
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='CleanupTimer',
+                                TagType='Base', DataType='TIMER')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            timer = ET.SubElement(data, 'Structure', DataType='TIMER')
+            for name, dtype in (('PRE', 'DINT'), ('ACC', 'DINT'), ('EN', 'BOOL'),
+                                ('TT', 'BOOL'), ('DN', 'BOOL')):
+                ET.SubElement(timer, 'DataValueMember', Name=name, DataType=dtype, Value='0')
+
+        engine = self.checked(configure, sample=AUTOMATIC_RESET_SAMPLE)
+        memory = engine.memory
+        memory.write('CleanupTimer.ACC', 3)
+        engine.step(10)
+        self.assertEqual(memory.read('BatchResult'), 32)
+        self.assertEqual(memory.read('RetainedBatch'), 10)
+        self.assertEqual(memory.read('CleanupTimer.ACC'), 0)
+
+        memory.write('BatchInput', 100)
+        memory.write('BatchDivisor', 0)
+        memory.write('CleanupTimer.ACC', 7)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertFalse(memory.read('LadderCommand'))
+        self.assertEqual(memory.read('BatchResult'), 32)
+        self.assertEqual(memory.read('RetainedBatch'), 10)
+        self.assertEqual(memory.read('CleanupTimer.ACC'), 7)
 
     def test_automatic_reset_follows_fbd_calls_to_ladder_timers(self):
         engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)

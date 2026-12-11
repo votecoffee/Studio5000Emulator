@@ -362,7 +362,17 @@ Choose **SFC automatic reset lab** and step once. The action sets
 `InlineCommand`, its ST subroutine sets `TextCommand`, and its ladder
 subroutine energizes `LadderCommand`. Set `FinishRequest` and step again.
 The chart reaches `Complete` and clears all three commands. `RetainedScans`
-stays at 1 and `ReturnedValue` keeps the last returned value.
+stays at 1, `ReturnedValue` keeps the last returned value, and the ladder
+results in `BatchResult` and `RetainedBatch` remain at 4.
+
+Called ladder routines can use `MOV`, `CLR`, `ADD`, `SUB`, `MUL`, `DIV`,
+`CPT` and `RES`. They execute on powered rungs during the action's normal
+scan. During postscan, the emulator leaves their destinations as they were
+and skips operand evaluation. For example, setting `BatchDivisor` to 0
+in the same scan as `FinishRequest` does not run the lab's `DIV`.
+[Rockwell MOV execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/move-logical-instructions/move--move-.html) ·
+[Rockwell CPT execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compute-math-instructions/compute--cpt-.html) ·
+[Rockwell RES execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/timer-and-counter-instructions/reset--res-.html)
 
 With `SFCLastScan="AutomaticReset"`, the emulator clears fixed destinations
 of `[:=]` assignments and `OTE` coils during postscan. It follows supported

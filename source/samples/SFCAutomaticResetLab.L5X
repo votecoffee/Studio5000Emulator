@@ -10,6 +10,11 @@
       <Tag Name="TextCommand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="LadderCommand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="RetainedScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="BatchInput" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="12"/></Data></Tag>
+      <Tag Name="BatchDivisor" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="3"/></Data></Tag>
+      <Tag Name="BatchResult" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="RetainedBatch" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="WorkingValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="7"/></Data></Tag>
       <Tag Name="Work" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
@@ -54,7 +59,7 @@
             <Line Number="3">RET(RoutineInput);</Line>
           </STContent></Routine>
           <Routine Name="UpdateCoil" Type="RLL"><RLLContent>
-            <Rung Number="0" Type="N"><Text>XIC(RoutineInput)OTE(LadderCommand);</Text></Rung>
+            <Rung Number="0" Type="N"><Text>XIC(RoutineInput)DIV(BatchInput,BatchDivisor,BatchResult)MOV(BatchResult,RetainedBatch)CLR(WorkingValue)OTE(LadderCommand);</Text></Rung>
           </RLLContent></Routine>
         </Routines>
       </Program>

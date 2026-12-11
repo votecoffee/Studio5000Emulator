@@ -65,6 +65,7 @@ through EOT. Multiple transitions in one chart can
 reuse the ST instruction runtime. [Automatic Reset](sequential-function-charts.md#automatic-reset)
 traverses qualified ST, ladder and FBD subroutines on action exit, clearing
 non-retentive ladder timers and ST/FBD timer, counter and one-shot enable bits.
+Called ladder routines may include MOV, CLR, basic arithmetic, CPT and RES.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)
