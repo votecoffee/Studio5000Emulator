@@ -273,6 +273,35 @@
       <Tag Name="TransferLength" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="2"/></Data></Tag>
       <Tag Name="LadderArraySize" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="TextArraySize" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LabelPrefix" TagType="Base" DataType="STRING"><Data Format="Decorated"><Structure DataType="STRING">
+        <DataValueMember Name="LEN" DataType="DINT" Value="4"/>
+        <ArrayMember Name="DATA" DataType="SINT" Dimensions="82">
+          <Element Index="[0]" Value="80"/>
+          <Element Index="[1]" Value="97"/>
+          <Element Index="[2]" Value="114"/>
+          <Element Index="[3]" Value="116"/>
+        </ArrayMember>
+      </Structure></Data></Tag>
+      <Tag Name="LabelDigits" TagType="Base" DataType="STRING"><Data Format="Decorated"><Structure DataType="STRING">
+        <DataValueMember Name="LEN" DataType="DINT" Value="0"/>
+        <ArrayMember Name="DATA" DataType="SINT" Dimensions="82"/>
+      </Structure></Data></Tag>
+      <Tag Name="LadderLabel" TagType="Base" DataType="STRING"><Data Format="Decorated"><Structure DataType="STRING">
+        <DataValueMember Name="LEN" DataType="DINT" Value="0"/>
+        <ArrayMember Name="DATA" DataType="SINT" Dimensions="82"/>
+      </Structure></Data></Tag>
+      <Tag Name="TextLabelDigits" TagType="Base" DataType="STRING"><Data Format="Decorated"><Structure DataType="STRING">
+        <DataValueMember Name="LEN" DataType="DINT" Value="0"/>
+        <ArrayMember Name="DATA" DataType="SINT" Dimensions="82"/>
+      </Structure></Data></Tag>
+      <Tag Name="TextUpperLabel" TagType="Base" DataType="STRING"><Data Format="Decorated"><Structure DataType="STRING">
+        <DataValueMember Name="LEN" DataType="DINT" Value="0"/>
+        <ArrayMember Name="DATA" DataType="SINT" Dimensions="82"/>
+      </Structure></Data></Tag>
+      <Tag Name="LabelNumber" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="42"/></Data></Tag>
+      <Tag Name="LabelStart" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="5"/></Data></Tag>
+      <Tag Name="ParsedLabelNumber" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LabelReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -406,11 +435,16 @@
             <Rung Number="9" Type="N"><Text>XIC(GateInput)OSF(FallStorage,FallPulse);</Text></Rung>
             <Rung Number="10" Type="N"><Text>FLL(BitMask,LadderArray[0],3)COP(ArraySource[1],LadderArray[0],TransferLength);</Text></Rung>
             <Rung Number="11" Type="N"><Text>CPS(LadderArray[0],LadderSnapshot[0],4)SIZE(LadderSnapshot,0,LadderArraySize);</Text></Rung>
+            <Rung Number="12" Type="N"><Text>DTOS(LabelNumber,LabelDigits);</Text></Rung>
+            <Rung Number="13" Type="N"><Text>INSERT(LabelPrefix,LabelDigits,5,LadderLabel)OTE(LabelReady);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>
             <Line Number="1">CPS(TextArray[0],TextSnapshot[0],4);</Line>
             <Line Number="2">SIZE(TextSnapshot,0,TextArraySize);</Line>
+            <Line Number="3">MID(LadderLabel,2,LabelStart,TextLabelDigits);</Line>
+            <Line Number="4">STOD(TextLabelDigits,ParsedLabelNumber);</Line>
+            <Line Number="5">UPPER(LadderLabel,TextUpperLabel);</Line>
           </STContent></Routine>
         </Routines>
       </Program>

@@ -1266,6 +1266,30 @@ class SequentialChartTests(unittest.TestCase):
         for name, value in (expected | {'LadderArraySize': 14, 'TextArraySize': 24}).items():
             self.assertEqual(memory.read(name), value, name)
 
+    def test_automatic_reset_holds_string_edits_and_conversions_across_languages(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+
+        expected = {'LabelDigits': '42', 'LadderLabel': 'Part42',
+                    'TextLabelDigits': '42', 'TextUpperLabel': 'PART42'}
+        records = {name: deepcopy(memory.read(name)) for name in expected}
+        for name, value in expected.items():
+            self.assertEqual(memory.string(name), value, name)
+        self.assertEqual(memory.read('ParsedLabelNumber'), 42)
+        self.assertTrue(memory.read('LabelReady'))
+
+        memory.write('LabelNumber', 19)
+        memory.write('LabelStart', 0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('LabelReady'))
+        self.assertEqual(memory.read('ParsedLabelNumber'), 42)
+        for name, record in records.items():
+            self.assertEqual(memory.read(name), record, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

@@ -504,9 +504,19 @@ is `[20, 30, 3, 99]` and `TextSnapshot` is `[20, 30, 0, 99]`.
 Both size tags read 4. On the same scan as `FinishRequest`, change
 `ArraySource[1]` or set `TransferLength` to -1. Both snapshots hold and
 the chart reaches Stop because postscan skips these instructions.
-Unsupported instructions still produce a validation error.
 [Rockwell COP and CPS execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html) ·
 [Rockwell FLL execution](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html)
+
+With the default `LabelNumber` of 42, the ladder routine formats it
+with `DTOS` and inserts it into `LadderLabel` with `INSERT`. The
+called ST routine extracts the digits with `MID`, parses them back to
+42 with `STOD` and publishes `PART42` with `UPPER`. On action exit
+the string and numeric destinations hold and the ladder `LabelReady`
+coil clears. `CONCAT`, `FIND`, `DELETE`, `LOWER`, `STOR` and
+`RTOS` also keep their results during postscan in both languages.
+Unsupported instructions still produce a validation error.
+[Rockwell INSERT execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/ascii-string-instructions/insert-string--insert-.html) ·
+[Rockwell MID execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/ascii-string-instructions/middle-string--mid-.html)
 
 #### Add-On Instruction postscan
 

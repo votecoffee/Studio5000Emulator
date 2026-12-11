@@ -81,7 +81,9 @@ FRD, TOD and TRN in ladder and FBD, and SWPB in ladder and ST, run during
 the action and preserve their results during postscan. Ladder bitwise
 instructions, bit transfers and one-shots also retain their destinations
 or storage during cleanup. Ladder and ST COP, CPS and SIZE, and ladder
-FLL, run only during the normal action scan.
+FLL, run only during the normal action scan. Ladder and ST string edits,
+searches, case changes and numeric conversions also keep their results
+when the action ends.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

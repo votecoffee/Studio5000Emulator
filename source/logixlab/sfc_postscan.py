@@ -7,6 +7,7 @@ from . import (
     fbd_convert, fbd_math, function_blocks, scalar_math,
     st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
     st_filter, st_moving, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
+    string_conversions, string_operations,
 )
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
@@ -25,11 +26,13 @@ FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
-ARRAY_NO_POSTSCAN = frozenset(('COP', 'CPS', 'SIZE'))
+SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
+                      | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD'})
+ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
     | bit_transfer.INSTRUCTIONS | scalar_math.BITWISE | LADDER_CONVERSIONS
-    | frozenset(INSTRUCTION_RELATIONS) | ARRAY_NO_POSTSCAN
+    | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
        'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}
 )
@@ -120,7 +123,7 @@ def plan(engine, body, scope):
                             raise ModelError(problem)
                         reset_enables(op.args[0])
                     else:
-                        call(op, ('SBR', 'RET', 'TND', 'EOT', 'SWPB', *ARRAY_NO_POSTSCAN))
+                        call(op, ST_NO_POSTSCAN)
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
