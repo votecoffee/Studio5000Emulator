@@ -88,7 +88,7 @@ preserve their data and CONTROL records during cleanup. Ladder AVE, STD, FAL,
 FSC, FBC and DDT, and ladder and ST SRT, also hold their results and progress.
 Ladder and ST GSV, SSV, SFP and SFR run only during the normal action scan.
 A separate chart call can continue when the controlling action ends.
-D2SD, D3SD, SRTP, POSP, PI, SOC, PIDE, IMC and CC share ST and FBD
+D2SD, D3SD, SRTP, POSP, PI, SOC, PIDE, IMC, CC, MMC and RMPS share ST and FBD
 postscan cleanup that clears the enable bits and retains outputs and
 internal state.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)

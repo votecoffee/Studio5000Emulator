@@ -595,6 +595,60 @@
       <Tag Name="PublishedDeviceOut" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="RegulatorInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="4.0"/></Data></Tag>
       <Tag Name="PublishedRegulator" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="PublishedProfile" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="ProfileRamps" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
+        <Element Index="[0]"><DataValue DataType="REAL" Value="60000.0"/></Element>
+        <Element Index="[1]"><DataValue DataType="REAL" Value="60000.0"/></Element>
+      </Array></Data></Tag>
+      <Tag Name="ProfileTargets" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
+        <Element Index="[0]"><DataValue DataType="REAL" Value="12.0"/></Element>
+        <Element Index="[1]"><DataValue DataType="REAL" Value="4.0"/></Element>
+      </Array></Data></Tag>
+      <Tag Name="ProfileSoaks" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
+        <Element Index="[0]"><DataValue DataType="REAL" Value="0.125"/></Element>
+        <Element Index="[1]"><DataValue DataType="REAL" Value="0.0625"/></Element>
+      </Array></Data></Tag>
+      <Tag Name="ProfileState" TagType="Base" DataType="RAMP_SOAK"><Data Format="Decorated"><Structure DataType="RAMP_SOAK">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="PVFault" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ManHoldAftInit" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="CyclicSingle" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="TimeRate" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="GuarRamp" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="GuarSoak" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgAutoReq" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="ProgManualReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgHoldReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperAutoReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperManualReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Initialize" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="CurrentSeg" DataType="DINT" Value="0"/>
+        <DataValueMember Name="SoakTimeLeft" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="GuarRampOn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="GuarSoakOn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgOper" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Auto" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Manual" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Hold" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PV" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="RampDeadband" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="SoakDeadband" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="OutProg" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="OutOper" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="SoakTimeProg" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="SoakTimeOper" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="NumberOfSegs" DataType="DINT" Value="2"/>
+        <DataValueMember Name="CurrentSegProg" DataType="DINT" Value="0"/>
+        <DataValueMember Name="CurrentSegOper" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="SignalRegulator" TagType="Base" DataType="PROP_INT"><Data Format="Decorated"><Structure DataType="PROP_INT">
         <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
         <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
@@ -817,6 +871,16 @@
                 <ORef ID="92" X="435" Y="65" Operand="PublishedRegulator"/>
                 <Wire FromID="90" ToID="91" ToParam="In"/>
                 <Wire FromID="91" FromParam="Out" ToID="92"/>
+              </Sheet>
+              <Sheet Number="10">
+                <Description>Advance a ramp/soak profile during the action and retain its state on exit.</Description>
+                <Block ID="100" X="205" Y="30" Type="RMPS" Operand="ProfileState" VisiblePins="EnableIn NumberOfSegs ProgAutoReq EnableOut Out CurrentSeg SoakTimeLeft Auto Status">
+                  <Array Name="RampValue" Operand="ProfileRamps"/>
+                  <Array Name="SoakValue" Operand="ProfileTargets"/>
+                  <Array Name="SoakTime" Operand="ProfileSoaks"/>
+                </Block>
+                <ORef ID="101" X="435" Y="65" Operand="PublishedProfile"/>
+                <Wire FromID="100" FromParam="Out" ToID="101"/>
               </Sheet>
             </FBDContent>
           </Routine>

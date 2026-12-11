@@ -588,6 +588,17 @@ while retaining their outputs, status, and model history.
 [Rockwell PIDE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/pide.html) ·
 [Rockwell SOC execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/drives-instructions/second-order-controller--soc-.html)
 
+On the tenth FBD sheet, `RMPS` publishes 10.0 after two 10 ms scans
+with the default profile. Change `ProfileRamps[0]` to -1,
+`PublishedProfile` to 99, and `FinishRequest` to true before the next scan.
+Postscan clears both enable bits and preserves the output, segment, soak
+time, and status. The profile tables keep their edited values, and
+`PublishedProfile` stays at 99 because postscan skips the output wire.
+The same enable cleanup applies to `RMPS` in ST and to `MMC` in ST and
+FBD. `MMC` retains its control variables and model history.
+[Rockwell RMPS execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/process-control-instructions/rmps.html) ·
+[Rockwell MMC execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/process-control-instructions/mmc.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

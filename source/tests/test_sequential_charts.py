@@ -1509,6 +1509,7 @@ class SequentialChartTests(unittest.TestCase):
             ('PIDE', 'EnhancedPIDLab', 'CVInitReq', 'CVInitValue', 'CV'),
             ('IMC', 'InternalModelControlLab', 'CVInitReq', 'CVInitValue', 'CV'),
             ('CC', 'CoordinatedControlLab', 'CV1InitReq', 'CV1InitValue', 'CV1'),
+            ('MMC', 'MultivariableControlLab', 'CV1InitReq', 'CV1InitValue', 'CV1'),
         )
         for instruction, fixture, initialize, initial_value, output in cases:
             for language in ('ST', 'FBD'):
@@ -1545,6 +1546,45 @@ class SequentialChartTests(unittest.TestCase):
                     self.assertTrue(memory.read('Complete.X'))
                     self.assertEqual(memory.read('TestRegulator'), {**record, 'EnableIn': False, 'EnableOut': False})
                     self.assertEqual(engine.last_timer[history_key], history)
+
+    def test_automatic_reset_holds_array_backed_profile_in_st_and_fbd(self):
+        def use_text(controller, _):
+            diagram = controller.find(".//Routine[@Name='UpdateBlock']/FBDContent")
+            diagram.remove(diagram.find("Sheet[@Number='10']"))
+            body = controller.find(".//Routine[@Name='UpdateText']/STContent")
+            ET.SubElement(body, 'Line', Number='10').text = (
+                'RMPS(ProfileState,ProfileRamps,ProfileTargets,ProfileSoaks);')
+            ET.SubElement(body, 'Line', Number='11').text = 'PublishedProfile := ProfileState.Out;'
+
+        for language, configure in (('ST', use_text), ('FBD', None)):
+            with self.subTest(language=language):
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                engine.step(10)
+                record = memory.read('ProfileState').copy()
+                self.assertTrue(record['EnableIn'])
+                self.assertTrue(record['EnableOut'])
+                self.assertTrue(record['Auto'])
+                self.assertEqual(record['CurrentSeg'], 0)
+                self.assertEqual(record['SoakTimeLeft'], 0.125)
+                self.assertEqual(record['Out'], 10.0)
+                self.assertEqual(memory.read('PublishedProfile'), 10.0)
+                key, parts, _ = memory.resolve('ProfileState')
+                history_key = ('ST-RMPS', key, tuple(parts))
+                history = engine.last_timer[history_key].copy()
+
+                # A normal scan would flag the negative ramp and rewrite the output link.
+                memory.write('ProfileRamps[0]', -1.0)
+                memory.write('PublishedProfile', 99.0)
+                memory.write('FinishRequest', True)
+                engine.step(500)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('ProfileState'), {**record, 'EnableIn': False, 'EnableOut': False})
+                self.assertEqual(memory.read('ProfileRamps'), [-1.0, 60000.0])
+                self.assertEqual(memory.read('PublishedProfile'), 99.0)
+                self.assertEqual(engine.last_timer[history_key], history)
 
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
