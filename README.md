@@ -1351,7 +1351,8 @@ filter orders with periodic and oversample timing, diagnostics, and rollback.
 Choose **Filter lab** and set `CallGraph` to compare the two routines on a
 step input. **High-pass filter lab** exercises HPF orders 1 through 3 in ST
 and FBD. **Notch filter lab** compares orders 2 and 4 on a sampled signal.
-All three use the [shared bilinear solver](docs/st-low-pass-filter.md).
+**Lead-lag filter lab** compares first- and second-order LDL2 step responses.
+These instructions share a [bilinear solver](docs/st-low-pass-filter.md).
 Native numerical parity remains unverified.
 
 [Structured Text Boolean memory](docs/st-digital-memory.md) adds DFF/JKFF clocked

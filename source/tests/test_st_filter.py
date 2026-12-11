@@ -568,4 +568,72 @@ class NotchFilterTests(unittest.TestCase):
         self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (2.5, 2.5))
 
 
+
+
+class LeadLagFilterTests(unittest.TestCase):
+    def lab(self):
+        engine = Engine(Project(SAMPLES / 'LeadLagLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        return engine
+
+    def test_first_and_second_order_step_match_in_st_and_fbd(self):
+        for order, expected in ((1, [15, 10, 10]), (2, [17.5, 2.5, 10])):
+            with self.subTest(order=order):
+                engine = self.lab()
+                engine.memory.write('FilterOrder', order)
+                engine.step(125)
+                engine.memory.write('Input', 10)
+                for output in expected:
+                    engine.step(125)
+                    self.assertEqual(engine.memory.read('Filtered'), output)
+                    self.assertEqual(engine.memory.read('GraphFiltered'), output)
+        report = engine.report()
+        self.assertEqual(report['st_lead_lag_filter']['status_aliases']['WLagRatioInv'], 'Status.6')
+        self.assertFalse(report['function_blocks']['blocks']['lead_lag_filter']['native_runtime_parity'])
+        self.assertEqual(engine.memory.resolve('GraphState.ZetaLeadInv')[2], 'BOOL')
+        self.assertEqual(default('LEAD_LAG_SEC_ORDER')['Order'], 2.0)
+
+    def test_diagnostics_for_order_frequency_ratio_and_damping(self):
+        engine = self.lab()
+        for tag, invalid, valid, expected in (
+            ('FilterOrder', 3, 2, 33),
+            ('LeadFrequency', 40, 8, 3),
+            ('LagFrequency', 40, 16, 5),
+            ('LeadDamping', -1, 0.5, 9),
+            ('LagDamping', 0.01, 1, 17),
+            ('LeadFrequency', 0.5, 8, 65),
+        ):
+            with self.subTest(tag=tag, invalid=invalid):
+                engine.memory.write(tag, invalid)
+                engine.step(125)
+                self.assertEqual(engine.memory.read('FilterState.Status'), expected)
+                self.assertEqual(engine.memory.read('GraphStatus'), expected)
+                self.assertIs(engine.memory.read('GraphOrderInvalid'), tag == 'FilterOrder')
+                self.assertIs(engine.memory.read('GraphState.WLagRatioInv'), expected == 65)
+                engine.memory.write(tag, valid)
+        engine.memory.write('FilterOrder', 1)
+        engine.memory.write('LeadFrequency', 0.5)
+        engine.memory.write('LeadDamping', -1)
+        engine.memory.write('LagDamping', 0)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphStatus'), 0)
+
+    def test_disabled_graph_retains_output_and_late_error_rolls_back(self):
+        engine = self.lab()
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(125)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (17.5, 17.5))
+        engine.memory.write('GraphEnable', False)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (2.5, 17.5))
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+
+
 if __name__=='__main__':unittest.main()

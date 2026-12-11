@@ -1,13 +1,13 @@
-"""LPF, HPF and NTCH software profiles with shared bilinear sections."""
+"""LPF, HPF, NTCH and LDL2 software profiles with shared bilinear sections."""
 import math
 
 from .integer_math import CONTROLLERS,bit_value
 from .model import ModelError,coerce
 from .real_math import real
 
-TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS', 'NTCH': 'FILTER_NOTCH'}
-FREQUENCIES = {'LPF': 'WLag', 'HPF': 'WLead', 'NTCH': 'WNotch'}
-STATE_KEYS = {'LPF': 'ST-LOW-PASS', 'HPF': 'ST-HIGH-PASS', 'NTCH': 'ST-NOTCH'}
+TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS', 'NTCH': 'FILTER_NOTCH', 'LDL2': 'LEAD_LAG_SEC_ORDER'}
+FREQUENCIES = {'LPF': 'WLag', 'HPF': 'WLead', 'NTCH': 'WNotch', 'LDL2': 'WLag'}
+STATE_KEYS = {'LPF': 'ST-LOW-PASS', 'HPF': 'ST-HIGH-PASS', 'NTCH': 'ST-NOTCH', 'LDL2': 'ST-LEAD-LAG'}
 INSTRUCTIONS = frozenset(TYPES)
 FIELDS={'EnableIn':'BOOL','In':'REAL','Initialize':'BOOL','WLag':'REAL','Order':'REAL',
         'TimingMode':'DINT','OversampleDT':'REAL','RTSTime':'DINT','RTSTimeStamp':'DINT',
@@ -21,6 +21,7 @@ SCHEMAS = {
         **{('WNotch' if name == 'WLag' else name): kind for name, kind in FIELDS.items()},
         'QFactor': 'REAL',
     },
+    'LEAD_LAG_SEC_ORDER': {**FIELDS, 'WLead': 'REAL', 'ZetaLead': 'REAL', 'ZetaLag': 'REAL'},
 }
 RECORD_STATUS_ALIASES = {
     'FILTER_LOW_PASS': STATUS_ALIASES,
@@ -29,6 +30,10 @@ RECORD_STATUS_ALIASES = {
         **{('WNotchInv' if name == 'WLagInv' else name): bit for name, bit in STATUS_ALIASES.items()},
         'QFactorInv': 2,
         'OrderInv': 3,
+    },
+    'LEAD_LAG_SEC_ORDER': {
+        **STATUS_ALIASES, 'WLeadInv': 1, 'WLagInv': 2, 'ZetaLeadInv': 3,
+        'ZetaLagInv': 4, 'OrderInv': 5, 'WLagRatioInv': 6,
     },
 }
 RECORD_STATUS_BITS = {
@@ -39,6 +44,9 @@ STATUS_BITS = RECORD_STATUS_BITS['FILTER_LOW_PASS']
 LOWER={1:1e-7,2:1e-5,3:0.001}
 NOTCH_LOWER = {2: 1e-7, 4: 0.001}
 NOTCH_Q_LIMITS = (0.5, 100.0)
+LEAD_LAG_LOWER = {1: 1e-6, 2: 1e-5}
+LEAD_LAG_RATIOS = {1: 40, 2: 10}
+ZETA_LAG_MIN = real(0.05)
 MAX_DT=real(4194.303)
 
 
@@ -47,6 +55,8 @@ def default(dtype='FILTER_LOW_PASS'):
               else int(name=='RTSTime') for name,kind in SCHEMAS[dtype].items()}
     if dtype == 'FILTER_NOTCH':
         values.update(Order=2.0, WNotch=real(3.4028234663852886e38), QFactor=NOTCH_Q_LIMITS[0])
+    if dtype == 'LEAD_LAG_SEC_ORDER':
+        values.update(Order=2.0, ZetaLag=ZETA_LAG_MIN)
     return values
 
 
@@ -81,21 +91,24 @@ def seed(order, value, name):
     return [[value, output], [output] * 4]
 
 
-def _advance_biquad(value, history, r, damping, name):
+def _advance_biquad(value, history, r, damping, name, lead=None):
     xp, xpp, yp, ypp = history
     r_squared = r * r
     damped = damping * r
     feed = 0.0
     if name in ('HPF', 'NTCH'):
         feed = value - 2*xp + xpp
-    if name in ('LPF', 'NTCH'):
+    if name in ('LPF', 'NTCH', 'LDL2'):
         feed += r_squared * (value + 2*xp + xpp)
+    if lead is not None:
+        ratio, zeta_lead = lead
+        feed += ratio**2 * (value - 2*xp + xpp) + 2*zeta_lead*r*ratio * (value - xpp)
     den = 1 + damped + r_squared
     out = (feed - 2*(r_squared - 1)*yp - (1 - damped + r_squared)*ypp) / den
     return out, [value, xp, out, yp]
 
 
-def advance(order, r, value, sections, name, quality=None):
+def advance(order, r, value, sections, name, quality=None, lead_lag=None):
     # Bilinear transform without prewarping. Histories and coefficients
     # use host doubles; public operands and results use float32.
     result = []
@@ -107,12 +120,19 @@ def advance(order, r, value, sections, name, quality=None):
         if order in (1, 3):
             xp, yp = sections[0]
             feed = value - xp if name == 'HPF' else r * (value + xp)
+            if lead_lag is not None:
+                feed += lead_lag[0] * (value - xp)
             out = ((1 - r)*yp + feed) / (1 + r)
             result.append([value, out])
             value = out
         if order in (2, 3):
             damping = math.sqrt(2) if order == 2 else 1.0
-            value, updated = _advance_biquad(value, sections[-1], r, damping, name)
+            lead = None
+            if lead_lag is not None:
+                ratio, zeta_lead, zeta_lag = lead_lag
+                damping = 2 * zeta_lag
+                lead = ratio, zeta_lead
+            value, updated = _advance_biquad(value, sections[-1], r, damping, name, lead)
             result.append(updated)
     if not all(math.isfinite(v) for section in result for v in section):
         raise ModelError(f'{name} nonfinite internal state')
@@ -125,6 +145,8 @@ def execute(engine,op,scope):
     dtype = TYPES[name]
     fields = SCHEMAS[dtype]
     notch = name == 'NTCH'
+    lead_lag = name == 'LDL2'
+    aliases = RECORD_STATUS_ALIASES[dtype]
     identity = (STATE_KEYS[name], key, tuple(parts))
     state=engine.last_timer.get(identity);now=engine.time_ms
     def read(name):
@@ -136,17 +158,24 @@ def execute(engine,op,scope):
     if mode==2:raise ModelError(f'{op.name} real time sampling mode remains unqualified')
     value, initialize, requested = read('In'), read('Initialize'), read('Order')
     frequency = read(FREQUENCIES[name])
-    bounds = NOTCH_LOWER if notch else LOWER
-    order = int(requested) if requested in bounds else min(bounds)
-    order_bit = RECORD_STATUS_ALIASES[dtype]['OrderInv']
-    status = 0 if requested == order else (1 << order_bit) | 1
-    quality = None
-    if notch:
-        quality = read('QFactor')
-        q_min, q_max = NOTCH_Q_LIMITS
-        if not q_min <= quality <= q_max:
-            status |= (1 << RECORD_STATUS_ALIASES[dtype]['QFactorInv']) | 1
-            quality = min(q_max, max(q_min, quality))
+    bounds = LEAD_LAG_LOWER if lead_lag else NOTCH_LOWER if notch else LOWER
+    fallback = 2 if lead_lag or notch else 1
+    order = int(requested) if requested in bounds else fallback
+    status = 0 if requested == order else (1 << aliases['OrderInv']) | 1
+
+    def limit(value, diagnostic, low, high):
+        nonlocal status
+        if not low <= value <= high:
+            status |= (1 << aliases[diagnostic]) | 1
+        return min(high, max(low, value))
+
+    quality = limit(read('QFactor'), 'QFactorInv', *NOTCH_Q_LIMITS) if notch else None
+    if lead_lag:
+        lead_frequency = read('WLead')
+        zeta_lead = zeta_lag = 0.0
+        if order == 2:
+            zeta_lead = limit(read('ZetaLead'), 'ZetaLeadInv', 0.0, 4.0)
+            zeta_lag = limit(read('ZetaLag'), 'ZetaLagInv', ZETA_LAG_MIN, 4.0)
     if mode==0:
         scheduler=engine._task_scheduler
         task=next((t for t in scheduler.tasks if t.name==engine._executing_task),None) if scheduler else None
@@ -156,14 +185,20 @@ def execute(engine,op,scope):
     elif mode==1:dt=read('OversampleDT')
     else:status|=(1<<27)|1;dt=0.0
     if not 0<=dt<=MAX_DT:status|=(1<<31)|1;dt=0.0
-    if dt>0:
-        low,high=bounds[order]/dt,0.7*math.pi/dt
-        if not low<=frequency<=high:status|=3;frequency=min(high,max(low,frequency))
+    lead_lag_parameters = None
+    if dt > 0:
+        low, high = bounds[order]/dt, 0.7*math.pi/dt
+        frequency = limit(frequency, FREQUENCIES[name] + 'Inv', low, high)
+        if lead_lag:
+            lead_frequency = limit(lead_frequency, 'WLeadInv', low, high)
+            frequency = limit(frequency, 'WLagRatioInv', low, LEAD_LAG_RATIOS[order] * lead_frequency)
+            lead_lag_parameters = frequency / lead_frequency, zeta_lead, zeta_lag
     if state is None or initialize or state['order']!=order:
         out = value if initialize or name != 'HPF' else 0.0
         sections = seed(order, value, name)
     elif dt==0:out,sections=state['out'],state['sections']
-    else:out,sections=advance(order, frequency*dt/2, value, state['sections'], name, quality)
+    else:
+        out, sections = advance(order, frequency*dt/2, value, state['sections'], name, quality, lead_lag_parameters)
     obj.update(EnableIn=True,EnableOut=True,Out=out,DeltaT=dt,Status=bit_value(status,'DINT'))
     engine.set_instruction_state(identity, dict(at=now,order=order,out=out,sections=sections))
 
@@ -186,5 +221,10 @@ def description(name='LPF'):
         report.update(
             orders='2: one notch biquad; 4: two identical cascaded notch biquads',
             parameters='Invalid order uses 2 with Status.0/.3; internal QFactor clamps to 0.5–100 with Status.0/.2; WNotch clamps to order-specific bounds with Status.0/.1; inputs retained',
+        )
+    elif name == 'LDL2':
+        report.update(
+            orders='1: first-order pole and zero; 2: one biquad with independent lead and lag damping',
+            parameters='Invalid order uses 2; lead and lag frequencies and their ratio clamp internally; damping limits apply in order 2 only. Status.0/.1–.6 identify invalid parameters.',
         )
     return report

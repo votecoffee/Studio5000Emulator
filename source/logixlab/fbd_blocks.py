@@ -85,7 +85,7 @@ def execute(engine,node,scope,*,wired_enable):
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,outputs=OUTPUTS,
                 status_aliases={kind:{name:'Status.'+str(bit) for name,bit in fields.items()} for kind,fields in ALIASES.items()},
-                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH and PI share existing ST profiles',
+                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2 and PI share existing ST profiles',
                 enable='Connected EnableIn gates each block; disabled outputs/alarms/status retain; unwired enable is true',
                 prescan='Math/comparison/conversion and AND/OR/XOR/NOT/MEQ blocks retain enables/Dest; MVMT/BTDT and other qualified blocks clear enables; do not copy wires or publish references',
                 unknowns='Unknown input values propagate on wires; required reads and published outputs must be known',
@@ -99,6 +99,7 @@ def description():
                 filter=st_filter.description() | {'language': 'FBD'},
                 high_pass_filter=st_filter.description('HPF') | {'language': 'FBD'},
                 notch_filter=st_filter.description('NTCH') | {'language': 'FBD'},
+                lead_lag_filter=st_filter.description('LDL2') | {'language': 'FBD'},
                 regulator=st_pi.description() | {'language': 'FBD'},
                 bit_moves=st_bit_moves.description(),
                 conversion=fbd_convert.description(),

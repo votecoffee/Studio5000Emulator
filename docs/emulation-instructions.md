@@ -1,9 +1,9 @@
 # Instruction execution inventory
 
 The runtime registers **114 built-in ladder entries**,
-**59 Structured Text instruction calls** and **67 FBD blocks**. Language priority
-is ladder, then Structured Text, then FBD, then SFC. New FBD and SFC features
-wait for ladder and Structured Text qualification. Execution depends on operand
+**60 Structured Text instruction calls** and **68 FBD blocks**. Core ladder,
+Structured Text, FBD and SFC coverage takes priority over detailed operand
+forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
 tracked in the [capability checklist](emulation-coverage.md).
 
@@ -28,17 +28,17 @@ FBD_ONESHOT. [ST SCL](st-scaling.md) uses SCALE; [ST HLL/SNEG/SSUM](st-signals.m
 add three signal-conditioning records. [ST RLIM](st-rate-limiter.md) uses
 RATE_LIMITER. [ST MAVE/MSTD](st-moving-statistics.md) add MOVING_AVERAGE and
 MOVING_STD_DEV. [ST MAXC/MINC](st-capture.md) add MAXIMUM_CAPTURE and
-MINIMUM_CAPTURE. [ST and FBD LPF/HPF/NTCH](st-low-pass-filter.md) use FILTER_LOW_PASS,
-FILTER_HIGH_PASS and FILTER_NOTCH software models. [ST Boolean memory](st-digital-memory.md) adds DFF/JKFF/RESD/SETD and
+MINIMUM_CAPTURE. [ST and FBD LPF/HPF/NTCH/LDL2](st-low-pass-filter.md) use FILTER_LOW_PASS,
+FILTER_HIGH_PASS, FILTER_NOTCH and LEAD_LAG_SEC_ORDER software models. [ST Boolean memory](st-digital-memory.md) adds DFF/JKFF/RESD/SETD and
 four logical records. [ST/FBD UPDN/INTG](st-accumulation.md) add two accumulation
 records. [ST/FBD ESEL/DERV](st-process-signals.md) add enhanced selection and derivative
 records. [ST FGEN/DEDT](st-curves-delay.md) add piecewise curves and sampled delay.
 [ST and FBD PI](st-pi-regulation.md) share a PROP_INT software regulator.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
-operations with logical records. These 31 additional calls are excluded from the RLL dispatch count.
+operations with logical records. These 32 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 67 blocks include 27 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 68 blocks include 28 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -73,7 +73,7 @@ with its existing integer, REAL and LREAL destination types.
 | Drive Safety Instructions | — | — | `SBC`, `SDI`, `SFX`, `SLP`, `SLS`, `SOS`, `SS1`, `SS2` |
 | Equipment Phase Instructions | — | — | `PATT`, `PCLF`, `PCMD`, `PDET`, `PFL`, `POVR`, `PPD`, `PRNP`, `PSC`, `PXRQ` |
 | Equipment Sequence Instructions | — | — | `SASI`, `SATT`, `SCLF`, `SCMD`, `SDET`, `SOVR` |
-| Filter Instructions | — | — | `LDL2` (ST/FBD DERV, LPF, HPF and NTCH models listed above) |
+| Filter Instructions | — | — | — (ST/FBD DERV, LPF, HPF, NTCH and LDL2 models listed above) |
 | For Break Instructions | `BRK`, `FOR` | — | — |
 | Input/Output Instructions | `GSV`, `SSV`, [`IOT`](device-io.md#immediate-output-captures), [`MSG`](ladder-message.md) | — | — |
 | License Instructions | — | — | `LV` |
@@ -182,7 +182,7 @@ still require writable tags. **AOI constants lab** demonstrates all four types.
 | ESEL/DERV (ST/FBD) | [Logical process signals](st-process-signals.md), healthy high/low/median/mean/manual selection, Program/Operator requests, timed rate of change, bypass and rollback. Native startup/request/health/timing/rounding qualification, RTS, general FBD forms and packed layouts remain unfinished. |
 | UPDN/INTG (ST/FBD) | [Logical accumulation records](st-accumulation.md), per-call totals, trapezoidal integration, initialization, holds, limits, alarms, timing and rollback. Native startup/rounding/precedence, RTS, general FBD forms and packed layouts remain unfinished. |
 | DFF/JKFF/RESD/SETD (ST/FBD) | [Logical Boolean memory](st-digital-memory.md), sampled clock/data/toggle behavior, Clear priority, latch dominance, complements and rollback. General FBD, layouts and native lifecycle/output-write/status/fault parity remain unfinished. |
-| LPF/HPF/NTCH (ST/FBD, software solver) | [Logical filter records](st-low-pass-filter.md), bilinear orders 1/2/3 for LPF/HPF and orders 2/4 for NTCH, elapsed/Periodic/oversample timing, bounds/status and transactional sections. Native recurrence/coefficients/precision/transitions, RTS, layout/lifecycle/fault parity remain unfinished. |
+| LPF/HPF/NTCH/LDL2 (ST/FBD, software solver) | [Logical filter records](st-low-pass-filter.md), bilinear orders 1/2/3 for LPF/HPF orders 2/4 for NTCH and orders 1/2 for LDL2, elapsed/Periodic/oversample timing, bounds/status and transactional sections. Native recurrence/coefficients/precision/transitions, RTS, layout/lifecycle/fault parity remain unfinished. |
 | MAXC/MINC (ST/FBD) | [Logical capture records](st-capture.md), retained finite REAL extrema, held reset baselines, skipped calls and rollback. General FBD forms, packed layouts and native lifecycle/precision/nonfinite/status/fault parity remain unfinished. |
 | MAVE/MSTD (ST only) | [Logical moving-statistics records](st-moving-statistics.md), uniform/direct-weighted means, population deviation, active queue fill/resize, initialization, diagnostics and rollback. FBD graphs and native queue/layout/precision/lifecycle/status/fault parity remain unfinished. |
 | RLIM (ST/FBD) | [Logical RATE_LIMITER](st-rate-limiter.md), separate rates, bypass, Periodic/elapsed and oversample timing, status aliases and transactional history. Module timestamp mode, general FBD forms and native timing/precision/status/fault/layout parity remain unfinished. |

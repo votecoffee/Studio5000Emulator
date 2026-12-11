@@ -1702,6 +1702,7 @@ class Engine:
                 'st_filter':st_filter.description(),
                 'st_high_pass_filter':st_filter.description('HPF'),
                 'st_notch_filter':st_filter.description('NTCH'),
+                'st_lead_lag_filter':st_filter.description('LDL2'),
                 'st_digital':st_digital.description(),
                 'st_accumulate':st_accumulate.description(),
                 'st_select':st_select.description(),

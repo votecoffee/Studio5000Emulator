@@ -80,6 +80,29 @@ each successive value of 10, 0, -10, 0, 10. Filtered and GraphFiltered
 match on each sample. Order 2 gives 0, 5, 0, 0, 0, 0. Reset the lab and
 choose order 4 before repeating the sequence to see 0, 2.5, 0, 2.5, 0, 0.
 
+## Lead-lag filter
+
+`LDL2(State)` in ST and the FBD LDL2 block use LEAD_LAG_SEC_ORDER. Order 1
+uses a single pole and zero. Order 2 uses a pole pair and a zero pair, with
+ZetaLag setting pole damping and ZetaLead setting zero damping. The filter
+has unity gain for constant input. Both forms use the same bilinear recurrence
+as the other filters. [Rockwell LDL2 reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/filter-instructions/second-order-lead-lag--ldl2-.html)
+
+An invalid Order selects 2. At positive DeltaT, the model clamps WLead and
+WLag to 0.7 pi / DeltaT from above and to 0.000001 / DeltaT for order 1
+or 0.00001 / DeltaT for order 2 from below. It then caps WLag at 40 times
+WLead for order 1 or 10 times for order 2. Order 2 applies ZetaLead bounds
+of 0 through 4 and ZetaLag bounds of 0.05 through 4. Clamping affects the
+solver while preserving the input tags. BOOL aliases WLeadInv, WLagInv,
+ZetaLeadInv, ZetaLagInv, OrderInv and WLagRatioInv map to Status bits 1
+through 6. Each also sets InstructFault at bit 0.
+
+Open **Lead-lag filter lab** in Examples. At 0.125 seconds per sample,
+WLead 8 rad/s and WLag 16 rad/s, step once with Input 0. Set Input to 10
+and step three times. Filtered and GraphFiltered both show 17.5, 2.5 and 10
+at order 2 with ZetaLead 0.5 and ZetaLag 1. Reset the lab and choose order 1
+before repeating the steps to get 15, 10 and 10.
+
 ## LPF solver and initialization
 
 WLag is in radians/second. The model starts from these continuous transfer
