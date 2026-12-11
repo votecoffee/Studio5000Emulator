@@ -32,6 +32,14 @@ and `HoldStatus.Q` stays on while the ST action keeps incrementing
 run its resets. Both stored actions go inactive and `StoredScans` holds at 3.
 Set `FinishRequest` after the resets have run to finish the chart.
 
+## Pulse SFC action lab
+
+Open **Examples → Pulse SFC action lab**. The first step increments
+`Entries` and `Edges` once and pulses `EntryPulse.Q`. A second step
+with `Advance` still false clears the pulse. Set `Advance` and step
+again. `Exits` becomes 1, `Edges` becomes 2, and `ExitPulse.Q` is on
+for that invocation.
+
 ## Executable profile
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
@@ -40,7 +48,8 @@ sequences, default-priority selection branches, simultaneous paths with a
 shared convergence, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies.
-A reset references a stored action by its tag name in the same chart.
+A reset references a stored action by its tag name in the same chart. Pulse
+qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
 
 The profile uses **CurrentActive** execution and **DontScan** last-scan behavior.
@@ -62,6 +71,14 @@ Q bits without changing the values previously written by its body. MostRecent
 retains the latches on Run entry. InitialStep clears them.
 [Rockwell guidance for storing and resetting actions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=43)
 
+`P1` runs once on a step's first continuing invocation. `P0` runs once
+before a step exits, including when a shared parallel convergence fires.
+`P` runs at both of those points. If a transition is true on the first
+invocation, only the outgoing pulse runs under DontScan. Pulse status
+clears on the next reached chart invocation, including at Stop. The emulator
+sets `A` for both body and Boolean pulses and sets `Q` for Boolean pulses.
+[Rockwell last-scan behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=38)
+
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
@@ -72,10 +89,10 @@ Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the imported or edited `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and an optional scalar BOOL transition tag. A failed scan rolls back
 the position and tag writes along with other scan changes. The Logic Monitor
-shows active steps or Stop, highlights active stored actions and lists selection
+shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Custom selection priority, nested parallel branches, timed and pulse qualifiers, calls from
+Custom selection priority, nested parallel branches, timed qualifiers, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

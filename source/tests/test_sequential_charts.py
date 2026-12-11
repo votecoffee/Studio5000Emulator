@@ -10,6 +10,7 @@ from logixlab.runtime import Engine
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
+PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 CHART = 'mainprogram/cycle'
 
 
@@ -33,6 +34,99 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_pulses_run_once_for_each_edge_and_boolean_status_clears(self):
+        engine = self.checked(sample=PULSE_SAMPLE)
+        memory = engine.memory
+        engine.step()
+        self.assertEqual([memory.read(name) for name in ('Entries', 'Exits', 'Edges')], [1, 0, 1])
+        self.assertTrue(memory.read('EntryPulse.Q'))
+        self.assertTrue(memory.read('CountEntry.A'))
+        self.assertFalse(memory.read('CountEntry.Q'))
+        engine.step()
+        self.assertFalse(memory.read('EntryPulse.Q'))
+        self.assertFalse(memory.read('CountEntry.A'))
+        self.assertEqual(memory.read('Edges'), 1)
+        memory.write('Advance', True)
+        engine.step()
+        self.assertFalse(memory.read('PulseWindow.X'))
+        self.assertTrue(memory.read('AfterPulse.X'))
+        self.assertTrue(memory.read('ExitPulse.Q'))
+        self.assertEqual([memory.read(name) for name in ('Entries', 'Exits', 'Edges')], [1, 1, 2])
+        engine.step()
+        self.assertFalse(memory.read('ExitPulse.Q'))
+        self.assertEqual(memory.read('Exits'), 1)
+
+    def test_immediate_transition_runs_only_falling_pulses_and_clears_them_at_stop(self):
+        def go_to_stop(_, chart):
+            chart.remove(chart.find("Step[@ID='2']"))
+            chart.remove(chart.find("Transition[@ID='3']"))
+            chart.remove(chart.find("DirectedLink[@FromID='2']"))
+            chart.remove(chart.find("DirectedLink[@FromID='3']"))
+            chart.find("DirectedLink[@FromID='1']").set('ToID', '4')
+        engine = self.checked(go_to_stop, sample=PULSE_SAMPLE)
+        memory = engine.memory
+        memory.write('Advance', True)
+        engine.step()
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('EntryPulse.Q'))
+        self.assertTrue(memory.read('ExitPulse.Q'))
+        self.assertEqual([memory.read(name) for name in ('Entries', 'Exits', 'Edges')], [0, 1, 1])
+        engine.step()
+        self.assertFalse(memory.read('ExitPulse.Q'))
+        self.assertEqual(memory.read('Edges'), 1)
+
+    def test_chart_loop_rearms_rising_pulses(self):
+        def loop(_, chart):
+            chart.remove(chart.find('Stop'))
+            chart.find("DirectedLink[@FromID='3']").set('ToID', '0')
+        engine = self.checked(loop, sample=PULSE_SAMPLE)
+        engine.step()
+        engine.memory.write('Advance', True)
+        engine.step()
+        engine.memory.write('Finish', True)
+        engine.step()
+        engine.memory.write('Advance', False)
+        engine.step()
+        self.assertTrue(engine.memory.read('EntryPulse.Q'))
+        self.assertEqual([engine.memory.read(name) for name in ('Entries', 'Exits', 'Edges')], [2, 1, 3])
+
+    def test_falling_pulse_fault_restores_preceding_action_outputs_and_step(self):
+        def fault(_, chart):
+            chart.find(".//Action[@Operand='CountExit']/Body/STContent/Line").text = 'Exits := 1/Exits;'
+        engine = self.checked(fault, sample=PULSE_SAMPLE)
+        engine.step()
+        memory = engine.memory
+        memory.write('Advance', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertTrue(memory.read('PulseWindow.X'))
+        self.assertTrue(memory.read('EntryPulse.Q'))
+        self.assertFalse(memory.read('ExitPulse.Q'))
+        self.assertEqual(memory.read('Edges'), 1)
+        memory.write('Exits', 1)
+        engine.step()
+        self.assertFalse(memory.read('EntryPulse.Q'))
+        self.assertTrue(memory.read('ExitPulse.Q'))
+        self.assertEqual(memory.read('Edges'), 2)
+
+    def test_parallel_convergence_runs_each_final_step_falling_pulse(self):
+        def pulse_on_join(_, chart):
+            for step in ('LeftReady', 'RightReady'):
+                chart.find(f"Step[@Operand='{step}']/Action").set('Qualifier', 'P0')
+        engine = self.checked(pulse_on_join, sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('Release', True)
+        for _ in range(6):
+            engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('LeftAction.A'))
+        self.assertTrue(memory.read('RightAction.A'))
+        self.assertEqual([memory.read('LeftPasses'), memory.read('RightPasses')], [1, 1])
+        engine.step(10)
+        self.assertFalse(memory.read('LeftAction.A'))
+        self.assertFalse(memory.read('RightAction.A'))
 
     def test_stored_actions_survive_the_origin_step_and_reset_without_rewriting_body_results(self):
         engine = self.checked(sample=STORED_SAMPLE)
