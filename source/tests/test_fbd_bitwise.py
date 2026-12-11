@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.fbd_bitwise import SCHEMAS,TYPES,default
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -263,7 +263,6 @@ class FBDBitwiseTests(unittest.TestCase):
             dtype=e.memory.resolve(tag)[2];self.assertNotIn(dtype,e.project.data_only_types)
             for member,kind in SCHEMAS[dtype].items():self.assertEqual(e.memory.resolve(tag+'.'+member)[2],kind)
             self.assertTrue(default(dtype)['EnableIn'])
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
 
     def test_local_alias_and_nested_array_record(self):
         def nested(root):

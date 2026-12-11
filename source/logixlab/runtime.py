@@ -1700,6 +1700,7 @@ class Engine:
                 'st_moving':st_moving.description(),
                 'st_capture':st_capture.description(),
                 'st_filter':st_filter.description(),
+                'st_high_pass_filter':st_filter.description('HPF'),
                 'st_digital':st_digital.description(),
                 'st_accumulate':st_accumulate.description(),
                 'st_select':st_select.description(),

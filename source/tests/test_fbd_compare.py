@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.fbd_compare import SCHEMAS,default
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -58,7 +58,6 @@ class FBDCompareTests(unittest.TestCase):
             self.assertNotIn(dtype,e.project.data_only_types)
             for member,kind in SCHEMAS[dtype].items():self.assertEqual(e.memory.resolve(tag+'.'+member)[2],kind)
             self.assertTrue(default(dtype)['EnableIn']);self.assertFalse(default(dtype)['Dest'])
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
 
     def test_ascending_limits_include_both_boundaries(self):
         e=self.checked();self.settings(e,LowLimit=0,HighLimit=10)

@@ -1349,7 +1349,9 @@ with retained extrema, reset baselines and transactional history. Choose
 [ST and FBD LPF software filtering](docs/st-low-pass-filter.md) supports three
 filter orders with periodic and oversample timing, diagnostics, and rollback.
 Choose **Filter lab** and set `CallGraph` to compare the two routines on a
-step input. The bilinear solver is a software approximation.
+step input. **High-pass filter lab** exercises HPF orders 1 through 3 in ST
+and FBD, using the [shared bilinear solver](docs/st-low-pass-filter.md#high-pass-filter).
+Native numerical parity remains unverified.
 
 [Structured Text Boolean memory](docs/st-digital-memory.md) adds DFF/JKFF clocked
 state and reset-/set-dominant latches with complements and transactional history.

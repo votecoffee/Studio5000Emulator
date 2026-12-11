@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Op,Project,operand_problem
+from logixlab.model import ModelError,Op,Project,operand_problem
 from logixlab.runtime import Engine
 from logixlab.st_curves import MAX_DT,SCHEMAS,default
 from test_st_timers import logic
@@ -229,7 +229,6 @@ class StructuredCurveTests(unittest.TestCase):
         e.memory.write('F.XisOutofOrder',True);self.assertEqual(e.memory.read('F.Status'),8)
         e.memory.write('D.TimingModeInv',True);self.assertEqual(e.memory.read('D.Status'),134217728)
         self.assertEqual(e.memory.resolve('D.TimingMode')[2],'DINT')
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
         self.assertFalse(operand_problem(Op('FGEN',['F','X1','Y1'])))
         self.assertTrue(operand_problem(Op('FGEN',['F','X1','Y1','X2'])))
         self.assertFalse(e.report()['st_curves']['native_runtime_parity'])

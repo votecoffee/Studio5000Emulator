@@ -413,4 +413,82 @@ class StructuredFilterTests(unittest.TestCase):
         self.assertFalse(e.report()['st_filter']['native_runtime_parity'])
 
 
+class HighPassFilterTests(unittest.TestCase):
+    def lab(self):
+        engine = Engine(Project(SAMPLES / 'HighPassLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        return engine
+
+    def test_oversampled_step_for_all_orders_in_st_and_fbd(self):
+        for order, first, second in (
+            (1, 5.0, 0.0),
+            (2, 10 / (2 + math.sqrt(2)), -10 / (2 + math.sqrt(2))),
+            (3, 5 / 3, -10 / 3),
+        ):
+            with self.subTest(order=order):
+                engine = self.lab()
+                engine.memory.write('FilterOrder', order)
+                engine.step(125)
+                engine.memory.write('Input', 10)
+                for expected in (first, second):
+                    engine.step(125)
+                    self.assertAlmostEqual(engine.memory.read('Filtered'), expected, places=6)
+                    self.assertEqual(engine.memory.read('GraphFiltered'), engine.memory.read('Filtered'))
+                for _ in range(48):
+                    engine.step(125)
+                self.assertAlmostEqual(engine.memory.read('GraphFiltered'), 0.0, places=6)
+                self.assertEqual(engine.memory.read('GraphFiltered'), engine.memory.read('Filtered'))
+        self.assertIn('HPF', engine.report()['function_blocks']['instructions'])
+        self.assertEqual(engine.report()['st_high_pass_filter']['status_aliases']['WLeadInv'], 'Status.1')
+        self.assertEqual(engine.memory.resolve('GraphState.WLeadInv')[2], 'BOOL')
+
+    def test_initialize_outputs_input_and_reseeds_high_pass_history(self):
+        engine = self.lab()
+        engine.memory.write('Input', 7)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (0, 0))
+        engine.memory.write('InitializeFilter', True)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (7, 7))
+        engine.memory.write('InitializeFilter', False)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (0, 0))
+        engine.memory.write('Cutoff', 0)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphStatus'), 3)
+        self.assertIs(engine.memory.read('GraphState.WLeadInv'), True)
+
+    def test_disabled_graph_holds_output_and_reenable_uses_previous_sample(self):
+        engine = self.lab()
+        engine.memory.write('CallFilter', False)
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 5)
+        history = copy.deepcopy(engine.last_timer)
+        engine.memory.write('GraphEnable', False)
+        engine.memory.write('TimingMode', 2)
+        engine.step(125)
+        self.assertEqual(engine.last_timer, history)
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 5)
+        engine.memory.write('GraphEnable', True)
+        engine.memory.write('TimingMode', 1)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 0)
+
+    def test_late_fault_rolls_back_both_high_pass_histories(self):
+        engine = self.lab()
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(125)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (5, 5))
+
+
 if __name__=='__main__':unittest.main()

@@ -1,4 +1,4 @@
-# ST and FBD low-pass filter software model
+# ST and FBD software filters
 
 App `26.1030.140207` adds a bounded v35 ControlLogix 5580 ST LPF model using a
 logical FILTER_LOW_PASS record. **Its bilinear recurrence is an explicit software
@@ -34,6 +34,26 @@ Order, OversampleDT, Out and DeltaT; and DINT TimingMode, RTSTime, RTSTimeStamp
 and Status. Order is REAL in the v35 reference. Defaults are EnableIn true,
 Order 1, RTSTime 1 and other values zero. Missing exported members stay unknown.
 Record shapes do not establish saved values or native packed layouts.
+
+## High-pass filter
+
+`HPF(State)` and the FBD HPF block use FILTER_HIGH_PASS. The record uses
+WLead for cutoff and WLeadInv for Status.1. Other pin types, timing modes,
+cutoff bounds, prescan and enable policies follow the LPF profile above.
+Both solvers share the bilinear denominator and timing implementation.
+HPF uses the high-pass numerators for the documented first-, second-, and
+third-order transfer functions. [Rockwell HPF reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf#page=382)
+
+The HPF software profile seeds its sections at the steady response to the
+current input. On startup or an order change that gives zero output for a
+constant input. Initialize publishes In as Out and reseeds the sections.
+The next positive interval responds to changes from the seeded input.
+Native startup, transitions, and numerical parity remain unverified.
+
+Open **High-pass filter lab** in Examples. Both ST and FBD use order 1
+and oversample at 0.125 seconds with WLead set to 16 rad/s. Step once at
+Input 0, then set Input to 10 and step twice. Filtered and GraphFiltered
+report 5 and then 0. GraphEnable controls the FBD call.
 
 ## Solver and initialization
 
@@ -117,7 +137,7 @@ overflow behavior and controller minor/major fault classification are unfinished
 
 LPF remains a partial software model. Native recurrence/coefficient/precision/
 transition equivalence, real-time sampling, packed layouts, other
-controller profiles, HPF/NTCH and full lifecycle/status/fault handling remain
+controller profiles, NTCH and full lifecycle/status/fault handling remain
 open. Studio transfer and online-edit acceptance are separate.
 
 Continuous forms, parameter bounds and timing were checked against installed

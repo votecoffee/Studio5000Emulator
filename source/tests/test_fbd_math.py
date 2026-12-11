@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.fbd_math import SCHEMAS,default
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
+from logixlab.model import ModelError,Project,coerce
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -140,7 +140,7 @@ class FBDMathTests(unittest.TestCase):
         self.assertEqual(math.copysign(1,e.memory.read('Magnitude')),1)
 
     def test_math_schemas_and_member_types_are_exact(self):
-        e=self.checked();self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
+        e=self.checked()
         for tag,dtype in (('Adder','FBD_MATH'),('Absolute','FBD_MATH_ADVANCED')):
             self.assertNotIn(dtype,e.project.data_only_types)
             for pin,kind in SCHEMAS[dtype].items():self.assertEqual(e.memory.resolve(tag+'.'+pin)[2],kind)

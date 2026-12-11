@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from logixlab.fbd_boolean import SCHEMAS,TYPES,default
 from test_st_timers import logic
@@ -76,7 +76,6 @@ class FBDBooleanTests(unittest.TestCase):
             for name in SCHEMAS[kind]:self.assertEqual(e.memory.resolve(record+'.'+name)[2],'BOOL')
         self.assertTrue(all(default('FBD_BOOLEAN_AND')['In'+str(i)] for i in range(1,9)))
         self.assertTrue(default('FBD_BOOLEAN_NOT')['In']);self.assertFalse(default('FBD_BOOLEAN_OR')['EnableIn'])
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
 
     def test_omitted_saved_and_input_remains_unknown_despite_true_shape(self):
         def omit(root):

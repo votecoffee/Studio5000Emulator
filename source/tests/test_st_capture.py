@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
+from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_capture import FIELDS,default
 from test_st_timers import logic
@@ -277,7 +277,9 @@ class StructuredCaptureTests(unittest.TestCase):
         self.assertEqual(self.push(candidate,5),(8,2))
 
     def test_builtin_fields_instruction_counts_and_report_are_qualified(self):
-        e=self.checked();self.assertEqual(len(ARITIES),110);self.assertEqual(len(ST_ONLY_ARITIES),29)
+        e=self.checked()
+        self.assertEqual(ST_ONLY_ARITIES.get('MAXC'), 1)
+        self.assertEqual(ST_ONLY_ARITIES.get('MINC'), 1)
         self.assertTrue({'MAXIMUM_CAPTURE','MINIMUM_CAPTURE'}.isdisjoint(e.project.data_only_types))
         for root in ('M','N'):
             self.assertEqual(set(e.memory.read(root)),set(FIELDS))

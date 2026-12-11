@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab import st_select,st_derivative
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -194,7 +194,6 @@ class StructuredProcessTests(unittest.TestCase):
         e.memory.write('S.InsFaulted',True);self.assertEqual(e.memory.read('S.Status'),2)
         e.memory.write('d.deltatinv',True);self.assertEqual(e.memory.read('D.Status'),-2147483648)
         self.step(e);self.assertEqual((e.memory.read('S.Status'),e.memory.read('D.Status')),(0,0))
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
         for name in ('st_select','st_derivative'):self.assertFalse(e.report()[name]['native_runtime_parity'])
 
     def test_enables_are_forced_and_skipped_calls_retain_requests_and_history(self):

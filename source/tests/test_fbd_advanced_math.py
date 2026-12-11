@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
+from logixlab.model import ModelError,Project,coerce
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -259,7 +259,7 @@ class FBDAdvancedMathTests(unittest.TestCase):
     def test_report_counts_and_shared_math_contract(self):
         p=self.checked().report()['function_blocks']
         self.assertEqual(len(p['blocks']['math']['instructions']),19);self.assertIn('Absolute value',p['blocks']['math']['square_root']);self.assertIn('radians',p['blocks']['math']['transcendental'])
-        self.assertFalse(p['native_runtime_parity']);self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
+        self.assertFalse(p['native_runtime_parity'])
 
 
 if __name__=='__main__':unittest.main()

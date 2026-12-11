@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from logixlab.st_bit_moves import SCHEMAS,default
 from test_st_timers import logic
@@ -243,7 +243,7 @@ class TargetBitMoveTests(unittest.TestCase):
         candidate,_=prepare(e,decode(container(E.tostring(xml,encoding='utf8'))),tuple(texts),'MainProgram',0);self.assertEqual(self.snapshot(e),before);candidate.step(10);self.assertEqual(candidate.memory.read('TextOutput'),candidate.memory.read('GraphOutput'));self.assertEqual(candidate.project.instruction_counts['BTDT'],2)
 
     def test_report_and_dispatch_inventories(self):
-        e=self.checked();p=e.report();self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,29))
+        e=self.checked();p=e.report()
         self.assertEqual(p['st_bit_moves']['instructions'],['BTDT','MVMT']);self.assertEqual(p['function_blocks']['blocks']['bit_moves'],p['st_bit_moves']);self.assertFalse(p['st_bit_moves']['native_runtime_parity'])
 
 

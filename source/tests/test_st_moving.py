@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
+from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_moving import SCHEMAS,default
 from test_st_timers import logic
@@ -274,7 +274,9 @@ class StructuredMovingTests(unittest.TestCase):
         self.assertEqual(self.push(candidate,6)[0]['Out'],4.0)
 
     def test_instruction_counts_and_logical_type_classification(self):
-        e=self.checked();self.assertEqual(len(ARITIES),110);self.assertEqual(len(ST_ONLY_ARITIES),29)
+        e=self.checked()
+        self.assertEqual(ST_ONLY_ARITIES.get('MAVE'), 3)
+        self.assertEqual(ST_ONLY_ARITIES.get('MSTD'), 2)
         self.assertTrue({'MOVING_AVERAGE','MOVING_STD_DEV'}.isdisjoint(e.project.data_only_types))
         self.assertEqual(e.report()['st_moving']['instructions'],['MAVE','MSTD']);self.assertFalse(e.report()['st_moving']['native_runtime_parity'])
 
