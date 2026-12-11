@@ -12,6 +12,10 @@ and [LDL2](st-low-pass-filter.md#lead-lag-filter) share the same timing and
 bilinear solver in ST and FBD. LDL2 adds independent pole and zero frequency
 and damping inputs.
 
+[Moving statistics](st-moving-statistics.md#function-block-diagram) uses
+the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named
+storage and weight arrays from the L5X Block.
+
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
 can transfer matching unsigned integers, finite LREAL values, and time or
 date values at their stored precision. Complete UDT transfers also support

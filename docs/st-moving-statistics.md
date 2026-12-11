@@ -1,4 +1,4 @@
-# Structured Text moving statistics
+# ST and FBD moving statistics
 
 App `26.1030.132924` adds bounded v35 ControlLogix 5580 ST calls using logical
 MOVING_AVERAGE and MOVING_STD_DEV records. Choose **Moving statistics lab** or
@@ -18,6 +18,32 @@ REAL arrays with 1–4096 elements. Static members, array-of-UDT members, aliase
 program-local tags and supported AOI InOut bindings work. Storage is writable;
 weights may be constant. Record/storage/weight overlap, indirect references,
 multidimensional queues and other element types are blocked.
+
+## Function Block Diagram
+
+An FBD Block references the same logical record as the ST call. The required
+StorageArray and optional MAVE WeightArray bind to static whole REAL arrays
+through child elements. Their order in the file is immaterial.
+[Rockwell FBD array export example](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=245)
+[Rockwell MAVE and MSTD reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf#page=436)
+
+```xml
+<Block Type="MAVE" ID="100" X="310" Y="65" Operand="GraphMeanState" VisiblePins="In Out">
+  <Array Name="StorageArray" Operand="GraphMeanSamples" />
+  <Array Name="WeightArray" Operand="Weights" />
+</Block>
+```
+
+Wires carry the scalar inputs, outputs and BOOL status aliases. Array bindings
+stay fixed during a Run. Within a graph, storage arrays must be distinct and
+cannot overlap an IRef, ORef or weight array. A read-only weight array can be
+shared. A wired false EnableIn holds outputs, queue contents and active count.
+
+Moving statistics lab runs both languages with their own records and sample
+queues. Step once at Input 2 and again at Input 4. Average and GraphAverage
+both read 3, and Deviation and GraphDeviation both read 1. Set GraphEnable
+false to hold the FBD results while ST continues. Weighted applies the same
+stored weights to both MAVE calls.
 
 ## Records and calculations
 
@@ -94,10 +120,9 @@ float32 overflow, unsupported bindings or a later fault roll back that advance.
 The model does not reproduce controller nonfinite propagation, EnableOut overflow
 behavior or minor-fault reporting.
 
-These are two bounded named models, not complete predefined types. FBD graph
-forms, packed native layouts, other controller profiles, shared-storage native
-semantics, precision/status/fault parity and native first-scan/postscan behavior
-remain unfinished. Studio transfer and online-edit acceptance are separate.
+Packed native layouts, other controller profiles, shared-storage semantics,
+and native precision, status, fault, first-scan and postscan behavior remain
+unverified. Studio transfer and online-edit acceptance are separate.
 
 The equations and operand forms were checked against installed Studio v35 help
 for MAVE/MSTD and Rockwell's

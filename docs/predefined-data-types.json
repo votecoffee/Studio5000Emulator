@@ -95,7 +95,7 @@
     },
     "moving_statistics_model": {
       "label": "Moving statistics model (partial)",
-      "remaining": "Bounded ST MAVE/MSTD finite REAL queues; FBD graphs, packed layouts and native queue/resize/hold/lifecycle/precision/status/fault parity remain unfinished.",
+      "remaining": "Bounded ST/FBD MAVE/MSTD finite REAL queues; packed layouts and native queue/resize/hold/lifecycle/precision/status/fault parity remain unfinished.",
       "source": "source/logixlab/st_moving.py"
     },
     "capture_model": {

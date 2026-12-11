@@ -1,4 +1,4 @@
-"""Bounded ST MAVE/MSTD over finite REAL queues and logical records."""
+"""Bounded ST and FBD MAVE/MSTD over finite REAL queues and logical records."""
 import math
 import re
 
@@ -114,7 +114,7 @@ def execute(engine,op,scope):
 
 
 def description():
-    return dict(profile='v35-5580-ST-moving-statistics',language='ST',instructions=sorted(INSTRUCTIONS),
+    return dict(profile='v35-5580-ST-moving-statistics',language='ST',languages=['ST','FBD'],instructions=sorted(INSTRUCTIONS),
                 records=SCHEMAS,status_aliases={n:'Status.'+str(b) for n,b in STATUS_ALIASES.items()},max_samples=MAX_SAMPLES,
                 storage='Writable one-dimensional REAL queue; newest at index zero; only active prefix read/written',
                 calculation='Float32 operands/intermediates/results; MAVE direct weighted sum or uniform mean; MSTD population deviation',
@@ -123,5 +123,5 @@ def description():
                 sizes='Runtime growth fills incrementally; shrink truncates active prefix; SampleEnable false holds outputs',
                 lifecycle='Run resets per-record count; history and storage share scan rollback and detached routine replacement',
                 native_runtime_parity=False,
-                remaining=['FBD graphs, packed layouts and other controller profiles','Native queue order, resize/hold, first-scan and shared-storage semantics',
+                remaining=['Packed layouts and other controller profiles','Native queue order, resize/hold, first-scan and shared-storage semantics',
                            'Native precision, overflow/nonfinite/status/minor-fault and postscan parity','Changing a record storage binding within a Run'])

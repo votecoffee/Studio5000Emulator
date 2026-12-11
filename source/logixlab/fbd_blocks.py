@@ -1,21 +1,22 @@
 """Qualified FBD block adapters sharing existing logical instruction models."""
-from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi
+from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi,st_moving
 from .model import ModelError,Op
 
 TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,
        **dict.fromkeys(st_timers.INSTRUCTIONS,'FBD_TIMER'),'CTUD':'FBD_COUNTER',
        **dict.fromkeys(st_oneshot.INSTRUCTIONS,'FBD_ONESHOT'),**st_digital.TYPES,**fbd_boolean.TYPES,
        'RLIM':'RATE_LIMITER',**st_capture.TYPES,**st_accumulate.TYPES,
-       'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,'PI':'PROP_INT',**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
+       'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,'PI':'PROP_INT',**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
 SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,
          'FBD_TIMER':st_timers.FIELDS,'FBD_COUNTER':st_counter.FIELDS,'FBD_ONESHOT':st_oneshot.FIELDS,**st_digital.SCHEMAS,**fbd_boolean.SCHEMAS,
          'RATE_LIMITER':st_rate.FIELDS,**dict.fromkeys(st_capture.TYPES.values(),st_capture.FIELDS),
          **st_accumulate.SCHEMAS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
-         **st_filter.SCHEMAS,'PROP_INT':st_pi.FIELDS,**fbd_math.SCHEMAS,**fbd_compare.SCHEMAS,**fbd_bitwise.SCHEMAS,**fbd_convert.SCHEMAS,**st_bit_moves.SCHEMAS}
+         **st_filter.SCHEMAS,'PROP_INT':st_pi.FIELDS,**st_moving.SCHEMAS,**fbd_math.SCHEMAS,**fbd_compare.SCHEMAS,**fbd_bitwise.SCHEMAS,**fbd_convert.SCHEMAS,**st_bit_moves.SCHEMAS}
 ALIASES={
     'SELECT_ENHANCED':st_select.STATUS_ALIASES,'DERIVATIVE':st_derivative.STATUS_ALIASES,
     'INTEGRATOR':st_accumulate.STATUS_ALIASES,
     **st_filter.RECORD_STATUS_ALIASES,'PROP_INT':st_pi.STATUS_ALIASES,
+    **dict.fromkeys(st_moving.SCHEMAS, st_moving.STATUS_ALIASES),
     'RATE_LIMITER':st_rate.STATUS_ALIASES,
     'FBD_TIMER':{'InstructFault':0,'PresetInv':1},
     'MULTIPLEXER':{'InstructFault':0,'SelectorInv':1},
@@ -26,6 +27,8 @@ OUTPUTS={**fbd_select.OUTPUTS,**dict.fromkeys(st_bit_moves.SCHEMAS,('EnableOut',
     'DERIVATIVE':('EnableOut','Out','DeltaT','Status'),
     **dict.fromkeys(st_filter.SCHEMAS, ('EnableOut','Out','DeltaT','Status')),
     'PROP_INT':('EnableOut','Out','HighAlarm','LowAlarm','DeltaT','Status'),
+    'MOVING_AVERAGE': ('EnableOut', 'Out', 'Status'),
+    'MOVING_STD_DEV': ('EnableOut', 'Out', 'Average', 'Status'),
     'UP_DOWN_ACCUM':('EnableOut','Out'),
     'INTEGRATOR':('EnableOut','Out','HighAlarm','LowAlarm','DeltaT','Status'),
     'RATE_LIMITER':('EnableOut','Out','DeltaT','Status'),
@@ -48,7 +51,7 @@ ADAPTERS={'SCL':st_scale,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
           **dict.fromkeys(st_oneshot.INSTRUCTIONS,st_oneshot),
           **dict.fromkeys(st_digital.INSTRUCTIONS,st_digital),**dict.fromkeys(fbd_boolean.INSTRUCTIONS,fbd_boolean),
           'RLIM':st_rate,**dict.fromkeys(st_capture.INSTRUCTIONS,st_capture),
-          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
+          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,**dict.fromkeys(st_moving.INSTRUCTIONS,st_moving),**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
 
 
 def adapter(name):return ADAPTERS[name]
@@ -57,35 +60,48 @@ def adapter(name):return ADAPTERS[name]
 def selector_description():return fbd_select.description()
 
 
-def validate(engine,name,operand,scope):
+# Order here defines the shared instruction call's positional operands.
+ARRAY_OPERANDS = {'MAVE': ('StorageArray', 'WeightArray'), 'MSTD': ('StorageArray',)}
+
+
+def block_op(node):
+    name = node['type']
+    bindings = node.get('arrays', {})
+    args = [node['operand']]
+    args.extend(bindings[param] for param in ARRAY_OPERANDS.get(name, ()) if param in bindings)
+    return Op(name, args)
+
+
+def validate(engine,node,scope):
+    name, operand = node['type'], node['operand']
     if name in fbd_select.TYPES:return fbd_select.validate(engine,name,operand,scope)
-    adapter(name).validate(engine,Op(name,[operand]),scope)
+    adapter(name).validate(engine,block_op(node),scope)
     key,parts,_=engine.memory.check_writable(operand,scope)
     return key,parts,engine.memory.at(key,parts)
 
 
 def prescan(engine,node,scope):
     if node['type'] in fbd_select.TYPES:fbd_select.prescan(engine,node,scope)
-    else:adapter(node['type']).prescan(engine,Op(node['type'],[node['operand']]),scope)
+    else:adapter(node['type']).prescan(engine,block_op(node),scope)
 
 
 def execute(engine,node,scope,*,wired_enable):
     name=node['type']
     if name in fbd_select.TYPES:
         fbd_select.execute(engine,node,scope,wired_enable=wired_enable);return
-    _,_,obj=validate(engine,name,node['operand'],scope)
+    _,_,obj=validate(engine,node,scope)
     enabled=obj['EnableIn'] if wired_enable else True
     if type(enabled) is not bool:raise ModelError(name+' EnableIn is unknown or not BOOL')
     if not enabled:
         obj.update(EnableIn=False,EnableOut=False);return
     # Reuse the numerical/status model; FBD enable gating belongs to this adapter.
-    adapter(name).execute(engine,Op(name,[node['operand']]),scope)
+    adapter(name).execute(engine,block_op(node),scope)
 
 
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,outputs=OUTPUTS,
                 status_aliases={kind:{name:'Status.'+str(bit) for name,bit in fields.items()} for kind,fields in ALIASES.items()},
-                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2 and PI share existing ST profiles',
+                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, moving statistics, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2 and PI share existing ST profiles',
                 enable='Connected EnableIn gates each block; disabled outputs/alarms/status retain; unwired enable is true',
                 prescan='Math/comparison/conversion and AND/OR/XOR/NOT/MEQ blocks retain enables/Dest; MVMT/BTDT and other qualified blocks clear enables; do not copy wires or publish references',
                 unknowns='Unknown input values propagate on wires; required reads and published outputs must be known',
@@ -101,6 +117,7 @@ def description():
                 notch_filter=st_filter.description('NTCH') | {'language': 'FBD'},
                 lead_lag_filter=st_filter.description('LDL2') | {'language': 'FBD'},
                 regulator=st_pi.description() | {'language': 'FBD'},
+                moving_statistics=st_moving.description() | {'language': 'FBD'},
                 bit_moves=st_bit_moves.description(),
                 conversion=fbd_convert.description(),
                 bitwise=fbd_bitwise.description(),

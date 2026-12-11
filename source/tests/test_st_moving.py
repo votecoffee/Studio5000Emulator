@@ -370,4 +370,95 @@ class StructuredMovingTests(unittest.TestCase):
         self.assertEqual((e.memory.read('Average'),e.memory.read('PopulationMean'),e.memory.read('Deviation')),(3.0,3.0,1.0))
 
 
+
+
+class FBDMovingTests(unittest.TestCase):
+    def lab(self, mutate=None):
+        fixture = SAMPLES / 'MovingLab.L5X'
+        if mutate is None:
+            return Engine(Project(fixture))
+        root = E.parse(fixture).getroot()
+        sheet = root.find('.//Routine[@Name="GraphStatistics"]/FBDContent/Sheet')
+        mutate(sheet)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'moving-fbd.L5X'
+            E.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+            return Engine(Project(path))
+
+    def test_weighted_average_and_deviation_use_array_bindings_and_typed_pins(self):
+        def reverse_bindings(sheet):
+            block = sheet.find('Block[@Type="MAVE"]')
+            block[:] = list(reversed(block[:]))
+        engine = self.lab(reverse_bindings)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Weighted', True)
+        for value, average in ((2, 1), (4, 2.5), (6, 4.25)):
+            engine.memory.write('Input', value)
+            engine.step()
+            self.assertEqual(engine.memory.read('GraphAverage'), average)
+            self.assertEqual(engine.memory.read('GraphAverage'), engine.memory.read('Average'))
+            self.assertEqual(engine.memory.read('GraphDeviation'), engine.memory.read('Deviation'))
+        self.assertEqual(engine.memory.read('GraphPopulationMean'), 4)
+        self.assertEqual(engine.memory.read('GraphMeanSamples')[:3], [6, 4, 2])
+        self.assertEqual(engine.memory.read('GraphDeviationSamples')[:3], [6, 4, 2])
+        engine.memory.write('Window', 5)
+        engine.step()
+        self.assertIs(engine.memory.read('GraphLengthInvalid'), True)
+        self.assertEqual(engine.memory.read('GraphMeanState.Status'), 5)
+
+    def test_unweighted_mave_can_omit_weight_array_and_holds_when_disabled(self):
+        def remove_weights(sheet):
+            block = sheet.find('Block[@Type="MAVE"]')
+            block.remove(block.find('Array[@Name="WeightArray"]'))
+        engine = self.lab(remove_weights)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Input', 2)
+        engine.step()
+        engine.memory.write('GraphEnable', False)
+        engine.memory.write('Input', 4)
+        engine.step()
+        self.assertEqual(engine.memory.read('GraphAverage'), 2)
+        self.assertEqual(engine.memory.read('GraphMeanSamples'), [2, 0, 0, 0])
+        self.assertIs(engine.memory.read('GraphMeanEnabled'), False)
+        engine.memory.write('GraphEnable', True)
+        engine.step()
+        self.assertEqual(engine.memory.read('GraphAverage'), 3)
+
+    def test_array_bindings_block_missing_duplicate_invalid_or_overlapping_storage(self):
+        def edit_binding(sheet, mode):
+            block = sheet.find('Block[@Type="MAVE"]')
+            binding = block.find('Array[@Name="StorageArray"]')
+            if mode == 'missing':
+                block.remove(binding)
+            elif mode == 'duplicate':
+                block.append(copy.deepcopy(binding))
+            else:
+                binding.set('Operand', mode)
+        for mode, message in (
+            ('missing', 'requires StorageArray'),
+            ('duplicate', 'duplicate FBD MAVE array binding'),
+            ('GraphMeanSamples[0]', 'one-dimensional REAL array'),
+            ('GraphDeviationSamples', 'Overlapping FBD backing records or storage arrays'),
+            ('Weights', 'must not overlap'),
+        ):
+            with self.subTest(mode=mode):
+                engine = self.lab(lambda sheet: edit_binding(sheet, mode))
+                self.assertIn(message, str(engine.blockers))
+
+    def test_late_st_failure_rolls_back_both_graph_arrays_and_history(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Input', 2)
+        engine.step()
+        engine.memory.write('Input', 4)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError,'zero'):
+            engine.step()
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step()
+        self.assertEqual((engine.memory.read('GraphAverage'), engine.memory.read('GraphDeviation')), (3, 1))
+
+
 if __name__=='__main__':unittest.main()

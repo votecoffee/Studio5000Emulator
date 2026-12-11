@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **114 built-in ladder entries**,
-**60 Structured Text instruction calls** and **68 FBD blocks**. Core ladder,
+**60 Structured Text instruction calls** and **70 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -26,7 +26,7 @@ separate language family, not RLL mnemonics.
 [ST CTUD](st-counter.md) uses FBD_COUNTER and [ST OSRI/OSFI](st-oneshot.md) use
 FBD_ONESHOT. [ST SCL](st-scaling.md) uses SCALE; [ST HLL/SNEG/SSUM](st-signals.md)
 add three signal-conditioning records. [ST RLIM](st-rate-limiter.md) uses
-RATE_LIMITER. [ST MAVE/MSTD](st-moving-statistics.md) add MOVING_AVERAGE and
+RATE_LIMITER. [ST/FBD MAVE/MSTD](st-moving-statistics.md) add MOVING_AVERAGE and
 MOVING_STD_DEV. [ST MAXC/MINC](st-capture.md) add MAXIMUM_CAPTURE and
 MINIMUM_CAPTURE. [ST and FBD LPF/HPF/NTCH/LDL2](st-low-pass-filter.md) use FILTER_LOW_PASS,
 FILTER_HIGH_PASS, FILTER_NOTCH and LEAD_LAG_SEC_ORDER software models. [ST Boolean memory](st-digital-memory.md) adds DFF/JKFF/RESD/SETD and
@@ -38,7 +38,7 @@ records. [ST FGEN/DEDT](st-curves-delay.md) add piecewise curves and sampled del
 operations with logical records. These 32 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 68 blocks include 28 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 70 blocks include 30 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -93,7 +93,7 @@ with its existing integer, REAL and LREAL destination types.
 | Sequencer Instructions | `SQI`, `SQL`, `SQO` | — | — |
 | Sequential Function Chart (SFC) Instructions | [Step, Boolean ST Transition, Selection and Simultaneous Branches, Non-Stored Action and Stop](sequential-function-charts.md) | — | Nested simultaneous branches, custom selection priority, additional action qualifiers, pause and reset |
 | Special Instructions | `DDT`, `DTR`, `FBC`, `PID` | — | — |
-| Statistical Instructions | — | — | — (ST-only MAVE/MSTD and ST/FBD MAXC/MINC listed above) |
+| Statistical Instructions | — | — | — (ST/FBD MAVE/MSTD and MAXC/MINC listed above) |
 | Timer/Counter Instructions | `CTD`, `CTU`, `RES`, `RTO`, `TOF`, `TON` | — | — (ST/FBD variants listed above) |
 | Trigonometric Instructions | `ACS`, `ASN`, `ATN`, `COS`, `SIN`, `TAN` | `ACOS`, `ASIN`, `ATAN` | — |
 | Additional alphabetical entries | — | `TRUNC` | `BPT`, `PCE`, `TPT` |

@@ -88,7 +88,7 @@ def parse_sheet(sheet):
         kind=child.tag
         if kind=='Description':continue
         if kind not in ATTRS:raise ModelError('Unsupported FBD element '+kind)
-        if set(child.attrib)-ATTRS[kind] or len(child) or (child.text or '').strip():
+        if set(child.attrib)-ATTRS[kind] or (kind != 'Block' and len(child)) or (child.text or '').strip():
             raise ModelError('Unsupported FBD '+kind+' attributes/content')
         if kind in ('Wire','FeedbackWire'):
             wire=dict(source=uint(child.get('FromID'),'FromID'),source_pin=child.get('FromParam',''),
@@ -122,6 +122,9 @@ def parse_sheet(sheet):
             name=child.get('Type','')
             if name not in fbd_blocks.TYPES:raise ModelError('Unsupported FBD block '+name)
             node['type']=name
+            arrays = block_arrays(child, name)
+            if arrays:
+                node['arrays'] = arrays
             schema=fbd_blocks.PINS[fbd_blocks.TYPES[name]]
             if any(pin not in schema for pin in child.get('VisiblePins','').split()):
                 raise ModelError('Unknown FBD visible pin')
@@ -160,6 +163,24 @@ def parse_sheet(sheet):
     description=sheet.findtext('Description','').strip()
     if description:result['description']=description
     return result
+
+
+def block_arrays(element, instruction):
+    params = fbd_blocks.ARRAY_OPERANDS.get(instruction, ())
+    bindings = {}
+    for child in element:
+        if child.tag != 'Array' or set(child.attrib) != {'Name', 'Operand'} or len(child):
+            raise ModelError('Unsupported FBD Block array content')
+        if (child.text or '').strip() or (child.tail or '').strip():
+            raise ModelError('Unexpected text in FBD Block array content')
+        name = child.attrib['Name']
+        operand = child.attrib['Operand'].strip()
+        if name not in params or name in bindings or not operand:
+            raise ModelError('Invalid or duplicate FBD '+instruction+' array binding: '+name)
+        bindings[name] = operand
+    if params and params[0] not in bindings:
+        raise ModelError('FBD '+instruction+' requires '+params[0])
+    return bindings
 
 
 def resolve_connectors(nodes,wires):
@@ -256,10 +277,16 @@ class FunctionBlocks:
                 continue
             ref=node['operand']
             if kind=='Block':
-                fbd_blocks.validate(self.engine,node['type'],ref,scope)
-                value=self.engine.calls.operand(ref,scope,writable=True)
-                if any(overlaps(value,other) for other in records):raise ModelError('Overlapping FBD backing records remain unsupported')
-                records.append(value)
+                fbd_blocks.validate(self.engine,node,scope)
+                arrays = node.get('arrays', {})
+                backing_refs = (ref, arrays['StorageArray']) if arrays else (ref,)
+                for backing_ref in backing_refs:
+                    value=self.engine.calls.operand(backing_ref,scope,writable=True)
+                    if any(overlaps(value,other) for other in records):
+                        raise ModelError('Overlapping FBD backing records or storage arrays remain unsupported')
+                    records.append(value)
+                if 'WeightArray' in arrays:
+                    readers.append(self.engine.calls.operand(arrays['WeightArray'],scope))
                 dtype=fbd_blocks.TYPES[node['type']]
                 types[node['id']]=fbd_blocks.PINS[dtype]
             elif kind=='JSR':
@@ -366,7 +393,7 @@ def description():
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR, optional BOOL EnableIn, FBD SBR before source sampling and RET after output references are written',
-                references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records; no ORef/input/record overlap',
+                references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records and storage arrays; no ORef/input/backing overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

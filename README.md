@@ -1337,10 +1337,9 @@ early exits, shared limits and transactional rollback. Choose **Loop lab** to tr
 ascending/descending ranges and conditional breaks. The initial value, terminal
 value, and step also accept grouped DINT words.
 
-[Structured Text moving statistics](docs/st-moving-statistics.md) adds MAVE
-uniform/weighted averages and MSTD population deviation with logical records and
-visible REAL sample queues. Choose **Moving statistics lab** to try sampling,
-window changes, initialization and fault recovery.
+[Moving statistics](docs/st-moving-statistics.md) runs MAVE uniform and weighted
+averages and MSTD population deviation in ST and FBD. Choose **Moving statistics lab**
+to compare their outputs and inspect the REAL sample queues.
 
 [Structured Text maximum/minimum capture](docs/st-capture.md) adds MAXC/MINC
 with retained extrema, reset baselines and transactional history. Choose
