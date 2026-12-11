@@ -32,6 +32,14 @@ The left lane splits into **InnerLeft** and **InnerRight** while
 `CloseOuter`, then step four times to see the inner pair rejoin at
 **LeftReady** before the outer group reaches **Complete**.
 
+## SFC priority lab
+
+Open **Examples → SFC priority lab** and step once with all three inputs
+true. The chart stops at **RightSelected**, which is first in its saved
+priority list. Reload the lab, turn off `AllowRight`, and step to see
+**LeftSelected** win. The conditions are listed in their evaluation order
+in the Logic Monitor.
+
 ## Stored SFC action lab
 
 Open **Examples → Stored SFC action lab** and step once to start the stored
@@ -69,7 +77,7 @@ holds at 3. Set `ResetRequest` and step twice to clear the stored action.
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
 its directed links. A connected chart has one initial step. It supports
-sequences, default-priority selection branches, simultaneous paths with
+sequences, default and user-defined selection branches, simultaneous paths with
 matched convergences, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies.
@@ -78,8 +86,11 @@ time-delayed and time-limited qualifiers also support Boolean actions and ST bod
 A ladder JSR can call the chart without parameters.
 
 The profile uses **CurrentActive** execution and **DontScan** last-scan behavior.
-Each invocation checks a selection's transitions from left to right until
-one is true. A step runs its non-stored actions when all transitions are false.
+Each invocation checks selection transitions until one is true. Default
+priorities use left-to-right transition positions. A selection divergence
+with `Priority="UserDefined"` uses the order of its serialized `Leg` entries
+in this emulator. A step runs its non-stored actions when all transitions
+are false. [Rockwell transition priority settings](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/set-the-priority-of-sequences-on-a-selection-branc/set-sequence-priorities.html)
 The first true transition advances the chart without
 rerunning the outgoing actions. The next step's action body runs on a later
 invocation. A Stop holds the chart. Run entry honors InitialStep or the position
@@ -139,7 +150,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Custom selection priority, selection and loops inside simultaneous lanes, preset expressions, calls from
+Selection and loops inside simultaneous lanes, preset expressions, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

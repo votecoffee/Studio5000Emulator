@@ -679,6 +679,7 @@
       if (!graph?.order?.length) return;
       const branching = Object.keys(graph.parallel || {}).length > 0
         || Object.values(graph.choices || {}).some(options => options.length > 1);
+      const userPriorities = new Set(graph.user_priorities || []);
       const chart = html('ol', branching ? 'lv-sfc lv-sfc-branching' : 'lv-sfc');
       chart.setAttribute('aria-label', 'Sequential function chart');
       const order = branching ? ['Step', 'Stop'].flatMap(kind =>
@@ -711,7 +712,8 @@
         const transitions = join ? [join] : graph.choices?.[id] || [];
         if (branching && transitions.length) {
           const options = html('ol', 'lv-sfc-choices');
-          options.setAttribute('aria-label', join ? 'Shared convergence transition' : 'Transitions in priority order');
+          const orderLabel = userPriorities.has(id) ? 'User-defined transition priority' : 'Transitions in priority order';
+          options.setAttribute('aria-label', join ? 'Shared convergence transition' : orderLabel);
           for (const transitionId of transitions) {
             const transition = graph.nodes[transitionId];
             const fork = graph.parallel?.[transitionId];

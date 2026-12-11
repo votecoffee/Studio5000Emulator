@@ -11,6 +11,7 @@ from logixlab.runtime import Engine
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 NESTED_SAMPLE = SAMPLE.with_name('NestedSFCLab.L5X')
+PRIORITY_SAMPLE = SAMPLE.with_name('SFCPriorityLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
@@ -38,6 +39,57 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_user_priority_uses_saved_leg_order_and_stops_at_first_true(self):
+        for disabled, selected, transition_ids in (
+            ((), '6', ['3']),
+            (('AllowRight',), '4', ['3', '1']),
+            (('AllowRight', 'AllowLeft'), '5', ['3', '1', '2']),
+            (('AllowRight', 'AllowLeft', 'AllowCenter'), '0', ['3', '1', '2']),
+        ):
+            with self.subTest(disabled=disabled):
+                engine = self.checked(sample=PRIORITY_SAMPLE)
+                for tag in disabled:
+                    engine.memory.write(tag, False)
+                engine.step(10)
+                routine = engine.project.routines['mainprogram/prioritysequence']
+                self.assertEqual(routine.diagram['choices']['0'], ['3', '1', '2'])
+                self.assertEqual(routine.diagram['user_priorities'], ['0'])
+                self.assertEqual(engine.sequential_charts.active(routine), selected)
+                self.assertEqual([item['number'] for item in engine.trace if item['language'] == 'SFC'],
+                                 transition_ids)
+
+    def test_user_order_is_independent_of_drawing_coordinates_and_link_order(self):
+        def omit_positions(_, chart):
+            for transition in chart.findall('Transition'):
+                del transition.attrib['X']
+            links = chart.findall('DirectedLink')
+            for link in links:
+                chart.remove(link)
+            chart.extend(reversed(links))
+        engine = self.checked(omit_positions, sample=PRIORITY_SAMPLE)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('RightSelected.X'))
+
+        def default(_, chart):
+            chart.find('Branch').set('Priority', 'Default')
+        engine = self.checked(default, sample=PRIORITY_SAMPLE)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('LeftSelected.X'))
+
+    def test_higher_priority_skips_a_faulting_later_condition(self):
+        def fault(_, chart):
+            chart.find(".//Transition[@ID='1']//Line").text = '1 / Choose.PRE > 0;'
+        engine = self.checked(fault, sample=PRIORITY_SAMPLE)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('RightSelected.X'))
+
+        engine = self.checked(fault, sample=PRIORITY_SAMPLE)
+        engine.memory.write('AllowRight', False)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertTrue(engine.memory.read('Choose.X'))
+        self.assertFalse(engine.memory.read('CenterSelected.X'))
 
     def test_nested_parallel_converges_before_its_parent_and_keeps_sibling_running(self):
         def inner_first(_, chart):
@@ -626,11 +678,11 @@ class SequentialChartTests(unittest.TestCase):
         def unconnected(_, chart):
             chart.remove(chart.find("DirectedLink[@FromID='8']"))
 
-        def custom_priority(_, chart):
-            chart.find("Branch[@BranchFlow='Diverge']").set('Priority', 'UserDefined')
+        def convergence_priority(_, chart):
+            chart.find("Branch[@BranchFlow='Converge']").set('Priority', 'UserDefined')
 
         cases = ((branch, 'Branch'), (numeric, 'requires BOOL'), (execution, 'CurrentActive'),
-                 (unconnected, 'unconnected'), (custom_priority, 'default-priority'))
+                 (unconnected, 'unconnected'), (convergence_priority, 'requires a divergent selection branch'))
         for edit, problem in cases:
             with self.subTest(edit=edit.__name__):
                 engine = self.engine(edit)

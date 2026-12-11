@@ -20,6 +20,12 @@ ACTION_QUALIFIERS = {'N': 'N', 'NonStored': 'N', 'S': 'S', 'Stored': 'S',
 MAX_NODES = 1024
 REFERENCE = re.compile(r'[A-Za-z_]\w*(?:\[\d+(?:,\s*\d+)*\]|\.[A-Za-z_]\w*)*')
 
+@dataclass(frozen=True)
+class Branch:
+    flow: str
+    legs: tuple[str, ...]
+    priority: str
+
 
 def st_source(content):
     if content is None or any(child.tag != 'Line' for child in content):
@@ -60,13 +66,13 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
         if trigger in visiting:
             raise ModelError('SFC simultaneous branches cannot nest recursively')
         visiting.add(trigger)
-        split = forks[trigger]
+        split = branches[forks[trigger]]
         lanes, endings = [], []
-        starts = [successors[leg] for leg in branches[split][1]]
+        starts = [successors[leg] for leg in split.legs]
         coordinates = [nodes[start]['x'] for start in starts]
         if None in coordinates or len(set(coordinates)) != len(coordinates):
             raise ModelError('SFC simultaneous paths require distinct first-step X positions')
-        for leg in sorted(branches[split][1], key=lambda item: nodes[successors[item]]['x']):
+        for leg in sorted(split.legs, key=lambda item: nodes[successors[item]]['x']):
             lane = []
             predecessor, step = leg, successors[leg]
             while True:
@@ -89,7 +95,7 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
             lanes.append(lane)
         convergence = end_legs[lanes[0][-1]][0]
         if (convergence in used_convergences
-                or set(endings) != {(convergence, leg) for leg in branches[convergence][1]}):
+                or set(endings) != {(convergence, leg) for leg in branches[convergence].legs}):
             raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
         used_convergences.add(convergence)
         transition = successors[convergence]
@@ -105,8 +111,8 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
     for trigger, group in groups.items():
         if trigger not in nested and targets[group['transition']] in owned:
             raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
-    if any(flow == 'ParallelConverge' and identity not in used_convergences
-           for identity, (flow, _) in branches.items()):
+    if any(branch.flow == 'ParallelConverge' and identity not in used_convergences
+           for identity, branch in branches.items()):
         raise ModelError('SFC simultaneous convergence has no matching fork')
     return groups, joins
 
@@ -115,9 +121,9 @@ def compile_links(nodes, branches, links, initial):
     roles = {identity: node['kind'] for identity, node in nodes.items()}
     converging_legs = {}
     for identity, branch in branches.items():
-        flow, legs = branch
+        flow = branch.flow
         roles[identity] = flow
-        for leg in legs:
+        for leg in branch.legs:
             roles[leg] = flow + 'Leg'
             if flow == 'Converge':
                 converging_legs[leg] = identity
@@ -145,18 +151,24 @@ def compile_links(nodes, branches, links, initial):
                             'ParallelConvergeLeg') and identity not in incoming):
             raise ModelError(f'SFC chart has an unconnected {role} element')
 
-    parallel_legs = {leg: branch for branch, (flow, legs) in branches.items()
-                     if flow == 'ParallelConverge' for leg in legs}
+    parallel_legs = {leg: identity for identity, branch in branches.items()
+                     if branch.flow == 'ParallelConverge' for leg in branch.legs}
     choices, targets, forks, end_legs = {}, {}, {}, {}
+    user_priorities = []
     for identity, node in nodes.items():
         if node['kind'] == 'Step':
             destination = successors[identity]
             if roles[destination] == 'Diverge':
-                transitions = [successors[leg] for leg in branches[destination][1]]
-                coordinates = [nodes[item]['x'] for item in transitions]
-                if None in coordinates or len(set(coordinates)) != len(coordinates):
-                    raise ModelError('Default SFC selection priority requires distinct transition X positions')
-                choices[identity] = sorted(transitions, key=lambda item: nodes[item]['x'])
+                branch = branches[destination]
+                transitions = [successors[leg] for leg in branch.legs]
+                if branch.priority == 'UserDefined':
+                    user_priorities.append(identity)
+                else:
+                    coordinates = [nodes[item]['x'] for item in transitions]
+                    if None in coordinates or len(set(coordinates)) != len(coordinates):
+                        raise ModelError('Default SFC selection priority requires distinct transition X positions')
+                    transitions.sort(key=lambda item: nodes[item]['x'])
+                choices[identity] = transitions
             elif roles[destination] == 'ParallelConvergeLeg':
                 end_legs[identity] = (parallel_legs[destination], destination)
             else:
@@ -193,8 +205,11 @@ def compile_links(nodes, branches, links, initial):
     if len(ordered) != len(nodes):
         raise ModelError('SFC chart contains unreachable elements')
     convergences = {group['transition']: [lane[-1] for lane in group['lanes']] for group in groups.values()}
-    return {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
-            'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
+    diagram = {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
+               'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
+    if user_priorities:
+        diagram['user_priorities'] = user_priorities
+    return diagram
 
 
 def parse(source, routine):
@@ -220,9 +235,13 @@ def parse(source, routine):
         if kind == 'Branch':
             flow = element.get('BranchFlow')
             branch_type = element.get('BranchType')
-            if (branch_type not in ('Selection', 'Simultaneous') or flow not in ('Diverge', 'Converge')
-                    or element.get('Priority', 'Default') != 'Default' or 'Force' in element.attrib):
-                raise ModelError('SFC Branch requires default-priority selection or simultaneous diverge/converge')
+            priority = element.get('Priority', 'Default')
+            if branch_type not in ('Selection', 'Simultaneous') or flow not in ('Diverge', 'Converge') or 'Force' in element.attrib:
+                raise ModelError('SFC Branch requires unforced selection or simultaneous diverge/converge')
+            if priority not in ('Default', 'UserDefined'):
+                raise ModelError(f'SFC Branch priority {priority!r} is unsupported')
+            if priority == 'UserDefined' and (branch_type != 'Selection' or flow != 'Diverge'):
+                raise ModelError('SFC user-defined priority requires a divergent selection branch')
             legs = []
             for leg in element:
                 if leg.tag != 'Leg' or 'Force' in leg.attrib:
@@ -234,7 +253,8 @@ def parse(source, routine):
                 legs.append(leg_id)
             if len(legs) < 2:
                 raise ModelError('SFC branches require at least two legs')
-            branches[identity] = (('Parallel' if branch_type == 'Simultaneous' else '') + flow, legs)
+            branches[identity] = Branch(('Parallel' if branch_type == 'Simultaneous' else '') + flow,
+                                        tuple(legs), priority)
             continue
         name = operand(element, optional=kind == 'Transition')
         x = element.get('X', '')
@@ -620,7 +640,7 @@ class SequentialCharts:
 def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
-                          'default-priority selection diverge and converge',
+                          'default and user-defined selection priorities',
                           'simultaneous paths and nested groups with matched convergences',
                           'non-stored and stored ST and Boolean actions', 'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
