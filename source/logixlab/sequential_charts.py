@@ -474,7 +474,8 @@ class SequentialCharts:
         self.action_count = 'Action' in self.count_members
         members = fields['Step']
         self.step_max_time = 'tmax' in members
-        self.step_last_scan = self.programmatic_reset and 'ls' in members
+        self.step_scan_active = 'sa' in members
+        self.step_last_scan = not self.automatic_reset and 'ls' in members
         self.alarm_limits = frozenset(direction for direction in ALARM_DIRECTIONS
                                       if {'alarmen', 'alarm' + direction.lower(),
                                           'limit' + direction.lower()} <= members)
@@ -519,6 +520,8 @@ class SequentialCharts:
             step_fields['TMax'] = 'DINT'
         if self.step_last_scan:
             step_fields['LS'] = 'BOOL'
+        if self.step_scan_active:
+            step_fields['SA'] = 'BOOL'
         if self.alarm_limits:
             step_fields['AlarmEn'] = 'BOOL'
             for direction in ALARM_DIRECTIONS:
@@ -768,6 +771,8 @@ class SequentialCharts:
                 memory.write(name + '.Reset', identity == position.reset_marker, scope)
             if node['kind'] == 'Step':
                 memory.write(name + '.FS', False, scope)
+                if self.step_scan_active:
+                    memory.write(name + '.SA', False, scope)
                 if self.step_last_scan:
                     memory.write(name + '.LS', False, scope)
                 if reset:
@@ -904,6 +909,8 @@ class SequentialCharts:
                 memory.first_scan = previous_first_scan
 
     def _actions(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first, last=False):
+        if self.step_scan_active and not last:
+            self.engine.memory.write(step['operand'] + '.SA', not first, scope)
         deadlines = dict(state.deadlines)
         for action in step['actions']:
             qualifier = action.get('qualifier')
@@ -997,18 +1004,19 @@ class SequentialCharts:
 
     def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first):
         memory = self.engine.memory
+        operand = step['operand']
+        if self.step_scan_active:
+            memory.write(operand + '.SA', False, scope)
+        if self.step_last_scan:
+            memory.write(operand + '.LS', True, scope)
         if self.step_max_time:
             self._record_step_max(step, scope)
         if 'Low' in self.alarm_limits:
             self._check_time_alarm(step, scope, self._elapsed(state.started_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
         if self.programmatic_reset:
-            if self.step_last_scan:
-                memory.write(step['operand'] + '.LS', True, scope)
             self._actions(routine, step, state, scope, depth, context, stored, scanned, pulses,
                           first=first, last=True)
-            if self.step_last_scan:
-                memory.write(step['operand'] + '.LS', False, scope)
         for action in step['actions']:
             qualifier = action.get('qualifier')
             if qualifier == 'DS':
@@ -1024,7 +1032,9 @@ class SequentialCharts:
                 elif qualifier in ('P0', 'P'):
                     self._run_action(routine, action, scope, depth, context, pulses, transient=True, pulse=True)
         for field in ('X', 'FS'):
-            memory.write(step['operand'] + '.' + field, False, scope)
+            memory.write(operand + '.' + field, False, scope)
+        if self.step_last_scan:
+            memory.write(operand + '.LS', False, scope)
 
     def execute(self, routine, scope, depth, context):
         transfer = routine.diagram.get('sbr_ret')
@@ -1169,7 +1179,7 @@ def description():
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
                           'latched step high and low time alarms with tag or expression limits',
                           'optional Step, Stop and Action activation counts and Step maximum completed time',
-                          'programmatic last scans and step or action status during cleanup',
+                          'continuing step SA status and last-scan LS status for Programmatic Reset and Don’t Scan',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts with Restart at Initial Step',
                           'SFP pause and resume', 'SFR reset to an initial step, named step or Stop, with optional Reset members',

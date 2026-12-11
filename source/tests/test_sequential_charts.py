@@ -736,6 +736,43 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(engine.memory.read('CommandActive'))
         self.assertEqual(engine.memory.read('LastScans'), 0)
 
+    def test_sfc_scan_active_distinguishes_continuing_scans_from_entry_and_exit(self):
+        engine = self.checked(sample=LAST_SCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertTrue(memory.read('Work.FS'))
+        self.assertFalse(memory.read('Work.SA'))
+        self.assertEqual(memory.read('ContinuingScans'), 0)
+        engine.step(10)
+        self.assertFalse(memory.read('Work.FS'))
+        self.assertTrue(memory.read('Work.SA'))
+        self.assertEqual(memory.read('ContinuingScans'), 1)
+        memory.write('ObservedLastSA', True)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('ObservedLastSA'))
+        self.assertFalse(memory.read('Work.SA'))
+        self.assertFalse(memory.read('Work.LS'))
+        self.assertEqual(memory.read('ContinuingScans'), 1)
+
+    def test_dont_scan_falling_pulse_observes_last_scan_without_scan_active(self):
+        def falling(controller, chart):
+            controller.set('SFCLastScan', 'DontScan')
+            chart.find('.//Action').set('Qualifier', 'P0')
+        engine = self.checked(falling, sample=LAST_SCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('Work.SA'))
+        self.assertEqual(memory.read('LastScans'), 0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('LastScans'), 1)
+        self.assertFalse(memory.read('ObservedLastSA'))
+        self.assertFalse(memory.read('Work.LS'))
+
     def test_programmatic_time_limits_run_one_cleanup_at_expiry(self):
         for qualifier in ('L', 'SL'):
             with self.subTest(qualifier=qualifier):
@@ -806,20 +843,24 @@ class SequentialChartTests(unittest.TestCase):
         engine = self.checked(fault, sample=LAST_SCAN_SAMPLE)
         memory = engine.memory
         engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('Work.SA'))
         memory.write('FinishRequest', True)
         memory.write('Work.PRE', 0)
         with self.assertRaisesRegex(ModelError, 'zero'):
             engine.step(10)
-        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.scan_count, 2)
         self.assertTrue(memory.read('Work.X'))
         self.assertTrue(memory.read('WorkAction.Q'))
         self.assertFalse(memory.read('Work.LS'))
+        self.assertTrue(memory.read('Work.SA'))
         self.assertFalse(memory.read('Complete.X'))
         self.assertEqual(memory.read('LastScans'), 0)
         memory.write('Work.PRE', 1)
         engine.step(10)
         self.assertTrue(memory.read('Complete.X'))
         self.assertEqual(memory.read('LastScans'), 1)
+        self.assertFalse(memory.read('Work.SA'))
 
     def test_sfr_restarts_after_stop_and_clears_retained_action_state(self):
         engine = self.checked(sample=RESET_SAMPLE)

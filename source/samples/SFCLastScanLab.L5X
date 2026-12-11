@@ -6,10 +6,13 @@
       <Tag Name="CommandActive" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ObservedFinalFlags" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="LastScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="ContinuingScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="ObservedLastSA" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="Work" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="LS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="SA" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="10"/>
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
@@ -40,6 +43,8 @@
                     <Line Number="4">ELSE</Line>
                     <Line Number="5">  CommandActive := TRUE;</Line>
                     <Line Number="6">END_IF;</Line>
+                    <Line Number="7">IF Work.SA THEN ContinuingScans := ContinuingScans + 1; END_IF;</Line>
+                    <Line Number="8">IF Work.LS THEN ObservedLastSA := Work.SA; END_IF;</Line>
                   </STContent></Body>
                 </Action>
               </Step>

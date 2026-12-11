@@ -314,10 +314,20 @@ takes effect on the next invocation of that chart.
 ### Programmatic last scan
 
 Choose **SFC last-scan lab** and step once. `WorkAction` sets `CommandActive`.
+Step again with `FinishRequest` clear. `Work.SA` turns on and
+`ContinuingScans` increments.
 Set `FinishRequest` and step again. The outgoing action runs its cleanup
 branch, clears `CommandActive`, and increments `LastScans` before the chart
 reaches `Complete`. `ObservedFinalFlags` records the values seen by the
-action during that scan.
+action during that scan. `ObservedLastSA` reads false and
+`ContinuingScans` stays at 1.
+
+With a decorated BOOL `SA` member, a Step reports a continuing scan
+after its first scan and clears the flag on departure. With a decorated
+BOOL `LS` member, **Programmatic Reset** exposes the last-scan flag to
+the outgoing actions. **Don't Scan** exposes it to falling-edge actions
+that run on departure, including the falling edge of a `P` action.
+[Rockwell SFC Step flags](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=18)
 
 With `SFCLastScan="ProgrammaticReset"`, the emulator executes eligible
 actions one last time on an outgoing step, including each lane of a shared
