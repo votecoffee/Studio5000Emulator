@@ -97,7 +97,7 @@ def subroutine_parameters(element, identity):
 
 
 def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs):
-    groups, joins, owned = {}, {}, set()
+    groups, joins, convergences, owned = {}, {}, {}, set()
     used_convergences = set()
     nested, visiting = set(), set()
 
@@ -147,11 +147,9 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 raise ModelError('SFC simultaneous lane requires a Stop or an ending at its convergence')
             convergence_steps = [final for final in finals if final in end_legs]
             if convergence_steps:
-                if terminal_forks:
-                    raise ModelError('SFC simultaneous lane cannot both fork to Stops and reach its convergence')
-                if len(finals) != 1:
+                if len(convergence_steps) != 1:
                     raise ModelError('SFC simultaneous lane requires exactly one ending at its convergence')
-                endings.append(end_legs[convergence_steps[0]])
+                endings.append(convergence_steps[0])
             final_steps = set(finals)
             reachable = final_steps | terminal_forks
             pending_steps = list(reachable)
@@ -167,15 +165,18 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
         if endings:
             if len(endings) != len(lanes):
                 raise ModelError('SFC simultaneous paths must all stop independently or share a convergence')
-            convergence = endings[0][0]
+            convergence = end_legs[endings[0]][0]
+            connected = {end_legs[step] for step in endings}
             if (convergence in used_convergences
-                    or set(endings) != {(convergence, leg) for leg in branches[convergence].legs}):
+                    or connected != {(convergence, leg) for leg in branches[convergence].legs}):
                 raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
             used_convergences.add(convergence)
             transition = successors[convergence]
             if transition not in targets:
                 raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
-            joins.update({lane[-1]: transition for lane in lanes})
+            # Only the explicitly wired final steps can release this convergence.
+            joins.update(dict.fromkeys(endings, transition))
+            convergences[transition] = endings
         groups[trigger] = {'lanes': lanes, 'transition': transition}
         visiting.remove(trigger)
         return groups[trigger]
@@ -189,7 +190,7 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
     if any(branch.flow == 'ParallelConverge' and identity not in used_convergences
            for identity, branch in branches.items()):
         raise ModelError('SFC simultaneous convergence has no matching fork')
-    return groups, joins
+    return groups, joins, convergences
 
 
 def compile_links(nodes, branches, links, initial):
@@ -263,7 +264,8 @@ def compile_links(nodes, branches, links, initial):
                     for step in nodes}
     for transition, target in targets.items():
         path_entries[target].add(transition)
-    groups, joins = compile_parallel(nodes, branches, successors, path_entries, choices, targets, forks, end_legs)
+    groups, joins, convergences = compile_parallel(
+        nodes, branches, successors, path_entries, choices, targets, forks, end_legs)
     if any(initial in lane for group in groups.values() for lane in group['lanes']):
         raise ModelError('SFC initial step must be outside simultaneous paths')
     # Preserve the existing single-successor representation for sequential charts.
@@ -285,8 +287,6 @@ def compile_links(nodes, branches, links, initial):
             pending.append(joins[identity])
     if len(ordered) != len(nodes):
         raise ModelError('SFC chart contains unreachable elements')
-    convergences = {group['transition']: [lane[-1] for lane in group['lanes']]
-                    for group in groups.values() if group['transition'] is not None}
     diagram = {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
                'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
     if user_priorities:
@@ -1331,5 +1331,5 @@ def description():
                           'automatic reset of called charts independent of the Run-entry restart position',
                           'SFP pause and resume with optional step and action PauseTimer flags',
                           'SFR reset to an initial step, named step or Stop, with optional Reset members',
-                          'Stop for a whole chart or an independently ending simultaneous path, including nested splits'],
+                          'Stop for a whole chart or a simultaneous path, including alternatives to a convergence'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

@@ -6,6 +6,8 @@
       <Tag Name="RequestRetry" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="RetryComplete" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="AcceptResult" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="AbortRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ResetRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="Release" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="RightScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="Waiting" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
@@ -50,10 +52,17 @@
       <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="Aborted" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
     </Tags>
     <Programs>
-      <Program Name="MainProgram" MainRoutineName="ParallelChoice" Class="Standard" Disabled="false">
+      <Program Name="MainProgram" MainRoutineName="Control" Class="Standard" Disabled="false">
         <Routines>
+          <Routine Name="Control" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>XIC(ResetRequest)SFR(ParallelChoice,0);</Text></Rung>
+            <Rung Number="1" Type="N"><Text>JSR(ParallelChoice,0);</Text></Rung>
+          </RLLContent></Routine>
           <Routine Name="ParallelChoice" Type="SFC">
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
               <Step ID="0" X="240" Y="40" Operand="Waiting" InitialStep="true"/>
@@ -68,8 +77,9 @@
                 </STContent></Body></Action>
               </Step>
               <Branch ID="30" Y="210" BranchType="Selection" BranchFlow="Diverge" Priority="UserDefined">
-                <Leg ID="32"/><Leg ID="31"/>
+                <Leg ID="33"/><Leg ID="32"/><Leg ID="31"/>
               </Branch>
+              <Transition ID="11" X="240" Y="260"><Condition><STContent><Line Number="0">AbortRequest;</Line></STContent></Condition></Transition>
               <Transition ID="4" X="180" Y="260"><Condition><STContent><Line Number="0">RequestRetry;</Line></STContent></Condition></Transition>
               <Transition ID="8" X="60" Y="260"><Condition><STContent><Line Number="0">AcceptResult;</Line></STContent></Condition></Transition>
               <Step ID="5" X="180" Y="310" Operand="RetryWork"/>
@@ -80,6 +90,7 @@
               </Branch>
               <Transition ID="9" X="240" Y="530"><Condition><STContent><Line Number="0">Release;</Line></STContent></Condition></Transition>
               <Stop ID="10" X="240" Y="600" Operand="Complete"/>
+              <Stop ID="12" X="240" Y="310" Operand="Aborted"/>
               <DirectedLink FromID="0" ToID="1"/>
               <DirectedLink FromID="1" ToID="20"/>
               <DirectedLink FromID="21" ToID="2"/>
@@ -87,6 +98,8 @@
               <DirectedLink FromID="2" ToID="30"/>
               <DirectedLink FromID="32" ToID="4"/>
               <DirectedLink FromID="31" ToID="8"/>
+              <DirectedLink FromID="33" ToID="11"/>
+              <DirectedLink FromID="11" ToID="12"/>
               <DirectedLink FromID="4" ToID="5"/>
               <DirectedLink FromID="5" ToID="7"/>
               <DirectedLink FromID="7" ToID="2"/>

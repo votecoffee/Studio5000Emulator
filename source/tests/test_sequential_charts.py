@@ -290,8 +290,8 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(engine.memory.read('FastPath.X'))
         self.assertTrue(engine.memory.read('SlowPath.X'))
 
-    def test_nested_terminal_route_cannot_share_a_lane_with_an_outer_join(self):
-        def ambiguous(controller, chart):
+    def test_nested_terminal_fork_can_bypass_an_outer_convergence(self):
+        def alternate(controller, chart):
             tags = controller.find('Tags')
             tag = deepcopy(tags.find("Tag[@Name='PrepareSplit']"))
             tag.set('Name', 'JoinPath')
@@ -303,7 +303,7 @@ class SequentialChartTests(unittest.TestCase):
             ET.SubElement(choice, 'Leg', ID='42')
             alternate = ET.SubElement(chart, 'Transition', ID='43', X='20')
             condition = ET.SubElement(alternate, 'Condition')
-            ET.SubElement(ET.SubElement(condition, 'STContent'), 'Line', Number='0').text = 'FALSE;'
+            ET.SubElement(ET.SubElement(condition, 'STContent'), 'Line', Number='0').text = 'SlowDoneRequest;'
             ET.SubElement(chart, 'Step', ID='44', Operand='JoinPath')
             join = ET.SubElement(chart, 'Branch', ID='50', BranchType='Simultaneous',
                                  BranchFlow='Converge', Priority='Default')
@@ -312,8 +312,25 @@ class SequentialChartTests(unittest.TestCase):
             chart.find("DirectedLink[@FromID='3']").set('ToID', '52')
             for start, target in (('41', '43'), ('42', '30'), ('43', '44'), ('44', '51'), ('50', '5')):
                 ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
-        blockers = self.engine(ambiguous, sample=NESTED_STOPS_SAMPLE).blockers
-        self.assertIn('cannot both fork to Stops and reach its convergence', ' '.join(blockers))
+        for join in (False, True):
+            with self.subTest(join=join):
+                engine = self.checked(alternate, sample=NESTED_STOPS_SAMPLE)
+                memory = engine.memory
+                memory.write('StartRequest', True)
+                memory.write('SlowDoneRequest', join)
+                memory.write('FastDoneRequest', True)
+                memory.write('InspectDoneRequest', True)
+                for _ in range(5):
+                    engine.step(10)
+                self.assertEqual(memory.read('SlowComplete.X'), join)
+                self.assertEqual(memory.read('SlowPath.X'), not join)
+                self.assertEqual(memory.read('FastComplete.X'), not join)
+                self.assertEqual(memory.read('InspectComplete.X'), not join)
+                if not join:
+                    memory.write('SlowDoneRequest', True)
+                    engine.step(10)
+                    self.assertTrue(memory.read('SlowPath.X'))
+                    self.assertFalse(memory.read('SlowComplete.X'))
 
     def test_sfr_restarts_a_terminal_group_and_clears_independent_stop_tags(self):
         def driver(controller, _):
@@ -2868,6 +2885,41 @@ class SequentialChartTests(unittest.TestCase):
             engine.step(10)
             self.assertEqual(engine.sequential_charts.active_steps(routine), active)
             self.assertEqual(engine.memory.read('RightScans'), scans)
+
+    def test_lane_stop_bypasses_convergence_until_sfr_restarts_the_chart(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def execution(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+                engine = self.checked(execution, sample=LANE_CHOICE_SAMPLE)
+                memory = engine.memory
+                routine = engine.project.routines['mainprogram/parallelchoice']
+                self.assertEqual(routine.diagram['convergences']['9'], ['6', '3'])
+                for request in ('StartRequest', 'AbortRequest', 'AcceptResult', 'Release'):
+                    memory.write(request, True)
+                for _ in range(3):
+                    engine.step(10)
+                self.assertEqual(engine.sequential_charts.active_steps(routine), ('12', '3'))
+                self.assertTrue(memory.read('Aborted.X'))
+                self.assertFalse(memory.read('Complete.X'))
+                scans = memory.read('RightScans')
+                engine.step(10)
+                self.assertEqual(memory.read('RightScans'), scans + 1)
+                self.assertTrue(memory.read('Aborted.X'))
+
+                memory.write('StartRequest', False)
+                memory.write('AbortRequest', False)
+                memory.write('ResetRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read('Waiting.X'))
+                self.assertFalse(memory.read('Aborted.X'))
+                self.assertFalse(memory.read('RightReady.X'))
+                memory.write('ResetRequest', False)
+                memory.write('StartRequest', True)
+                for _ in range(4):
+                    engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertFalse(memory.read('RightReady.X'))
 
     @staticmethod
     def merge_lane_choices(chart):

@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.161815` supports [Stop routes inside a lane with a shared convergence](sequential-function-charts.md#simultaneous-paths-and-monitor).
+The lane can stop while siblings continue scanning. A chart reset allows
+the lanes to rejoin on a subsequent run.
+
 Version `26.1211.161439` supports [SFC timers that hold during a pause](sequential-function-charts.md#pause-and-resume-from-logic).
 Step timers and delayed, limited and stored action timers use their own
 `PauseTimer` flags.

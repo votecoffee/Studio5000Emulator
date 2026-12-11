@@ -42,6 +42,12 @@ Set `RetryComplete` and step to return to **ChooseResult**. Clear
 `RightScans` increases while the right lane waits at **RightReady**.
 Set `Release` once both lanes are ready to let them rejoin.
 
+Reload the lab, set `StartRequest`, `AbortRequest`, `AcceptResult`, and
+`Release`, then step twice. The left lane stops at **Aborted** while
+`RightScans` continues to increase. Clear `StartRequest` and use
+`ResetRequest` for one scan to clear both lane positions. Clear
+`AbortRequest` before starting again to let both paths reach the join.
+
 ## SFC priority lab
 
 Open **Examples → SFC priority lab** and step once with all three inputs
@@ -789,6 +795,12 @@ A lane may use selection branches, nested groups and loops. Each lane in a
 group with a shared convergence has a single entry and one final step wired
 to that convergence. Every step must have a route to its lane's ending.
 Each lane keeps a single entry even when it contains a selection convergence.
+The emulator also accepts a lane that can select a Stop or a nested
+terminal split as an alternative to reaching its wired final step. In
+that case the other lanes continue scanning. The shared transition still
+requires all the wired final steps, so it cannot release from a Stop.
+[Rockwell simultaneous branch execution](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/connect-steps.html) ·
+[Rockwell Stop in a simultaneous branch](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/end-an-sfc.html)
 
 A split can end in independent Stops, including a split inside another lane.
 Each lane can choose among its own Stop elements or lead into another
@@ -836,8 +848,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for other instructions, mixed terminal and converging
-routes in one simultaneous lane, SFR targets within simultaneous paths,
+General postscan for other instructions, SFR targets within simultaneous paths,
 packed layouts, and other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)
