@@ -1,5 +1,29 @@
 # Structured Text accumulation
 
+## Time-scaled totalizer
+
+TOT uses a TOTALIZER record in Structured Text and Function Block Diagram.
+It integrates flow using a trapezoidal calculation and scales the increment
+by Gain and by the selected time base. TimeBase 0 through 3 selects seconds,
+minutes, hours or days. The hidden running total uses double precision.
+[Rockwell TOT reference](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/process-control-instructions/tot.html)
+
+Program and Operator requests select control mode and start or stop
+totalization. Stop takes precedence. The first running call samples the
+input. The next call can add to the total. InFault stops accumulation, and
+LowInCutoff suspends accumulation and zeroes the prior input sample.
+Program reset uses a rising request and records OldTotal before loading
+ResetValue. Low flow and target flags are available as BOOL outputs.
+
+Open **Totalizer lab** in Examples. With flow 6 per second and a one-second
+sample interval, step three times. Total and GraphTotal read 0, 6, then 12.
+The target flags turn on at 12. Toggle ResetTotalizer to load ResetTo
+and capture the old total. GraphEnable gates the FBD block.
+
+RTS mode, exact native scan precedence, packed layouts and parity remain open.
+
+## UPDN and INTG
+
 `UPDN(State)` and `INTG(State)` execute with finite REAL operands in the v35
 ControlLogix 5580 L81E–L85E software profile. Choose **Accumulator lab** on the
 webpage or launch with `--sample AccumulatorLab` for a synthetic example.

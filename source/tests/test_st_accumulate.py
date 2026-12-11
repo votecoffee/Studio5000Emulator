@@ -312,4 +312,92 @@ class StructuredAccumulationTests(unittest.TestCase):
         self.assertEqual((e.memory.values,e.last_timer,e.time_ms),before)
 
 
+
+
+class TotalizerTests(unittest.TestCase):
+    def lab(self):
+        engine = Engine(Project(SAMPLES / 'TotalizerLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        return engine
+
+    def test_time_base_trapezoid_and_target_flags_match_in_st_and_fbd(self):
+        engine = self.lab()
+        engine.memory.write('FlowTimeBase', 1)
+        engine.memory.write('FlowRate', 60)
+        engine.step(10)
+        self.assertIs(engine.memory.read('GraphRunning'), True)
+        self.assertEqual(engine.memory.read('GraphTotal'), 0)
+        engine.memory.write('FlowRate', 180)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Total'), engine.memory.read('GraphTotal')), (2, 2))
+        for _ in range(4):
+            engine.step(10)
+        self.assertEqual((engine.memory.read('Total'), engine.memory.read('GraphTotal')), (14, 14))
+        self.assertIs(engine.memory.read('GraphTargetReached'), True)
+        self.assertEqual(engine.memory.resolve('GraphState.TimeBaseInv')[2], 'BOOL')
+
+    def test_stop_reset_and_disable_retain_expected_history(self):
+        engine = self.lab()
+        engine.step(10)
+        engine.step(10)
+        engine.memory.write('ResetTo', 2)
+        engine.memory.write('ResetTotalizer', True)
+        engine.memory.write('StopTotalizer', True)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('GraphTotal'), engine.memory.read('GraphOldTotal')), (2, 6))
+        self.assertIs(engine.memory.read('GraphState.ProgResetDone'), True)
+        self.assertIs(engine.memory.read('GraphRunning'), False)
+        engine.memory.write('StopTotalizer', False)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphTotal'), 2)
+        engine.memory.write('ResetTotalizer', False)
+        engine.memory.write('GraphEnable', False)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Total'), engine.memory.read('GraphTotal')), (8, 2))
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+        engine.memory.write('GraphEnable', True)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphTotal'), 8)
+        self.assertIs(engine.memory.read('GraphState.ProgResetDone'), False)
+
+    def test_cutoff_invalid_base_and_flow_fault(self):
+        engine = self.lab()
+        for value, expected in ((6, 0), (0, 0), (6, 3)):
+            engine.memory.write('FlowRate', value)
+            engine.step(10)
+            self.assertEqual(engine.memory.read('GraphTotal'), expected)
+            self.assertIs(engine.memory.read('GraphState.LowInCutoffFlag'), value == 0)
+        engine.memory.write('FlowTimeBase', 4)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphTotal'), 3)
+        self.assertEqual(engine.memory.read('GraphStatus'), 5)
+        engine.memory.write('FlowFault', True)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphStatus'), 7)
+        self.assertIs(engine.memory.read('GraphRunning'), False)
+        engine.memory.write('FlowTimeBase', 0)
+        engine.memory.write('FlowFault', False)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphTotal'), 3)
+        self.assertEqual(engine.memory.read('GraphStatus'), 0)
+
+    def test_operator_requests_are_consumed_and_late_fault_rolls_back(self):
+        engine = self.lab()
+        engine.memory.write('UseProgramControl', False)
+        engine.step(10)
+        for name in ('TotalState', 'GraphState'):
+            engine.memory.write(name+'.OperStartReq', True)
+        engine.step(10)
+        self.assertIs(engine.memory.read('GraphRunning'), True)
+        self.assertIs(engine.memory.read('GraphState.OperStartReq'), False)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Total'), engine.memory.read('GraphTotal')), (6, 6))
+
+
 if __name__=='__main__':unittest.main()

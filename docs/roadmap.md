@@ -13,6 +13,9 @@ bilinear solver in ST and FBD. LDL2 adds independent pole and zero frequency
 and damping inputs. [LDLG](st-low-pass-filter.md#timed-lead-lag) uses the
 same first-order solver with time constants, gain and bias.
 
+[TOT](st-accumulation.md#time-scaled-totalizer) reuses INTG integration and
+clock code in ST and FBD and adds time bases, cutoff, requests and target flags.
+
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named
 storage and weight arrays from the L5X Block. [FBD DEDT](st-curves-delay.md#fbd-deadtime)

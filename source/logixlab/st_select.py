@@ -33,6 +33,14 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
+def program_control(program, prog, oper, op_prog, op_oper):
+    if oper:
+        return False
+    if prog:
+        return True
+    return not op_oper if program else op_prog
+
+
 def execute(engine,op,scope):
     key,parts,obj=validate(engine,op,scope);identity=('ST-ENHANCED-SELECT',key,tuple(parts))
     def read(name):
@@ -43,10 +51,7 @@ def execute(engine,op,scope):
     program=engine.last_timer.get(identity,False)
     prog,oper,override,op_prog,op_oper,reset=(read(name) for name in
         ('ProgProgReq','ProgOperReq','ProgOverrideReq','OperProgReq','OperOperReq','ProgValueReset'))
-    if oper:program=False
-    elif prog:program=True
-    elif program and op_oper:program=False
-    elif not program and op_prog:program=True
+    program=program_control(program,prog,oper,op_prog,op_oper)
     used,mode,pick_prog,pick_oper=(read(name) for name in ('InsUsed','SelectorMode','ProgSelector','OperSelector'))
     status=(5 if not 1<=used<=6 else 0)|(9 if not 0<=mode<=4 else 0)
     if not 0<=pick_prog<=6:status|=17

@@ -1363,7 +1363,8 @@ Choose **Digital lab** to try clock edges, Clear, dominance and skipped calls.
 INTG timed integration with hold, initialization, limits, alarms and rollback.
 Choose **Accumulator lab** to try both instructions. [FBD accumulation](docs/fbd-accumulation.md)
 adds the same models to graphs, with an **FBD accumulation lab** for totals,
-integration, initialization, holds and BOOL diagnostics.
+integration, initialization, holds and BOOL diagnostics. **Totalizer lab** compares
+ST and FBD TOT with time scaling, start, stop, reset and target flags.
 
 [Structured Text process signals](docs/st-process-signals.md) adds ESEL healthy-input
 selection and DERV rate of change. Choose **Process lab** to try selection modes,

@@ -35,7 +35,7 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Capture models, partial | 2 | [ST/FBD MAXC/MINC](st-capture.md), retained finite REAL extrema and reset baselines |
 | LPF/HPF/NTCH/LDL2/LDLG software models, partial | 5 | [ST/FBD filters](st-low-pass-filter.md), shared bilinear sections; native numerical recurrence remains unverified |
 | Boolean memory models, partial | 4 | [ST DFF/JKFF/RESD/SETD](st-digital-memory.md), sampled clocks, dominant latches, complements and history |
-| Accumulation models, partial | 2 | [ST/FBD UPDN/INTG](fbd-accumulation.md), finite REAL totals, timed integration, holds, limits and history |
+| Accumulation models, partial | 3 | [ST/FBD UPDN, INTG and TOT](st-accumulation.md), totals, integration, request-driven reset and time bases |
 | Enhanced selection model, partial | 1 | [ST/FBD ESEL](fbd-process-signals.md), healthy/manual selection, control requests and diagnostics |
 | Derivative model, partial | 1 | [ST/FBD DERV](fbd-process-signals.md), timed rate of change, bypass and history |
 | Curve/delay models, partial | 2 | [ST FGEN/DEDT](st-curves-delay.md), piecewise curves, sample delay queues, resizing and health recovery |
@@ -51,9 +51,9 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | ALARM_DIGITAL model, partial | 1 | [Ladder ALMD](ladder-alarm.md), Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
 | ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
-| No dedicated model | 152 | No dedicated bounded named runtime model |
+| No dedicated model | 151 | No dedicated bounded named runtime model |
 
-Thus **70 entries have dedicated bounded models**. Each entry retains its
+Thus **71 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -320,7 +320,7 @@ Every dedicated model status still requires the qualifications above.
 | 213 | `TIME` | Time/date | Time/date model (bounded) | Listed |
 | 214 | `TIME32` | Time/date | Time/date model (bounded) | Listed |
 | 215 | `TIMER` | Timers/counters | Timer/counter model (partial) | Listed |
-| 216 | `TOTALIZER` | Process/filter/drive | No dedicated model | Listed |
+| 216 | `TOTALIZER` | Process/filter/drive | Accumulation model (partial) | Listed |
 | 217 | `TWO_HAND_RUN_STATION` | Safety | No dedicated model | Listed |
 | 218 | `UDINT` | Atomic numeric/BOOL | Wide integer profile (bounded) | Listed |
 | 219 | `UINT` | Atomic numeric/BOOL | Wide integer profile (bounded) | Listed |
