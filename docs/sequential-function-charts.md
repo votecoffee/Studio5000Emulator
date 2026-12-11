@@ -400,6 +400,15 @@ enable bits and destination during postscan. The lab's `DIV` publishes
 its last result.
 [Rockwell FBD DIV execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compute-math-instructions/divide--div-.html) ·
 [Rockwell FBD LOG execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/advanced-math-instructions/log.html)
+Ladder `EQU`, `NEQ`, `LES`, `LEQ`, `GRT`, `GEQ`, `CMP`, `LIM` and `MEQ`
+also run only during the normal action scan. Postscan skips their conditions
+and still clears downstream non-retentive outputs. The FBD comparison and
+limit blocks retain their inputs, enable bits and result. In the mixed lab
+`QuotientRange` tests the division result against its limits. When the
+action ends, its result remains true and `LadderOn.ACC` returns to zero.
+[Rockwell comparison execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/compare-instructions/equal-to--eq-.html) ·
+[Rockwell limit execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/limit--limit-.html)
+
 On the second FBD sheet, the lab's Boolean `BNOT` clears `EnableIn` and
 `EnableOut` and keeps its last input and output. The same rule applies to
 `BAND`, `BOR`, `BXOR` and the supported ST and FBD target bit moves

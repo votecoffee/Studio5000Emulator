@@ -14,6 +14,15 @@
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Dest" DataType="REAL" Value="0.0"/>
       </Structure></Data></Tag>
+      <Tag Name="PublishedInRange" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="QuotientRange" TagType="Base" DataType="FBD_LIMIT"><Data Format="Decorated"><Structure DataType="FBD_LIMIT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="LowLimit" DataType="REAL" Value="4.0"/>
+        <DataValueMember Name="Test" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="HighLimit" DataType="REAL" Value="6.0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="GateInput" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="PublishedGate" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="Gate" TagType="Base" DataType="FBD_BOOLEAN_NOT"><Data Format="Decorated"><Structure DataType="FBD_BOOLEAN_NOT">
@@ -104,13 +113,17 @@
                 <IRef ID="1" X="25" Y="30" Operand="TimerDemand"/>
                 <Block ID="2" X="205" Y="30" Type="TONR" Operand="BlockTimer" VisiblePins="EnableIn TimerEnable PRE EnableOut ACC"/>
                 <ORef ID="3" X="405" Y="30" Operand="PublishedElapsed"/>
-                <JSR ID="4" X="205" Y="225" Routine="UpdateLadder"/>
+                <JSR ID="4" X="205" Y="315" Routine="UpdateLadder"/>
                 <IRef ID="5" X="25" Y="125" Operand="BlockDivisor"/>
                 <Block ID="6" X="205" Y="125" Type="DIV" Operand="BatchMath" VisiblePins="EnableIn SourceA SourceB EnableOut Dest"/>
                 <ORef ID="7" X="405" Y="125" Operand="PublishedQuotient"/>
+                <Block ID="14" X="405" Y="210" Type="LIM" Operand="QuotientRange" VisiblePins="EnableIn LowLimit Test HighLimit EnableOut Dest"/>
+                <ORef ID="15" X="600" Y="210" Operand="PublishedInRange"/>
                 <Wire FromID="1" ToID="2" ToParam="TimerEnable"/>
                 <Wire FromID="5" ToID="6" ToParam="SourceB"/>
                 <Wire FromID="6" FromParam="Dest" ToID="7"/>
+                <Wire FromID="6" FromParam="Dest" ToID="14" ToParam="Test"/>
+                <Wire FromID="14" FromParam="Dest" ToID="15"/>
                 <Wire FromID="2" FromParam="ACC" ToID="3"/>
               </Sheet>
               <Sheet Number="2">
@@ -128,7 +141,7 @@
             </FBDContent>
           </Routine>
           <Routine Name="UpdateLadder" Type="RLL"><RLLContent>
-            <Rung Number="0" Type="N"><Text>XIC(TimerDemand)TON(LadderOn,?,?);</Text></Rung>
+            <Rung Number="0" Type="N"><Text>XIC(TimerDemand)CMP(BitMask / BlockDivisor &gt; 0)TON(LadderOn,?,?);</Text></Rung>
             <Rung Number="1" Type="N"><Text>XIC(TimerDemand)TOF(LadderOff,?,?);</Text></Rung>
             <Rung Number="2" Type="N"><Text>XIC(TimerDemand)RTO(LadderRetentive,?,?);</Text></Rung>
           </RLLContent></Routine>

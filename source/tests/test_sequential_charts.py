@@ -642,10 +642,14 @@ class SequentialChartTests(unittest.TestCase):
         math = memory.read('BatchMath').copy()
         self.assertEqual(math, dict(EnableIn=True, EnableOut=True, SourceA=12.0, SourceB=3.0, Dest=4.0))
         self.assertEqual(memory.read('PublishedQuotient'), 4.0)
+        range_block = memory.read('QuotientRange').copy()
+        self.assertEqual(range_block, dict(EnableIn=True, EnableOut=True, LowLimit=4.0,
+                                          Test=4.0, HighLimit=6.0, Dest=True))
+        self.assertTrue(memory.read('PublishedInRange'))
 
         memory.write('BlockDivisor', 0.0)
+        memory.write('PublishedInRange', False)
         memory.write('PublishedQuotient', 9.0)
-        memory.write('TimerDemand', False)
         memory.write('LadderOff.PRE', 80)
         memory.write('FinishRequest', True)
         engine.step(10)
@@ -657,6 +661,44 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('PublishedElapsed'), 10)
         self.assertEqual(memory.read('BatchMath'), math)
         self.assertEqual(memory.read('PublishedQuotient'), 9.0)
+        self.assertEqual(memory.read('QuotientRange'), range_block)
+        self.assertFalse(memory.read('PublishedInRange'))
+
+    def test_automatic_reset_retains_fbd_comparison_and_skips_ladder_conditions(self):
+        def configure(controller, _):
+            tag = controller.find("./Tags/Tag[@Name='QuotientRange']")
+            tag.set('DataType', 'FBD_COMPARE')
+            structure = tag.find('./Data/Structure')
+            structure.set('DataType', 'FBD_COMPARE')
+            structure.find("DataValueMember[@Name='LowLimit']").set('Name', 'SourceA')
+            structure.find("DataValueMember[@Name='Test']").set('Name', 'SourceB')
+            structure.remove(structure.find("DataValueMember[@Name='HighLimit']"))
+            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet")
+            block = sheet.find("Block[@ID='14']")
+            block.set('Type', 'EQU')
+            block.set('VisiblePins', 'EnableIn SourceA SourceB EnableOut Dest')
+            sheet.find("Wire[@ToID='14']").set('ToParam', 'SourceB')
+
+            rung = controller.find(".//Routine[@Name='UpdateLadder']//Rung[@Number='0']/Text")
+            rung.text = ('EQU(BitMask,3)LIM(1,BitMask,3)MEQ(BitMask,3,3)'
+                         'CMP(BitMask / BlockDivisor > 0)TON(LadderOn,?,?);')
+
+        engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        comparison = memory.read('QuotientRange').copy()
+        self.assertTrue(comparison['Dest'])
+        self.assertTrue(comparison['EnableOut'])
+        self.assertEqual(memory.read('LadderOn.ACC'), 10)
+
+        memory.write('BlockDivisor', 0.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('QuotientRange'), comparison)
+        self.assertEqual(memory.read('LadderOn.ACC'), 0)
+        self.assertFalse(memory.read('LadderOn.EN'))
 
     def test_automatic_reset_retains_advanced_fbd_math_block(self):
         def configure(controller, _):
@@ -730,7 +772,7 @@ class SequentialChartTests(unittest.TestCase):
                         ET.SubElement(body, 'Line', Number='1').text = f'{instruction}(BitMove);'
                     else:
                         sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-                        ET.SubElement(sheet, 'Block', ID='14', Type=instruction, Operand='BitMove')
+                        ET.SubElement(sheet, 'Block', ID='16', Type=instruction, Operand='BitMove')
 
                 engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
                 memory = engine.memory
@@ -751,7 +793,7 @@ class SequentialChartTests(unittest.TestCase):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='14', Type='SEL', Operand='Choice')
+            ET.SubElement(sheet, 'Block', ID='16', Type='SEL', Operand='Choice')
             selector = ET.parse(SAMPLE.with_name('SelectorLab.L5X'))
             controller.find('Tags').append(deepcopy(selector.find(".//Tag[@Name='Choice']")))
 

@@ -2,14 +2,18 @@
 
 from dataclasses import dataclass
 
-from . import fbd_aois, fbd_bitwise, fbd_boolean, fbd_math, function_blocks, st_bit_moves, st_counter, st_oneshot, st_timers
+from . import (
+    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_math, function_blocks,
+    st_bit_moves, st_counter, st_oneshot, st_timers,
+)
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_copy import static_reference
+from .relations import INSTRUCTION_RELATIONS
 from .structured import walk
 
 CLEAR_ENABLES = st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS | st_bit_moves.INSTRUCTIONS
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS
-FBD_NO_POSTSCAN = fbd_math.INSTRUCTIONS | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES)
+FBD_NO_POSTSCAN = fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES)
 LADDER_TIMERS = ('TON', 'TOF')
 
 
@@ -110,7 +114,8 @@ def plan(engine, body, scope):
                     else:
                         call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'RTO', 'CTU', 'CTD',
                                   'SBR', 'RET', 'TND', 'EOT',
-                                  'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES'))
+                                  'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES',
+                                  *INSTRUCTION_RELATIONS, 'CMP', 'LIM', 'MEQ'))
         elif routine.kind == 'FBD':
             nodes = {node['id']: node for node in routine.diagram.get('nodes', ())}
             for ident in routine.diagram.get('order', ()):
