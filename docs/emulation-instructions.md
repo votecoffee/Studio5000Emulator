@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
-The runtime registers **114 built-in ladder entries**,
-**75 Structured Text instruction calls** and **87 FBD blocks**. Core ladder,
+The runtime registers **115 built-in ladder entries**,
+**76 Structured Text instruction calls** and **87 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -99,7 +99,7 @@ with its existing integer, REAL and LREAL destination types.
 | Multi-Axis Coordinated Motion Instructions | — | — | `MCCD`, `MCCM`, `MCLM`, `MCPM`, `MCS`, `MCSD`, `MCSR`, `MCT`, `MCTO`, `MCTP`, `MCTPO`, `MDCC` |
 | PlantPAx instructions | — | — | `PAH`, `PAI`, `PAID`, `PAIM`, `PAO`, `PBL`, `PCMDSRC`, `PD4SD`, `PDBC`, `PDI`, `PDO`, `PDOSE`, `PFO`, `PHLS`, `PINTLK`, `PLLS`, `PMTR`, `PNPOS`, `PPERM`, `PPID`, `PPTC`, `PRI`, `PRT`, `PTST`, `PVLV`, `PVLVMP`, `PVLVS`, `PVSD` |
 | Process Control Instructions | — | — | — (SRTP, POSP, RMPS, ALM, PIDE, IMC, CC and MMC listed above) |
-| Program Control Instructions | `AFI`, `EVENT`, `JMP`, `JSR`, `LBL`, `MCR`, `NOP`, `RET`, `SBR`, `SFP`, `SFR`, `TND`, `UID`, `UIE` | — | `EOT`, `JXR` |
+| Program Control Instructions | `AFI`, [`EOT`](sequential-function-charts.md#subroutine-calls-from-transitions), `EVENT`, `JMP`, `JSR`, `LBL`, `MCR`, `NOP`, `RET`, `SBR`, `SFP`, `SFR`, `TND`, `UID`, `UIE` | — | `JXR` |
 | Safety Instructions | — | — | `CROUT`, `DCA`, `DCAF`, `DCM`, `DCS`, `DCSRT`, `DCST`, `DCSTL`, `DCSTM`, `DIN`, `ENPEN`, `ESTOP`, `FPMS`, `FSBM`, `LC`, `RIN`, `ROUT`, `SMAT`, `THRS`, `THRSE`, `TSAM`, `TSSM` |
 | Select/Limit Instructions | — | — | — (FBD-only SEL/MUX, ST/FBD HLL/SNEG/SSUM and ST/FBD ESEL/RLIM listed above) |
 | Sequencer Instructions | `SQI`, `SQL`, `SQO` | — | — |

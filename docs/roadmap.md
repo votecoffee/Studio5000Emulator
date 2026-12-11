@@ -36,6 +36,9 @@ first-order filter calculation with the existing signal blocks.
 coordinate three CVs on one process variable.
 [MMC](multivariable-control.md) reuses the first-order model paths and CV
 modes for two coupled process variables and up to three outputs.
+[SFC transitions](sequential-function-charts.md#subroutine-calls-from-transitions)
+can call existing ladder or ST routines with JSR and obtain their BOOL result
+through EOT.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

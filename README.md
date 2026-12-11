@@ -34,7 +34,7 @@ whose members were written earlier in the same scan.
 Prioritize the major language gaps and mixed-language projects before finer
 implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
-The current model has 114 built-in ladder instruction entries, a bounded
+The current model has 115 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
 with sequences, default and user-defined selection priorities, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
@@ -49,6 +49,8 @@ delays and time limits crossing step boundaries. **SFC preset expression lab**
 shows step and action timers recalculating their presets from live tags.
 **SFC subroutine call lab** shows an action passing parameters to Structured
 Text and running FBD and ladder routines in the same scan.
+**SFC transition call lab** uses [EOT from ladder and Structured Text](docs/sequential-function-charts.md#subroutine-calls-from-transitions)
+to decide when the chart advances.
 **SFC pause lab** shows ladder pausing a chart and Structured Text resuming it.
 **SFC reset lab** restarts a stopped chart at a named or initial step.
 **SFC last-scan lab** runs a step's cleanup logic before the chart stops.

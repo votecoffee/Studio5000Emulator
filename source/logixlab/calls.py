@@ -319,18 +319,62 @@ class Calls:
                 self.memory.check_writable(dest.ref,dest.scope)
                 self.memory.store(dest.key,dest.parts,value)
 
-    def call(self,op,scope,depth,event=None):
+    def transition_spec(self, op, scope):
+        key, _, destinations = self.call_spec(op, scope)
+        if self.engine.project.routines[key].kind not in ('ST', 'RLL'):
+            raise ModelError('SFC transition JSR requires a ladder or ST routine')
+        if destinations:
+            raise ModelError('SFC transition JSR uses EOT instead of RET destinations')
+        return key
+
+    def eot_operand(self, op, scope, *, structural=False):
+        if not self.indirect_profile(scope):
+            raise ModelError('EOT requires the v35 ControlLogix 5580 software profile')
+        problem = operand_problem(op)
+        if problem:
+            raise ModelError(problem)
+        previous = self.memory.structural
+        if structural:
+            self.memory.structural = True
+        try:
+            operand = self.operand(op.args[0], scope, indirect=True)
+        finally:
+            self.memory.structural = previous
+        if operand.key is None or operand.dtype != 'BOOL' or operand.dims:
+            raise ModelError('EOT requires a scalar BOOL tag')
+        return operand
+
+    def finish_transition(self, op, scope, event=None):
+        frame = self.stack[-1] if self.stack else None
+        routine = self.engine._executing_routine
+        if frame is None or 'transition_result' not in frame or routine is None or routine.key.lower() != frame['key']:
+            return False
+        operand = self.eot_operand(op, scope)
+        result = self.values([operand])[0]
+        if type(result) is not bool:
+            raise ModelError('EOT State Bit must be a known BOOL')
+        if event is not None:
+            event['operand_samples'] = [operand_sample(operand, result)]
+        if result:
+            frame['transition_result'] = True
+        return result
+
+    def call(self,op,scope,depth,event=None,*,transition=False):
         if len(self.stack)>=MAX_NESTING:raise ModelError(f'JSR nesting limit of {MAX_NESTING} exceeded')
         key,sources,destinations=self.call_spec(op,scope,execute=True)
         frame={'key':key,'sources':sources,'values':self.values(sources),'destinations':destinations,'received':False,'returned':False}
         if event is not None:
             frame['operand_samples'] = [None, None, *transfer_samples(sources, frame['values'])]
+        if transition:
+            frame['transition_result'] = False
         self.stack.append(frame)
         try:
             self.engine._routine(key,depth+1)
             if destinations and not frame['returned']:raise ModelError('Subroutine ended without passing required RET values')
             if event is not None and len(frame['operand_samples']) > 2:
                 event['operand_samples'] = frame['operand_samples']
+            if transition:
+                return frame['transition_result']
         finally:self.stack.pop()
 
     def receive(self,op,scope,event=None):

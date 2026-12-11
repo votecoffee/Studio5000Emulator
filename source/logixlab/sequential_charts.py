@@ -4,7 +4,7 @@ import re
 
 from . import sfc_postscan
 from .integer_math import CONTROLLERS
-from .model import ModelError, Routine, coerce
+from .model import ModelError, Op, Routine, coerce
 from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
@@ -375,6 +375,14 @@ def parse(source, routine):
             node['condition'] = condition.removesuffix(';').rstrip()
             if not node['condition']:
                 raise ModelError('SFC transition condition is empty')
+            if re.match(r'JSR\s*\(', node['condition'], re.IGNORECASE):
+                try:
+                    statements = Parser(node['condition'] + ';').parse()
+                except ModelError as error:
+                    raise ModelError(f'SFC transition call requires one JSR: {error}') from error
+                if len(statements) != 1 or statements[0].kind != 'call' or statements[0].op.name != 'JSR':
+                    raise ModelError('SFC transition call requires one JSR')
+                node['call'] = statements[0].op.args
     if initial is None:
         raise ModelError('SFC requires exactly one initial step')
     diagram = compile_links(nodes, branches, links, initial)
@@ -505,7 +513,10 @@ class SequentialCharts:
             else:
                 if node['operand']:
                     check(node['operand'], 'BOOL', {})
-                if structured.type(node['condition'], scope) != 'bool':
+                if 'call' in node:
+                    callee = self.engine.calls.transition_spec(Op('JSR', node['call']), scope)
+                    callees.append(callee)
+                elif structured.type(node['condition'], scope) != 'bool':
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
@@ -713,11 +724,14 @@ class SequentialCharts:
         if self.engine.budget < 0:
             raise ModelError('SFC instruction budget exceeded')
 
-    def _transition_fires(self, routine, identity, scope, context):
+    def _transition_fires(self, routine, identity, scope, depth, context):
         self._charge()
         engine = self.engine
         transition = routine.diagram['nodes'][identity]
-        advance = engine.structured.boolean(transition['condition'], scope)
+        if 'call' in transition:
+            advance = engine.calls.call(Op('JSR', transition['call']), scope, depth, transition=True)
+        else:
+            advance = engine.structured.boolean(transition['condition'], scope)
         if transition['operand']:
             engine.memory.write(transition['operand'], advance, scope)
         engine.trace.append({'routine': routine.key, 'context': context, 'number': identity,
@@ -920,7 +934,7 @@ class SequentialCharts:
             if join is not None and join not in blocked_joins:
                 finals = graph['convergences'][join]
                 if ready_steps.issuperset(finals):
-                    if self._transition_fires(routine, join, scope, context):
+                    if self._transition_fires(routine, join, scope, depth, context):
                         for identity in finals:
                             self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
                                         stored, scanned, pulses, first=identity not in ready_steps)
@@ -934,7 +948,7 @@ class SequentialCharts:
                 following.append(state)
                 continue
             chosen = next((identity for identity in graph['choices'].get(state.active, ())
-                           if self._transition_fires(routine, identity, scope, context)), None)
+                           if self._transition_fires(routine, identity, scope, depth, context)), None)
             if chosen is None:
                 following.append(self._actions(routine, step, state, scope, depth, context,
                                                stored, scanned, pulses, first=state.active not in ready_steps))
@@ -959,7 +973,7 @@ class SequentialCharts:
 
 def description():
     return {'profile': 'v35-5580-sequential-chart',
-            'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
+            'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
                           'non-stored and stored ST and Boolean actions', 'JSR from ST actions',

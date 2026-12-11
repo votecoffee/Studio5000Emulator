@@ -10,7 +10,7 @@ from . import lreal_expressions, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 
-ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','GSV','SSV','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
+ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
 
 
 @dataclass
@@ -482,7 +482,7 @@ class Structured:
                                     raise ModelError('JSR changed an active FOR limit or increment')
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:
-                            detail = 'temporary end' if n.op.name == 'TND' else 'return'
+                            detail = {'TND': 'temporary end', 'EOT': 'transition complete'}.get(n.op.name, 'return')
                             self.trace(routine,n,context,detail=detail)
                             raise
                         except BreakLoop:

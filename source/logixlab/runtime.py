@@ -587,6 +587,7 @@ class Engine:
         if n in ('FOR','BRK'):self.calls.loop_spec(op,scope);return
         if n in ('JSR','SBR','RET'):
             self.calls.validate_operands(op,scope,kind=kind);return
+        if n == 'EOT':self.calls.eot_operand(op,scope,structural=True);return
         if n in st_timers.INSTRUCTIONS:st_timers.validate(self,op,scope);return
         if n in st_counter.INSTRUCTIONS:st_counter.validate(self,op,scope);return
         if n in st_oneshot.INSTRUCTIONS:st_oneshot.validate(self,op,scope);return
@@ -1627,6 +1628,9 @@ class Engine:
                 raise ReturnRoutine()
         elif n == "TND":
             if p: raise ReturnRoutine()
+        elif n == 'EOT':
+            if p and self.calls.finish_transition(op,scope,event):
+                raise ReturnRoutine()
         else: raise ModelError(f"Unsupported instruction {n}")
         return p
 

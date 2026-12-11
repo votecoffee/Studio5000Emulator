@@ -89,7 +89,8 @@ The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
 its directed links. A connected chart has one initial step. It supports
 sequences, default and user-defined selection branches, simultaneous paths with
 matched convergences, Stop and links back to earlier steps.
-Transitions use Boolean Structured Text expressions. Steps can contain
+Transitions use Boolean Structured Text expressions or a single JSR to a
+ladder or ST routine. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies.
 A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
@@ -179,6 +180,29 @@ program's scope and run when the action qualifier executes its body.
 Called routines participate in reachability checks and prescan. Cycles
 are rejected at load and a fault in a call rolls back the scan.
 [Rockwell SFC action reference](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/sfc-instructions/action.html)
+
+### Subroutine calls from transitions
+
+An exported transition condition can contain one `JSR`. The target is a
+same-program ladder or ST routine. It can receive typed inputs through
+SBR. It returns the transition decision with `EOT(StateBit)`. StateBit must
+resolve to a scalar BOOL tag. The transition uses EOT for its result.
+
+Each evaluation begins false. If the routine reaches EOT with a true bit
+and, in ladder, a true rung, the routine ends and the chart advances.
+A false bit or false rung leaves the routine running. If the call ends
+without a true EOT, the transition stays false. An ordinary routine call
+treats EOT as a no-op, including a normal JSR inside the transition's callee.
+The chart publishes the result to the transition's saved BOOL tag when it
+has one. A failed advance rolls back the chart position and tag writes.
+[Rockwell SFC transition calls](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=32)
+
+Open **Examples → SFC transition call lab** and step once with StartRequest
+clear. The ST routine runs and the chart stays in Waiting. Set StartRequest
+and step to Running. Set FinishRequest with Permit clear and step to see
+the false rung hold the chart. Set Permit and step to reach Complete.
+
+Native L5X import and exact scan behavior remain unverified.
 
 ### Pause and resume from logic
 

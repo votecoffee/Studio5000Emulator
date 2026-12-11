@@ -29,6 +29,7 @@
   for (const [op, title] of Object.entries({TON: 'Timer On Delay', TOF: 'Timer Off Delay', RTO: 'Retentive Timer On'})) add(op, title, 'Timer|Preset|Accum');
   add('CTU', 'Count Up', 'Counter|Preset|Accum');add('CTD', 'Count Down', 'Counter|Preset|Accum');add('RES', 'Reset', 'Control');
   add('JSR', 'Jump to Subroutine', 'Routine Name|Input Par');add('SBR', 'Subroutine');add('RET', 'Return');
+  add('EOT', 'End of Transition', 'State Bit');
   add('JMP', 'Jump to Label', 'Label');add('LBL', 'Label', 'Label');
   add('FOR', 'For', 'Routine Name|Index|Initial Value|Terminal Value|Step Size');
   add('EVENT', 'Event Task', 'Task');
