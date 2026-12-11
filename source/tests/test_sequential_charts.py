@@ -11,6 +11,7 @@ SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
+TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
 CHART = 'mainprogram/cycle'
 
 
@@ -34,6 +35,94 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_delayed_and_limited_actions_switch_at_the_preset(self):
+        engine = self.checked(sample=TIMED_SAMPLE)
+        memory = engine.memory
+        observed = []
+        for dt in (10, 7, 13, 11):
+            engine.step(dt)
+            observed.append(tuple(memory.read(name) for name in (
+                'DelayedAction.Q', 'LimitedAction.A', 'DelayedAction.T', 'LimitedAction.T', 'LimitedScans')))
+        self.assertEqual(observed, [
+            (False, True, 0, 0, 1),
+            (False, True, 7, 7, 2),
+            (True, False, 20, 20, 2),
+            (True, False, 31, 20, 2),
+        ])
+        memory.write('Advance', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('DelayedAction.Q'))
+        self.assertFalse(memory.read('LimitedAction.A'))
+
+    def test_timed_boundaries_are_one_way_for_the_current_step_activation(self):
+        engine = self.checked(sample=TIMED_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        for tag in ('DelayedAction.PRE', 'LimitedAction.PRE'):
+            memory.write(tag, 5)
+        engine.step(10)
+        self.assertTrue(memory.read('DelayedAction.Q'))
+        self.assertFalse(memory.read('LimitedAction.A'))
+        self.assertEqual(memory.read('LimitedAction.T'), 10)
+        for tag in ('DelayedAction.PRE', 'LimitedAction.PRE'):
+            memory.write(tag, 100)
+        engine.step(10)
+        self.assertTrue(memory.read('DelayedAction.Q'))
+        self.assertFalse(memory.read('LimitedAction.A'))
+        engine.enter_run()
+        engine.step(10)
+        self.assertFalse(memory.read('DelayedAction.Q'))
+        self.assertTrue(memory.read('LimitedAction.A'))
+        self.assertEqual(memory.read('LimitedAction.T'), 0)
+
+    def test_zero_presets_and_an_exit_before_the_delay(self):
+        engine = self.checked(sample=TIMED_SAMPLE)
+        for tag in ('DelayedAction.PRE', 'LimitedAction.PRE'):
+            engine.memory.write(tag, 0)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('DelayedAction.Q'))
+        self.assertFalse(engine.memory.read('LimitedAction.A'))
+        self.assertEqual(engine.memory.read('LimitedScans'), 0)
+
+        engine = self.checked(sample=TIMED_SAMPLE)
+        engine.step(10)
+        engine.memory.write('Advance', True)
+        engine.step(35)
+        self.assertFalse(engine.memory.read('DelayedAction.Q'))
+        self.assertEqual(engine.memory.read('LimitedScans'), 1)
+
+    def test_failed_timed_body_rolls_back_timer_status_and_crossing(self):
+        def fail(_, chart):
+            chart.find(".//Action[@Operand='LimitedAction']/Body/STContent/Line").text = 'LimitedScans := 1 / LimitedScans;'
+        engine = self.checked(fail, sample=TIMED_SAMPLE)
+        memory = engine.memory
+        memory.write('DelayedAction.PRE', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertFalse(memory.read('DelayedAction.A'))
+        self.assertFalse(memory.read('LimitedAction.A'))
+        memory.write('DelayedAction.PRE', 20)
+        memory.write('LimitedScans', 1)
+        engine.step(10)
+        self.assertFalse(memory.read('DelayedAction.Q'))
+        self.assertTrue(memory.read('LimitedAction.A'))
+
+    def test_timed_actions_require_dint_tag_presets(self):
+        def expression(_, chart):
+            chart.find(".//Action[@Operand='DelayedAction']").set('PresetUsesExpr', 'true')
+        self.assertIn('require a tag PRE', ' '.join(self.engine(expression, sample=TIMED_SAMPLE).blockers))
+
+        def missing(controller, _):
+            tag = controller.find(".//Tag[@Name='DelayedAction']/Data/Structure")
+            tag.remove(tag.find("DataValueMember[@Name='PRE']"))
+        self.assertTrue(self.engine(missing, sample=TIMED_SAMPLE).blockers)
+        engine = self.checked(sample=TIMED_SAMPLE)
+        engine.memory.write('DelayedAction.PRE', -1)
+        with self.assertRaisesRegex(ModelError, 'nonnegative DINT PRE'):
+            engine.step(10)
 
     def test_pulses_run_once_for_each_edge_and_boolean_status_clears(self):
         engine = self.checked(sample=PULSE_SAMPLE)

@@ -695,8 +695,11 @@
         for (const action of node.actions || []) {
           const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
           const row = html('div', 'lv-sfc-action', label);
-          if (['S', 'P', 'P1', 'P0'].includes(action.qualifier)) {
-            if (action.qualifier === 'S') row.dataset.sfcStored = action.operand;
+          if (['S', 'P', 'P1', 'P0', 'D', 'L'].includes(action.qualifier)) {
+            if (action.qualifier === 'D' || action.qualifier === 'L') {
+              row.dataset.sfcTimed = action.operand;
+              row.append(html('span', 'lv-sfc-action-time', ''));
+            } else if (action.qualifier === 'S') row.dataset.sfcStored = action.operand;
             else row.dataset.sfcPulse = action.operand;
             row.append(html('span', 'lv-sfc-action-state', ''));
           }
@@ -745,11 +748,16 @@
     function update() {
       if (current.routine.kind === 'SFC') {
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
-        for (const action of canvas.querySelectorAll('[data-sfc-stored], [data-sfc-pulse]')) {
-          const operand = action.dataset.sfcStored ?? action.dataset.sfcPulse;
+        for (const action of canvas.querySelectorAll('[data-sfc-stored], [data-sfc-pulse], [data-sfc-timed]')) {
+          const operand = action.dataset.sfcStored ?? action.dataset.sfcPulse ?? action.dataset.sfcTimed;
           const active = read(operand + '.A')?.value === true;
           action.classList.toggle('lv-sfc-action-active', active);
           action.querySelector('.lv-sfc-action-state').textContent = active ? 'Active' : '';
+          if (action.dataset.sfcTimed) {
+            const elapsed = read(operand + '.T')?.value ?? '—';
+            const preset = read(operand + '.PRE')?.value ?? '—';
+            action.querySelector('.lv-sfc-action-time').textContent = `${elapsed} / ${preset} ms`;
+          }
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
           const active = activeSteps.has(element.dataset.sfcId);

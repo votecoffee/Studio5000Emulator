@@ -40,6 +40,14 @@ with `Advance` still false clears the pulse. Set `Advance` and step
 again. `Exits` becomes 1, `Edges` becomes 2, and `ExitPulse.Q` is on
 for that invocation.
 
+## Timed SFC action lab
+
+Open **Examples → Timed SFC action lab** and step at 10 ms. The
+**TimingWindow** step runs `LimitedAction` at 0 and 10 ms. At 20 ms,
+the ST action stops incrementing `LimitedScans`, and the Boolean
+`DelayedAction.Q` turns on. Set `Advance` to leave the step and clear
+the active action. The monitor shows elapsed time against each `PRE`.
+
 ## Executable profile
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
@@ -48,8 +56,8 @@ sequences, default-priority selection branches, simultaneous paths with a
 shared convergence, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies.
-A reset references a stored action by its tag name in the same chart. Pulse
-qualifiers also support Boolean actions and ST bodies.
+A reset references a stored action by its tag name in the same chart. Pulse,
+time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
 
 The profile uses **CurrentActive** execution and **DontScan** last-scan behavior.
@@ -79,6 +87,16 @@ clears on the next reached chart invocation, including at Stop. The emulator
 sets `A` for both body and Boolean pulses and sets `Q` for Boolean pulses.
 [Rockwell last-scan behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=38)
 
+`D` starts on the first continuing invocation at or past `PRE` and
+remains active until the step exits. `L` runs while elapsed time is below
+`PRE` and stops at the first sampled time at or past it. A timed action
+uses an editable nonnegative DINT preset in milliseconds. Each threshold,
+once reached, stays effective through the current step activation.
+The simulator measures elapsed time from the step's first invocation and
+holds the last action timer sample after departure or an `L` expiry.
+Run entry restarts the timer. The current profile uses a tag preset.
+[Rockwell action qualifier reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/add-actions-for-each-step/assign-a-qualifier-to-an-action.html)
+
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
@@ -92,7 +110,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Custom selection priority, nested parallel branches, timed qualifiers, calls from
+Custom selection priority, nested parallel branches, stored-time qualifiers, preset expressions, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
