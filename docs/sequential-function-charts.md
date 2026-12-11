@@ -179,6 +179,23 @@ Called routines participate in reachability checks and prescan. Cycles
 are rejected at load and a fault in a call rolls back the scan.
 [Rockwell SFC action reference](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/sfc-instructions/action.html)
 
+### Pause and resume from logic
+
+Choose **SFC pause lab** and open `ComputedSequence` in the routine explorer.
+Step once, set `PauseRequest` true, and step twice. `TimingWindow` stays
+selected and shows **Paused**, with elapsed time still at 0 ms. Clear
+`PauseRequest`, set `ResumeRequest` true, and step once. The timer samples
+30 ms and the delayed action starts. The next step reaches `Complete`.
+
+Use `SFP(Chart,1)` to pause an SFC routine in the same program and
+`SFP(Chart,0)` to resume. Ladder executes the instruction on a true rung.
+Structured Text executes it when reached. While paused, the chart holds
+its active position and last sampled values without evaluating transitions or
+actions. When it resumes, default step and action timing includes elapsed
+simulation time during the pause. Resume preserves a chart already at Stop.
+[Rockwell SFP reference](https://www.rockwellautomation.com/en-ca/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html)
+[Rockwell SFC timer execution](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=50)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -201,7 +218,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Other instruction calls in action bodies, step high and low limit alarms, pause/reset instructions, packed layouts, and
+Other instruction calls in action bodies, step high and low limit alarms, SFR chart reset,
+the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)

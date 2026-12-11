@@ -778,9 +778,12 @@
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
           const active = activeSteps.has(element.dataset.sfcId);
+          const stopped = element.classList.contains('lv-sfc-stop');
+          const paused = active && !stopped && current.routine.sfc_paused;
           element.classList.toggle('lv-sfc-active', active);
+          element.classList.toggle('lv-sfc-paused', Boolean(paused));
           element.querySelector('.lv-sfc-status').textContent = active ?
-            (element.classList.contains('lv-sfc-stop') ? 'Stopped' : 'Active') : '';
+            (stopped ? 'Stopped' : paused ? 'Paused' : 'Active') : '';
         }
       }
       lastTraces = new Map();

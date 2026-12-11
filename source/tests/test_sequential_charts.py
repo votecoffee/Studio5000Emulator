@@ -18,6 +18,7 @@ PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
 PRESET_SAMPLE = SAMPLE.with_name('SFCComputedPresetLab.L5X')
 CALL_SAMPLE = SAMPLE.with_name('SFCCallLab.L5X')
+PAUSE_SAMPLE = SAMPLE.with_name('SFCPauseLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -42,6 +43,87 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_ladder_pauses_chart_and_st_resumes_with_elapsed_time(self):
+        engine = self.checked(sample=PAUSE_SAMPLE)
+        chart = engine.project.routines['mainprogram/computedsequence']
+        engine.step(10)
+        self.assertFalse(engine.sequential_charts.is_paused(chart))
+        engine.memory.write('PauseRequest', True)
+        engine.step(10)
+        # A false rung after PauseRequest drops must not resume the chart.
+        engine.memory.write('PauseRequest', False)
+        engine.step(10)
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+        self.assertEqual(engine.sequential_charts.active_steps(chart), ('0',))
+        self.assertEqual(engine.memory.read('TimingWindow.T'), 0)
+        self.assertEqual(engine.memory.read('DelayedAction.T'), 0)
+        self.assertFalse(engine.memory.read('DelayedAction.Q'))
+        engine.memory.write('ResumeRequest', True)
+        engine.step(10)
+        self.assertFalse(engine.sequential_charts.is_paused(chart))
+        self.assertEqual(engine.memory.read('TimingWindow.T'), 30)
+        self.assertTrue(engine.memory.read('DelayedAction.Q'))
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertFalse(engine.memory.read('DelayedAction.Q'))
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+
+    def test_pause_requested_by_an_action_callee_survives_chart_commit(self):
+        def edit(controller, chart):
+            action = chart.find('Step/Action')
+            action.set('IsBoolean', 'false')
+            body = ET.SubElement(ET.SubElement(action, 'Body'), 'STContent')
+            ET.SubElement(body, 'Line', Number='0').text = 'JSR(PauseInside,0);'
+            routines = controller.find('.//Routines')
+            inside = ET.SubElement(routines, 'Routine', Name='PauseInside', Type='ST')
+            ET.SubElement(ET.SubElement(inside, 'STContent'), 'Line', Number='0').text = 'SFP(ComputedSequence,1);'
+
+        engine = self.checked(edit, sample=PAUSE_SAMPLE)
+        chart = engine.project.routines['mainprogram/computedsequence']
+        for _ in range(4):
+            engine.step(10)
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+        self.assertEqual(engine.memory.read('TimingWindow.T'), 30)
+        self.assertTrue(engine.memory.read('DelayedAction.A'))
+        engine.step(10)
+        self.assertEqual(engine.memory.read('TimingWindow.T'), 30)
+        self.assertFalse(engine.memory.read('Complete.X'))
+
+    def test_sfp_pause_is_rolled_back_if_a_later_rung_faults(self):
+        def edit(controller, _):
+            control = controller.find(".//Routine[@Name='Control']/RLLContent")
+            rung = ET.SubElement(control, 'Rung', Number='3', Type='N')
+            ET.SubElement(rung, 'Text').text = 'JSR(FailLater,0);'
+            routines = controller.find('.//Routines')
+            fail = ET.SubElement(routines, 'Routine', Name='FailLater', Type='ST')
+            ET.SubElement(ET.SubElement(fail, 'STContent'), 'Line', Number='0').text = 'DelayExtraMs := 10 / StepExtraMs;'
+
+        engine = self.checked(edit, sample=PAUSE_SAMPLE)
+        chart = engine.project.routines['mainprogram/computedsequence']
+        engine.step(10)
+        engine.memory.write('PauseRequest', True)
+        engine.memory.write('StepExtraMs', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertFalse(engine.sequential_charts.is_paused(chart))
+        engine.memory.write('StepExtraMs', 10)
+        engine.step(10)
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+
+    def test_sfp_requires_sfc_target_and_immediate_state(self):
+        for operand, message in (
+            ('ResumeChart,1', 'requires a readable SFC routine'),
+            ('Missing,1', 'requires a readable SFC routine'),
+            ('ComputedSequence,2', 'target state must be the immediate 0 or 1'),
+            ('ComputedSequence,PauseRequest', 'target state must be the immediate 0 or 1'),
+        ):
+            with self.subTest(operand=operand):
+                def edit(controller, _):
+                    controller.find(".//Routine[@Name='Control']/RLLContent/Rung/Text").text = f'SFP({operand});'
+                self.assertIn(message, ' '.join(self.engine(edit, sample=PAUSE_SAMPLE).blockers))
 
     def test_action_calls_st_with_typed_transfers_and_runs_nested_fbd_and_ladder(self):
         engine = self.checked(sample=CALL_SAMPLE)

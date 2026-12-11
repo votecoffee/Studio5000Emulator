@@ -184,6 +184,7 @@ main {padding-top:20px}
 .lv-sfc-action-active{font-weight:600;color:#1d7247}
 .lv-sfc-code{white-space:pre-wrap}
 .lv-sfc-active{border-color:#238453;box-shadow:inset 4px 0 #238453;background:#e5f6eb}
+.lv-sfc-paused{border-color:#a46c22;box-shadow:inset 4px 0 #a46c22;background:#fff4df}
 .lv-sfc-status{font-weight:700;color:#155e3b}
 .lv-sfc-choices{padding-left:24px;margin:10px 0 0}
 .lv-sfc-choice{padding:4px 0}

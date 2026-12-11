@@ -394,6 +394,7 @@ class ChartPosition:
     steps: tuple[StepState, ...]
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
+    paused: bool = False
 
 
 class SequentialCharts:
@@ -477,6 +478,32 @@ class SequentialCharts:
     def active_steps(self, routine):
         position = self.positions.get(routine.key)
         return tuple(step.active for step in position.steps) if position else ()
+
+    def is_paused(self, routine):
+        position = self.positions.get(routine.key)
+        return position is not None and position.paused
+
+    def pause_spec(self, op, scope):
+        project = self.engine.project
+        if project.version != '35' or project.processor.upper() not in CONTROLLERS:
+            raise ModelError('SFP requires the v35 ControlLogix 5580 profile')
+        if scope.startswith('AOI:') or scope in self.engine.memory.frames:
+            raise ModelError('SFP within an AOI is unsupported')
+        name, state = op.args
+        routine = project.routines.get(f'{scope}/{name}'.casefold())
+        if routine is None or routine.kind != 'SFC' or routine.problems or not routine.diagram:
+            raise ModelError('SFP requires a readable SFC routine in the current program')
+        if state not in ('0', '1'):
+            raise ModelError('SFP target state must be the immediate 0 or 1')
+        return routine, state == '1'
+
+    def set_pause(self, op, scope):
+        routine, paused = self.pause_spec(op, scope)
+        position = self.positions.get(routine.key)
+        if position is None:
+            position = ChartPosition((StepState(routine.diagram['initial']),))
+        if position.paused != paused:
+            self.engine.set_instruction_record(self.positions, routine.key, replace(position, paused=paused))
 
     def prescan(self, routine, scope):
         initial = routine.diagram['initial']
@@ -672,6 +699,8 @@ class SequentialCharts:
         if routine.key not in self.positions:
             self.prescan(routine, scope)
         previous = self.positions[routine.key]
+        if previous.paused:
+            return
         graph = routine.diagram
         nodes, links = graph['nodes'], graph['links']
         for operand in sorted(previous.pulses):
@@ -681,9 +710,7 @@ class SequentialCharts:
         scanned = set()
         if nodes[previous.steps[0].active]['kind'] == 'Stop':
             self._remaining_actions(routine, scope, depth, context, stored, scanned)
-            position = replace(previous, stored=tuple(stored.items()), pulses=frozenset())
-            if position != previous:
-                self.engine.set_instruction_record(self.positions, routine.key, position)
+            self._save_invocation(routine, previous.steps, stored, ())
             return
         steps = tuple(self._refresh_step(nodes[state.active], state, scope) for state in previous.steps)
 
@@ -718,8 +745,13 @@ class SequentialCharts:
             else:
                 following.extend(self._activate(nodes, (links[chosen],), scope))
         self._remaining_actions(routine, scope, depth, context, stored, scanned)
-        position = ChartPosition(tuple(following), tuple(stored.items()), frozenset(pulses))
-        if position != previous:
+        self._save_invocation(routine, following, stored, pulses)
+
+    def _save_invocation(self, routine, steps, stored, pulses):
+        # A subroutine reached by the chart can request a pause for its next invocation.
+        current = self.positions[routine.key]
+        position = replace(current, steps=tuple(steps), stored=tuple(stored.items()), pulses=frozenset(pulses))
+        if position != current:
             self.engine.set_instruction_record(self.positions, routine.key, position)
 
 
@@ -732,5 +764,6 @@ def description():
                           'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
-                          'stored timing with DS, SD and SL', 'step and action preset expressions', 'Stop'],
+                          'stored timing with DS, SD and SL', 'step and action preset expressions',
+                          'SFP pause and resume', 'Stop'],
             'execution': 'CurrentActive with DontScan; at most one transition per active path'}
