@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="FBDAdvancedFunctionLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="FBDAdvancedFunctionLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <Tags>
+      <Tag Name="AngleDegrees" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="30" /></Data></Tag>
+      <Tag Name="Amplitude" TagType="Base" DataType="LREAL"><Data Format="Decorated"><DataValue DataType="LREAL" Value="16.0" /></Data></Tag>
+      <Tag Name="CounterSample" TagType="Base" DataType="LREAL"><Data Format="Decorated"><DataValue DataType="LREAL" Value="5000000000.75" /></Data></Tag>
+      <Tag Name="SineValue" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data></Tag>
+      <Tag Name="Root" TagType="Base" DataType="LREAL"><Data Format="Decorated"><DataValue DataType="LREAL" Value="0.0" /></Data></Tag>
+      <Tag Name="WholeCounter" TagType="Base" DataType="LINT"><Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="ComputeSignals" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="ComputeSignals" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compute the sine, principal square root and whole counter value.</Description>
+                <IRef ID="1" X="25" Y="30" Operand="AngleDegrees" />
+                <Function ID="10" X="260" Y="30" Type="RAD_F" />
+                <Function ID="11" X="495" Y="30" Type="SIN_F" />
+                <ORef ID="20" X="730" Y="30" Operand="SineValue" />
+                <Wire FromID="1" ToID="10" ToParam="Source" />
+                <Wire FromID="10" FromParam="Dest" ToID="11" ToParam="Source" />
+                <Wire FromID="11" FromParam="Dest" ToID="20" />
+                <IRef ID="2" X="25" Y="160" Operand="Amplitude" />
+                <Function ID="12" X="260" Y="160" Type="SQR_F" />
+                <ORef ID="21" X="495" Y="160" Operand="Root" />
+                <Wire FromID="2" ToID="12" ToParam="SourceA" />
+                <Wire FromID="12" FromParam="Dest" ToID="21" />
+                <IRef ID="3" X="25" Y="290" Operand="CounterSample" />
+                <Function ID="13" X="260" Y="290" Type="TRN_F" />
+                <ORef ID="22" X="495" Y="290" Operand="WholeCounter" />
+                <Wire FromID="3" ToID="13" ToParam="Source" />
+                <Wire FromID="13" FromParam="Dest" ToID="22" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

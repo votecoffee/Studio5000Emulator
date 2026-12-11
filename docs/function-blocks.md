@@ -35,7 +35,7 @@ depend on the producer even if its sheet appears later. Duplicate producers,
 unmatched or unwired connectors, and cycles among current-value wires are rejected before execution.
 The viewer shows each sheet with its description and connector names.
 
-References accept static scalar BOOL, DINT and REAL tags/members or typed input
+References accept static scalar BOOL, DINT, REAL, LINT and LREAL tags/members or typed input
 literals. Program-local tags, aliases and static nested/array members work.
 Wire types must match exactly; conversions, expression references and bit/indirect
 references are blocked. Every ORef needs one input. Unwired block input pins use
@@ -157,7 +157,8 @@ the calibration offset, giving 3.5, and compares it to the target of 4.0.
 Set `RawCount` to 19 and step again to turn `AtTarget` on. Select a function in
 the Logic Monitor to inspect its last input and output values.
 
-The executable v35 5580 profile supports 23 tagless L5X `Function` types.
+The executable v35 5580 profile covers all 36 tagless functions listed in
+the March 2022 FBD manual, within the operand profiles described here.
 `ADD_F`, `SUB_F`, `MUL_F`, `DIV_F` and `MOD_F` use two input pins.
 `ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
 `LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. DINT-only arithmetic yields DINT,
@@ -168,7 +169,7 @@ BOOL. The other end of an outgoing wire must accept the inferred type.
 Functions execute when reached, with every pin wired and no backing tag or
 enable pin. Named connectors carry their outputs across sheets. Feedback remains
 limited to backed blocks. Unknown inputs, overflow and zero divisors roll back
-the advance in this profile. Wider operands, other function forms and native
+the advance in this profile. Additional operand types and native
 fault behavior remain open.
 [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)
 [Rockwell L5X Function element example](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=245)
@@ -188,6 +189,25 @@ Select a gate or comparison to inspect last-scan pin values.
 accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
 `Dest`. All wired inputs must have known values, including both sides of a gate.
 [Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=23)
+
+## Tagless advanced function lab
+
+Open **Examples → FBD advanced function lab**. One step produces
+`SineValue` 0.5, `Root` 4.0, and `WholeCounter` 5000000000.
+The last value comes from truncating 5000000000.75. Select any function
+to see the sample and its type on each pin. LINT pin values use decimal
+text to preserve all digits in the browser.
+
+`SQR_F` and `XPY_F` use DINT or LINT for integer-only inputs and
+promote to REAL or LREAL when wired to those types. Square root uses
+the absolute value and rounds to the nearest integer for an integer result.
+`LN_F`, `LOG_F`, `DEG_F`, `RAD_F`, `SIN_F`, `COS_F`, `TAN_F`, `ASN_F`,
+`ACS_F`, and `ATN_F` produce REAL for DINT, LINT and REAL inputs and
+LREAL for LREAL inputs. `TRN_F` truncates REAL or LREAL toward zero to
+produce LINT. Unsigned and smaller integer forms, native exceptional
+values and fault/status behavior remain unqualified.
+[Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)
+[Rockwell Truncate reference](https://www.rockwellautomation.com/en-cz/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/math-conversion-instructions/truncate--trn-.html)
 
 ## Add-On Instruction lab
 

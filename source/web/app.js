@@ -698,6 +698,7 @@ $('fbd-call-demo').onclick=()=>loadDemo('FBDCallLab');
 $('fbd-aoi-demo').onclick=()=>loadDemo('FBDAOILab');
 $('fbd-function-demo').onclick=()=>loadDemo('FBDFunctionLab');
 $('fbd-logic-function-demo').onclick=()=>loadDemo('FBDLogicFunctionLab');
+$('fbd-advanced-function-demo').onclick=()=>loadDemo('FBDAdvancedFunctionLab');
 $('fbd-state-demo').onclick=()=>loadDemo('FBDStateLab');
 $('fbd-logic-demo').onclick=()=>loadDemo('FBDLogicLab');
 $('fbd-trend-demo').onclick=()=>loadDemo('FBDTrendLab');

@@ -33,8 +33,8 @@ later errors, time, trace and scheduling participate in that transaction. Native
 NaN/infinity results, EnableOut-on-overflow behavior, minor faults, math flags,
 underflow/subnormals, tangent poles/large-angle reduction and bit-exact numerical
 or lifecycle parity remain unqualified. Host behavior is not native acceptance.
-Integer/wide operands, LREAL, tagless Function forms and additional aliases are
-not enabled by this v35 Block increment.
+The [tagless advanced functions](function-blocks.md#tagless-advanced-function-lab)
+also execute integer and LREAL forms within their documented operand profiles.
 
 Choose **FBD advanced math lab** for `FBDAdvancedMathLab.L5X`: 37 roots, twelve
 blocks, 33 nodes and 38 wires. Defaults produce Root 3, CommonLog 2 and Power 8.

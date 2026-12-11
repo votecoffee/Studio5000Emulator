@@ -40,6 +40,13 @@ def truncate_floating_source(value, source_type):
     return math.trunc(source)
 
 
+def floating_result(name, *values):
+    """Calculate advanced math on operands already converted to their precision."""
+    if name == 'XPY':
+        return math.pow(*values)
+    return FUNCTIONS[name](*values)
+
+
 def round_ratio_to_real(numerator, denominator):
     """Round an integer ratio with a positive denominator to binary32 precision."""
     negative = numerator < 0
@@ -174,12 +181,12 @@ def execute(memory, op, power, scope):
             base, exponent = values
             if base < 0 and math.isfinite(exponent) and not exponent.is_integer():
                 raise ValueError('Negative power base with a fractional exponent')
-            result = math.pow(base, exponent)
+            result = floating_result(name, base, exponent)
         elif (name in UNIT_INTERVAL_TRIG and abs(values[0]) > 1
                 or name in CIRCULAR_TRIG and math.isinf(values[0])):
             result = math.nan
         else:
-            result = FUNCTIONS[name](*values)
+            result = floating_result(name, *values)
         if (allow_nonfinite and not math.isfinite(result)
                 and (math.isnan(result) or any(math.isinf(value) for value in values))):
             write_exceptional_result(memory, op.args[-1], result, scope, instruction=name)

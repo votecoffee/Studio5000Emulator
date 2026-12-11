@@ -1,9 +1,8 @@
 """Finite REAL math Block forms; native faults, flags and layouts unqualified."""
-import math
 from .arithmetic import binary
 from .integer_math import CONTROLLERS
 from .model import ModelError
-from .real_math import FUNCTIONS,real
+from .real_math import FUNCTIONS,floating_result,real
 
 TYPES={**dict.fromkeys(('ADD','SUB','MUL','DIV','MOD','XPY'),'FBD_MATH'),
        **dict.fromkeys(('ABS','NEG',*FUNCTIONS),'FBD_MATH_ADVANCED')}
@@ -43,7 +42,7 @@ def execute(engine,op,scope):
         return real(value)
     if op.name in FUNCTIONS or op.name=='XPY':
         values=[read('SourceA'),read('SourceB')] if op.name=='XPY' else [read('Source')]
-        try:result=math.pow(*values) if op.name=='XPY' else FUNCTIONS[op.name](*values)
+        try:result=floating_result(op.name,*values)
         except (ValueError,OverflowError) as error:
             raise ModelError('FBD '+op.name+' outside the finite REAL math profile') from error
     elif op.name in ('ABS','NEG'):

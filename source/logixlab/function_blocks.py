@@ -6,7 +6,7 @@ from .calls import overlaps
 from .model import ModelError,Op,coerce
 from .numeric_copy import static_reference
 
-SCALARS=('BOOL','DINT','REAL')
+SCALARS=('BOOL','DINT','REAL','LINT','LREAL')
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
@@ -351,7 +351,8 @@ class FunctionBlocks:
                 types[node['id']]={'EnableIn':'BOOL'}
             else:
                 value=self.operand(ref,scope,writable=kind=='ORef')
-                if value.dtype not in SCALARS or value.dims:raise ModelError('FBD references require scalar BOOL, DINT or REAL with static indices')
+                if value.dtype not in SCALARS or value.dims:
+                    raise ModelError('FBD references require scalar BOOL, DINT, REAL, LINT or LREAL with static indices')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (readers if kind=='IRef' else writers).append(value)
                 if value.key is None:constants[node['id']]=value.immediate
@@ -375,7 +376,7 @@ class FunctionBlocks:
                 wire = drivers[ident,pin]
                 inputs[pin] = types[wire['source']][wire['source_pin']]
             operand_type, result_type = fbd_functions.types(name, inputs.values())
-            signatures[ident] = (operand_type, result_type)
+            signatures[ident] = (operand_type, result_type, inputs)
             types[ident] = inputs | {fbd_functions.output_pin(name):result_type}
         for wire in graph['wires']:
             dtype = types[wire['source']][wire['source_pin']]
@@ -451,13 +452,16 @@ class FunctionBlocks:
                 for wire in inputs[ident]:
                     self.charge()
                     samples[wire['target_pin']]=values[(wire['source'],wire['source_pin'])]
-                operand_type,result_type=signatures[ident]
+                operand_type,result_type,input_types=signatures[ident]
                 args=[samples[pin] for pin in fbd_functions.INPUTS[name]]
                 result=fbd_functions.evaluate(name,args,operand_type,result_type)
                 output=fbd_functions.output_pin(name)
                 values[(ident,output)]=result
-                pin_samples={pin:{'value':value} for pin,value in samples.items()}
-                pin_samples[output]=dict(type=result_type,value=result)
+                samples[output]=result
+                pin_samples = {
+                    pin: {'type': dtype, 'value': str(samples[pin]) if dtype == 'LINT' else samples[pin]}
+                    for pin, dtype in (input_types | {output: result_type}).items()
+                }
                 enabled=True
             elif kind in BLOCK_KINDS:
                 for wire in inputs[ident]:
@@ -508,9 +512,9 @@ def description():
                 calls='Typed same-program JSR, optional BOOL EnableIn, FBD SBR before source sampling and RET after output references are written',
                 aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
-                               inputs='Matching BOOL gates, DINT bitwise and masked comparisons; arithmetic and numeric comparisons promote to REAL when wired to REAL',
-                               output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates; no backing tag or enable pin'),
-                references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records and storage arrays; no ORef/input/backing overlap',
+                               inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic and comparisons, and LINT/LREAL in qualified advanced functions',
+                               output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
+                references='Static scalar BOOL/DINT/REAL/LINT/LREAL; exact wire types; distinct backing records and storage arrays; no ORef/input/backing overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

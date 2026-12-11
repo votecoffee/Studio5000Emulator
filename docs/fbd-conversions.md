@@ -53,6 +53,7 @@ with conversion records; its existing NOT model remains available.
 Schemas and execution tables were checked against installed v35 help 14620.htm,
 14671.htm, 14674.htm and 14675.htm, with Rockwell's
 [general-instruction reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm003_-en-p.pdf)
-as corroboration. Wider/mixed types, LREAL, tagless Functions, additional aliases,
+as corroboration. The [tagless TRN function](function-blocks.md#tagless-advanced-function-lab)
+truncates REAL or LREAL to LINT. Wider Block types, other aliases,
 native precision/flags/fault/lifecycle/packed-layout parity and Studio import/Verify
 or transfer/edit qualification remain unfinished or unverified.

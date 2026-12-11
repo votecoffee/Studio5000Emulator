@@ -1,5 +1,6 @@
 """Exercise tagless FBD function nodes through L5X admission and scanning."""
 
+import math
 import operator
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from logixlab.runtime import Engine
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'FBDFunctionLab.L5X'
 LOGIC_SAMPLE = SAMPLE.with_name('FBDLogicFunctionLab.L5X')
+ADVANCED_SAMPLE = SAMPLE.with_name('FBDAdvancedFunctionLab.L5X')
 
 
 class FBDFunctionTests(unittest.TestCase):
@@ -133,6 +135,117 @@ class FBDFunctionTests(unittest.TestCase):
             engine.memory.write('SampleValue', sample)
             engine.step(10)
             self.assertIs(engine.memory.read('Accepted'), expected)
+
+    def test_advanced_lab_keeps_real_lreal_and_lint_results(self):
+        engine = self.lab(sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        self.assertEqual(engine.trace, [])
+        engine.memory.write('CounterSample', -5000000000.75)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SineValue'), 0.5)
+        self.assertEqual(engine.memory.read('Root'), 4.0)
+        self.assertEqual(engine.memory.read('WholeCounter'), -5000000000)
+        trn = next(row for row in engine.trace if row['detail'] == 'TRN_F')
+        self.assertEqual(trn['pin_samples']['Dest'], {'type': 'LINT', 'value': '-5000000000'})
+
+    def test_advanced_unary_functions_keep_binary64_precision(self):
+        for name, source, result in (
+                ('LN_F', 1.0000000000000002, math.log(1.0000000000000002)),
+                ('LOG_F', 1000, 3.0), ('DEG_F', math.pi, 180.0), ('RAD_F', 90, math.pi / 2),
+                ('SIN_F', math.pi / 6, 0.5), ('COS_F', math.pi / 3, 0.5),
+                ('TAN_F', math.pi / 4, 1.0), ('ASN_F', 0.5, math.pi / 6),
+                ('ACS_F', 0.5, math.pi / 3), ('ATN_F', 1, math.pi / 4)):
+            def edit(_, sheet):
+                sheet.find('Function[@ID="12"]').set('Type', name)
+                sheet.find('Wire[@ToID="12"]').set('ToParam', 'Source')
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('Amplitude', source)
+                engine.step(10)
+                self.assertTrue(math.isclose(engine.memory.read('Root'), result, rel_tol=1e-14, abs_tol=0))
+                visit = next(row for row in engine.trace if row['number'] == '12')
+                self.assertEqual(visit['pin_samples']['Dest']['type'], 'LREAL')
+
+    def test_root_and_power_preserve_integer_results_and_exact_pin_samples(self):
+        for name, source, exponent, dtype, expected in (
+                ('SQR_F', -3, None, 'DINT', 2),
+                ('XPY_F', -2, 3, 'DINT', -8),
+                ('XPY_F', 3, 39, 'LINT', 4052555153018976267)):
+            def edit(root, sheet):
+                for ref in ('Amplitude', 'Root'):
+                    tag = root.find(f'./Controller/Tags/Tag[@Name="{ref}"]')
+                    tag.set('DataType', dtype)
+                    stored = tag.find('./Data/DataValue')
+                    stored.set('DataType', dtype)
+                    stored.set('Value', '0')
+                sheet.find('Function[@ID="12"]').set('Type', name)
+                if exponent is not None:
+                    ET.SubElement(sheet, 'IRef', ID='33', Operand=str(exponent))
+                    ET.SubElement(sheet, 'Wire', FromID='33', ToID='12', ToParam='SourceB')
+            with self.subTest(name=name, dtype=dtype):
+                engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('Amplitude', source)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('Root'), expected)
+                visit = next(row for row in engine.trace if row['detail'] == name)
+                display = str(expected) if dtype == 'LINT' else expected
+                self.assertEqual(visit['pin_samples']['Dest'], {'type': dtype, 'value': display})
+
+    def test_lint_result_can_feed_another_tagless_function(self):
+        def edit(root, sheet):
+            counter = sheet.find('Wire[@ToID="22"]')
+            counter.set('ToID', '34')
+            counter.set('ToParam', 'SourceA')
+            ET.SubElement(sheet, 'Function', ID='34', Type='XPY_F')
+            ET.SubElement(sheet, 'IRef', ID='35', Operand='2')
+            ET.SubElement(sheet, 'Wire', FromID='35', ToID='34', ToParam='SourceB')
+            ET.SubElement(sheet, 'Wire', FromID='34', FromParam='Dest', ToID='22')
+        engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('CounterSample', 2147483649.75)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('WholeCounter'), 4611686022722355201)
+        power = next(row for row in engine.trace if row['detail'] == 'XPY_F')
+        self.assertEqual(power['pin_samples']['SourceA'], {'type': 'LINT', 'value': '2147483649'})
+        self.assertEqual(power['pin_samples']['Dest'], {'type': 'LINT', 'value': '4611686022722355201'})
+
+    def test_truncate_rejects_dint_source_and_destination(self):
+        def dint_input(_, sheet):
+            sheet.find('IRef[@ID="3"]').set('Operand', '1')
+
+        def dint_output(root, _):
+            tag = root.find('./Controller/Tags/Tag[@Name="WholeCounter"]')
+            tag.set('DataType', 'DINT')
+            tag.find('./Data/DataValue').set('DataType', 'DINT')
+
+        for edit, error in ((dint_input, 'requires a REAL or LREAL input'), (dint_output, 'matching scalar types')):
+            with self.subTest(edit=edit.__name__):
+                engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+                self.assertIn(error, str(engine.blockers))
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_domain_failure_and_wide_overflow_roll_back(self):
+        def edit(_, sheet):
+            sheet.find('Function[@ID="12"]').set('Type', 'LN_F')
+            sheet.find('Wire[@ToID="12"]').set('ToParam', 'Source')
+        for name, invalid, error in (
+                ('Amplitude', -1.0, 'LN_F outside the finite LREAL'),
+                ('CounterSample', float(2**63), 'LINT overflow')):
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.step(10)
+                prior = engine.trace
+                engine.memory.write('AngleDegrees', 90)
+                engine.memory.write(name, invalid)
+                with self.assertRaisesRegex(ModelError, error):
+                    engine.step(10)
+                self.assertEqual(engine.scan_count, 1)
+                self.assertEqual(engine.memory.read('SineValue'), 0.5)
+                self.assertEqual(engine.memory.read('WholeCounter'), 5000000000)
+                self.assertEqual(engine.trace, prior)
 
     def test_boolean_and_word_pins_require_the_expected_type(self):
         for tag, invalid, expected in (('1', '0.0', 'AND_F requires DINT'),
