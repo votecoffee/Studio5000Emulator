@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.165317` supports [selection immediately after a simultaneous convergence](sequential-function-charts.md#sfc-join-choice-lab).
+The chart evaluates the shared choices in priority order after every final step has run.
+
 Version `26.1211.164739` supports [consecutive nested SFC groups](sequential-function-charts.md#sfc-chained-groups-lab).
 An inner convergence can start a second simultaneous group in the same parent lane.
 

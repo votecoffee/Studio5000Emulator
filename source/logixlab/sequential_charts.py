@@ -97,8 +97,10 @@ def subroutine_parameters(element, identity):
     return parameters
 
 
-def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs):
+def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs,
+                     selection_options):
     groups, joins, convergences, owned = {}, {}, {}, set()
+    convergence_choices = {}
     used_convergences = set()
     nested, nested_entries, visiting = {}, {}, set()
 
@@ -143,6 +145,8 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                             raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
                         nested_entries.setdefault(inner, set()).add(exit_transition)
                         exit_transition = compile_group(inner)['transition']
+                        if exit_transition in convergence_choices:
+                            raise ModelError('SFC selection directly after convergence requires a top-level group')
                     if exit_transition is None:
                         # A terminal inner split ends this route in the owning lane.
                         terminal_forks.add(step)
@@ -181,7 +185,11 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
             used_convergences.add(convergence)
             transition = successors[convergence]
-            if transition not in targets and transition not in forks:
+            options = selection_options.get(transition)
+            if options is not None:
+                transition = options[0]
+                convergence_choices[transition] = options
+            elif transition not in targets and transition not in forks:
                 raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
             # Only the explicitly wired final steps can release this convergence.
             joins.update(dict.fromkeys(endings, transition))
@@ -198,12 +206,15 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
         if split_id in nested and trigger not in nested_entries[split_id]:
             raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
     for split_id, group in groups.items():
-        if split_id not in nested and targets.get(group['transition']) in owned:
+        join = group['transition']
+        if split_id not in nested and any(targets.get(item) in owned
+                                           for item in convergence_choices.get(join, (join,))):
             raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
     if any(branch.flow == 'ParallelConverge' and identity not in used_convergences
            for identity, branch in branches.items()):
         raise ModelError('SFC simultaneous convergence has no matching fork')
-    return {trigger: groups[split_id] for trigger, split_id in forks.items()}, joins, convergences
+    return ({trigger: groups[split_id] for trigger, split_id in forks.items()}, joins, convergences,
+            convergence_choices)
 
 
 def compile_links(nodes, branches, links, initial):
@@ -223,7 +234,7 @@ def compile_links(nodes, branches, links, initial):
         'Transition': {'Step', 'Stop', 'ConvergeLeg', 'ParallelDiverge'},
         'Converge': {'Step', 'Stop'},
         'ParallelDivergeLeg': {'Step'},
-        'ParallelConverge': {'Transition'},
+        'ParallelConverge': {'Transition', 'Diverge'},
     }
     successors, incoming = {}, {}
     for start, target in links:
@@ -244,20 +255,24 @@ def compile_links(nodes, branches, links, initial):
                      if branch.flow == 'ParallelConverge' for leg in branch.legs}
     choices, targets, forks, end_legs = {}, {}, {}, {}
     user_priorities = []
+    selection_options = {}
+    for identity, branch in branches.items():
+        if branch.flow != 'Diverge':
+            continue
+        transitions = [successors[leg] for leg in branch.legs]
+        if branch.priority == 'Default':
+            coordinates = [nodes[item]['x'] for item in transitions]
+            if None in coordinates or len(set(coordinates)) != len(coordinates):
+                raise ModelError('Default SFC selection priority requires distinct transition X positions')
+            transitions.sort(key=lambda item: nodes[item]['x'])
+        selection_options[identity] = transitions
     for identity, node in nodes.items():
         if node['kind'] == 'Step':
             destination = successors[identity]
             if roles[destination] == 'Diverge':
-                branch = branches[destination]
-                transitions = [successors[leg] for leg in branch.legs]
-                if branch.priority == 'UserDefined':
+                if branches[destination].priority == 'UserDefined':
                     user_priorities.append(identity)
-                else:
-                    coordinates = [nodes[item]['x'] for item in transitions]
-                    if None in coordinates or len(set(coordinates)) != len(coordinates):
-                        raise ModelError('Default SFC selection priority requires distinct transition X positions')
-                    transitions.sort(key=lambda item: nodes[item]['x'])
-                choices[identity] = transitions
+                choices[identity] = selection_options[destination]
             elif roles[destination] == 'ParallelConvergeLeg':
                 end_legs[identity] = (parallel_legs[destination], destination)
             else:
@@ -277,8 +292,8 @@ def compile_links(nodes, branches, links, initial):
                     for step in nodes}
     for transition, target in targets.items():
         path_entries[target].add(transition)
-    groups, joins, convergences = compile_parallel(
-        nodes, branches, successors, path_entries, choices, targets, forks, end_legs)
+    groups, joins, convergences, convergence_choices = compile_parallel(
+        nodes, branches, successors, path_entries, choices, targets, forks, end_legs, selection_options)
     if any(initial in lane for group in groups.values() for lane in group['lanes']):
         raise ModelError('SFC initial step must be outside simultaneous paths')
     # Preserve the existing single-successor representation for sequential charts.
@@ -297,13 +312,16 @@ def compile_links(nodes, branches, links, initial):
         elif identity in groups:
             pending.extend(lane[0] for lane in reversed(groups[identity]['lanes']))
         elif identity in joins:
-            pending.append(joins[identity])
+            join = joins[identity]
+            pending.extend(reversed(convergence_choices.get(join, (join,))))
     if len(ordered) != len(nodes):
         raise ModelError('SFC chart contains unreachable elements')
     diagram = {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
                'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
     if user_priorities:
         diagram['user_priorities'] = user_priorities
+    if convergence_choices:
+        diagram['convergence_choices'] = convergence_choices
     return diagram
 
 
@@ -726,7 +744,7 @@ class SequentialCharts:
             targets.extend(graph['choices'].get(state.active, ()))
             join = graph['joins'].get(state.active)
             if join is not None and ready.issuperset(graph['convergences'][join]):
-                targets.append(join)
+                targets.extend(graph.get('convergence_choices', {}).get(join, (join,)))
         return tuple(dict.fromkeys(targets))
 
     def request_step_through(self, routine, target):
@@ -1243,6 +1261,10 @@ class SequentialCharts:
         deferred = self.forces[routine.key] if fork and self.forces_enabled else ()
         return self._activate(graph['nodes'], starts, scope, deferred=deferred)
 
+    def _choose_transition(self, routine, options, scope, depth, context):
+        return next((identity for identity in options
+                     if self._transition_fires(routine, identity, scope, depth, context)), None)
+
     def _mark_step_last_scan(self, step, scope):
         memory = self.engine.memory
         operand = step['operand']
@@ -1376,6 +1398,7 @@ class SequentialCharts:
                  shared_active, blocked_joins):
         graph = routine.diagram
         nodes = graph['nodes']
+        convergence_choices = graph.get('convergence_choices', {})
         ready_steps = {state.active for state in states if state.started_ms is not None}
         steps = {state.active: (self._refresh_step(nodes[state.active], state, scope)
                                 if state.active in eligible and nodes[state.active]['kind'] == 'Step' else state)
@@ -1394,12 +1417,14 @@ class SequentialCharts:
             if join is not None and join not in blocked_joins:
                 finals = graph['convergences'][join]
                 if ready_steps.issuperset(finals):
-                    if self._transition_fires(routine, join, scope, depth, context):
+                    chosen = self._choose_transition(routine, convergence_choices.get(join, (join,)),
+                                                     scope, depth, context)
+                    if chosen is not None:
                         for identity in finals:
                             self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
                                         stored, scanned, pulses, shared_active, first=identity not in ready_steps)
                         departed.update(finals)
-                        destinations = self._transition_targets(routine, join, scope)
+                        destinations = self._transition_targets(routine, chosen, scope)
                         activated.update(state.active for state in destinations if not state.deferred)
                         following.extend(destinations)
                         continue
@@ -1407,8 +1432,7 @@ class SequentialCharts:
             if state.active not in eligible or step['kind'] == 'Stop':
                 following.append(state)
                 continue
-            chosen = next((identity for identity in graph['choices'].get(state.active, ())
-                           if self._transition_fires(routine, identity, scope, depth, context)), None)
+            chosen = self._choose_transition(routine, graph['choices'].get(state.active, ()), scope, depth, context)
             if chosen is None:
                 following.append(self._actions(routine, step, state, scope, depth, context,
                                                stored, scanned, pulses, shared_active,
@@ -1441,6 +1465,7 @@ def description():
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
                           'direct transition jumps to a simultaneous split, including between groups in the same lane',
+                          'prioritized selection directly after a top-level convergence',
                           'non-stored and stored ST and Boolean actions', 'shared non-stored Boolean actions',
                           'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',

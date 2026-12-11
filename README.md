@@ -77,6 +77,8 @@ to hold its timer during the pause.
 **SFC priority lab** shows how saved transition forces affect branch selection
 when simulation forces are enabled. Use **Apply force change** in the Logic
 Monitor to install or remove a simulation override.
+**SFC join choice lab** shows two branches rejoining before choosing whether
+to repeat or stop.
 Use **Queue Step Through** in the Logic Monitor to override an eligible
 transition or release one held path on the next chart scan.
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,

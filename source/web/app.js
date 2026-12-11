@@ -764,6 +764,7 @@ $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');
 $('language-demo').onclick=()=>loadDemo('LanguageLab');
 $('parallel-sfc-demo').onclick=()=>loadDemo('ParallelSFCLab');
+$('sfc-join-choice-demo').onclick=()=>loadDemo('SFCJoinChoiceLab');
 $('nested-sfc-demo').onclick=()=>loadDemo('NestedSFCLab');
 $('sfc-chained-groups-demo').onclick=()=>loadDemo('SFCChainedGroupsLab');
 $('priority-sfc-demo').onclick=()=>loadDemo('SFCPriorityLab');

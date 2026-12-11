@@ -54,6 +54,20 @@ acceptance remains open.
 [Rockwell L5X leg Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=273) ·
 [Rockwell simultaneous path force behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=79)
 
+## SFC join choice lab
+
+Open **Examples → SFC join choice lab**. Set `StartRequest`, then step
+until **LeftReady** and **RightReady** are active. With `Release` false,
+both lanes keep scanning. Set `Release` and `RepeatRequest` to start
+another pass. Clear `RepeatRequest` to reach **Complete** on the next join.
+
+A top-level simultaneous convergence can feed a selection directly.
+After each final step has run, the chart checks the outgoing transitions
+in their configured priority order. The first true transition advances
+the group. The Logic Monitor lists the choices and exposes each ready
+transition to Step Through. This profile supports top-level groups.
+[Rockwell IEC 61131-3 SFC feature list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm018_-en-p.pdf#page=25)
+
 ### Step Through
 
 In **Parallel SFC lab**, select the chart in the Logic Monitor and step

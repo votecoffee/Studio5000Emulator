@@ -785,11 +785,11 @@
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
         const join = graph.joins?.[id];
-        const transitions = join ? [join] : graph.choices?.[id] || [];
+        const transitions = join ? graph.convergence_choices?.[join] || [join] : graph.choices?.[id] || [];
         if (branching && transitions.length) {
           const options = html('ol', 'lv-sfc-choices');
           const orderLabel = userPriorities.has(id) ? 'User-defined transition priority' : 'Transitions in priority order';
-          options.setAttribute('aria-label', join ? 'Shared convergence transition' : orderLabel);
+          options.setAttribute('aria-label', join ? 'Shared convergence transitions in priority order' : orderLabel);
           for (const transitionId of transitions) {
             const transition = graph.nodes[transitionId];
             const fork = graph.parallel?.[transitionId];

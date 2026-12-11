@@ -12,6 +12,7 @@ from logixlab.runtime import Engine
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
+JOIN_CHOICE_SAMPLE = SAMPLE.with_name('SFCJoinChoiceLab.L5X')
 NESTED_SAMPLE = SAMPLE.with_name('NestedSFCLab.L5X')
 CHAINED_GROUPS_SAMPLE = SAMPLE.with_name('SFCChainedGroupsLab.L5X')
 LANE_CHOICE_SAMPLE = SAMPLE.with_name('SFCLaneChoiceLab.L5X')
@@ -3847,6 +3848,60 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('RightAction.A'))
         self.assertTrue(memory.read('AfterJoin.X'))
         self.assertEqual((memory.read('LeftPasses'), memory.read('RightPasses')), (1, 4))
+
+    def test_convergence_choice_waits_for_both_lanes_and_evaluates_once(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+
+                engine = self.checked(configure, sample=JOIN_CHOICE_SAMPLE)
+                memory, charts = engine.memory, engine.sequential_charts
+                routine = engine.project.routines['mainprogram/joinchoice']
+                memory.write('StartRequest', True)
+                engine.step(10)
+                self.assertNotIn('13', charts.step_through_targets(routine))
+                for _ in range(6):
+                    engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('4', '5'))
+                transitions = [(row['number'], row['power']) for row in engine.trace if row['language'] == 'SFC']
+                self.assertEqual(transitions, [('9', False), ('13', False)])
+                self.assertEqual(charts.step_through_targets(routine), ('9', '13'))
+                memory.write('StartRequest', False)
+                memory.write('Release', True)
+                memory.write('RepeatRequest', True)
+                engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('2', '5'))
+                self.assertTrue(any(row['number'] == '9' and row['power'] for row in engine.trace))
+                self.assertFalse(any(row['number'] == '13' for row in engine.trace))
+
+    def test_user_defined_join_selection_changes_first_choice(self):
+        def priority(_, chart):
+            select = chart.find("Branch[@ID='40']")
+            select.set('Priority', 'UserDefined')
+            select[:] = reversed(select)
+
+        engine = self.checked(priority, sample=JOIN_CHOICE_SAMPLE)
+        for name in ('StartRequest', 'Release', 'RepeatRequest'):
+            engine.memory.write(name, True)
+        for _ in range(6):
+            engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertEqual([(row['number'], row['power']) for row in engine.trace], [('13', True)])
+
+    def test_step_through_can_select_ready_join_alternative(self):
+        engine = self.checked(sample=JOIN_CHOICE_SAMPLE)
+        memory, charts = engine.memory, engine.sequential_charts
+        routine = engine.project.routines['mainprogram/joinchoice']
+        memory.write('StartRequest', True)
+        for _ in range(6):
+            engine.step(10)
+        charts.request_step_through(routine, '13')
+        engine.step(10)
+        self.assertFalse(memory.read('Release'))
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual([(row['number'], row.get('step_through')) for row in engine.trace],
+                         [('9', None), ('13', True)])
 
     def test_parallel_loop_reenters_same_split_without_rechecking_original_entry(self):
         for mode in ('CurrentActive', 'UntilFalse'):
