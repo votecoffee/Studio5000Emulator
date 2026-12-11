@@ -7,6 +7,7 @@ signed minimum on overflow. Qualified DIV and MOD by zero complete.
 import math
 import operator
 
+from .arithmetic import binary, quotient as quotient
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 
 WIDE_TYPES = frozenset(('LINT', *UNSIGNED_BITS))
@@ -112,13 +113,6 @@ def integer_power(base, exponent):
     if not 0 <= exponent <= 31:
         raise ModelError('Integer expression power exponent must be in 0..31')
     return coerce(base ** exponent, 'DINT')
-
-
-def quotient(a, b):
-    """Truncate integer division toward zero without a floating-point round trip."""
-    if not b:
-        raise ModelError('Integer divide by zero')
-    return abs(a) // abs(b) * (-1 if (a < 0) != (b < 0) else 1)
 
 
 def execute_zero_divisor(engine, op, scope, result):
@@ -419,13 +413,9 @@ def execute(engine, op, scope, dtype, *, radix=False):
         b = values[1]
         if b == 0 and name in ('DIV', 'MOD'):
             return execute_zero_divisor(engine, op, scope, a if name == 'DIV' else 0)
-        if name == 'DIV':
-            result = quotient(a, b)
-        elif name == 'MOD':
-            result = a - quotient(a, b) * b
-        elif name in ('AND', 'OR', 'XOR'):
+        if name in ('AND', 'OR', 'XOR'):
             result = bit_value({'AND': operator.and_, 'OR': operator.or_, 'XOR': operator.xor}[name](a, b), dtype)
         else:
-            result = {'ADD': operator.add, 'SUB': operator.sub, 'MUL': operator.mul}[name](a, b)
+            result = binary(name, a, b, integer=True)
     write_integer_result(memory, op, scope, dtype, values, result)
     return True

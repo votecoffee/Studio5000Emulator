@@ -1,6 +1,5 @@
 """Typed ST expression subset with ST's own operator precedence."""
-import math
-from .integer_math import quotient
+from .arithmetic import SYMBOLS, binary
 from .expressions import Expression
 from .conditions import RELATIONS
 from .model import ModelError,coerce
@@ -93,11 +92,7 @@ class STExpression(Expression):
             if value in ('/','MOD') and not y:raise ModelError('ST divide by zero')
             if value=='**' and (abs(y)>1024 or not real and (not isinstance(y,int) or not 0<=y<=31)):
                 raise ModelError('ST exponent outside modeled range')
-            if value=='+':z=x+y
-            elif value=='-':z=x-y
-            elif value=='*':z=x*y
-            elif value=='/':z=x/y if real else quotient(x,y)
-            elif value=='MOD':z=math.fmod(x,y) if real else x-quotient(x,y)*y
+            if value in SYMBOLS:z = binary(value, x, y, integer=not real)
             elif value=='**':z=x**y
             elif value=='AND':z=x&y
             elif value=='OR':z=x|y

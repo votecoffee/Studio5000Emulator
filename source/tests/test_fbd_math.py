@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.fbd_math import SCHEMAS,default
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
+from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from test_st_timers import logic
 
@@ -47,6 +47,84 @@ class FBDMathTests(unittest.TestCase):
         e=self.checked();self.assertEqual(self.step(e),(8,7,21,7,-7,7));self.assertEqual(e.last_timer,{})
         self.settings(e,A=2,B=6,Offset=10,Gain=4,Divisor=2)
         self.assertEqual(self.step(e),(8,-2,-8,-4,4,4))
+
+    def test_real_arithmetic_agrees_across_fbd_ladder_expressions_st_sfc_and_aoi(self):
+        def add_data(tags, name, dtype, members=None):
+            tag = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+            data = E.SubElement(tag, 'Data', Format='Decorated')
+            if members is None:
+                E.SubElement(data, 'DataValue', DataType=dtype, Value='0')
+            else:
+                record = E.SubElement(data, 'Structure', DataType=dtype)
+                for member, member_type in members.items():
+                    E.SubElement(record, 'DataValueMember', Name=member, DataType=member_type, Value='0')
+
+        for name, symbol, expected in (('DIV', '/', coerce(-8 / 3, 'REAL')), ('MOD', 'MOD', -2.0)):
+            with self.subTest(instruction=name):
+                def configure(root):
+                    controller = root.find('Controller')
+                    tags = controller.find('Tags')
+                    for tag in ('LadderValue', 'Computed', 'TextValue', 'ActionValue', 'AOIValue'):
+                        add_data(tags, tag, 'REAL')
+                    add_data(tags, 'Matches', 'BOOL')
+                    add_data(tags, 'MathStep', 'SFC_STEP',
+                             {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'})
+                    add_data(tags, 'MathAction', 'SFC_ACTION', {'A': 'BOOL', 'Q': 'BOOL'})
+                    add_data(tags, 'MathStop', 'SFC_STOP', {'X': 'BOOL'})
+                    fields = {'EnableIn': 'BOOL', 'EnableOut': 'BOOL', 'ValueA': 'REAL',
+                              'ValueB': 'REAL', 'Result': 'REAL'}
+                    add_data(tags, 'MathInstance', 'ParityMath', fields)
+
+                    definitions = E.Element('AddOnInstructionDefinitions')
+                    controller.insert(list(controller).index(tags), definitions)
+                    definition = E.SubElement(definitions, 'AddOnInstructionDefinition', Name='ParityMath',
+                                              Class='Standard', Revision='1.0')
+                    parameters = E.SubElement(definition, 'Parameters')
+                    for field, dtype in fields.items():
+                        mandatory = str(not field.startswith('Enable')).lower()
+                        usage = 'Output' if field in ('EnableOut', 'Result') else 'Input'
+                        E.SubElement(parameters, 'Parameter', Name=field, DataType=dtype, TagType='Base',
+                                     Usage=usage, Required=mandatory, Visible=mandatory)
+                    E.SubElement(definition, 'LocalTags')
+                    aoi = E.SubElement(E.SubElement(definition, 'Routines'), 'Routine', Name='Logic', Type='ST')
+                    logic(aoi, [f'Result := ValueA {symbol} ValueB;'])
+
+                    self.sheet(root).find("Block[@Operand='Divider']").set('Type', name)
+                    routines = controller.find('.//Program/Routines')
+                    content = routines.find("Routine[@Name='MainRoutine']/RLLContent")
+                    expr = f'((A+B-Offset)*Gain) {symbol} Divisor'
+                    rungs = (
+                        'ADD(A,B,LadderValue)SUB(LadderValue,Offset,LadderValue)'
+                        f'MUL(LadderValue,Gain,LadderValue){name}(LadderValue,Divisor,LadderValue);',
+                        f'CPT(Computed,{expr});',
+                        'CMP(Computed=Quotient)OTE(Matches);',
+                        'JSR(Recompute,0);',
+                        'JSR(MathChart,0);',
+                        'ParityMath(MathInstance,Product,Divisor,AOIValue);',
+                    )
+                    for index, rung in enumerate(rungs, start=len(content)):
+                        E.SubElement(E.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = rung
+                    text = E.SubElement(routines, 'Routine', Name='Recompute', Type='ST')
+                    logic(text, [f'TextValue := {expr};'])
+                    chart = E.SubElement(routines, 'Routine', Name='MathChart', Type='SFC')
+                    graph = E.SubElement(chart, 'SFCContent')
+                    step = E.SubElement(graph, 'Step', ID='0', Operand='MathStep', InitialStep='true')
+                    action = E.SubElement(step, 'Action', ID='10', Operand='MathAction',
+                                          Qualifier='N', IsBoolean='false')
+                    logic(E.SubElement(action, 'Body'), [f'ActionValue := {expr};'])
+                    transition = E.SubElement(graph, 'Transition', ID='1')
+                    logic(E.SubElement(transition, 'Condition'), ['TextValue <> Quotient;'])
+                    E.SubElement(graph, 'Stop', ID='2', Operand='MathStop')
+                    E.SubElement(graph, 'DirectedLink', FromID='0', ToID='1')
+                    E.SubElement(graph, 'DirectedLink', FromID='1', ToID='2')
+
+                engine = self.checked(configure)
+                self.settings(engine, A=2, B=6, Offset=10, Gain=4, Divisor=3)
+                engine.step(10)
+                for tag in ('Quotient', 'LadderValue', 'Computed', 'TextValue', 'ActionValue', 'AOIValue'):
+                    self.assertEqual(engine.memory.read(tag), expected, tag)
+                self.assertTrue(engine.memory.read('Matches'))
+                self.assertTrue(engine.memory.read('MathStep.X'))
 
     def test_negative_divisor_and_zero_multiplication(self):
         e=self.checked();self.settings(e,Divisor=-3);self.assertEqual(self.step(e),(8,7,21,-7,7,7))

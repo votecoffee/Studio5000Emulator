@@ -1,5 +1,6 @@
 """Scoped binary64 and selected binary32 expressions for ladder and ST."""
 import math
+from .arithmetic import binary
 import operator
 
 from .expressions import FUNCTIONS
@@ -191,18 +192,10 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
             raise ModelError(precision+' expression divide by zero')
         if value == '**' and abs(y) > 1024:
             raise ModelError(precision+' expression exponent outside modeled range')
-        if value == '+':
-            result = x + y
-        elif value == '-':
-            result = x - y
-        elif value == '*':
-            result = x * y
-        elif value == '/':
-            result = x / y
-        elif value == 'MOD':
-            result = math.fmod(x, y)
-        else:
+        if value == '**':
             result = x ** y
+        else:
+            result = binary(value, x, y, integer=False)
         if isinstance(result, complex):
             raise ModelError('Complex '+precision+' expression result')
         return number(result)

@@ -1,8 +1,9 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
+from .arithmetic import SYMBOLS, binary
 from .conditions import RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
-                           bit_value, integer_expression_sources, quotient)
+                           bit_value, integer_expression_sources)
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
@@ -151,11 +152,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
             left, right = visit(node[2]), visit(node[3])
         if value in ('AND','OR','XOR','&&','||','^^') and type(left) is type(right) is bool:
             return left and right if value in ('AND','&&') else left or right if value in ('OR','||') else left!=right
-        if value=='+':result=left+right
-        elif value=='-':result=left-right
-        elif value=='*':result=left*right
-        elif value=='/':result=quotient(left,right)
-        elif value=='MOD':result=left-quotient(left,right)*right
+        if value in SYMBOLS:result = binary(value, left, right, integer=True)
         elif value=='**':
             bits=INT_BITS[dtype]
             if not 0 <= right < bits:

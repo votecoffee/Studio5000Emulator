@@ -4,7 +4,8 @@ import operator
 
 from . import time_values
 from .bit_transfer import operand, unsigned
-from .integer_math import CONTROLLERS, WIDE_TYPES, bit_value, bitwise_immediate_widths, profile, typed_profile, typed_integer, radix_profile, pattern, integer_bounds, dint_radix, read_source, quotient, execute_zero_divisor
+from .arithmetic import binary, floating_remainder as floating_remainder
+from .integer_math import CONTROLLERS, WIDE_TYPES, bit_value, bitwise_immediate_widths, profile, typed_profile, typed_integer, radix_profile, pattern, integer_bounds, dint_radix, read_source, execute_zero_divisor
 from .integer_math import (CARRY_INSTRUCTIONS, NARROW_RESULT_TYPES, SIGNED_UNARY_INSTRUCTIONS,
                            SIGNED_WRAP_TYPES, record_carry, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
@@ -17,8 +18,6 @@ BITWISE = frozenset(('AND', 'OR', 'XOR', 'NOT'))
 BITWISE_FLOATS = {'REAL': 'DINT', 'LREAL': 'LINT'}
 ARITHMETIC = frozenset(('ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'NEG', 'ABS'))
 INSTRUCTIONS = BITWISE | ARITHMETIC
-FLOAT_BINARY = {'ADD': operator.add, 'SUB': operator.sub, 'MUL': operator.mul,
-                'DIV': operator.truediv}
 
 
 def available(project):
@@ -109,15 +108,6 @@ def execute_floating_divide_by_zero(engine, op, scope, dividend, divisor, precis
     return execute_zero_divisor(engine, op, scope, result)
 
 
-def floating_remainder(dividend, divisor):
-    """Evaluate the floating remainder for a nonzero divisor."""
-    if not math.isfinite(dividend) or math.isnan(divisor):
-        return math.nan
-    if math.isinf(divisor):
-        return dividend
-    return math.fmod(dividend, divisor)
-
-
 def execute_floating(engine, op, scope, precision):
     """Use the selected precision and limit exceptional propagation to ladder arithmetic."""
     memory = engine.memory
@@ -135,7 +125,7 @@ def execute_floating(engine, op, scope, precision):
                 return execute_zero_divisor(engine, op, scope, 0)
             if name == 'DIV':
                 return execute_floating_divide_by_zero(engine, op, scope, a, b, precision)
-        result = floating_remainder(a, b) if name == 'MOD' else FLOAT_BINARY[name](a, b)
+        result = binary(name, a, b, integer=False)
     if not math.isfinite(result) and any(not math.isfinite(value) for value in values):
         write_exceptional_result(memory, op.args[-1], result, scope, instruction=name)
     elif precision == 'LREAL':
@@ -285,7 +275,7 @@ def real_remainder(dividend, divisor):
     if b == 0:
         raise ModelError('MOD divide by zero after REAL conversion')
     try:
-        return real(math.fmod(a, b))
+        return real(binary('MOD', a, b, integer=False))
     except (ValueError, OverflowError) as error:
         raise ModelError('MOD outside the finite REAL remainder profile') from error
 
@@ -486,11 +476,7 @@ def execute_narrowing(engine, op, scope, specification):
         right=values[1]
         if right == 0 and op.name in ('DIV', 'MOD'):
             return execute_zero_divisor(engine, op, scope, left if op.name == 'DIV' else 0)
-        if op.name=='ADD':result=left+right
-        elif op.name=='SUB':result=left-right
-        elif op.name=='MUL':result=left*right
-        elif op.name=='DIV':result=quotient(left,right)
-        else:result=left-quotient(left,right)*right
+        result = binary(op.name, left, right, integer=True)
     engine.memory.write(op.args[-1], coerce(result, dtype), scope, math_result=True)
     record_carry(engine.memory, op.name, values, dtype)
     return True

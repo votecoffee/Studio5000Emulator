@@ -5,6 +5,7 @@ import operator
 from collections import Counter
 from contextlib import contextmanager
 from time import perf_counter_ns
+from .arithmetic import binary
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
 from .identity import controller_status_word
 from .program_timing import ProgramTiming
@@ -1536,21 +1537,21 @@ class Engine:
                         value = scalar_math.real_remainder(x, y)
                     else:
                         if not isinstance(x, int) or not isinstance(y, int): raise ModelError("MOD supports integers only")
-                        q = abs(x) // abs(y) * (-1 if (x < 0) != (y < 0) else 1)
-                        value = x - q * y
+                        value = binary(n, x, y, integer=True)
+                elif n in ("AND", "OR", "XOR"):
+                    operation = {"AND": operator.and_, "OR": operator.or_, "XOR": operator.xor}[n]
+                    value = operation(x, y)
+                    dtype = self.memory.resolve(a[2], scope)[2]
+                    bits = {"SINT": 8, "INT": 16, "DINT": 32}.get(dtype)
+                    if bits:
+                        value &= (1 << bits) - 1
+                        if value >= 1 << (bits - 1): value -= 1 << bits
                 else:
-                    operation = {"ADD": operator.add, "SUB": operator.sub, "MUL": operator.mul,
-                                 "DIV": operator.truediv, "AND": operator.and_, "OR": operator.or_, "XOR": operator.xor}[n]
-                    if n=='DIV' and type(x) is int and type(y) is int:
+                    integer_division = False
+                    if n == 'DIV' and type(x) is int and type(y) is int:
                         from .model import INT_BITS
-                        if self.memory.resolve(a[2],scope)[2] in INT_BITS:operation=integer_math.quotient
-                    value=operation(x,y)
-                    if n in ("AND", "OR", "XOR"):
-                        dtype = self.memory.resolve(a[2], scope)[2]
-                        bits = {"SINT": 8, "INT": 16, "DINT": 32}.get(dtype)
-                        if bits:
-                            value &= (1 << bits) - 1
-                            if value >= 1 << (bits - 1): value -= 1 << bits
+                        integer_division = self.memory.resolve(a[2], scope)[2] in INT_BITS
+                    value = binary(n, x, y, integer=integer_division)
                 integer_dtype = None
                 if (self.memory.rung_carry is not None and n in integer_math.WRAPPING_BINARY_INSTRUCTIONS
                         and type(x) is int and type(y) is int):

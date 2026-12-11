@@ -1,5 +1,6 @@
 """Finite REAL math Block forms; native faults, flags and layouts unqualified."""
 import math
+from .arithmetic import binary
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .real_math import FUNCTIONS,real
@@ -49,11 +50,9 @@ def execute(engine,op,scope):
         value=read('Source');result=abs(value) if op.name=='ABS' else -value
     else:
         a,b=read('SourceA'),read('SourceB')
-        if op.name=='MOD' and b==0:
-            raise ModelError('FBD MOD zero-divisor minor-fault behavior remains outside the finite software profile')
-        if op.name=='DIV' and b==0:
-            raise ModelError('FBD DIV zero-divisor minor-fault behavior remains outside the finite software profile')
-        result=a+b if op.name=='ADD' else a-b if op.name=='SUB' else a*b if op.name=='MUL' else math.fmod(a,b) if op.name=='MOD' else a/b
+        if op.name in ('DIV', 'MOD') and b == 0:
+            raise ModelError(f'FBD {op.name} zero-divisor minor-fault behavior remains outside the finite software profile')
+        result = binary(op.name, a, b, integer=False)
     obj.update(EnableIn=True,EnableOut=True,Dest=real(result))
 
 

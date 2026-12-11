@@ -4,6 +4,21 @@ LogixLab is a bounded software model for supported Logix v35 forms. Coverage
 reports describe the loaded project and selected scope; they are not a
 percentage of native controller compatibility.
 
+## Shared arithmetic and routine execution
+
+Ladder `ADD`, `SUB`, `MUL`, `DIV` and `MOD`, their FBD blocks, and
+expressions use [the same binary calculations](../source/logixlab/arithmetic.py).
+Each caller resolves its own operands, selects precision, and applies its
+result conversion and status rules. Integer division truncates toward zero.
+The remainder has the dividend's sign.
+
+`CPT`, `CMP` and Structured Text share the bounded expression parser.
+The syntax and precedence profile belongs to the consuming language or
+instruction. SFC transitions and embedded actions use the Structured Text
+executor. Ladder and ST AOI routines use the ordinary routine executor
+with the AOI instance's parameter and local-tag scope.
+[Rockwell expression operators](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/valid-operators.html)
+
 ## Scope and state
 
 [Numeric FLL](numeric-fill.md) uses structural type/shape checks, then samples
@@ -28,7 +43,8 @@ record; sibling members and existing AOI bindings remain available.
 [Common ladder math](math-operations.md) accepts narrow integer results after
 the existing finite float32 calculation. Conversion rounds ties to even; an
 out-of-range rounded value rolls back the advance rather than storing native
-overflow bits or flags. REAL calculations and ST/FBD profiles remain separate.
+overflow bits or flags. The language-specific REAL profiles use the shared
+binary operations.
 
 [FBC/DDT references and AOIs](bit-diagnostic-references.md) validate canonical
 array/control roles. Fresh calls sample input windows once and select a fixed

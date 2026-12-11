@@ -1,6 +1,7 @@
 """Typed CMP expressions using the same bounded parser as CPT."""
 import math
-from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, quotient, integer_power
+from .arithmetic import SYMBOLS, binary
+from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import operator
 from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
 from .model import ModelError, UnknownValueError, coerce
@@ -177,11 +178,7 @@ class Condition(Expression):
             if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y
             if value in ('/','MOD') and not y:raise ModelError('CMP divide by zero')
             if value=='**' and abs(y)>1024:raise ModelError('CMP exponent outside modeled range')
-            if value=='+':result=x+y
-            elif value=='-':result=x-y
-            elif value=='*':result=x*y
-            elif value=='/':result=x/y if real else quotient(x,y)
-            elif value=='MOD':result=math.fmod(x,y) if real else x-quotient(x,y)*y
+            if value in SYMBOLS:result = binary(value, x, y, integer=not real)
             elif value=='**':result=x**y if real else integer_power(x,y)
             elif value=='AND':result=x&y
             elif value=='OR':result=x|y
