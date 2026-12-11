@@ -649,15 +649,11 @@ class SequentialCharts:
         if self.automatic_reset:
             for node in routine.diagram['nodes'].values():
                 for action in node.get('actions', ()):
-                    self._postscan_action(routine, action['operand'], scope)
+                    self._postscan_action(routine, action['operand'], scope, initializing=True)
 
-    def _postscan_action(self, routine, operand, scope):
-        for target, timer in self.postscan_outputs.get((routine.key, operand), ()):
-            self._charge()
-            if timer is None:
-                self.engine.structured.clear_nonretentive(target, scope)
-            else:
-                self.engine._reset_ladder_timer(timer, target, scope)
+    def _postscan_action(self, routine, operand, scope, *, initializing=False):
+        steps = self.postscan_outputs.get((routine.key, operand), ())
+        sfc_postscan.execute(self.engine, steps, scope, initializing=initializing)
 
     def _postscan_step(self, routine, step, state, scope):
         if state.started_ms is None:
@@ -1053,7 +1049,7 @@ def description():
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
                           'latched step high and low time alarms with tag or expression limits',
                           'programmatic last scans and step or action status during cleanup',
-                          'automatic postscan of non-retentive ST assignments, ladder OTE and ST timer/counter/one-shot enables',
+                          'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'SFP pause and resume', 'SFR reset to an initial or named step',
                           'Stop for a whole chart or an independently ending simultaneous path'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

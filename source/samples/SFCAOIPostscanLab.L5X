@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="SFCAOIPostscanLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SFCAOIPostscanLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="AutomaticReset">
+    <AddOnInstructionDefinitions>
+      <AddOnInstructionDefinition Name="LabBatchState" Class="Standard" Revision="1.0" ExecutePostscan="true">
+        <Parameters>
+          <Parameter Name="EnableIn" DataType="BOOL" Usage="Input"/>
+          <Parameter Name="EnableOut" DataType="BOOL" Usage="Output"/>
+          <Parameter Name="StartValue" DataType="DINT" Usage="Input" Required="true" Visible="true"/>
+          <Parameter Name="LastValue" DataType="DINT" Usage="Output" Required="true" Visible="true"/>
+          <Parameter Name="CleanupCount" DataType="DINT" Usage="InOut" Required="true" Visible="true"/>
+        </Parameters>
+        <LocalTags>
+          <LocalTag Name="Active" DataType="BOOL"/>
+          <LocalTag Name="SawReset" DataType="BOOL"/>
+        </LocalTags>
+        <Routines>
+          <Routine Name="Logic" Type="ST"><STContent>
+            <Line Number="0">Active [:=] TRUE;</Line>
+            <Line Number="1">LastValue := StartValue;</Line>
+          </STContent></Routine>
+          <Routine Name="Postscan" Type="ST"><STContent>
+            <Line Number="0">SawReset := NOT Active;</Line>
+            <Line Number="1">CleanupCount := CleanupCount + 1;</Line>
+            <Line Number="2">LastValue := -1;</Line>
+          </STContent></Routine>
+        </Routines>
+      </AddOnInstructionDefinition>
+    </AddOnInstructionDefinitions>
+    <Tags>
+      <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="NextValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="7"/></Data></Tag>
+      <Tag Name="Published" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="Cleanups" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="Batch" TagType="Base" DataType="LabBatchState"><Data Format="Decorated"><Structure DataType="LabBatchState">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="StartValue" DataType="DINT" Value="0"/>
+        <DataValueMember Name="LastValue" DataType="DINT" Value="0"/>
+        <DataValueMember Name="Active" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="SawReset" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="Work" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="10"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="10"/>
+      </Structure></Data></Tag>
+      <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="BatchSequence" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="BatchSequence" Type="SFC">
+            <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
+              <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true">
+                <Action ID="10" Operand="WorkAction" Qualifier="N" IsBoolean="false">
+                  <Body><STContent>
+                    <Line Number="0">JSR(RunBatch,0);</Line>
+                  </STContent></Body>
+                </Action>
+              </Step>
+              <Transition ID="1" X="120" Y="140"><Condition><STContent><Line Number="0">FinishRequest;</Line></STContent></Condition></Transition>
+              <Stop ID="2" X="120" Y="220" Operand="Complete"/>
+              <DirectedLink FromID="0" ToID="1"/>
+              <DirectedLink FromID="1" ToID="2"/>
+            </SFCContent>
+          </Routine>
+          <Routine Name="RunBatch" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Publish the current batch value while the action is active.</Description>
+                <IRef ID="1" X="25" Y="30" Operand="NextValue"/>
+                <AddOnInstruction ID="2" X="205" Y="30" Name="LabBatchState" Operand="Batch" VisiblePins="StartValue LastValue">
+                  <InOutParameter Name="CleanupCount" Argument="Cleanups"/>
+                </AddOnInstruction>
+                <ORef ID="3" X="405" Y="30" Operand="Published"/>
+                <Wire FromID="1" ToID="2" ToParam="StartValue"/>
+                <Wire FromID="2" FromParam="LastValue" ToID="3"/>
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

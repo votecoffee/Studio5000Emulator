@@ -70,6 +70,8 @@ to decide when the chart advances.
 when the action shuts down.
 [**SFC mixed postscan lab**](docs/sequential-function-charts.md#automatic-reset)
 shows how Automatic Reset handles ladder and FBD timers in called routines.
+[**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
+shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 **SFC action instruction lab** runs a timer, counter and one-shot directly in an
 ST action and shows their enable status clearing at step exit.
 **SFC until-false lab** crosses two true transitions in one scan and waits

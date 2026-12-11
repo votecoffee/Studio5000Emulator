@@ -350,7 +350,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, additional wired parameter types, AOI postscan, decorations beyond descriptions, packed
+other blocks/functions, additional wired parameter types, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 

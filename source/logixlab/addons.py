@@ -9,6 +9,7 @@ from copy import copy
 from . import time_values
 from .calls import CallOperandBoundsError
 from .model import ArrayBoundsError, ModelError, Tag, UnknownValueError, array_default, coerce, dimensions, literal, operations
+from .numeric_copy import static_reference
 from .numeric_storage import available as numeric_available, typed_literal
 
 
@@ -87,7 +88,7 @@ class AddOns:
             self.caller_program, self.prescanning, self.prescan_recovery = previous
 
     def _prepare_binding(self, op, scope, *, resolve_outputs_and_inouts=True,
-                         defer_parameter_indices=False, fbd=False):
+                         defer_parameter_indices=False, fbd=False, postscan=False):
         def parameter_address(resolve, argument):
             try:
                 return resolve(argument, scope)
@@ -115,6 +116,8 @@ class AddOns:
             if item.get('Usage')!='InOut':bindings[item.get('Name').lower()]=(address+'.'+item.get('Name'),'')
         for parameter,argument in zip(parameters,op.args[1:]):
             usage=parameter.get('Usage');expected=parameter.get('DataType','').upper()
+            if postscan and usage != 'InOut':
+                continue
             if not resolve_outputs_and_inouts and usage in ('Output', 'InOut'):
                 continue
             if usage=='InOut':
@@ -272,32 +275,62 @@ class AddOns:
             previous=self.memory.validating;self.memory.validating=True
             try:
                 names=['logic']+[name.lower() for name in ('Prescan','EnableInFalse') if definition.modes[name]]
-                # SFC Automatic Reset validates its separate postscan profile.
                 for name in names:
-                    routine=definition.routines[name]
-                    if routine.problems:raise ModelError(routine.key+': '+'; '.join(routine.problems))
-                    if routine.kind == 'FBD':
-                        self.engine.function_blocks.validate(routine, frame, aoi_stack=stack+(op.name,))
-                        continue
-                    if routine.kind=='ST':self.engine.structured.validate(routine,frame)
-                    self.engine._build_labels(routine)
-                    for rung in routine.rungs:
-                        for nested in operations(rung['nodes']):
-                            old_structural=self.memory.structural
-                            if routine.kind=='ST':self.memory.structural=True
-                            try:
-                                if nested.name in ('JSR','SBR','RET','FOR','BRK'):raise ModelError('JSR/SBR/RET/FOR/BRK within an AOI is unsupported')
-                                if nested.name in self.engine.project.aois:
-                                    self.validate(nested,frame,stack+(definition.name.upper(),))
-                                else:
-                                    if not(routine.kind=='ST' and nested.name=='MID'):self.engine._validate(nested,frame,kind=routine.kind)
-                                    if nested.name=='JMP' and nested.args[0].lower() not in self.engine.labels[routine.key.lower()]:
-                                        raise ModelError('Missing label '+nested.args[0])
-                            except ModelError as e:raise ModelError(f'{routine.key}, rung {rung["number"]}: {nested.name}: {e}') from e
-                            finally:self.memory.structural=old_structural
+                    self.validate_routine(definition.routines[name], frame, stack + (op.name,))
             finally:
                 self.memory.validating = previous
                 del self.memory.validation_bindings[frame]
+
+    def validate_routine(self, routine, frame, stack):
+        engine = self.engine
+        if routine.problems:
+            raise ModelError(routine.key + ': ' + '; '.join(routine.problems))
+        if routine.kind == 'FBD':
+            engine.function_blocks.validate(routine, frame, aoi_stack=stack)
+            return
+        if routine.kind == 'ST':
+            try:
+                engine.structured.validate(routine, frame)
+            except ModelError as error:
+                raise ModelError(f'{routine.key}: {error}') from error
+        engine._build_labels(routine)
+        for rung in routine.rungs:
+            for nested in operations(rung['nodes']):
+                old_structural = self.memory.structural
+                if routine.kind == 'ST':
+                    self.memory.structural = True
+                try:
+                    if nested.name in ('JSR', 'SBR', 'RET', 'FOR', 'BRK'):
+                        raise ModelError('JSR/SBR/RET/FOR/BRK within an AOI is unsupported')
+                    if nested.name in engine.project.aois:
+                        self.validate(nested, frame, stack)
+                    elif not (routine.kind == 'ST' and nested.name == 'MID'):
+                        engine._validate(nested, frame, kind=routine.kind)
+                    if nested.name == 'JMP' and nested.args[0].lower() not in engine.labels[routine.key.lower()]:
+                        raise ModelError('Missing label ' + nested.args[0])
+                except ModelError as error:
+                    raise ModelError(f'{routine.key}, rung {rung["number"]}: {nested.name}: {error}') from error
+                finally:
+                    self.memory.structural = old_structural
+
+    @contextmanager
+    def postscan_frame(self, op, scope, *, fbd=False, validate=False):
+        definition = self.engine.project.aois[op.name]
+        if validate:
+            parameters = definition.inouts if fbd else definition.required
+            references = op.args[:1] + [arg for param, arg in zip(parameters, op.args[1:])
+                                       if param.get('Usage') == 'InOut']
+            for ref in references:
+                if not static_reference(self.memory, ref, scope, follow_aliases=True, follow_bindings=True):
+                    raise ModelError(f'SFC Automatic Reset requires a fixed AOI instance or InOut address for {ref}')
+        definition, frame, address, bindings = self._prepare_binding(op, scope, fbd=fbd, postscan=True)
+        previous = self.memory.frames.get(frame)
+        self._set_frame(frame, bindings)
+        try:
+            with self.program_context(scope):
+                yield definition, frame, address
+        finally:
+            self._set_frame(frame, previous)
 
     def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False):
         if depth>32:raise ModelError('AOI nesting limit exceeded')

@@ -601,4 +601,4 @@ def description():
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
-                           'Other blocks/function forms, additional wired parameter types, AOI postscan, native transfer/edit integration and complete lifecycle/status/fault parity'])
+                           'Other blocks/function forms, additional wired parameter types and native transfer/edit integration and lifecycle/status/fault parity'])

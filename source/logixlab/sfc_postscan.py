@@ -1,7 +1,9 @@
-"""Compile the postscan writes supported for automatic SFC action cleanup."""
+"""Compile and execute the postscan operations supported by SFC Automatic Reset."""
 
-from . import function_blocks, st_counter, st_oneshot, st_timers
-from .model import ModelError, operand_problem, operations
+from dataclasses import dataclass
+
+from . import fbd_aois, function_blocks, st_counter, st_oneshot, st_timers
+from .model import ModelError, Op, operand_problem, operations
 from .numeric_copy import static_reference
 from .structured import walk
 
@@ -9,35 +11,70 @@ CLEAR_ENABLES = st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.IN
 LADDER_TIMERS = ('TON', 'TOF')
 
 
+@dataclass(frozen=True)
+class PostscanAOI:
+    operation: Op
+    fbd: bool
+    logic: tuple
+
+
+@dataclass(frozen=True)
+class PostscanRoutine:
+    logic: tuple
+
+
 def plan(engine, body, scope):
-    targets = {}
-    visited = set()
+    programs = {}
     visiting = set()
+    memory = engine.memory
 
-    def reset(ref, timer=None):
-        if not static_reference(engine.memory, ref, scope, follow_aliases=True):
-            raise ModelError(f'SFC Automatic Reset requires a fixed destination for {ref}')
-        engine.memory.check_writable(ref, scope)
-        targets[ref, timer] = None
+    def collect(routine, scope, stack=()):
+        steps = []
 
-    def reset_enables(ref):
-        for field in ('EnableIn', 'EnableOut'):
-            reset(f'{ref}.{field}')
+        def reset(ref, timer=None):
+            if not static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True):
+                raise ModelError(f'SFC Automatic Reset requires a fixed destination for {ref}')
+            memory.check_writable(ref, scope)
+            steps.append((ref, timer))
 
-    def call(op, allowed):
-        if op.name == 'JSR':
-            key, _, _ = engine.calls.call_spec(op, scope)
-            if key in visiting:
-                raise ModelError(f'Recursive JSR in SFC Automatic Reset at {key}')
-            if key not in visited:
-                visiting.add(key)
-                collect(engine.project.routines[key])
-                visiting.remove(key)
-                visited.add(key)
-        elif op.name not in allowed or op.name in engine.project.aois:
-            raise ModelError(f'SFC Automatic Reset postscan for {op.name} is unsupported')
+        def reset_enables(ref):
+            for field in ('EnableIn', 'EnableOut'):
+                reset(f'{ref}.{field}')
 
-    def collect(routine):
+        def addon(op, *, fbd=False):
+            if op.name in stack or len(stack) >= 32:
+                raise ModelError(f'Recursive or excessively nested AOI in SFC Automatic Reset: {op.name}')
+            nested_stack = stack + (op.name,)
+            with engine.addons.postscan_frame(op, scope, fbd=fbd, validate=True) as (definition, frame, _):
+                logic = collect(definition.routines['logic'], frame, nested_stack)
+                if definition.modes['Postscan']:
+                    prior = memory.validating
+                    memory.validating = True
+                    try:
+                        engine.addons.validate_routine(definition.routines['postscan'], frame, nested_stack)
+                    finally:
+                        memory.validating = prior
+            steps.append(PostscanAOI(op, fbd, logic))
+
+        def call(op, allowed):
+            if op.name in engine.project.aois:
+                addon(op)
+            elif op.name == 'JSR':
+                if stack:
+                    raise ModelError('JSR within an AOI is unsupported')
+                key, _, _ = engine.calls.call_spec(op, scope)
+                if key in visiting:
+                    raise ModelError(f'Recursive JSR in SFC Automatic Reset at {key}')
+                if len(visiting) >= 32:
+                    raise ModelError('SFC Automatic Reset JSR nesting limit exceeded')
+                if key not in programs:
+                    visiting.add(key)
+                    programs[key] = PostscanRoutine(collect(engine.project.routines[key], scope))
+                    visiting.remove(key)
+                steps.append(programs[key])
+            elif op.name not in allowed:
+                raise ModelError(f'SFC Automatic Reset postscan for {op.name} is unsupported')
+
         if routine.kind == 'ST':
             for statement in walk(routine.statements):
                 if statement.kind == 'assign' and statement.reset:
@@ -63,17 +100,46 @@ def plan(engine, body, scope):
                         call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'RTO', 'CTU', 'CTD',
                                   'SBR', 'RET', 'TND', 'EOT'))
         elif routine.kind == 'FBD':
-            for node in routine.diagram.get('nodes', ()):
+            nodes = {node['id']: node for node in routine.diagram.get('nodes', ())}
+            for ident in routine.diagram.get('order', ()):
+                node = nodes[ident]
                 kind = node['kind']
                 if kind == 'JSR':
                     call(function_blocks.jump(node), ())
+                elif kind == fbd_aois.KIND:
+                    addon(fbd_aois.operation(node), fbd=True)
                 elif kind == 'Block' and node['type'] in CLEAR_ENABLES:
                     reset_enables(node['operand'])
-                elif kind not in ('IRef', 'ORef', 'Function', *function_blocks.TRANSFERS):
+                elif kind not in ('IRef', 'ORef', 'Function'):
                     name = node.get('type', kind)
                     raise ModelError(f'SFC Automatic Reset postscan for FBD {name} is unsupported')
         else:
             raise ModelError(f'SFC Automatic Reset postscan for a {routine.kind} routine is unsupported')
 
-    collect(body)
-    return tuple(targets)
+        return tuple(steps)
+
+    return collect(body, scope)
+
+
+def execute(engine, steps, scope, *, initializing=False, depth=0):
+    if depth > 32:
+        raise ModelError('SFC Automatic Reset nesting limit exceeded')
+    for step in steps:
+        engine.sequential_charts._charge()
+        if isinstance(step, PostscanRoutine):
+            execute(engine, step.logic, scope, initializing=initializing, depth=depth+1)
+        elif isinstance(step, PostscanAOI):
+            if initializing:
+                continue
+            with engine.addons.postscan_frame(step.operation, scope, fbd=step.fbd) as (definition, frame, address):
+                engine.memory.write(address + '.EnableIn', False)
+                engine.memory.write('EnableOut', False, frame)
+                execute(engine, step.logic, frame, depth=depth+1)
+                if definition.modes['Postscan']:
+                    engine._execute_routine(definition.routines['postscan'], frame, depth+1, address)
+        else:
+            target, timer = step
+            if timer is None:
+                engine.structured.clear_nonretentive(target, scope)
+            else:
+                engine._reset_ladder_timer(timer, target, scope)

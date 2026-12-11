@@ -331,8 +331,26 @@ ST and FBD `TONR`, `TOFR`, `RTOR`, `CTUD`, `OSRI` and `OSFI` clear
 tagless functions are skipped during cleanup. In the lab, `PublishedElapsed`
 keeps the FBD output last written during a normal action scan. The emulator
 reports a blocker for instructions or routine types outside the qualified
-postscan profile, including AOIs.
+postscan profile.
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
+
+#### Add-On Instruction postscan
+
+Choose **SFC AOI postscan lab** and step once. The chart calls an FBD
+routine whose AOI sets `Batch.Active` and publishes 7. Set `FinishRequest`
+and step again. Automatic Reset clears `Batch.Active` through the AOI's
+`[:=]` assignment. The authored `Postscan` routine observes the cleared
+flag, sets the instance's `LastValue` to -1 and increments `Cleanups`
+through an InOut reference. `Published` keeps 7.
+
+The profile supports Standard AOIs reached through ST, ladder and FBD
+with fixed instance and InOut addresses. It uses the same automatic
+cleanup operations for primary Logic, then runs the enabled authored
+routine as normal logic. Postscan uses existing instance inputs and
+outputs, clears the enable flags before entering Logic, and skips the
+call-site value copies and FBD wires. Postscan faults roll back the scan.
+Native enable and parameter parity remain open.
+[Rockwell AOI scan modes](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=46)
 
 ### Execute until a false transition
 
@@ -402,7 +420,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for ladder timers, AOIs, FBD and nested charts, Programmatic Reset
+General postscan for other instructions and nested charts, Programmatic Reset
 final actions during a whole-chart `SFR` reset, terminal groups nested inside another lane, SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
