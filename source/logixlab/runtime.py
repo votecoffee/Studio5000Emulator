@@ -1498,7 +1498,7 @@ class Engine:
             if p: w(0, False)
         elif n in ("ONS", "OSR", "OSF"):
             old = bool(r(0))
-            pulse = (p and not old) if n != "OSF" else (not p and old)
+            pulse = bit_logic.edge_pulse(old, p, rising=n != "OSF")
             if n == "ONS":
                 w(0, p)
                 return pulse

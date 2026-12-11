@@ -18,6 +18,11 @@ MATH_FLAGS = {
 }
 
 
+def edge_pulse(previous, current, *, rising=True):
+    """Return whether two known BOOL values form the selected edge."""
+    return current == rising and previous != current
+
+
 def available(project):
     return project.version == '35' and project.processor.upper() in CONTROLLERS
 
@@ -115,9 +120,9 @@ def execute(memory, op, power, scope):
         if power:memory.write(args[0], name == 'OTL', scope)
     else:
         # ONS/OSR false and OSF true establish state without reading history.
-        needs_history = not power if name == 'OSF' else power
-        pulse = bool(memory.read(args[0], scope)) if needs_history else False
-        if name != 'OSF' and needs_history:pulse = not pulse
+        rising = name != 'OSF'
+        previous = bool(memory.read(args[0], scope)) if power == rising else power
+        pulse = edge_pulse(previous, power, rising=rising)
         if name == 'ONS':
             memory.write(args[0], power, scope)
             return pulse

@@ -1,4 +1,5 @@
 """Bounded ST CTUD with logical FBD_COUNTER and per-record sampled edges."""
+from .bit_logic import edge_pulse
 from .integer_math import CONTROLLERS, step_dint_counter
 from .model import ModelError,coerce
 
@@ -41,11 +42,11 @@ def execute(engine,op,scope):
         obj.update(ACC=0,DN=0>=preset,OV=False,UN=False);return
     acc=read('ACC')
     # The two arithmetic operations are separate: both can wrap on one call.
-    if up and not previous[0]:
+    if edge_pulse(previous[0], up):
         acc, wrapped = step_dint_counter(acc, 1)
         if wrapped:
             obj['OV'] = True
-    if down and not previous[1]:
+    if edge_pulse(previous[1], down):
         acc, wrapped = step_dint_counter(acc, -1)
         if wrapped:
             obj['UN'] = True

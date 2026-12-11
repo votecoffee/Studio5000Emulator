@@ -53,6 +53,64 @@ class FBDStatefulTests(unittest.TestCase):
         e.memory.write('Input',False);self.assertTrue(self.step(e)['FallingPulse'])
         e.memory.write('Input',True);self.assertEqual(self.step(e)['Count'],1)
 
+    def test_one_shot_edges_match_in_ladder_st_and_fbd_and_retry_after_rollback(self):
+        def add_edges(root):
+            tags = root.find('./Controller/Tags')
+            for name in ('LadderONSStorage', 'LadderONSPulse', 'LadderRiseStorage',
+                         'LadderRisePulse', 'LadderFallStorage', 'LadderFallPulse'):
+                tag = copy.deepcopy(tags.find('Tag[@Name="RisingPulse"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+            for source, name in (('Rising', 'TextRise'), ('Falling', 'TextFall')):
+                tag = copy.deepcopy(tags.find(f'Tag[@Name="{source}"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            body = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            guard = body.find('Rung[@Number="2"]')
+            body.remove(guard)
+            rungs = (
+                'XIC(Input)ONS(LadderONSStorage)OTE(LadderONSPulse);',
+                'XIC(Input)OSR(LadderRiseStorage,LadderRisePulse);',
+                'XIC(Input)OSF(LadderFallStorage,LadderFallPulse);',
+                'JSR(TextEdges,0);',
+            )
+            for number, text in enumerate(rungs, start=len(body)):
+                rung = E.SubElement(body, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            guard.set('Number', str(len(body)))
+            body.append(guard)
+            logic(E.SubElement(routines, 'Routine', Name='TextEdges'), [
+                'TextRise.InputBit := Input;',
+                'TextFall.InputBit := Input;',
+                'OSRI(TextRise);',
+                'OSFI(TextFall);',
+            ])
+
+        engine = self.checked(add_edges)
+        for level, rising, falling, retry in (
+            (True, False, False, False),
+            (False, False, True, False),
+            (False, False, False, False),
+            (True, True, False, True),
+            (True, False, False, False),
+            (False, False, True, False),
+        ):
+            with self.subTest(level=level, rising=rising, falling=falling, retry=retry):
+                engine.memory.write('Input', level)
+                if retry:
+                    engine.memory.write('FaultDivisor', 0)
+                    before = self.snapshot(engine)
+                    with self.assertRaisesRegex(ModelError, 'zero'):
+                        self.step(engine)
+                    self.assertEqual(self.snapshot(engine), before)
+                    engine.memory.write('FaultDivisor', 1)
+                self.step(engine)
+                for name in ('LadderONSPulse', 'LadderRisePulse', 'TextRise.OutputBit', 'RisingPulse'):
+                    self.assertIs(engine.memory.read(name), rising, name)
+                for name in ('LadderFallPulse', 'TextFall.OutputBit', 'FallingPulse'):
+                    self.assertIs(engine.memory.read(name), falling, name)
+
     def test_held_input_clears_one_shot_and_does_not_repeat_count(self):
         e=self.checked();self.step(e);e.memory.write('Input',True);self.step(e)
         v=self.step(e);self.assertFalse(v['RisingPulse']);self.assertEqual(v['Count'],1)

@@ -1,4 +1,5 @@
 """Bounded Structured Text edge pulses using logical FBD_ONESHOT records."""
+from .bit_logic import edge_pulse
 from .integer_math import CONTROLLERS
 from .model import ModelError
 
@@ -30,7 +31,7 @@ def execute(engine,op,scope):
     if type(current) is not bool:raise ModelError(op.name+' InputBit is unknown or has the wrong value type')
     kind,previous=engine._st_oneshot_edges.get(identity,(op.name,op.name=='OSRI'))
     if kind!=op.name:raise ModelError('Mixed one-shot instruction kinds on one FBD_ONESHOT record remain unqualified')
-    output=(current and not previous) if op.name=='OSRI' else (previous and not current)
+    output = edge_pulse(previous, current, rising=op.name == 'OSRI')
     engine.set_instruction_record(engine._st_oneshot_edges, identity, (op.name, current))
     obj.update(EnableIn=True,EnableOut=True,OutputBit=output)
 

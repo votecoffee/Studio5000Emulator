@@ -1,4 +1,5 @@
 """Bounded ST Boolean memory blocks with transactional clock/output history."""
+from .bit_logic import edge_pulse
 from .integer_math import CONTROLLERS
 from .model import ModelError
 
@@ -45,7 +46,7 @@ def execute(engine,op,scope):
     if op.name in ('DFF','JKFF'):
         clear,clock=read('Clear'),read('Clock')
         if clear:value=False
-        elif clock and not state['clock']:value=read('D') if op.name=='DFF' else not value
+        elif edge_pulse(state['clock'], clock):value=read('D') if op.name=='DFF' else not value
         obj.update(Q=value,QNot=not value)
     else:
         if op.name=='RESD':

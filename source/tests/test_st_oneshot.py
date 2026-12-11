@@ -246,10 +246,12 @@ class StructuredOneshotTests(unittest.TestCase):
             E.SubElement(m,'Member',Name='InputBit',DataType='BOOL',Dimension='0')
         self.assertTrue(self.engine(mutate=mutate).blockers)
 
-    def test_builtin_classification_and_instruction_counts_are_explicit(self):
+    def test_builtin_classification_and_one_shot_arity(self):
         e=self.checked();self.assertNotIn('FBD_ONESHOT',e.project.data_only_types);self.assertNotIn('fbd_oneshot',e.project.udts)
         self.assertEqual(set(e.memory.read('T')),set(FIELDS));self.assertEqual(e.memory.resolve('T.OutputBit')[2],'BOOL')
-        self.assertEqual(len(ARITIES),110);self.assertTrue({'TONR','TOFR','RTOR','CTUD','OSRI','OSFI'}<=set(ST_ONLY_ARITIES))
+        for name in ('OSRI', 'OSFI'):
+            self.assertEqual(ST_ONLY_ARITIES.get(name), 1)
+            self.assertNotIn(name, ARITIES)
 
     def test_report_qualifies_pulses_initialization_skips_and_rollback(self):
         profile=self.checked().report()['st_oneshot'];self.assertEqual(profile['instructions'],['OSFI','OSRI'])

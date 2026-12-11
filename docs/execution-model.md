@@ -34,6 +34,11 @@ Ladder holds DN during a latched wrap and clears both flags on an
 opposite wrap. CTUD compares ACC with PRE on each call and retains its
 wrap flags until reset or an explicit write.
 
+Ladder one-shots and ST/FBD one-shots share edge detection with CTUD
+and the ST/FBD flip-flops. Ladder reads its storage bit only when the
+input can produce a pulse on the v35 profile. The ST/FBD blocks use
+the level saved by their previous executed call.
+
 Ladder comparisons, FBD comparison blocks, and expressions share
 [the six relational operations](../source/logixlab/relations.py). Ladder and
 FBD also share the inclusive limit test, including reversed bounds. Each
