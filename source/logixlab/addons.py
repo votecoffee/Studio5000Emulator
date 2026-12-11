@@ -268,7 +268,7 @@ class AddOns:
             previous=self.memory.validating;self.memory.validating=True
             try:
                 names=['logic']+[name.lower() for name in ('Prescan','EnableInFalse') if definition.modes[name]]
-                # Postscan is an SFC behavior. SFC execution remains blocked.
+                # SFC Automatic Reset validates its separate postscan profile.
                 for name in names:
                     routine=definition.routines[name]
                     if routine.problems:raise ModelError(routine.key+': '+'; '.join(routine.problems))

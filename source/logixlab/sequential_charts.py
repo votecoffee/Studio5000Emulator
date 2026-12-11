@@ -360,9 +360,6 @@ def parse(source, routine):
                 else:
                     text = st_source(action.find('Body/STContent'))
                     statements = Parser(text).parse()
-                    for statement in walk(statements):
-                        if statement.kind == 'call' and statement.op.name != 'JSR':
-                            raise ModelError(f'SFC action instruction {statement.op.name} is unsupported')
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
                 entry = {'id': action_id, 'operand': operand(action), 'source': text}
                 if preset is not None:
@@ -492,16 +489,7 @@ class SequentialCharts:
                     self._validate_timing(action.get('preset'), scope, 'preset')
                     body = routine.sfc_actions.get(action['id'])
                     if body is not None:
-                        structured.validate(body, scope)
-                        for statement in walk(body.statements):
-                            if statement.kind == 'call':
-                                try:
-                                    key, _, _ = self.engine.calls.call_spec(statement.op, scope)
-                                except ModelError as error:
-                                    raise ModelError(
-                                        f"SFC action {action['operand']}, ST line {statement.line + 1}: {error}"
-                                    ) from error
-                                callees.append(key)
+                        callees.extend(self._validate_action(body, scope, action['operand']))
                         if self.automatic_reset:
                             try:
                                 postscan_outputs[routine.key, action['operand']] = sfc_postscan.plan(
@@ -521,6 +509,32 @@ class SequentialCharts:
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
         return callees
+
+    def _validate_action(self, body, scope, operand):
+        engine, memory = self.engine, self.engine.memory
+        previous = memory.structural, memory.validating
+        memory.structural = memory.validating = True
+        try:
+            try:
+                engine.structured.validate(body, scope)
+            except ModelError as error:
+                raise ModelError(f'SFC action {operand}: {error}') from error
+            for statement in walk(body.statements):
+                if statement.kind != 'call':
+                    continue
+                op = statement.op
+                try:
+                    if op.name in ('SBR', 'RET'):
+                        raise ModelError(f'{op.name} belongs in a called routine')
+                    if op.name == 'JSR':
+                        key, _, _ = engine.calls.call_spec(op, scope)
+                        yield key
+                    elif op.name != 'MID':
+                        engine._validate(op, scope, kind='ST')
+                except (ModelError, ValueError, TypeError, OverflowError) as error:
+                    raise ModelError(f'SFC action {operand}, ST line {statement.line + 1}: {error}') from error
+        finally:
+            memory.structural, memory.validating = previous
 
     def _validate_timing(self, expression, scope, label):
         if expression is None:
@@ -604,6 +618,8 @@ class SequentialCharts:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
         self._publish_position(routine, position, scope)
+        for body in routine.sfc_actions.values():
+            self.engine.structured.prescan(body, scope, 0)
         if self.automatic_reset:
             for node in routine.diagram['nodes'].values():
                 for action in node.get('actions', ()):
@@ -755,7 +771,7 @@ class SequentialCharts:
             previous_first_scan = memory.first_scan
             memory.first_scan = first
             try:
-                engine.structured.execute(body, scope, depth, context)
+                engine._execute_routine(body, scope, depth, context)
             finally:
                 memory.first_scan = previous_first_scan
 
@@ -976,14 +992,14 @@ def description():
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
-                          'non-stored and stored ST and Boolean actions', 'JSR from ST actions',
+                          'non-stored and stored ST and Boolean actions', 'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
                           'latched step high and low time alarms with tag or expression limits',
                           'programmatic last scans and step or action status during cleanup',
-                          'automatic postscan of non-retentive ST assignments and ladder OTE',
+                          'automatic postscan of non-retentive ST assignments, ladder OTE and ST timer/counter/one-shot enables',
                           'SFP pause and resume', 'SFR reset to an initial or named step',
                           'Stop for a whole chart or an independently ending simultaneous path'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

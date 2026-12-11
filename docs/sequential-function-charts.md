@@ -91,7 +91,7 @@ sequences, default and user-defined selection branches, simultaneous paths with
 matched convergences, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions or a single JSR to a
 ladder or ST routine. Steps can contain
-non-stored and stored Boolean actions and actions with ST statement bodies.
+non-stored and stored Boolean actions and actions with ST statement bodies and direct instruction calls.
 A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
@@ -164,6 +164,28 @@ after step exit. It converts the numeric result to a nonnegative DINT
 in milliseconds and writes it to `PRE`. An evaluation failure rolls back
 the entire scan.
 [Rockwell SFC timing expressions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=63)
+
+### Direct instructions in actions
+
+A non-Boolean action can call supported ST instructions through the same
+operand validation and execution as an ST routine. The action's qualifier
+controls when those instructions are reached. Startup prescans the action's
+ST body. `SBR` and `RET` belong inside routines called by the action.
+
+Open **Examples → SFC action instruction lab** and advance twice at 10 ms.
+Set PulseRequest before the second scan to see the counter increment and
+the one-shot pulse while the timer accumulates 10 ms. Set FinishRequest
+and advance again. The chart clears CyclePulse and the three instructions'
+EnableIn and EnableOut bits. Timer accumulator, counter total, and one-shot
+output retain their last values.
+
+Automatic Reset qualifies direct or called ST `TONR`, `TOFR`, `RTOR`,
+`CTUD`, `OSRI` and `OSFI` with fixed record addresses. On action
+shutdown it clears their enable bits. The simulator retains their represented
+state and history. Under Don't Scan, the action's last outputs remain
+visible after exit. [Rockwell action reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/sfc-instructions/action.html) ·
+[Rockwell TONR postscan](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/timer-and-counter-instructions/timer-on-delay-with-reset--tonr-.html) ·
+[Rockwell OSRI postscan](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/bit-instructions1/osri.html)
 
 ### Subroutine calls from actions
 
@@ -271,15 +293,15 @@ The chart reaches `Complete` and clears all three commands. `RetainedScans`
 stays at 1 and `ReturnedValue` keeps the last returned value.
 
 With `SFCLastScan="AutomaticReset"`, the emulator clears fixed destinations
-of `[:=]` assignments and `OTE` coils during postscan. It follows supported
+of `[:=]` assignments, `OTE` coils, and the listed timer, counter and one-shot enables during postscan. It follows supported
 `JSR` calls from the action without passing inputs or returns during cleanup.
 Ordinary `:=` assignments retain their values. Cleanup runs when an active
 action shuts down on step exit, on time-limit expiry, on a stored-action
 reset, or when `SFR` resets the chart. A pulse runs normally and receives
 its cleanup on the next chart invocation.
 
-This profile supports ST assignment bodies and simple ladder routines with
-contacts, coils, and routine calls. It reports an execution blocker for
+This profile supports ST assignment bodies, the six listed ST instructions,
+and simple ladder routines with contacts, coils, and routine calls. It reports an execution blocker for
 postscan instructions and called routine types outside that profile.
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
@@ -351,9 +373,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for timers, AOIs, FBD and nested charts, Programmatic Reset
-final actions during a whole-chart `SFR` reset, other instruction calls in action bodies,
-Terminal groups nested inside another lane, SFR targets within simultaneous paths, the native Reset status member,
+General postscan for ladder timers, AOIs, FBD and nested charts, Programmatic Reset
+final actions during a whole-chart `SFR` reset, terminal groups nested inside another lane, SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

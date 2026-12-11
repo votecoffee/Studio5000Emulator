@@ -1,8 +1,11 @@
 """Compile the postscan writes supported for automatic SFC action cleanup."""
 
+from . import st_counter, st_oneshot, st_timers
 from .model import ModelError, operand_problem, operations
 from .numeric_copy import static_reference
 from .structured import walk
+
+CLEAR_ENABLES = st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS
 
 
 def plan(engine, body, scope):
@@ -35,7 +38,15 @@ def plan(engine, body, scope):
                 if statement.kind == 'assign' and statement.reset:
                     reset(statement.target)
                 elif statement.kind == 'call':
-                    call(statement.op, ('SBR', 'RET', 'TND'))
+                    op = statement.op
+                    if op.name in CLEAR_ENABLES and op.name not in engine.project.aois:
+                        problem = operand_problem(op)
+                        if problem:
+                            raise ModelError(problem)
+                        for field in ('EnableIn', 'EnableOut'):
+                            reset(f'{op.args[0]}.{field}')
+                    else:
+                        call(op, ('SBR', 'RET', 'TND', 'EOT'))
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
@@ -45,7 +56,7 @@ def plan(engine, body, scope):
                             raise ModelError(problem)
                         reset(op.args[0])
                     else:
-                        call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'SBR', 'RET', 'TND'))
+                        call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'SBR', 'RET', 'TND', 'EOT'))
         else:
             raise ModelError(f'SFC Automatic Reset postscan for a {routine.kind} routine is unsupported')
 
