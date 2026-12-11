@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.160541` adds [Programmatic Reset cleanup on SFR](sequential-function-charts.md#programmatic-last-scan).
+Active and stored actions finish through the same ST action executor used on
+ordinary transitions. The last-scan lab resets directly to a Stop.
+
 [Wired FBD subroutine parameters](function-blocks.md#wired-subroutine-parameters)
 connect JSR, SBR, and RET to typed graph signals while reusing the JSR copy engine.
 

@@ -71,7 +71,7 @@ and `GSV` reading both states.
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,
 and shows the pending reset target while paused.
 **SFC last-scan lab** shows continuing scans and runs the step's cleanup logic
-before the chart stops.
+when `FinishRequest` fires a transition or `ResetToStop` requests an `SFR` reset.
 **SFC automatic reset lab** clears non-retentive ST commands and a ladder coil
 on action exit while retaining results from ladder move and math instructions.
 [**SFC mixed postscan lab**](docs/sequential-function-charts.md#automatic-reset)

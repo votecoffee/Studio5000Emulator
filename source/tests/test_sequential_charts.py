@@ -2112,6 +2112,73 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertFalse(memory.read('WorkAction.A'))
                 self.assertEqual(memory.read('LastScans'), 1)
 
+    def test_programmatic_sfr_finalizes_started_actions_and_cancels_pending_delay(self):
+        def add_stored_actions(controller, chart):
+            tags = controller.find('Tags')
+            template = tags.find("./Tag[@Name='WorkAction']")
+            step = chart.find('Step')
+            for identity, name, qualifier, code in (
+                ('11', 'Latched', 'S', 'IF NOT Latched.Q THEN ContinuingScans := ContinuingScans + 1; END_IF;'),
+                ('12', 'Pending', 'SD', 'LastScans := -100;'),
+                ('13', 'Falling', 'P0', 'IF Work.LS THEN LastScans := LastScans + 10; END_IF;'),
+            ):
+                tag = deepcopy(template)
+                tag.set('Name', name)
+                tags.append(tag)
+                action = ET.SubElement(step, 'Action', ID=identity, Operand=name, Qualifier=qualifier,
+                                       IsBoolean='false')
+                body = ET.SubElement(ET.SubElement(action, 'Body'), 'STContent')
+                ET.SubElement(body, 'Line', Number='0').text = code
+
+        engine = self.checked(add_stored_actions, sample=LAST_SCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertTrue(memory.read('Latched.Q'))
+        self.assertFalse(memory.read('Pending.A'))
+        memory.write('ResetToStop', True)
+        # The pending delay would mature in this scan if the chart scanned it normally.
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('ObservedFinalFlags'))
+        self.assertFalse(memory.read('CommandActive'))
+        self.assertFalse(memory.read('Work.LS'))
+        self.assertEqual(memory.read('LastScans'), 11)
+        self.assertEqual(memory.read('ContinuingScans'), 1)
+        for name, count in (('WorkAction', 1), ('Latched', 1), ('Pending', 0), ('Falling', 1)):
+            self.assertFalse(memory.read(name + '.A'))
+            self.assertFalse(memory.read(name + '.Q'))
+            self.assertEqual(memory.read(name + '.Count'), count)
+        engine.step(10)
+        self.assertEqual(memory.read('LastScans'), 11)
+        self.assertEqual(memory.read('ContinuingScans'), 1)
+
+    def test_programmatic_sfr_keeps_reset_and_pause_requested_by_final_action(self):
+        def controls(controller, chart):
+            body = chart.find('.//Action/Body/STContent')
+            ET.SubElement(body, 'Line', Number='9').text = (
+                'IF Work.LS THEN SFP(LastScanSequence,1); SFR(LastScanSequence,0); END_IF;'
+            )
+            driver = controller.find(".//Routine[@Name='DriveLastScan']/STContent/Line")
+            driver.text = ('IF ResetToStop THEN SFR(LastScanSequence,Complete); ResetToStop := FALSE; END_IF;')
+            step = controller.find(".//Structure[@DataType='SFC_STEP']")
+            ET.SubElement(step, 'DataValueMember', Name='Reset', DataType='BOOL', Value='0')
+
+        engine = self.checked(controls, sample=LAST_SCAN_SAMPLE)
+        memory = engine.memory
+        routine = engine.project.routines['mainprogram/lastscansequence']
+        engine.step(10)
+        memory.write('ResetToStop', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('Work.Reset'))
+        self.assertTrue(engine.sequential_charts.is_paused(routine))
+        engine.step(10)
+        self.assertFalse(memory.read('Complete.X'))
+        self.assertTrue(memory.read('Work.X'))
+        self.assertTrue(memory.read('Work.Reset'))
+        self.assertFalse(memory.read('WorkAction.A'))
+        self.assertEqual(memory.read('LastScans'), 1)
+
     def test_dont_scan_keeps_the_previous_nonstored_result(self):
         def dont_scan(controller, _):
             controller.set('SFCLastScan', 'DontScan')
@@ -2224,30 +2291,32 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual([memory.read('LeftPasses'), memory.read('RightPasses')], [1, 1])
 
-    def test_programmatic_final_action_fault_rolls_back_the_transition(self):
+    def test_programmatic_final_action_fault_rolls_back_chart_exit(self):
         def fault(_, chart):
             chart.find(".//Action/Body/STContent/Line[@Number='3']").text = 'LastScans := LastScans / Work.PRE;'
-        engine = self.checked(fault, sample=LAST_SCAN_SAMPLE)
-        memory = engine.memory
-        engine.step(10)
-        engine.step(10)
-        self.assertTrue(memory.read('Work.SA'))
-        memory.write('FinishRequest', True)
-        memory.write('Work.PRE', 0)
-        with self.assertRaisesRegex(ModelError, 'zero'):
-            engine.step(10)
-        self.assertEqual(engine.scan_count, 2)
-        self.assertTrue(memory.read('Work.X'))
-        self.assertTrue(memory.read('WorkAction.Q'))
-        self.assertFalse(memory.read('Work.LS'))
-        self.assertTrue(memory.read('Work.SA'))
-        self.assertFalse(memory.read('Complete.X'))
-        self.assertEqual(memory.read('LastScans'), 0)
-        memory.write('Work.PRE', 1)
-        engine.step(10)
-        self.assertTrue(memory.read('Complete.X'))
-        self.assertEqual(memory.read('LastScans'), 1)
-        self.assertFalse(memory.read('Work.SA'))
+        for request in ('FinishRequest', 'ResetToStop'):
+            with self.subTest(request=request):
+                engine = self.checked(fault, sample=LAST_SCAN_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                engine.step(10)
+                self.assertTrue(memory.read('Work.SA'))
+                memory.write(request, True)
+                memory.write('Work.PRE', 0)
+                with self.assertRaisesRegex(ModelError, 'zero'):
+                    engine.step(10)
+                self.assertEqual(engine.scan_count, 2)
+                self.assertTrue(memory.read('Work.X'))
+                self.assertTrue(memory.read('WorkAction.Q'))
+                self.assertFalse(memory.read('Work.LS'))
+                self.assertTrue(memory.read('Work.SA'))
+                self.assertFalse(memory.read('Complete.X'))
+                self.assertEqual(memory.read('LastScans'), 0)
+                memory.write('Work.PRE', 1)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('LastScans'), 1)
+                self.assertFalse(memory.read('Work.SA'))
 
     def test_sfr_restarts_after_stop_and_clears_retained_action_state(self):
         engine = self.checked(sample=RESET_SAMPLE)

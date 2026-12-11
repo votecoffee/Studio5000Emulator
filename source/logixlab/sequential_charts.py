@@ -768,16 +768,46 @@ class SequentialCharts:
         for operand in sorted(position.pulses):
             self._postscan_action(routine, operand, scope, depth=depth)
 
-    def _reset_chart(self, routine, position, scope, target, depth, *, reset_marker=None):
+    def _finalize_chart(self, routine, position, scope, depth, context):
+        graph = routine.diagram
+        outgoing = [(graph['nodes'][state.active], dict(state.deadlines)) for state in position.steps
+                    if state.started_ms is not None]
+        for step, _ in outgoing:
+            self._mark_step_last_scan(step, scope)
+            self.engine.memory.write(step['operand'] + '.FS', False, scope)
+
+        pulses = set()
+        for step, reached in outgoing:
+            for action in step['actions']:
+                falling = action.get('qualifier') in ('P0', 'P')
+                group = self.shared_actions.get(routine.key, {}).get(action['id'])
+                if (falling or self._ends_with_step(action, reached)) and (group is None or group.operand not in pulses):
+                    if group is not None:
+                        action = {**action, 'operand': group.operand}
+                    self._run_action(routine, action, scope, depth, context, pulses,
+                                     transient=True, pulse=falling, cleanup=not falling)
+        for identity, state in position.stored:
+            if state.active:
+                self._run_action(routine, graph['stored_actions'][identity], scope, depth, context, pulses,
+                                 transient=True, cleanup=True)
+
+    def _reset_chart(self, routine, position, scope, target, depth, *, context=None, reset_marker=None):
+        reset_to = None
         if self.automatic_reset:
             self._postscan_chart(routine, position, scope, depth)
+        elif self.programmatic_reset:
+            # Keep the old chart visible to final actions but consume the current reset request.
+            self.engine.set_instruction_record(self.positions, routine.key, replace(position, reset_to=None))
+            self._finalize_chart(routine, position, scope, depth, context)
+            position = self.positions[routine.key]
+            reset_to, reset_marker = position.reset_to, position.reset_marker
         if self.step_max_time:
             for state in position.steps:
                 node = routine.diagram['nodes'][state.active]
                 if node['kind'] == 'Step' and state.started_ms is not None:
                     self._record_step_max(node, scope)
         restarted = ChartPosition((StepState(target),), paused=position.paused, resuming=position.resuming,
-                                  reset_marker=reset_marker)
+                                  reset_to=reset_to, reset_marker=reset_marker)
         self.engine.set_instruction_record(self.positions, routine.key, restarted)
         self._publish_position(routine, restarted, scope, reset=True)
         return restarted
@@ -1053,14 +1083,19 @@ class SequentialCharts:
             self._count_activation(nodes[identity], scope)
         return tuple(StepState(identity, entered=True) for identity in identities)
 
-    def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
-               first):
+    def _mark_step_last_scan(self, step, scope):
         memory = self.engine.memory
         operand = step['operand']
         if self.step_scan_active:
             memory.write(operand + '.SA', False, scope)
         if self.step_last_scan:
             memory.write(operand + '.LS', True, scope)
+
+    def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
+               first):
+        memory = self.engine.memory
+        operand = step['operand']
+        self._mark_step_last_scan(step, scope)
         if self.step_max_time:
             self._record_step_max(step, scope)
         if 'Low' in self.alarm_limits:
@@ -1129,8 +1164,8 @@ class SequentialCharts:
         previous = self.positions[routine.key]
         if previous.reset_to is not None:
             previous = self._reset_chart(routine, previous, scope, previous.reset_to, depth,
-                                         reset_marker=previous.reset_marker)
-        if previous.paused:
+                                         context=context, reset_marker=previous.reset_marker)
+        if previous.paused or previous.reset_to is not None:
             return
         if previous.reset_marker is not None:
             self._write_reset_marker(routine, previous.reset_marker, False, scope)

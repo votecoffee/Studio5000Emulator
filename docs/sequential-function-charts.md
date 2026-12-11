@@ -335,6 +335,11 @@ reaches `Complete`. `ObservedFinalFlags` records the values seen by the
 action during that scan. `ObservedLastSA` reads false and
 `ContinuingScans` stays at 1.
 
+Reload the lab, step once, then set `ResetToStop` and step again. Its ST
+driver requests `SFR(LastScanSequence,Complete)`. The same cleanup logic
+clears `CommandActive` and increments `LastScans` before the chart resets
+to `Complete`.
+
 With a decorated BOOL `SA` member, a Step reports a continuing scan
 after its first scan and clears the flag on departure. With a decorated
 BOOL `LS` member, **Programmatic Reset** exposes the last-scan flag to
@@ -355,6 +360,14 @@ an active time-limited action reaching its deadline get one final invocation.
 The emulator evaluates cleanup as ordinary logic. A fault in that logic
 rolls back the scan and chart transition.
 [Rockwell programmatic reset](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=39)
+
+For a whole-chart `SFR` in Programmatic Reset mode, the emulator runs final
+actions for steps that have already scanned, fires their falling pulses,
+then finalizes active stored actions. It cancels pending delayed actions and
+clears action status before taking the new position. A pause remains in
+effect. A new reset requested by cleanup takes effect on the next chart
+invocation. The timing of these combined behaviors still needs native v35
+verification.
 
 ### Automatic reset
 
@@ -811,8 +824,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for other instructions, Programmatic Reset final actions
-during a whole-chart `SFR` reset, mixed terminal and converging
+General postscan for other instructions, mixed terminal and converging
 routes in one simultaneous lane, SFR targets within simultaneous paths,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains

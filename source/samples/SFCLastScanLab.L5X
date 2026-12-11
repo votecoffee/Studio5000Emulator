@@ -3,6 +3,7 @@
   <Controller Name="SFCLastScanLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="ProgrammaticReset">
     <Tags>
       <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ResetToStop" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="CommandActive" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ObservedFinalFlags" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="LastScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
@@ -29,8 +30,14 @@
       </Structure></Data></Tag>
     </Tags>
     <Programs>
-      <Program Name="MainProgram" MainRoutineName="LastScanSequence" Class="Standard" Disabled="false">
+      <Program Name="MainProgram" MainRoutineName="DriveLastScan" Class="Standard" Disabled="false">
         <Routines>
+          <Routine Name="DriveLastScan" Type="ST">
+            <STContent>
+              <Line Number="0">IF ResetToStop THEN SFR(LastScanSequence,Complete); END_IF;</Line>
+              <Line Number="1">JSR(LastScanSequence,0);</Line>
+            </STContent>
+          </Routine>
           <Routine Name="LastScanSequence" Type="SFC">
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
               <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true">
