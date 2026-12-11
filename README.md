@@ -55,7 +55,9 @@ updates a shared tag through `InOut`. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. Set `RepeatRequest`
 to jump back to the same split after convergence. Check **Enable simulation
 SFC forces** to hold one path at the split. **Nested SFC lab** shows an
-inner split and rejoin while the outer sibling lane continues. **Parallel choice
+inner split and rejoin while the outer sibling lane continues. **SFC chained
+groups lab** shows an inner convergence starting a second split in the same lane.
+**Parallel choice
 SFC lab** shows a lane retrying or stopping while its sibling runs.
 **Stored SFC action lab** shows
 actions continuing across steps until a reset and displays live action indicator tags.

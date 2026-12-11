@@ -33,8 +33,8 @@ at **Complete** after the next pass.
 Multiple transitions can enter the same simultaneous split. A top-level
 shared convergence can also jump directly to a split. Each entry starts
 fresh lane timers and applies the current path forces. Entries to a nested
-split must stay within the same parent lane. The emulator requires a step
-between a nested convergence and another split.
+split must stay within the same parent lane. A nested convergence can enter
+the next split directly when both groups belong to that lane.
 [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=20)
 
 ### Saved simultaneous path forces
@@ -96,6 +96,20 @@ The left lane splits into **InnerLeft** and **InnerRight** while
 `RightScans` keeps counting on the right lane. Set `CloseInner` and
 `CloseOuter`, then step four times to see the inner pair rejoin at
 **LeftReady** before the outer group reaches **Complete**.
+
+## SFC chained groups lab
+
+Open **Examples → SFC chained groups lab**. Set `StartRequest` and
+`SplitRequest`, then step twice to reach **InnerLeft** and **InnerRight**.
+Set `CloseInner` and step twice. The inner convergence starts **VerifyLeft**
+and **VerifyRight** directly, while **RightReady** keeps incrementing
+`RightScans`. Set `CloseVerify` and `CloseOuter` to let both groups finish.
+
+The emulator checks that each group has its own convergence and that the
+chain stays in one parent lane. Each new group uses normal path forces and
+waits for its own final steps before it can converge. A chain must reach a
+step or end at a terminal split. Native v35 import of this exact topology
+remains unverified.
 
 ## Parallel choice SFC lab
 

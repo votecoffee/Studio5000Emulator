@@ -13,6 +13,7 @@ from logixlab.runtime import Engine
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 NESTED_SAMPLE = SAMPLE.with_name('NestedSFCLab.L5X')
+CHAINED_GROUPS_SAMPLE = SAMPLE.with_name('SFCChainedGroupsLab.L5X')
 LANE_CHOICE_SAMPLE = SAMPLE.with_name('SFCLaneChoiceLab.L5X')
 PRIORITY_SAMPLE = SAMPLE.with_name('SFCPriorityLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
@@ -3194,6 +3195,48 @@ class SequentialChartTests(unittest.TestCase):
             transitions = [item['number'] for item in engine.trace if item.get('language') == 'SFC']
             if active == ('8', '68') and request is None:
                 self.assertEqual(transitions, ['7', '67'])
+
+    def test_nested_convergence_can_start_a_second_group_in_the_same_lane(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, chart):
+                    controller.set('SFCExecutionControl', mode)
+                    chart.find(".//Leg[@ID='63']").set('Force', 'false')
+
+                engine = self.checked(configure, sample=CHAINED_GROUPS_SAMPLE)
+                charts, memory = engine.sequential_charts, engine.memory
+                charts.forces_enabled = True
+                routine = engine.project.routines['mainprogram/chainedgroups']
+                for name in ('StartRequest', 'SplitRequest', 'CloseInner', 'CloseOuter'):
+                    memory.write(name, True)
+                for _ in range(4):
+                    engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('62', '3'))
+                self.assertEqual(charts.held_steps(routine), ('61',))
+                self.assertFalse(memory.read('InnerLeft.X'))
+                self.assertFalse(memory.read('InnerRight.X'))
+                self.assertFalse(memory.read('LeftReady.X'))
+                previous = memory.read('RightScans')
+                engine.step(10)
+                self.assertEqual(memory.read('RightScans'), previous + 1)
+                memory.write('CloseVerify', True)
+                charts.request_step_through(routine, '61')
+                for _ in range(4):
+                    engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(charts.held_steps(routine), ())
+
+    def test_nested_convergence_chain_rejects_cycle_and_external_entry(self):
+        for transition, destination, problem in (
+            ('68', '30', 'split chain must reach'),
+            ('9', '60', 'entries must stay in the same owning lane'),
+        ):
+            with self.subTest(transition=transition):
+                def configure(_, chart):
+                    chart.find(f"DirectedLink[@FromID='{transition}']").set('ToID', destination)
+
+                engine = self.engine(configure, sample=CHAINED_GROUPS_SAMPLE)
+                self.assertIn(problem, ' '.join(engine.blockers))
 
     def test_nested_join_rolls_back_when_an_outer_sibling_faults(self):
         def sibling_fault(_, chart):

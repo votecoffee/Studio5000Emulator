@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.164739` supports [consecutive nested SFC groups](sequential-function-charts.md#sfc-chained-groups-lab).
+An inner convergence can start a second simultaneous group in the same parent lane.
+
 Version `26.1211.164353` supports [SFC jumps back to a simultaneous split](sequential-function-charts.md#repeat-a-simultaneous-group).
 Each entry starts the destination lanes again and applies their current forces.
 

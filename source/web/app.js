@@ -765,6 +765,7 @@ $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');
 $('language-demo').onclick=()=>loadDemo('LanguageLab');
 $('parallel-sfc-demo').onclick=()=>loadDemo('ParallelSFCLab');
 $('nested-sfc-demo').onclick=()=>loadDemo('NestedSFCLab');
+$('sfc-chained-groups-demo').onclick=()=>loadDemo('SFCChainedGroupsLab');
 $('priority-sfc-demo').onclick=()=>loadDemo('SFCPriorityLab');
 $('sfc-forces').onchange = async event => {
   const enabled = event.target.checked;

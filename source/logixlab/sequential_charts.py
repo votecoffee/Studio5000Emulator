@@ -132,19 +132,21 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                     continue
                 for transition in reversed(choices[step]):
                     exit_transition = transition
-                    if transition in forks:
-                        inner = forks[transition]
+                    chain = set()
+                    while exit_transition in forks:
+                        inner = forks[exit_transition]
+                        if inner in chain:
+                            raise ModelError('Nested SFC split chain must reach a step or terminal split')
+                        chain.add(inner)
                         owner = (split_id, leg)
                         if nested.setdefault(inner, owner) != owner:
                             raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
-                        nested_entries.setdefault(inner, set()).add(transition)
+                        nested_entries.setdefault(inner, set()).add(exit_transition)
                         exit_transition = compile_group(inner)['transition']
-                        if exit_transition is None:
-                            # A terminal inner split ends this route in the owning lane.
-                            terminal_forks.add(step)
-                            continue
-                        if exit_transition in forks:
-                            raise ModelError('Nested SFC convergence must enter a step before another split')
+                    if exit_transition is None:
+                        # A terminal inner split ends this route in the owning lane.
+                        terminal_forks.add(step)
+                        continue
                     following = targets[exit_transition]
                     upstream.setdefault(following, set()).add(step)
                     pending.append((exit_transition, following))
@@ -1438,7 +1440,7 @@ def description():
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
-                          'direct transition jumps to a simultaneous split, including after a top-level convergence',
+                          'direct transition jumps to a simultaneous split, including between groups in the same lane',
                           'non-stored and stored ST and Boolean actions', 'shared non-stored Boolean actions',
                           'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',
