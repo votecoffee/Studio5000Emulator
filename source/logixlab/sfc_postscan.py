@@ -25,12 +25,13 @@ FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
+ARRAY_NO_POSTSCAN = frozenset(('COP', 'CPS', 'SIZE'))
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
     | bit_transfer.INSTRUCTIONS | scalar_math.BITWISE | LADDER_CONVERSIONS
-    | frozenset(INSTRUCTION_RELATIONS)
+    | frozenset(INSTRUCTION_RELATIONS) | ARRAY_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
-       'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN'}
+       'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}
 )
 
 
@@ -119,7 +120,7 @@ def plan(engine, body, scope):
                             raise ModelError(problem)
                         reset_enables(op.args[0])
                     else:
-                        call(op, ('SBR', 'RET', 'TND', 'EOT', 'SWPB'))
+                        call(op, ('SBR', 'RET', 'TND', 'EOT', 'SWPB', *ARRAY_NO_POSTSCAN))
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):

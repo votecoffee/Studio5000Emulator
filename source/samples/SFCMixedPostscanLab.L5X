@@ -240,6 +240,39 @@
       <Tag Name="RisePulse" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="FallStorage" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="FallPulse" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ArraySource" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="10"/>
+        <Element Index="[1]" Value="20"/>
+        <Element Index="[2]" Value="30"/>
+        <Element Index="[3]" Value="40"/>
+      </Array></Data></Tag>
+      <Tag Name="LadderArray" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+        <Element Index="[3]" Value="99"/>
+      </Array></Data></Tag>
+      <Tag Name="LadderSnapshot" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+        <Element Index="[3]" Value="0"/>
+      </Array></Data></Tag>
+      <Tag Name="TextArray" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+        <Element Index="[3]" Value="99"/>
+      </Array></Data></Tag>
+      <Tag Name="TextSnapshot" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+        <Element Index="[3]" Value="0"/>
+      </Array></Data></Tag>
+      <Tag Name="TransferLength" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="2"/></Data></Tag>
+      <Tag Name="LadderArraySize" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="TextArraySize" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -257,7 +290,7 @@
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
               <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true">
                 <Action ID="10" Operand="WorkAction" Qualifier="N" IsBoolean="false">
-                  <Body><STContent><Line Number="0">JSR(UpdateBlock,0); SWPB(DecimalInput,REVERSE,TextSwapped);</Line></STContent></Body>
+                  <Body><STContent><Line Number="0">JSR(UpdateBlock,0); SWPB(DecimalInput,REVERSE,TextSwapped); JSR(UpdateText,0);</Line></STContent></Body>
                 </Action>
               </Step>
               <Transition ID="1" X="120" Y="140"><Condition><STContent><Line Number="0">FinishRequest;</Line></STContent></Condition></Transition>
@@ -371,7 +404,14 @@
             <Rung Number="7" Type="N"><Text>XIC(ClockInput)ONS(OneShotStorage)OTE(OneShotCoil);</Text></Rung>
             <Rung Number="8" Type="N"><Text>XIC(ClockInput)OSR(RiseStorage,RisePulse);</Text></Rung>
             <Rung Number="9" Type="N"><Text>XIC(GateInput)OSF(FallStorage,FallPulse);</Text></Rung>
+            <Rung Number="10" Type="N"><Text>FLL(BitMask,LadderArray[0],3)COP(ArraySource[1],LadderArray[0],TransferLength);</Text></Rung>
+            <Rung Number="11" Type="N"><Text>CPS(LadderArray[0],LadderSnapshot[0],4)SIZE(LadderSnapshot,0,LadderArraySize);</Text></Rung>
           </RLLContent></Routine>
+          <Routine Name="UpdateText" Type="ST"><STContent>
+            <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>
+            <Line Number="1">CPS(TextArray[0],TextSnapshot[0],4);</Line>
+            <Line Number="2">SIZE(TextSnapshot,0,TextArraySize);</Line>
+          </STContent></Routine>
         </Routines>
       </Program>
     </Programs>

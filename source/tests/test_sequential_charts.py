@@ -1242,6 +1242,30 @@ class SequentialChartTests(unittest.TestCase):
         for name, value in expected.items():
             self.assertEqual(memory.read(name), value, name)
 
+    def test_automatic_reset_preserves_ladder_and_st_array_operations(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        expected = {
+            'LadderArray': [20, 30, 3, 99], 'LadderSnapshot': [20, 30, 3, 99],
+            'TextArray': [20, 30, 0, 99], 'TextSnapshot': [20, 30, 0, 99],
+            'LadderArraySize': 4, 'TextArraySize': 4,
+        }
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+
+        memory.write('ArraySource[1]', 777)
+        memory.write('BitMask', 12)
+        memory.write('TransferLength', -1)
+        memory.write('LadderArraySize', 14)
+        memory.write('TextArraySize', 24)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        for name, value in (expected | {'LadderArraySize': 14, 'TextArraySize': 24}).items():
+            self.assertEqual(memory.read(name), value, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

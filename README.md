@@ -81,6 +81,7 @@ including rate limiter, derivative, and moving average outputs. It also shows
 a flip-flop and accumulator retaining their state and a BCD conversion
 chain holding its results when the action ends. The ladder routine also
 shows one-shot state surviving the exit while its downstream coil clears.
+Ladder and ST array copies and size reads also keep their results on exit.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)

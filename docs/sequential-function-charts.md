@@ -493,10 +493,20 @@ and `BTD`. Their destinations hold on exit even if `BitMask` changes.
 `OSR` and `OSF` hold, while the separate `OTE` driven by `ONS` clears.
 To see the difference, step with `ClockInput` clear, set it true and step,
 then set `FinishRequest` and step again. `RisePulse` stays true and
-`OneShotCoil` clears. Unsupported instructions still produce a
-validation error.
+`OneShotCoil` clears.
 [Rockwell AND execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/move-logical-instructions/bitwise-and--and-.html) ·
 [Rockwell MVM execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/move-logical-instructions/masked-move--mvm-.html)
+
+The ladder and ST routines use `COP`, `CPS` and `SIZE` to prepare
+and measure snapshots. Ladder `FLL` fills the first three elements with
+`BitMask` before the copy. With the default inputs, `LadderSnapshot`
+is `[20, 30, 3, 99]` and `TextSnapshot` is `[20, 30, 0, 99]`.
+Both size tags read 4. On the same scan as `FinishRequest`, change
+`ArraySource[1]` or set `TransferLength` to -1. Both snapshots hold and
+the chart reaches Stop because postscan skips these instructions.
+Unsupported instructions still produce a validation error.
+[Rockwell COP and CPS execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/array-file-misc-instructions/copy-synchronous-copy-file--cps-.html) ·
+[Rockwell FLL execution](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-fill-fll.html)
 
 #### Add-On Instruction postscan
 
