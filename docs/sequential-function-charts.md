@@ -569,6 +569,15 @@ because the exiting action issues neither request.
 [Rockwell SFP execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html) ·
 [Rockwell SFR execution](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html)
 
+On the eighth FBD sheet, `D2SD` drives `DeviceBlock.Out` true on the
+first scan. Clear `RequestDeviceOn` and set `FinishRequest` on the same
+scan. The block clears `EnableIn` and `EnableOut` and holds its last output
+and feedback timer. Postscan skips both wires. `D3SD`, `SRTP` and `POSP`
+also clear only their enable bits in ST and FBD, retaining their last
+device or pulse outputs and internal timing state.
+[Rockwell D2SD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/d2sd.html) ·
+[Rockwell SRTP execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/process-control-instructions/srtp.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

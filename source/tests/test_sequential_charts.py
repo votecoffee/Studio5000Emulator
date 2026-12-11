@@ -1407,6 +1407,76 @@ class SequentialChartTests(unittest.TestCase):
         task = engine.scheduler_description()['tasks'][0]
         self.assertEqual(task['watchdog_override_us'], 250000)
 
+    def test_automatic_reset_holds_wired_device_output_and_feedback_history(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        record = memory.read('DeviceBlock').copy()
+        self.assertTrue(record['EnableOut'])
+        self.assertTrue(record['Out'])
+        self.assertTrue(memory.read('PublishedDeviceOut'))
+        key, parts, _ = memory.resolve('DeviceBlock')
+        history_key = ('ST-DISCRETE-DEVICE', key, tuple(parts))
+        before = engine.last_timer[history_key].copy()
+
+        memory.write('RequestDeviceOn', False)
+        memory.write('PublishedDeviceOut', False)
+        memory.write('FinishRequest', True)
+        engine.step(500)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('DeviceBlock'), {**record, 'EnableIn': False, 'EnableOut': False})
+        self.assertFalse(memory.read('PublishedDeviceOut'))
+        self.assertEqual(engine.last_timer[history_key], before)
+
+    def test_automatic_reset_holds_discrete_and_pulse_models_in_st_and_fbd(self):
+        cases = (
+            ('D2SD', 'DiscreteDeviceLab', 'ST-DISCRETE-DEVICE',
+             {'ProgProgReq': True, 'ProgCommand': True}, 'Out', {'ProgCommand': False}),
+            ('D3SD', 'ThreeStateDeviceLab', 'ST-DISCRETE-DEVICE',
+             {'ProgProgReq': True, 'Prog1Command': True}, 'Out1', {'Prog1Command': False}),
+            ('SRTP', 'SplitRangeLab', 'ST-SRTP',
+             {'In': 75.0, 'CycleTime': 1.0, 'MaxHeatTime': 1.0}, 'HeatOut', {'CycleTime': 0.0}),
+            ('POSP', 'PositionProportionalLab', 'ST-POSP',
+             {'SP': 50.0, 'CycleTime': 1.0, 'OpenRate': 100.0, 'MaxOnTime': 1.0}, 'OpenOut', {'OpenedFB': True}),
+        )
+        for instruction, fixture, history_kind, initial, output, changes in cases:
+            for language in ('ST', 'FBD'):
+                with self.subTest(instruction=instruction, language=language):
+                    def configure(controller, _):
+                        sample = ET.parse(SAMPLE.with_name(fixture + '.L5X'))
+                        tag = deepcopy(sample.find(".//Tag[@Name='GraphState']"))
+                        tag.set('Name', 'TestDevice')
+                        controller.find('Tags').append(tag)
+                        if language == 'ST':
+                            body = controller.find(".//Routine[@Name='UpdateText']/STContent")
+                            ET.SubElement(body, 'Line', Number='10').text = f'{instruction}(TestDevice);'
+                        else:
+                            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='8']")
+                            ET.SubElement(sheet, 'Block', ID='83', Type=instruction, Operand='TestDevice')
+
+                    engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                    memory = engine.memory
+                    for name, value in initial.items():
+                        memory.write(f'TestDevice.{name}', value)
+                    engine.step(10)
+                    engine.step(1000)
+                    self.assertTrue(memory.read('TestDevice.EnableOut'))
+                    self.assertTrue(memory.read(f'TestDevice.{output}'))
+                    key, parts, _ = memory.resolve('TestDevice')
+                    history_key = (history_kind, key, tuple(parts))
+                    history = engine.last_timer[history_key].copy()
+
+                    for name, value in changes.items():
+                        memory.write(f'TestDevice.{name}', value)
+                    record = memory.read('TestDevice').copy()
+                    memory.write('FinishRequest', True)
+                    engine.step(1000)
+
+                    self.assertTrue(memory.read('Complete.X'))
+                    self.assertEqual(memory.read('TestDevice'), {**record, 'EnableIn': False, 'EnableOut': False})
+                    self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

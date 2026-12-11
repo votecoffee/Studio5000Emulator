@@ -591,6 +591,48 @@
       <Tag Name="ControlDone" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="RequestDeviceOn" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
+      <Tag Name="PublishedDeviceOut" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="DeviceBlock" TagType="Base" DataType="DISCRETE_2STATE"><Data Format="Decorated"><Structure DataType="DISCRETE_2STATE">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="ProgCommand" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="State0Perm" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="State1Perm" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="FB0" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FB1" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="HandFB" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FaultAlarmLatch" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FaultAlmUnLatch" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OverrideOnInit" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OverrideOnFault" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OverrideState" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OutReverse" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FB0State0" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="FB0State1" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FB1State0" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FB1State1" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgOverrideReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgHandReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Oper0Req" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Oper1Req" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Device0State" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Device1State" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="CommandStatus" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FaultAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ModeAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ProgOper" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Override" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Hand" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+        <DataValueMember Name="FaultTime" DataType="REAL" Value="0.25"/>
+      </Structure></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -727,6 +769,14 @@
                 <Wire FromID="71" FromParam="Dest" ToID="72" ToParam="Source"/>
                 <Wire FromID="72" FromParam="Dest" ToID="73"/>
                 <Wire FromID="74" ToID="75" ToParam="Source"/>
+              </Sheet>
+              <Sheet Number="8">
+                <Description>Command a two-state device and publish its last output.</Description>
+                <IRef ID="80" X="25" Y="65" Operand="RequestDeviceOn"/>
+                <Block ID="81" X="205" Y="30" Type="D2SD" Operand="DeviceBlock" VisiblePins="EnableIn ProgCommand ProgProgReq EnableOut Out Device1State FaultAlarm"/>
+                <ORef ID="82" X="435" Y="65" Operand="PublishedDeviceOut"/>
+                <Wire FromID="80" ToID="81" ToParam="ProgCommand"/>
+                <Wire FromID="81" FromParam="Out" ToID="82"/>
               </Sheet>
             </FBDContent>
           </Routine>
