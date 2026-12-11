@@ -23,6 +23,11 @@ class PostscanRoutine:
     logic: tuple
 
 
+@dataclass(frozen=True)
+class PostscanChart:
+    key: str
+
+
 def plan(engine, body, scope):
     programs = {}
     visiting = set()
@@ -63,13 +68,19 @@ def plan(engine, body, scope):
                 if stack:
                     raise ModelError('JSR within an AOI is unsupported')
                 key, _, _ = engine.calls.call_spec(op, scope)
+                callee = engine.project.routines[key]
+                if callee.kind == 'SFC':
+                    if engine.project.sfc_settings['restart'] != 'InitialStep':
+                        raise ModelError('SFC Automatic Reset of a called chart requires Restart at Initial Step')
+                    steps.append(PostscanChart(key))
+                    return
                 if key in visiting:
                     raise ModelError(f'Recursive JSR in SFC Automatic Reset at {key}')
                 if len(visiting) >= 32:
                     raise ModelError('SFC Automatic Reset JSR nesting limit exceeded')
                 if key not in programs:
                     visiting.add(key)
-                    programs[key] = PostscanRoutine(collect(engine.project.routines[key], scope))
+                    programs[key] = PostscanRoutine(collect(callee, scope))
                     visiting.remove(key)
                 steps.append(programs[key])
             elif op.name not in allowed:
@@ -128,6 +139,10 @@ def execute(engine, steps, scope, *, initializing=False, depth=0):
         engine.sequential_charts._charge()
         if isinstance(step, PostscanRoutine):
             execute(engine, step.logic, scope, initializing=initializing, depth=depth+1)
+        elif isinstance(step, PostscanChart):
+            if not initializing:
+                callee = engine.project.routines[step.key]
+                engine.sequential_charts.postscan_nested_chart(callee, scope, depth+1)
         elif isinstance(step, PostscanAOI):
             if initializing:
                 continue

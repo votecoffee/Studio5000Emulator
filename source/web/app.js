@@ -691,6 +691,7 @@ $('sfc-automatic-reset-demo').onclick=()=>loadDemo('SFCAutomaticResetLab');
 $('sfc-action-instructions-demo').onclick=()=>loadDemo('SFCActionInstructionsLab');
 $('sfc-mixed-postscan-demo').onclick=()=>loadDemo('SFCMixedPostscanLab');
 $('sfc-aoi-postscan-demo').onclick=()=>loadDemo('SFCAOIPostscanLab');
+$('sfc-nested-reset-demo').onclick=()=>loadDemo('SFCNestedResetLab');
 $('sfc-until-false-demo').onclick=()=>loadDemo('SFCUntilFalseLab');
 $('sfc-step-alarms-demo').onclick=()=>loadDemo('SFCStepAlarmLab');
 $('sfc-parallel-stops-demo').onclick=()=>loadDemo('SFCParallelStopsLab');

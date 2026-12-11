@@ -651,17 +651,17 @@ class SequentialCharts:
                 for action in node.get('actions', ()):
                     self._postscan_action(routine, action['operand'], scope, initializing=True)
 
-    def _postscan_action(self, routine, operand, scope, *, initializing=False):
+    def _postscan_action(self, routine, operand, scope, *, initializing=False, depth=0):
         steps = self.postscan_outputs.get((routine.key, operand), ())
-        sfc_postscan.execute(self.engine, steps, scope, initializing=initializing)
+        sfc_postscan.execute(self.engine, steps, scope, initializing=initializing, depth=depth)
 
-    def _postscan_step(self, routine, step, state, scope):
+    def _postscan_step(self, routine, step, state, scope, depth):
         if state.started_ms is None:
             return
         reached = dict(state.deadlines)
         for action in step.get('actions', ()):
             if self._ends_with_step(action, reached):
-                self._postscan_action(routine, action['operand'], scope)
+                self._postscan_action(routine, action['operand'], scope, depth=depth)
 
     @staticmethod
     def _ends_with_step(action, reached):
@@ -669,15 +669,30 @@ class SequentialCharts:
         return (qualifier is None or (qualifier == 'D' and action['id'] in reached)
                 or (qualifier == 'L' and action['id'] not in reached))
 
-    def _postscan_chart(self, routine, position, scope):
+    def _postscan_chart(self, routine, position, scope, depth):
         graph = routine.diagram
         for step in position.steps:
-            self._postscan_step(routine, graph['nodes'][step.active], step, scope)
+            self._postscan_step(routine, graph['nodes'][step.active], step, scope, depth)
         for identity, state in position.stored:
             if state.active:
-                self._postscan_action(routine, graph['stored_actions'][identity]['operand'], scope)
+                self._postscan_action(routine, graph['stored_actions'][identity]['operand'], scope, depth=depth)
         for operand in sorted(position.pulses):
-            self._postscan_action(routine, operand, scope)
+            self._postscan_action(routine, operand, scope, depth=depth)
+
+    def _reset_chart(self, routine, position, scope, target, depth):
+        if self.automatic_reset:
+            self._postscan_chart(routine, position, scope, depth)
+        restarted = ChartPosition((StepState(target),), paused=position.paused)
+        self.engine.set_instruction_record(self.positions, routine.key, restarted)
+        self._publish_position(routine, restarted, scope, reset=True)
+        return restarted
+
+    def postscan_nested_chart(self, routine, scope, depth):
+        if depth > 32:
+            raise ModelError('SFC Automatic Reset nesting limit exceeded')
+        position = self.positions.get(routine.key)
+        if position is not None:
+            self._reset_chart(routine, position, scope, routine.diagram['initial'], depth)
 
     def _publish_position(self, routine, position, scope, *, reset=False):
         active = {step.active for step in position.steps}
@@ -814,7 +829,7 @@ class SequentialCharts:
                     self._run_action(routine, target_action, scope, depth, context, pulses, transient=True)
                 elif target_action['operand'] not in pulses:
                     if self.automatic_reset and prior is not None and prior.active:
-                        self._postscan_action(routine, target_action['operand'], scope)
+                        self._postscan_action(routine, target_action['operand'], scope, depth=depth)
                     self._action_status(target_action['operand'], scope, False)
             elif qualifier in STORED_QUALIFIERS:
                 identity = action['id']
@@ -852,7 +867,7 @@ class SequentialCharts:
             self._run_action(routine, action, scope, depth, context, pulses, first=first if limited else not crossed)
         else:
             if self.automatic_reset and expired:
-                self._postscan_action(routine, operand, scope)
+                self._postscan_action(routine, operand, scope, depth=depth)
             self._action_status(operand, scope, False)
 
     def _scan_stored_action(self, routine, action, scope, depth, context, stored, pulses, *, first=False):
@@ -868,7 +883,7 @@ class SequentialCharts:
                     self._run_action(routine, action, scope, depth, context, pulses, transient=True)
                 else:
                     if self.automatic_reset and not first:
-                        self._postscan_action(routine, operand, scope)
+                        self._postscan_action(routine, operand, scope, depth=depth)
                     self._action_status(operand, scope, False)
                 return
             if not state.active:
@@ -912,7 +927,7 @@ class SequentialCharts:
             elif not self.programmatic_reset:
                 if qualifier is None or qualifier in STEP_TIMED_QUALIFIERS:
                     if self.automatic_reset and not first and self._ends_with_step(action, reached):
-                        self._postscan_action(routine, action['operand'], scope)
+                        self._postscan_action(routine, action['operand'], scope, depth=depth)
                     self._action_status(action['operand'], scope, False)
                 elif qualifier in ('P0', 'P'):
                     self._run_action(routine, action, scope, depth, context, pulses, transient=True)
@@ -948,18 +963,14 @@ class SequentialCharts:
             self.prescan(routine, scope)
         previous = self.positions[routine.key]
         if previous.reset_to is not None:
-            if self.automatic_reset:
-                self._postscan_chart(routine, previous, scope)
-            previous = ChartPosition((StepState(previous.reset_to),), paused=previous.paused)
-            self.engine.set_instruction_record(self.positions, routine.key, previous)
-            self._publish_position(routine, previous, scope, reset=True)
+            previous = self._reset_chart(routine, previous, scope, previous.reset_to, depth)
         if previous.paused:
             return
         graph = routine.diagram
         nodes = graph['nodes']
         for operand in sorted(previous.pulses):
             if self.automatic_reset:
-                self._postscan_action(routine, operand, scope)
+                self._postscan_action(routine, operand, scope, depth=depth)
             self._action_status(operand, scope, False)
         pulses = set()
         stored = dict(previous.stored)
@@ -1050,6 +1061,7 @@ def description():
                           'latched step high and low time alarms with tag or expression limits',
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
+                          'automatic reset of called charts with Restart at Initial Step',
                           'SFP pause and resume', 'SFR reset to an initial or named step',
                           'Stop for a whole chart or an independently ending simultaneous path'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

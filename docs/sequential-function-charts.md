@@ -352,6 +352,25 @@ call-site value copies and FBD wires. Postscan faults roll back the scan.
 Native enable and parameter parity remain open.
 [Rockwell AOI scan modes](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=46)
 
+#### Automatic reset of a called chart
+
+Choose **SFC nested reset lab**. Set `StartRequest` and step twice.
+`ParentWork.X` and `ChildCommand` turn on, and the child returns 3 to
+`PublishedTotal`. Set `FinishChild` and step once to reach `ChildDone`.
+Set `LeaveParent` and clear `StartRequest`, then step again. The parent
+returns to `ParentIdle`, the child returns to `ChildWork`, and
+`ChildDone.X` clears. To run another batch, clear `FinishChild` and
+`LeaveParent`, set `StartRequest`, and step twice.
+
+This profile requires **Restart at Initial Step**. When the calling action
+shuts down, the child postscans its active, stored and pending-pulse actions
+as applicable. The reset clears its timing and Stop flags and puts the
+initial step in position for the next normal call. The child's retentive data
+and the last values passed across the call boundary are kept during cleanup.
+The same reset path serves direct action calls and calls through qualified
+ladder, ST or FBD subroutines.
+[Rockwell nested SFC restart behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=47)
+
 ### Execute until a false transition
 
 Choose **SFC until-false lab** and set `StartRequest`. One scan crosses
@@ -420,7 +439,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for other instructions and nested charts, Programmatic Reset
+General postscan for other instructions, called-chart Automatic Reset with
+MostRecent restart, Programmatic Reset
 final actions during a whole-chart `SFR` reset, terminal groups nested inside another lane, SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains

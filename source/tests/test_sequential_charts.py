@@ -23,6 +23,7 @@ RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
 AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
 MIXED_POSTSCAN_SAMPLE = SAMPLE.with_name('SFCMixedPostscanLab.L5X')
+NESTED_RESET_SAMPLE = SAMPLE.with_name('SFCNestedResetLab.L5X')
 UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
 ALARM_SAMPLE = SAMPLE.with_name('SFCStepAlarmLab.L5X')
 PARALLEL_STOPS_SAMPLE = SAMPLE.with_name('SFCParallelStopsLab.L5X')
@@ -382,6 +383,83 @@ class SequentialChartTests(unittest.TestCase):
         blockers = self.engine(unqualified, sample=MIXED_POSTSCAN_SAMPLE).blockers
         self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD ADD is unsupported',
                       ' '.join(blockers))
+
+    def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):
+        for child_stopped in (False, True):
+            with self.subTest(child_stopped=child_stopped):
+                engine = self.checked(sample=NESTED_RESET_SAMPLE)
+                memory = engine.memory
+                memory.write('StartRequest', True)
+                engine.step(10)
+                engine.step(10)
+                self.assertTrue(memory.read('ChildCommand'))
+                self.assertEqual(memory.read('PublishedTotal'), 3)
+                if child_stopped:
+                    memory.write('FinishChild', True)
+                    engine.step(10)
+                    self.assertTrue(memory.read('ChildDone.X'))
+
+                memory.write('StartRequest', False)
+                memory.write('LeaveParent', True)
+                memory.write('NextAmount', 9)
+                memory.write('PublishedTotal', 50)
+                engine.step(10)
+                self.assertTrue(memory.read('ParentIdle.X'))
+                self.assertTrue(memory.read('ChildWork.X'))
+                self.assertFalse(memory.read('ChildDone.X'))
+                self.assertFalse(memory.read('ChildCommand'))
+                self.assertFalse(memory.read('CountBatch.Q'))
+                self.assertEqual(memory.read('ChildWork.T'), 0)
+                self.assertEqual(memory.read('ChildAmount'), 3)
+                self.assertEqual(memory.read('RetainedTotal'), 3)
+                self.assertEqual(memory.read('PublishedTotal'), 50)
+                self.assertFalse(any(event.get('detail') == 'SBR/RET' for event in engine.trace))
+
+                memory.write('FinishChild', False)
+                memory.write('LeaveParent', False)
+                memory.write('StartRequest', True)
+                engine.step(10)
+                engine.step(10)
+                self.assertTrue(memory.read('ChildCommand'))
+                self.assertEqual(memory.read('PublishedTotal'), 12)
+
+    def test_nested_automatic_reset_cleans_up_a_stored_action(self):
+        def configure(controller, _):
+            controller.find(".//Routine[@Name='BatchChart']//Action").set('Qualifier', 'S')
+
+        engine = self.checked(configure, sample=NESTED_RESET_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        engine.step(10)
+        memory.write('FinishChild', True)
+        engine.step(10)
+        self.assertTrue(memory.read('ChildDone.X'))
+        self.assertTrue(memory.read('ChildCommand'))
+        memory.write('LeaveParent', True)
+        engine.step(10)
+        self.assertFalse(memory.read('ChildDone.X'))
+        self.assertFalse(memory.read('ChildCommand'))
+        self.assertFalse(memory.read('CountBatch.A'))
+        self.assertEqual(engine.sequential_charts.positions['MainProgram/BatchChart'].stored, ())
+
+    def test_nested_reset_with_most_recent_reports_the_unqualified_restart_mode(self):
+        def configure(controller, _):
+            controller.set('SFCRestartPosition', 'MostRecent')
+        engine = self.engine(configure, sample=NESTED_RESET_SAMPLE)
+        self.assertIn('called chart requires Restart at Initial Step', ' '.join(engine.blockers))
+
+    def test_recursive_called_charts_are_blocked(self):
+        def cycle(controller, _):
+            program = controller.find('.//Program')
+            program.set('MainRoutineName', 'Driver')
+            routines = program.find('Routines')
+            driver = ET.SubElement(routines, 'Routine', Name='Driver', Type='ST')
+            ET.SubElement(ET.SubElement(driver, 'STContent'), 'Line', Number='0').text = 'JSR(ParentChart,0);'
+            action = routines.find("Routine[@Name='BatchChart']//Action/Body/STContent")
+            ET.SubElement(action, 'Line', Number='2').text = 'JSR(ParentChart,0);'
+        blockers = self.engine(cycle, sample=NESTED_RESET_SAMPLE).blockers
+        self.assertTrue(any('Recursive JSR/FOR cycle' in issue for issue in blockers), blockers)
 
     def test_automatic_reset_clears_time_limited_actions_at_expiry(self):
         for qualifier in ('L', 'SL'):
