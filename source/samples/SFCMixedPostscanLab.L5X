@@ -94,6 +94,22 @@
         <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Status" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="PublishedRamp" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="SignalRamp" TagType="Base" DataType="RATE_LIMITER"><Data Format="Decorated"><Structure DataType="RATE_LIMITER">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="IncRate" DataType="REAL" Value="2.0"/>
+        <DataValueMember Name="DecRate" DataType="REAL" Value="2.0"/>
+        <DataValueMember Name="ByPass" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="TimingMode" DataType="DINT" Value="1"/>
+        <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.5"/>
+        <DataValueMember Name="RTSTime" DataType="DINT" Value="1"/>
+        <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -207,10 +223,14 @@
                 <IRef ID="30" X="25" Y="95" Operand="RawSignal"/>
                 <Block ID="31" X="205" Y="30" Type="SCL" Operand="ScaleSignal" VisiblePins="EnableIn In InRawMax InRawMin InEUMax InEUMin EnableOut Out Status"/>
                 <Block ID="32" X="425" Y="60" Type="HLL" Operand="LimitSignal" VisiblePins="EnableIn In HighLimit LowLimit EnableOut Out HighAlarm Status"/>
-                <ORef ID="33" X="625" Y="95" Operand="PublishedSignal"/>
+                <ORef ID="33" X="625" Y="25" Operand="PublishedSignal"/>
+                <Block ID="35" X="625" Y="150" Type="RLIM" Operand="SignalRamp" VisiblePins="EnableIn In IncRate DecRate EnableOut Out DeltaT Status"/>
+                <ORef ID="36" X="825" Y="200" Operand="PublishedRamp"/>
                 <Wire FromID="30" ToID="31" ToParam="In"/>
                 <Wire FromID="31" FromParam="Out" ToID="32" ToParam="In"/>
                 <Wire FromID="32" FromParam="Out" ToID="33"/>
+                <Wire FromID="32" FromParam="Out" ToID="35" ToParam="In"/>
+                <Wire FromID="35" FromParam="Out" ToID="36"/>
               </Sheet>
             </FBDContent>
           </Routine>

@@ -435,9 +435,18 @@ On the fourth FBD sheet, `SCL` scales 80 to 8.0 and `HLL` limits it to
 The same cleanup applies to `SNEG`, `SSUM` and `PMUL`, including calls
 in Structured Text. The pulse multiplier keeps its previous sample and
 fractional pulse remainder. Wires keep their last written values during
-cleanup. Unsupported block types still produce a validation error.
+cleanup.
 [Rockwell SCL execution](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/scl.html) ·
 [Rockwell HLL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/select-limit-instructions/hll.html) ·
+
+The same sheet passes the limited signal through `RLIM`. Step once at the
+default input, then set `RawSignal` to 20 and step again. The rate limiter
+moves from 6.0 to 5.0. Set `FinishRequest` and step to clear its enable
+bits while holding the last output and timing sample. `SCRV` also keeps
+its last output, rate and ramp state. Both instructions use the same cleanup
+in ST and FBD. Unsupported block types still produce a validation error.
+[Rockwell RLIM execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/rlim.html) ·
+[Rockwell SCRV execution](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/drives-instructions/s-curve--scrv-.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan

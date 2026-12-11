@@ -903,18 +903,79 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(memory.read('PulseState'), {**previous, 'EnableIn': False, 'EnableOut': False})
                 self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_retains_fbd_rate_limiter_output_and_history(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedRamp'), 6.0)
+        memory.write('RawSignal', 20.0)
+        engine.step(10)
+        ramp = memory.read('SignalRamp').copy()
+        self.assertTrue(ramp['EnableOut'])
+        self.assertEqual(ramp['Out'], 5.0)
+        self.assertEqual(ramp['DeltaT'], 0.5)
+        key, parts, _ = memory.resolve('SignalRamp')
+        history_key = ('ST-RATE-LIMITER', key, tuple(parts))
+        history = engine.last_timer[history_key].copy()
+
+        memory.write('RawSignal', 100.0)
+        memory.write('PublishedRamp', 99.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('SignalRamp'), {**ramp, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedRamp'), 99.0)
+        self.assertEqual(engine.last_timer[history_key], history)
+
+    def test_automatic_reset_retains_s_curve_history_in_st_and_fbd(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                def configure(controller, _):
+                    curve_lab = ET.parse(SAMPLE.with_name('SCurveLab.L5X'))
+                    controller.find('Tags').append(deepcopy(curve_lab.find(".//Tag[@Name='RampState']")))
+                    if language == 'ST':
+                        body = controller.find('.//Action/Body/STContent')
+                        ET.SubElement(body, 'Line', Number='1').text = 'SCRV(RampState);'
+                    else:
+                        sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='4']")
+                        ET.SubElement(sheet, 'Block', ID='37', Type='SCRV', Operand='RampState')
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                for member, value in (('OversampleDT', 0.5), ('AccelRate', 2.0),
+                                      ('DecelRate', 2.0), ('JerkRate', 2.0), ('In', 10.0)):
+                    memory.write('RampState.' + member, value)
+                engine.step(10)
+                self.assertTrue(memory.read('RampState.EnableOut'))
+                self.assertEqual(memory.read('RampState.Out'), 0.25)
+                self.assertEqual(memory.read('RampState.Rate'), 1.0)
+                self.assertTrue(memory.read('RampState.S_Mode'))
+                key, parts, _ = memory.resolve('RampState')
+                history_key = ('ST-S-CURVE', key, tuple(parts))
+                history = engine.last_timer[history_key].copy()
+
+                memory.write('RampState.Initialize', True)
+                memory.write('FinishRequest', True)
+                before = memory.read('RampState').copy()
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('RampState'), {**before, 'EnableIn': False, 'EnableOut': False})
+                self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='16', Type='RLIM', Operand='Ramp')
-            trend_lab = ET.parse(SAMPLE.with_name('FBDTrendLab.L5X'))
-            controller.find('Tags').append(deepcopy(trend_lab.find(".//Tag[@Name='Ramp']")))
+            ET.SubElement(sheet, 'Block', ID='16', Type='DERV', Operand='Slope')
+            process_lab = ET.parse(SAMPLE.with_name('FBDProcessLab.L5X'))
+            controller.find('Tags').append(deepcopy(process_lab.find(".//Tag[@Name='Slope']")))
 
         self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
         blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
                                sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD RLIM is unsupported',
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD DERV is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):

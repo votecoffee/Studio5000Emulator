@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from . import (
     fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_math, function_blocks,
-    st_bit_moves, st_counter, st_oneshot, st_scale, st_select, st_signal, st_timers,
+    st_bit_moves, st_counter, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
 )
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_copy import static_reference
@@ -13,7 +13,7 @@ from .structured import walk
 
 CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS
                  | st_bit_moves.INSTRUCTIONS | st_select.INSTRUCTIONS
-                 | st_scale.INSTRUCTIONS | st_signal.INSTRUCTIONS)
+                 | st_scale.INSTRUCTIONS | st_signal.INSTRUCTIONS | st_rate.INSTRUCTIONS)
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 # The v35 SEL table specifies no postscan action, unlike MUX.
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS
