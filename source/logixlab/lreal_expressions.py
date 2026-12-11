@@ -1,11 +1,11 @@
 """Scoped binary64 and selected binary32 expressions for ladder and ST."""
 import math
 from .arithmetic import binary
-import operator
 
 from .expressions import FUNCTIONS
 from .integer_math import CONTROLLERS, WIDE_TYPES
 from .model import INT_BITS, ModelError, coerce
+from .relations import EXPRESSION_RELATIONS as RELATIONS
 from . import comparisons, string_operations
 
 NUMERIC = frozenset((*INT_BITS, 'REAL', 'LREAL'))
@@ -13,8 +13,6 @@ MATH = frozenset(FUNCTIONS) - {'SQRT', 'TRUNC'}
 # Match narrow ladder math selection; SQR retains the exact integer-root path.
 IMPLICIT_REAL = frozenset(FUNCTIONS) - {'ABS', 'SQR', 'TRN', 'TRUNC'}
 ARITHMETIC = frozenset(('+', '-', '*', '/', 'MOD', '**'))
-RELATIONS = {'=': operator.eq, '<>': operator.ne, '<': operator.lt,
-             '<=': operator.le, '>': operator.gt, '>=': operator.ge}
 LOGICAL = frozenset(('&&', '||', '^^', 'AND', 'OR', 'XOR'))
 
 

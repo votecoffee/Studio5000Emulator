@@ -9,6 +9,7 @@ import operator
 
 from .arithmetic import binary, quotient as quotient
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
+from .relations import INSTRUCTION_RELATIONS as COMPARISONS, within_limits
 
 WIDE_TYPES = frozenset(('LINT', *UNSIGNED_BITS))
 CONTROLLERS = frozenset(f'1756-L8{number}E' for number in range(1, 6))
@@ -21,8 +22,6 @@ NARROW_RESULT_TYPES = frozenset(('SINT', 'INT'))
 OMITTED_SOURCE_INSTRUCTIONS = frozenset(('SUB', 'MUL', 'DIV', 'MOD'))
 OMITTED_SOURCE_OPERATORS = {'-': 'SUB', '*': 'MUL', '/': 'DIV', 'MOD': 'MOD', '**': 'XPY',
                             'AND': 'AND', 'OR': 'OR', 'XOR': 'XOR'}
-COMPARISONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
-               'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
 INSTRUCTIONS = frozenset((*COMPARISONS, 'LIM', 'MOV', 'CLR', 'ADD', 'SUB', 'MUL',
                           'DIV', 'MOD', 'NEG', 'ABS', 'AND', 'OR', 'XOR', 'NOT'))
 
@@ -396,8 +395,7 @@ def execute(engine, op, scope, dtype, *, radix=False):
     if name in COMPARISONS:
         return COMPARISONS[name](*values)
     if name == 'LIM':
-        low, value, high = values
-        return low <= value <= high if low <= high else value >= low or value <= high
+        return within_limits(*values)
     a = values[0] if values else 0
     if name == 'CLR':
         result = 0

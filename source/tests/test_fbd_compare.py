@@ -75,6 +75,43 @@ class FBDCompareTests(unittest.TestCase):
         for a,expected in ((4,False),(5,True),(6,False)):
             self.settings(e,A=a);self.assertIs(self.step(e)[6],expected)
 
+    def test_ladder_cmp_and_st_match_shared_fbd_comparisons(self):
+        def add_routines(root):
+            tags = root.find('./Controller/Tags')
+            for name in ('LadderCompare', 'LadderRange', 'ExpressionCompare', 'TextCompare'):
+                tag = copy.deepcopy(tags.find('Tag[@Name="GreaterEqual"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            ladder = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = (
+                'GEQ(A,B)OTE(LadderCompare);',
+                'LIM(LowLimit,A,HighLimit)OTE(LadderRange);',
+                'CMP(A>=B)OTE(ExpressionCompare);',
+                'JSR(CompareText,0);',
+            )
+            for number, text in enumerate(rungs, start=len(ladder)):
+                rung = E.SubElement(ladder, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='CompareText'), ['TextCompare := A >= B;'])
+
+        engine = self.checked(add_routines)
+        for low, high, value, comparison, limit in (
+            (0, 10, 0, False, True),
+            (0, 10, 5, True, True),
+            (10, 0, 5, True, False),
+            (10, 0, 10, True, True),
+            (5, 5, 5, True, True),
+            (5, 5, 6, True, False),
+        ):
+            with self.subTest(low=low, high=high, value=value):
+                self.settings(engine, A=value, B=5, LowLimit=low, HighLimit=high)
+                self.step(engine)
+                for name in ('GreaterEqual', 'LadderCompare', 'ExpressionCompare', 'TextCompare'):
+                    self.assertIs(engine.memory.read(name), comparison, name)
+                for name in ('InRange', 'LadderRange'):
+                    self.assertIs(engine.memory.read(name), limit, name)
+
     def test_comparison_uses_float32_values_without_tolerance(self):
         e=self.checked();self.settings(e,A=16777216,B=16777217)
         self.assertEqual(self.step(e)[:6],(True,False,False,True,False,True))

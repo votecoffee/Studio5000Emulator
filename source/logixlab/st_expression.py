@@ -1,7 +1,7 @@
 """Typed ST expression subset with ST's own operator precedence."""
 from .arithmetic import SYMBOLS, binary
 from .expressions import Expression
-from .conditions import RELATIONS
+from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
 from . import lreal_expressions, time_values, wide_st
 

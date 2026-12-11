@@ -7,9 +7,8 @@ from .bit_transfer import operand
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real
 from .numeric_storage import convert, lreal_math_source, real_math_source, typed_literal
+from .relations import INSTRUCTION_RELATIONS as RELATIONS, within_limits
 
-RELATIONS = {'EQU': operator.eq, 'NEQ': operator.ne, 'LES': operator.lt,
-             'LEQ': operator.le, 'GRT': operator.gt, 'GEQ': operator.ge}
 FLOAT_PREDICATES = {'ISNAN': math.isnan, 'ISINF': math.isinf}
 INSTRUCTIONS = frozenset((*RELATIONS, *FLOAT_PREDICATES, 'LIM', 'MEQ'))
 INTEGER_RANK = {dtype: rank for rank, dtype in enumerate(('SINT','USINT','INT','UINT','DINT','UDINT','LINT','ULINT'))}
@@ -276,10 +275,6 @@ def ordering_from_endpoints(compare, values, index, low, high):
     result = compare(*values)
     values[index] = high
     return result if result == compare(*values) else None
-
-
-def within_limits(low, value, high):
-    return low <= value <= high if low <= high else value >= low or value <= high
 
 
 def ranges_can_be_ordered(first, middle, last, first_gap, second_gap):

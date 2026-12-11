@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
+from .relations import INSTRUCTION_RELATIONS, within_limits
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
 from .identity import controller_status_word
 from .program_timing import ProgramTiming
@@ -1499,12 +1500,11 @@ class Engine:
                 w(0, p)
                 return pulse
             bit_logic.write_pulse(self.memory, a, p, pulse, scope)
-        elif n in ("EQU", "NEQ", "LES", "LEQ", "GRT", "GEQ"):
-            return p and {"EQU": operator.eq, "NEQ": operator.ne, "LES": operator.lt,
-                          "LEQ": operator.le, "GRT": operator.gt, "GEQ": operator.ge}[n](r(0), r(1))
+        elif n in INSTRUCTION_RELATIONS:
+            return p and INSTRUCTION_RELATIONS[n](r(0), r(1))
         elif n == "LIM":
             lo, test, hi = r(0), r(1), r(2)
-            return p and ((lo <= test <= hi) if lo <= hi else (test >= lo or test <= hi))
+            return p and within_limits(lo, test, hi)
         elif n == "MOV":
             if p: w(1, r(0))
         elif n == "CLR":

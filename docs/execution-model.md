@@ -12,6 +12,11 @@ Each caller resolves its own operands, selects precision, and applies its
 result conversion and status rules. Integer division truncates toward zero.
 The remainder has the dividend's sign.
 
+Ladder comparisons, FBD comparison blocks, and expressions share
+[the six relational operations](../source/logixlab/relations.py). Ladder and
+FBD also share the inclusive limit test, including reversed bounds. Each
+caller still checks operand types and handles unavailable values and enables.
+
 `CPT`, `CMP` and Structured Text share the bounded expression parser.
 The syntax and precedence profile belongs to the consuming language or
 instruction. SFC transitions and embedded actions use the Structured Text

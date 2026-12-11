@@ -4,6 +4,8 @@ from datetime import datetime
 from functools import lru_cache
 from math import gcd
 
+from .relations import EXPRESSION_RELATIONS as RELATIONS
+
 PREFIXES = {'T32': 'TIME32', 'T': 'TIME', 'LT': 'LTIME', 'DT': 'DT', 'LDT': 'LDT'}
 TYPES = frozenset(PREFIXES.values())
 DATE_TYPES = frozenset(('DT', 'LDT'))
@@ -284,7 +286,6 @@ def condition_profile(expression, memory, scope=''):
 
 def expression_profile(expression, memory, scope='', destination_type=None, *, consumer='CMP'):
     """Qualify temporal values, arithmetic and condition composition structurally."""
-    from .conditions import RELATIONS
     from .model import ModelError
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     if destination_type not in TYPES and not TYPES.intersection(declared.values()) and not expression.temporal_types:return None
@@ -457,7 +458,6 @@ def compare_omitted_ranges(left, right, relation, compare, error):
 def evaluate_expression(expression, memory, scope, profile, *, partial_bool_relations=False):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .comparisons import bool_condition_relation, exact_relation
-    from .conditions import RELATIONS
     from .model import ModelError, UnknownValueError, coerce
     tree = expression.tree
     dtype = profile['destination_type']

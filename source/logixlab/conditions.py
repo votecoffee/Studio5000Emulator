@@ -2,12 +2,11 @@
 import math
 from .arithmetic import SYMBOLS, binary
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
-import operator
 from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
 from .model import ModelError, UnknownValueError, coerce
 from . import comparisons, string_operations, time_values
+from .relations import EXPRESSION_RELATIONS as RELATIONS
 
-RELATIONS={'=':operator.eq,'<>':operator.ne,'<':operator.lt,'<=':operator.le,'>':operator.gt,'>=':operator.ge}
 LOGICAL={'&&','^^','||'}
 
 

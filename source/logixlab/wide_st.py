@@ -1,6 +1,6 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
 from .arithmetic import SYMBOLS, binary
-from .conditions import RELATIONS
+from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
                            bit_value, integer_expression_sources)

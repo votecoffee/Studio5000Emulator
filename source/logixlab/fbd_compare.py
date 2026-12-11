@@ -1,10 +1,9 @@
 """Finite REAL comparison/limit Block forms with BOOL results."""
-import operator
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .real_math import real
+from .relations import INSTRUCTION_RELATIONS as COMPARE, within_limits
 
-COMPARE={'EQU':operator.eq,'NEQ':operator.ne,'GRT':operator.gt,'GEQ':operator.ge,'LES':operator.lt,'LEQ':operator.le}
 TYPES={**dict.fromkeys(COMPARE,'FBD_COMPARE'),'LIM':'FBD_LIMIT'}
 SCHEMAS={
     'FBD_COMPARE':{'EnableIn':'BOOL','SourceA':'REAL','SourceB':'REAL','EnableOut':'BOOL','Dest':'BOOL'},
@@ -41,7 +40,7 @@ def execute(engine,op,scope):
         return real(value)
     if op.name=='LIM':
         low,test,high=read('LowLimit'),read('Test'),read('HighLimit')
-        result=low<=test<=high if low<=high else test>=low or test<=high
+        result=within_limits(low,test,high)
     else:result=COMPARE[op.name](read('SourceA'),read('SourceB'))
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 
