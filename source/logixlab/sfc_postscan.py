@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 
-from . import fbd_aois, fbd_math, function_blocks, st_counter, st_oneshot, st_timers
+from . import fbd_aois, fbd_bitwise, fbd_boolean, fbd_math, function_blocks, st_bit_moves, st_counter, st_oneshot, st_timers
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_copy import static_reference
 from .structured import walk
 
-CLEAR_ENABLES = st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS
+CLEAR_ENABLES = st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS | st_bit_moves.INSTRUCTIONS
+FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS
+FBD_NO_POSTSCAN = fbd_math.INSTRUCTIONS | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES)
 LADDER_TIMERS = ('TON', 'TOF')
 
 
@@ -118,10 +120,9 @@ def plan(engine, body, scope):
                     call(function_blocks.jump(node), ())
                 elif kind == fbd_aois.KIND:
                     addon(fbd_aois.operation(node), fbd=True)
-                elif kind == 'Block' and node['type'] in CLEAR_ENABLES:
+                elif kind == 'Block' and node['type'] in FBD_CLEAR_ENABLES:
                     reset_enables(node['operand'])
-                elif kind == 'Block' and node['type'] in fbd_math.INSTRUCTIONS:
-                    # The math Block tables specify no postscan action.
+                elif kind == 'Block' and node['type'] in FBD_NO_POSTSCAN:
                     continue
                 elif kind not in ('IRef', 'ORef', 'Function'):
                     name = node.get('type', kind)

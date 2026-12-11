@@ -67,7 +67,8 @@ traverses qualified ST, ladder and FBD subroutines on action exit, clearing
 non-retentive ladder timers and ST/FBD timer, counter and one-shot enable bits.
 Called ladder routines may include MOV, CLR, basic arithmetic, CPT and RES.
 Called FBD routines can use the existing REAL math blocks and retain their last
-values during postscan.
+values during postscan. Boolean gates and ST/FBD target bit moves clear their
+enable bits. Bitwise logic blocks retain their records.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

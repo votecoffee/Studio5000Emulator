@@ -14,6 +14,23 @@
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Dest" DataType="REAL" Value="0.0"/>
       </Structure></Data></Tag>
+      <Tag Name="GateInput" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="PublishedGate" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="Gate" TagType="Base" DataType="FBD_BOOLEAN_NOT"><Data Format="Decorated"><Structure DataType="FBD_BOOLEAN_NOT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="BitMask" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="3"/></Data></Tag>
+      <Tag Name="PublishedBits" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="SelectedBits" TagType="Base" DataType="FBD_LOGICAL"><Data Format="Decorated"><Structure DataType="FBD_LOGICAL">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="SourceA" DataType="DINT" Value="7"/>
+        <DataValueMember Name="SourceB" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -83,7 +100,7 @@
           <Routine Name="UpdateBlock" Type="FBD">
             <FBDContent SheetSize="A3" SheetOrientation="Landscape">
               <Sheet Number="1">
-                <Description>Publish the FBD timer and math results and run the ladder timer routine.</Description>
+                <Description>Publish timer, math and logic results and run the ladder timer routine.</Description>
                 <IRef ID="1" X="25" Y="30" Operand="TimerDemand"/>
                 <Block ID="2" X="205" Y="30" Type="TONR" Operand="BlockTimer" VisiblePins="EnableIn TimerEnable PRE EnableOut ACC"/>
                 <ORef ID="3" X="405" Y="30" Operand="PublishedElapsed"/>
@@ -95,6 +112,18 @@
                 <Wire FromID="5" ToID="6" ToParam="SourceB"/>
                 <Wire FromID="6" FromParam="Dest" ToID="7"/>
                 <Wire FromID="2" FromParam="ACC" ToID="3"/>
+              </Sheet>
+              <Sheet Number="2">
+                <IRef ID="8" X="25" Y="30" Operand="GateInput"/>
+                <Block ID="9" X="205" Y="30" Type="BNOT" Operand="Gate" VisiblePins="EnableIn In EnableOut Out"/>
+                <ORef ID="10" X="405" Y="30" Operand="PublishedGate"/>
+                <IRef ID="11" X="25" Y="125" Operand="BitMask"/>
+                <Block ID="12" X="205" Y="125" Type="AND" Operand="SelectedBits" VisiblePins="EnableIn SourceA SourceB EnableOut Dest"/>
+                <ORef ID="13" X="405" Y="125" Operand="PublishedBits"/>
+                <Wire FromID="8" ToID="9" ToParam="In"/>
+                <Wire FromID="9" FromParam="Out" ToID="10"/>
+                <Wire FromID="11" ToID="12" ToParam="SourceB"/>
+                <Wire FromID="12" FromParam="Dest" ToID="13"/>
               </Sheet>
             </FBDContent>
           </Routine>

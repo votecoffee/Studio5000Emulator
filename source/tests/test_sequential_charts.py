@@ -688,22 +688,77 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('BatchMath.Dest'), result)
         self.assertTrue(memory.read('BatchMath.EnableOut'))
 
+    def test_automatic_reset_preserves_fbd_logic_results_without_replaying_wires(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        gate = dict(EnableIn=True, EnableOut=True, In=False, Out=True)
+        self.assertEqual(memory.read('Gate'), gate)
+        self.assertTrue(memory.read('PublishedGate'))
+        selected = memory.read('SelectedBits').copy()
+        self.assertEqual(selected, dict(EnableIn=True, EnableOut=True, SourceA=7, SourceB=3, Dest=3))
+        self.assertEqual(memory.read('PublishedBits'), 3)
+
+        memory.write('GateInput', True)
+        memory.write('BitMask', 0)
+        memory.write('PublishedGate', False)
+        memory.write('PublishedBits', 99)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('Gate'), {**gate, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('SelectedBits'), selected)
+        self.assertFalse(memory.read('PublishedGate'))
+        self.assertEqual(memory.read('PublishedBits'), 99)
+
+    def test_automatic_reset_clears_target_bit_move_enables_in_st_and_fbd(self):
+        moves = {
+            'MVMT': ('TextMask', {'Source': 1, 'Mask': 3, 'Target': 6}),
+            'BTDT': ('TextField', {'Source': 1, 'SourceBit': 0, 'Length': 2, 'DestBit': 0, 'Target': 6}),
+        }
+        for language, instruction in product(('ST', 'FBD'), moves):
+            with self.subTest(language=language, instruction=instruction):
+                tag_name, inputs = moves[instruction]
+
+                def configure(controller, _):
+                    source = ET.parse(SAMPLE.with_name('TargetMoveLab.L5X'))
+                    tag = deepcopy(source.find(f".//Tag[@Name='{tag_name}']"))
+                    tag.set('Name', 'BitMove')
+                    controller.find('Tags').append(tag)
+                    if language == 'ST':
+                        body = controller.find('.//Action/Body/STContent')
+                        ET.SubElement(body, 'Line', Number='1').text = f'{instruction}(BitMove);'
+                    else:
+                        sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
+                        ET.SubElement(sheet, 'Block', ID='14', Type=instruction, Operand='BitMove')
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                memory.write('BitMove.EnableIn', True)
+                for member, value in inputs.items():
+                    memory.write('BitMove.' + member, value)
+                engine.step(10)
+                self.assertTrue(memory.read('BitMove.EnableOut'))
+                self.assertEqual(memory.read('BitMove.Dest'), 5)
+                memory.write('FinishRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertFalse(memory.read('BitMove.EnableIn'))
+                self.assertFalse(memory.read('BitMove.EnableOut'))
+                self.assertEqual(memory.read('BitMove.Dest'), 5)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
-            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet")
-            ET.SubElement(sheet, 'Block', ID='9', Type='BNOT', Operand='Invert')
-            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='Invert',
-                                DataType='FBD_BOOLEAN_NOT', TagType='Base')
-            data = ET.SubElement(tag, 'Data', Format='Decorated')
-            structure = ET.SubElement(data, 'Structure', DataType='FBD_BOOLEAN_NOT')
-            for member in ('EnableIn', 'EnableOut', 'In', 'Out'):
-                ET.SubElement(structure, 'DataValueMember', Name=member, DataType='BOOL', Value='0')
+            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
+            ET.SubElement(sheet, 'Block', ID='14', Type='SEL', Operand='Choice')
+            selector = ET.parse(SAMPLE.with_name('SelectorLab.L5X'))
+            controller.find('Tags').append(deepcopy(selector.find(".//Tag[@Name='Choice']")))
 
         self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
         blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
                                sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD BNOT is unsupported',
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD SEL is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):

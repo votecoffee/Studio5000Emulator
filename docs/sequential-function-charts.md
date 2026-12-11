@@ -397,9 +397,19 @@ Supported `FBD_MATH` and `FBD_MATH_ADVANCED` blocks retain their inputs,
 enable bits and destination during postscan. The lab's `DIV` publishes
 4 to `PublishedQuotient`. If you set `BlockDivisor` to 0 along with
 `FinishRequest`, the chart still stops and the division block retains
-its last result. Unsupported block types still produce a validation error.
+its last result.
 [Rockwell FBD DIV execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compute-math-instructions/divide--div-.html) ·
 [Rockwell FBD LOG execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/advanced-math-instructions/log.html)
+On the second FBD sheet, the lab's Boolean `BNOT` clears `EnableIn` and
+`EnableOut` and keeps its last input and output. The same rule applies to
+`BAND`, `BOR`, `BXOR` and the supported ST and FBD target bit moves
+`MVMT` and `BTDT`. FBD `AND`, `OR`, `XOR`, `NOT` and `MEQ` retain their full
+records. Changing `GateInput` or `BitMask` on the exit scan leaves the
+published values alone. Unsupported block types still produce a validation
+error.
+[Rockwell FBD BNOT execution](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/move-logical-instructions/boolean-not--bnot-.html) ·
+[Rockwell FBD AND execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/move-logical-instructions/bitwise-and--and-.html) ·
+[Rockwell target bit move execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/move-logical-instructions/bit-field-distribute-with-target--btdt-.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan
