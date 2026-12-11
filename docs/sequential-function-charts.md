@@ -94,7 +94,8 @@ ladder or ST routine. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies and direct instruction calls.
 A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
-A ladder JSR can call the chart without parameters.
+A ladder, Structured Text, or FBD JSR can call a chart and pass parameters
+through its saved SBR/RET element.
 
 The profile uses **CurrentActive** or **UntilFalse** execution with **Don't Scan**,
 **Programmatic Reset** or bounded **Automatic Reset** last-scan behavior.
@@ -202,6 +203,25 @@ program's scope and run when the action qualifier executes its body.
 Called routines participate in reachability checks and prescan. Cycles
 are rejected at load and a fault in a call rolls back the scan.
 [Rockwell SFC action reference](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/sfc-instructions/action.html)
+
+### Parameters on a called chart
+
+Open **Examples → SFC parameter lab**. Step once to add the default
+`Increment` of 3 to `BatchTotal`. Set `Increment` to 5 and step again.
+`BatchTotal` becomes 8. Set `FinishRequest` and step to receive
+`BatchDone` from the chart's Stop. Open `BatchChart` in the Logic Monitor
+to see the last values passed through SBR and RET.
+
+The saved L5X `SbrRet` element lists comma-separated `In` destinations and
+`Ret` sources, including fixed array indices and typed return constants.
+An SFC can have one such element. The caller and callee must match in count,
+type and dimensions. The emulator copies inputs on a reached call before the
+chart evaluates transitions or actions, and returns values after the invocation
+finishes. A reached call to a paused chart or to a chart at Stop still uses
+these boundaries. Skipped calls and prescan perform no transfers. A fault
+rolls back both the parameter copies and the chart position. Native parity for
+paused and stopped transfers remains unverified.
+[Rockwell L5X SbrRet reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=269)
 
 ### Subroutine calls from transitions
 

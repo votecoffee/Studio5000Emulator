@@ -682,6 +682,7 @@ $('pulse-sfc-demo').onclick=()=>loadDemo('SFCPulseActionLab');
 $('timed-sfc-demo').onclick=()=>loadDemo('SFCTimedActionLab');
 $('preset-sfc-demo').onclick=()=>loadDemo('SFCComputedPresetLab');
 $('sfc-call-demo').onclick=()=>loadDemo('SFCCallLab');
+$('sfc-parameter-demo').onclick=()=>loadDemo('SFCParameterLab');
 $('sfc-transition-call-demo').onclick=()=>loadDemo('SFCTransitionCallLab');
 $('sfc-pause-demo').onclick=()=>loadDemo('SFCPauseLab');
 $('sfc-reset-demo').onclick=()=>loadDemo('SFCResetLab');

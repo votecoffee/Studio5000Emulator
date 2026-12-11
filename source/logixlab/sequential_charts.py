@@ -4,7 +4,7 @@ import re
 
 from . import sfc_postscan
 from .integer_math import CONTROLLERS
-from .model import ModelError, Op, Routine, coerce
+from .model import ModelError, Op, Routine, coerce, operand_problem, split_indices
 from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
@@ -72,6 +72,24 @@ def element_id(element):
     if not re.fullmatch(r'0|[1-9][0-9]{0,9}', value) or int(value) > 0xffffffff:
         raise ModelError('SFC elements require unsigned numeric IDs')
     return value
+
+
+def subroutine_parameters(element, identity):
+    if (set(element.attrib) - {'ID', 'X', 'Y', 'In', 'Ret'}
+            or len(element) or (element.text or '').strip()):
+        raise ModelError('Unsupported SFC SbrRet attributes or content')
+    parameters = {'id': identity}
+    for attribute, instruction in (('In', 'SBR'), ('Ret', 'RET')):
+        source = element.get(attribute, '').strip()
+        try:
+            arguments = split_indices(source) if source else []
+        except ModelError as error:
+            raise ModelError(f'SFC SbrRet {attribute} contains an empty parameter') from error
+        problem = operand_problem(Op(instruction, arguments))
+        if problem:
+            raise ModelError(problem)
+        parameters[attribute.lower()] = arguments
+    return parameters
 
 
 def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs):
@@ -274,6 +292,7 @@ def parse(source, routine):
     nodes, links, actions, branches = {}, [], {}, {}
     used_ids = set()
     initial = None
+    transfer = None
     for element in contents[0]:
         kind = element.tag
         if kind in ('TextBox', 'Attachment'):
@@ -281,12 +300,17 @@ def parse(source, routine):
         if kind == 'DirectedLink':
             links.append((element.get('FromID'), element.get('ToID')))
             continue
-        if kind not in ('Step', 'Transition', 'Stop', 'Branch'):
+        if kind not in ('Step', 'Transition', 'Stop', 'Branch', 'SbrRet'):
             raise ModelError(f'SFC {kind} is outside the sequential chart profile')
         identity = element_id(element)
         if identity in used_ids or len(used_ids) >= MAX_NODES:
             raise ModelError('Duplicate SFC element ID or chart size limit exceeded')
         used_ids.add(identity)
+        if kind == 'SbrRet':
+            if transfer is not None:
+                raise ModelError('SFC permits only one SbrRet element')
+            transfer = subroutine_parameters(element, identity)
+            continue
         if kind == 'Branch':
             flow = element.get('BranchFlow')
             branch_type = element.get('BranchType')
@@ -383,6 +407,8 @@ def parse(source, routine):
     if initial is None:
         raise ModelError('SFC requires exactly one initial step')
     diagram = compile_links(nodes, branches, links, initial)
+    if transfer is not None:
+        diagram['sbr_ret'] = transfer
     action_nodes = [action for node in nodes.values() for action in node.get('actions', ())]
     stored = {action['id']: action for action in action_nodes if action.get('qualifier') in STORED_QUALIFIERS}
     targets = {action['operand'].casefold(): identity for identity, action in stored.items()}
@@ -895,6 +921,30 @@ class SequentialCharts:
             memory.write(step['operand'] + '.' + field, False, scope)
 
     def execute(self, routine, scope, depth, context):
+        transfer = routine.diagram.get('sbr_ret')
+        if transfer is None or not (transfer['in'] or transfer['ret']):
+            self._scan(routine, scope, depth, context)
+            return
+        calls = self.engine.calls
+        header, returns = calls.signature(routine)
+        received, returned = {}, {}
+        if header is not None:
+            self._charge()
+            calls.receive(header, scope, received)
+        self._scan(routine, scope, depth, context)
+        if returns:
+            self._charge()
+            calls.returned(returns[0], scope, returned)
+        engine = self.engine
+        engine.trace.append({'routine': routine.key, 'context': context, 'number': transfer['id'],
+                             'language': 'SFC', 'power': True, 'events': [], 'detail': 'SBR/RET',
+                             'input_samples': received.get('operand_samples', []),
+                             'return_samples': returned.get('operand_samples', []),
+                             'task': engine._executing_task, 'release_ms': engine.time_ms})
+        if len(engine.trace) > 5000:
+            del engine.trace[:-5000]
+
+    def _scan(self, routine, scope, depth, context):
         if routine.key not in self.positions:
             self.prescan(routine, scope)
         previous = self.positions[routine.key]
@@ -990,6 +1040,7 @@ class SequentialCharts:
 def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
+                          'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
                           'non-stored and stored ST and Boolean actions', 'ST instruction calls and JSR from ST actions',

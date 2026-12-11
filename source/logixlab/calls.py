@@ -135,12 +135,15 @@ class Calls:
         if routine.kind=='FBD':
             ops=[Op(node['kind'],node['parameters']) for node in routine.diagram.get('nodes',[])
                  if node['kind'] in ('SBR','RET')]
+        elif routine.kind=='SFC':
+            transfer=routine.diagram.get('sbr_ret', {})
+            ops=[Op(name,transfer[field]) for name,field in (('SBR','in'),('RET','ret')) if transfer.get(field)]
         else:
             ops=[op for rung in routine.rungs for op in operations(rung['nodes'])]
         headers=[op for op in ops if op.name=='SBR'];returns=[op for op in ops if op.name=='RET']
         if len(headers)>1:raise ModelError(routine.key+': only one SBR is permitted')
         first=routine.statements[0].op if routine.kind=='ST' and routine.statements and routine.statements[0].kind=='call' else None
-        if headers and routine.kind!='FBD' and ((routine.kind=='ST' and first is not headers[0])
+        if headers and routine.kind not in ('FBD','SFC') and ((routine.kind=='ST' and first is not headers[0])
                 or (routine.kind!='ST' and (not routine.rungs or not routine.rungs[0]['nodes'] or routine.rungs[0]['nodes'][0] is not headers[0]))):
             raise ModelError(routine.key+': SBR must be the first unbranched instruction')
         main=self.engine.project.programs[routine.program]['main']
@@ -152,6 +155,9 @@ class Calls:
         header,returns=self.signature(routine)
         if entry and (header and header.args or any(op.args for op in returns)):
             raise ModelError('Parameterized routine requires a JSR caller; select its caller for the harness')
+        if routine.kind=='SFC':
+            for op in ([header] if header else []) + returns:
+                self.validate_operands(op,routine.program,kind='SFC')
 
     def validate_operands(self,op,scope,*,kind):
         problem=operand_problem(op)
@@ -407,7 +413,7 @@ class Calls:
 
     def report(self):
         return {'calls':self.edges,'nesting_limit':MAX_NESTING,'parameters_per_direction':40,
-                'contract':'Exact counts/types/dimensions; copied values; bounded indirect elements and packed BOOL bits in ladder and ST; cross-parameter overlap rejected; prescan does not transfer parameters',
+                'contract':'Exact counts/types/dimensions; copied values including SFC SbrRet; bounded indirect elements and packed BOOL bits in ladder and ST; cross-parameter overlap rejected; prescan does not transfer parameters',
                 'typed_constants':dict(available=self.indirect_profile(''),types=['LINT','UDINT','ULINT','LREAL'],
                     radix_bases=[2,8,16],syntax='Decimal and attached radix L/l, U/u and UL/ul/Ul/uL integers; floating L/l constants',
                     transfers='JSR inputs and RET values keep their declared type; exact matching formal/return types; literal range checked before execution',

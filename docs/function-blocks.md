@@ -134,8 +134,8 @@ One step returns 21 in `ScaledValue` and increments
 L5X `JSR` elements name the target in `Routine` and list space-separated tag
 operands or supported literals in `In` and writable return destinations in
 `Ret`. They share the existing JSR contract for parameter validation and
-copying. Ladder, Structured Text and FBD targets can receive and return
-parameters. SFC targets currently take no parameters. The optional
+copying. Ladder, Structured Text, FBD and [SFC targets](sequential-function-charts.md#parameters-on-a-called-chart)
+can receive and return parameters. The optional
 `EnableIn` wire must carry BOOL and defaults true when unwired. Calls share the
 existing reachability, recursion, nesting and rollback checks. Prescan covers
 reachable targets without performing the call or transferring parameters.

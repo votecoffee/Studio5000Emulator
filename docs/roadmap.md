@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+[Parameterized SFC subroutines](sequential-function-charts.md#parameters-on-a-called-chart)
+share the JSR value-transfer contract with ladder, ST and FBD. Inputs are copied
+before chart execution and return values after it, with last-scan monitoring.
+
 [Tagless FBD functions](function-blocks.md#tagless-function-lab) add arithmetic
 and comparisons with DINT/REAL promotion, typed graph connections and live pin
 traces. They share numeric and comparison operations with ladder and ST.

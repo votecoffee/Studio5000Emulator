@@ -694,6 +694,26 @@
     function renderSFC() {
       const graph = current.routine.diagram;
       if (!graph?.order?.length) return;
+      const transfer = graph.sbr_ret;
+      if (transfer?.in.length || transfer?.ret.length) {
+        const boundary = html('div', 'lv-sfc-node lv-sfc-boundary');
+        const heading = html('div', 'lv-sfc-heading');
+        heading.append(html('strong', '', 'SBR / RET'));
+        boundary.append(heading);
+        for (const [label, addresses, samples] of [
+          ['Input', transfer.in, 'input_samples'],
+          ['Return', transfer.ret, 'return_samples'],
+        ]) addresses.forEach((address, index) => {
+          const row = html('div', 'lv-sfc-action');
+          const value = html('span', 'lv-sfc-action-state', '');
+          value.dataset.sfcTransfer = transfer.id;
+          value.dataset.sampleGroup = samples;
+          value.dataset.sampleIndex = String(index);
+          row.append(html('span', '', label + ' ' + (index + 1) + ' '), html('code', '', address), value);
+          boundary.append(row);
+        });
+        canvas.append(boundary);
+      }
       const branching = Object.keys(graph.parallel || {}).length > 0
         || Object.values(graph.choices || {}).some(options => options.length > 1);
       const userPriorities = new Set(graph.user_priorities || []);
@@ -821,6 +841,10 @@
       lastTraces = new Map();
       for (const item of current.state.trace || []) if (!current.draft && item.routine === current.routine.key && (!current.context || item.context === current.context)) {
         lastTraces.set(item.rung_index ?? String(item.number), item);
+      }
+      for (const value of canvas.querySelectorAll('[data-sfc-transfer]')) {
+        const sample = trace(value.dataset.sfcTransfer)?.[value.dataset.sampleGroup]?.[Number(value.dataset.sampleIndex)];
+        value.textContent = sample ? sampleText(sample) : '';
       }
       for (const doc of documents) {
         if (doc.graph) {

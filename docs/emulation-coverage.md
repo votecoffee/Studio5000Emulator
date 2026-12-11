@@ -248,7 +248,7 @@ numerical/status/fault/lifecycle parity remain open.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   JSR supports typed transfers among ladder, ST and FBD, including unwired FBD SBR/RET.
-  Calls into SFC remain parameterless.
+  Calls into SFC support typed copies through [SbrRet](sequential-function-charts.md#parameters-on-a-called-chart).
   Complete remaining feedback endpoints, native execution order, retained state, sample
   periods, wired transfer nodes, additional instruction/function/AOI forms and native transfer/edit support.
 - [ ] **L04 — SFC execution:** [Sequential, selection and nested simultaneous charts](sequential-function-charts.md)
