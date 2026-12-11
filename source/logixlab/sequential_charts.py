@@ -405,6 +405,7 @@ class SequentialCharts:
         self.positions = {}
         self.backing_tags = {}
         self.postscan_outputs = {}
+        self.until_false = engine.project.sfc_settings['execution'] == 'UntilFalse'
         self.automatic_reset = engine.project.sfc_settings['last_scan'] == 'AutomaticReset'
         self.programmatic_reset = engine.project.sfc_settings['last_scan'] == 'ProgrammaticReset'
         step_schema = engine.project.udts.get('sfc_step')
@@ -417,10 +418,10 @@ class SequentialCharts:
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
             raise ModelError('SFC execution requires the v35 ControlLogix 5580 profile')
         settings = project.sfc_settings
-        if (settings['execution'] != 'CurrentActive'
+        if (settings['execution'] not in ('CurrentActive', 'UntilFalse')
                 or settings['last_scan'] not in ('DontScan', 'ProgrammaticReset', 'AutomaticReset')
                 or settings['restart'] not in ('InitialStep', 'MostRecent')):
-            raise ModelError('SFC execution requires CurrentActive with a supported last-scan mode and restart position')
+            raise ModelError('SFC execution requires CurrentActive or UntilFalse with a supported last-scan mode and restart position')
         memory, structured = self.engine.memory, self.engine.structured
         claims = {}
         callees = []
@@ -680,14 +681,16 @@ class SequentialCharts:
             del engine.trace[:-5000]
         return advance
 
-    def _run_action(self, routine, action, scope, depth, context, *, first=False, pulses=None):
+    def _run_action(self, routine, action, scope, depth, context, pulses, *, first=False, transient=False):
         engine, memory = self.engine, self.engine.memory
-        if pulses is not None:
+        operand = action['operand']
+        if transient:
             self._charge()
+            pulses.add(operand)
+        else:
+            pulses.discard(operand)
         body = routine.sfc_actions.get(action['id'])
-        self._action_status(action['operand'], scope, True, final=pulses is not None and body is not None)
-        if pulses is not None:
-            pulses.add(action['operand'])
+        self._action_status(operand, scope, True, final=transient and body is not None)
         if body is not None:
             previous_first_scan = memory.first_scan
             memory.first_scan = first
@@ -705,8 +708,9 @@ class SequentialCharts:
                 target = action['target']
                 target_action = routine.diagram['stored_actions'][target]
                 prior = stored.pop(target, None)
+                scanned.discard(target)
                 if self.programmatic_reset and prior is not None and prior.active:
-                    self._run_action(routine, target_action, scope, depth, context, pulses=pulses)
+                    self._run_action(routine, target_action, scope, depth, context, pulses, transient=True)
                 elif target_action['operand'] not in pulses:
                     if self.automatic_reset and prior is not None and prior.active:
                         self._postscan_action(routine, target_action['operand'], scope)
@@ -716,13 +720,13 @@ class SequentialCharts:
                 starting = first and identity not in stored
                 if starting:
                     stored[identity] = StoredActionState(state.started_ms, qualifier in ('S', 'SL'))
-                if identity in stored:
+                if identity in stored and identity not in scanned:
                     self._scan_stored_action(routine, action, scope, depth, context, stored, pulses, first=starting)
                     scanned.add(identity)
             elif qualifier is None:
-                self._run_action(routine, action, scope, depth, context, first=first, pulses=pulses if last else None)
+                self._run_action(routine, action, scope, depth, context, pulses, first=first, transient=last)
             elif ((last and qualifier in ('P0', 'P')) or (first and not last and qualifier in ('P1', 'P'))):
-                self._run_action(routine, action, scope, depth, context, first=first and not last, pulses=pulses)
+                self._run_action(routine, action, scope, depth, context, pulses, first=first and not last, transient=True)
             elif qualifier in STEP_TIMED_QUALIFIERS:
                 self._scan_timed_action(routine, action, scope, depth, context, deadlines, pulses,
                                         self._elapsed(state.started_ms), first=first, last=last)
@@ -742,9 +746,9 @@ class SequentialCharts:
         active = not reached if limited else reached
         expired = limited and reached and not crossed and not first
         if (last and active) or (self.programmatic_reset and expired):
-            self._run_action(routine, action, scope, depth, context, pulses=pulses)
+            self._run_action(routine, action, scope, depth, context, pulses, transient=True)
         elif active:
-            self._run_action(routine, action, scope, depth, context, first=first if limited else not crossed)
+            self._run_action(routine, action, scope, depth, context, pulses, first=first if limited else not crossed)
         else:
             if self.automatic_reset and expired:
                 self._postscan_action(routine, operand, scope)
@@ -760,7 +764,7 @@ class SequentialCharts:
             if qualifier == 'SL' and elapsed >= self._preset(action, scope):
                 del stored[identity]
                 if self.programmatic_reset and not first:
-                    self._run_action(routine, action, scope, depth, context, pulses=pulses)
+                    self._run_action(routine, action, scope, depth, context, pulses, transient=True)
                 else:
                     if self.automatic_reset and not first:
                         self._postscan_action(routine, operand, scope)
@@ -772,7 +776,7 @@ class SequentialCharts:
                     return
                 stored[identity] = replace(state, active=True)
                 first = True
-        self._run_action(routine, action, scope, depth, context, first=first)
+        self._run_action(routine, action, scope, depth, context, pulses, first=first)
 
     def _remaining_actions(self, routine, scope, depth, context, stored, scanned, pulses):
         for identity in tuple(stored):
@@ -808,7 +812,7 @@ class SequentialCharts:
                         self._postscan_action(routine, action['operand'], scope)
                     self._action_status(action['operand'], scope, False)
                 elif qualifier in ('P0', 'P'):
-                    self._run_action(routine, action, scope, depth, context, pulses=pulses)
+                    self._run_action(routine, action, scope, depth, context, pulses, transient=True)
         for field in ('X', 'FS'):
             memory.write(step['operand'] + '.' + field, False, scope)
 
@@ -825,7 +829,7 @@ class SequentialCharts:
         if previous.paused:
             return
         graph = routine.diagram
-        nodes, links = graph['nodes'], graph['links']
+        nodes = graph['nodes']
         for operand in sorted(previous.pulses):
             if self.automatic_reset:
                 self._postscan_action(routine, operand, scope)
@@ -833,32 +837,53 @@ class SequentialCharts:
         pulses = set()
         stored = dict(previous.stored)
         scanned = set()
-        if nodes[previous.steps[0].active]['kind'] == 'Stop':
-            self._remaining_actions(routine, scope, depth, context, stored, scanned, pulses)
-            self._save_invocation(routine, previous.steps, stored, pulses)
-            return
-        steps = {state.active: self._refresh_step(nodes[state.active], state, scope)
-                 for state in previous.steps}
+        states = previous.steps
+        eligible = {state.active for state in states}
+        blocked_joins = set()
+        while nodes[states[0].active]['kind'] != 'Stop':
+            states, eligible = self._advance(routine, states, eligible, scope, depth, context,
+                                             stored, scanned, pulses, blocked_joins)
+            current = self.positions[routine.key]
+            if not self.until_false or current.paused or current.reset_to is not None:
+                break
+            if not eligible:
+                ready = {state.active for state in states if state.started_ms is not None}
+                if not any(join not in blocked_joins and ready.issuperset(finals)
+                           for join, finals in graph['convergences'].items()):
+                    break
+        self._remaining_actions(routine, scope, depth, context, stored, scanned, pulses)
+        self._save_invocation(routine, states, stored, pulses)
 
-        # A parent sees the result of an inner join on the next chart invocation.
-        ready_steps = {state.active for state in previous.steps if state.started_ms is not None}
-        checked_joins, departed = set(), set()
+    def _advance(self, routine, states, eligible, scope, depth, context, stored, scanned, pulses, blocked_joins):
+        graph = routine.diagram
+        nodes, links = graph['nodes'], graph['links']
+        ready_steps = {state.active for state in states if state.started_ms is not None}
+        steps = {state.active: (self._refresh_step(nodes[state.active], state, scope)
+                                if state.active in eligible else state) for state in states}
+        departed = set()
         following = []
+        activated = set()
         for state in steps.values():
             if state.active in departed:
                 continue
             step = nodes[state.active]
             join = graph['joins'].get(state.active)
-            if join is not None and join not in checked_joins:
-                checked_joins.add(join)
+            if join is not None and join not in blocked_joins:
                 finals = graph['convergences'][join]
-                if ready_steps.issuperset(finals) and self._transition_fires(routine, join, scope, context):
-                    for identity in finals:
-                        self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
-                                    stored, scanned, pulses, first=identity not in ready_steps)
-                    departed.update(finals)
-                    following.extend(self._activate(nodes, (links[join],), scope))
-                    continue
+                if ready_steps.issuperset(finals):
+                    if self._transition_fires(routine, join, scope, context):
+                        for identity in finals:
+                            self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
+                                        stored, scanned, pulses, first=identity not in ready_steps)
+                        departed.update(finals)
+                        destination = links[join]
+                        activated.add(destination)
+                        following.extend(self._activate(nodes, (destination,), scope))
+                        continue
+                    blocked_joins.add(join)
+            if state.active not in eligible:
+                following.append(state)
+                continue
             chosen = next((identity for identity in graph['choices'].get(state.active, ())
                            if self._transition_fires(routine, identity, scope, context)), None)
             if chosen is None:
@@ -869,11 +894,11 @@ class SequentialCharts:
                         first=state.active not in ready_steps)
             if chosen in graph['parallel']:
                 starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
-                following.extend(self._activate(nodes, starts, scope))
             else:
-                following.extend(self._activate(nodes, (links[chosen],), scope))
-        self._remaining_actions(routine, scope, depth, context, stored, scanned, pulses)
-        self._save_invocation(routine, following, stored, pulses)
+                starts = (links[chosen],)
+            activated.update(starts)
+            following.extend(self._activate(nodes, starts, scope))
+        return tuple(following), activated
 
     def _save_invocation(self, routine, steps, stored, pulses):
         # Keep control requests issued by subroutines during this invocation.
@@ -896,4 +921,4 @@ def description():
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments and ladder OTE',
                           'SFP pause and resume', 'SFR reset to an initial or named step', 'Stop'],
-            'execution': 'CurrentActive with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}
+            'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

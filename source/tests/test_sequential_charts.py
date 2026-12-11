@@ -22,6 +22,7 @@ PAUSE_SAMPLE = SAMPLE.with_name('SFCPauseLab.L5X')
 RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
 AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
+UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -46,6 +47,78 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_until_false_crosses_two_steps_then_waits_once_at_false_transition(self):
+        engine = self.checked(sample=UNTIL_FALSE_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('AwaitRelease.X'))
+        self.assertEqual(memory.read('AwaitRelease.T'), 0)
+        self.assertEqual(memory.read('SetupScans'), 1)
+        self.assertEqual(memory.read('WaitScans'), 1)
+        transitions = [item for item in engine.trace if item['language'] == 'SFC']
+        self.assertEqual([(item['number'], item['power'], item['release_ms']) for item in transitions],
+                         [('1', True, 10), ('3', True, 10), ('5', False, 10)])
+        engine.step(10)
+        self.assertEqual(memory.read('AwaitRelease.T'), 10)
+        self.assertEqual(memory.read('WaitScans'), 2)
+        memory.write('ReleaseRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('WaitScans'), 2)
+
+    def test_until_false_joins_parallel_paths_without_rescanning_waiting_sibling(self):
+        def configure(controller, _):
+            controller.set('SFCExecutionControl', 'UntilFalse')
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        memory.write('Release', True)
+        for right in (1, 2):
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), ('2', '5'))
+            self.assertEqual(memory.read('RightPasses'), right)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('LeftPasses'), 1)
+        self.assertEqual(memory.read('RightPasses'), 3)
+
+    def test_until_false_stops_at_next_step_when_an_action_requests_pause(self):
+        def configure(controller, chart):
+            body = chart.find('.//Action/Body/STContent')
+            ET.SubElement(body, 'Line', Number='1').text = 'JSR(HoldChart,0);'
+            routines = controller.find('.//Routines')
+            routine = ET.SubElement(routines, 'Routine', Name='HoldChart', Type='ST')
+            ET.SubElement(ET.SubElement(routine, 'STContent'), 'Line', Number='0').text = 'SFP(Initialize,1);'
+        engine = self.checked(configure, sample=UNTIL_FALSE_SAMPLE)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('AwaitRelease.X'))
+        self.assertEqual(engine.memory.read('WaitScans'), 0)
+        chart = engine.project.routines['mainprogram/initialize']
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+
+    def test_until_false_true_cycle_faults_at_scan_budget_and_rolls_back(self):
+        def close_loop(_, chart):
+            chart.remove(chart.find('Stop'))
+            chart.find("DirectedLink[@FromID='5']").set('ToID', '0')
+        engine = self.checked(close_loop, sample=UNTIL_FALSE_SAMPLE)
+        engine.instruction_limit = 30
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('ReleaseRequest', True)
+        with self.assertRaisesRegex(ModelError, 'budget'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(memory.read('SetupScans'), 0)
+        self.assertEqual(memory.read('WaitScans'), 0)
+        self.assertFalse(memory.read('AwaitRelease.X'))
+        memory.write('ReleaseRequest', False)
+        engine.step(10)
+        self.assertTrue(memory.read('AwaitRelease.X'))
+        self.assertEqual(memory.read('SetupScans'), 1)
 
     def test_automatic_postscan_clears_inline_and_called_outputs_without_parameter_transfers(self):
         engine = self.checked(sample=AUTOMATIC_RESET_SAMPLE)
@@ -1312,7 +1385,7 @@ class SequentialChartTests(unittest.TestCase):
             chart.find('.//Condition/STContent/Line').text = '12;'
 
         def execution(controller, _):
-            controller.set('SFCExecutionControl', 'UntilFalse')
+            controller.set('SFCExecutionControl', 'Unknown')
 
         def unconnected(_, chart):
             chart.remove(chart.find("DirectedLink[@FromID='8']"))

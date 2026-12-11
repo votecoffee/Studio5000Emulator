@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="SFCUntilFalseLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SFCUntilFalseLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="UntilFalse" SFCRestartPosition="InitialStep" SFCLastScan="ProgrammaticReset">
+    <Tags>
+      <Tag Name="StartRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ReleaseRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="SetupScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="WaitScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="Ready" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="Configure" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="AwaitRelease" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="SetupAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="WaitAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Initialize" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="Initialize" Type="SFC">
+            <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
+              <Step ID="0" X="120" Y="40" Operand="Ready" InitialStep="true"/>
+              <Transition ID="1" X="120" Y="100"><Condition><STContent><Line Number="0">StartRequest;</Line></STContent></Condition></Transition>
+              <Step ID="2" X="120" Y="160" Operand="Configure">
+                <Action ID="10" Operand="SetupAction" Qualifier="P0" IsBoolean="false">
+                  <Body><STContent><Line Number="0">SetupScans := SetupScans + 1;</Line></STContent></Body>
+                </Action>
+              </Step>
+              <Transition ID="3" X="120" Y="220"><Condition><STContent><Line Number="0">TRUE;</Line></STContent></Condition></Transition>
+              <Step ID="4" X="120" Y="280" Operand="AwaitRelease">
+                <Action ID="11" Operand="WaitAction" Qualifier="N" IsBoolean="false">
+                  <Body><STContent><Line Number="0">IF WaitAction.Q THEN WaitScans := WaitScans + 1; END_IF;</Line></STContent></Body>
+                </Action>
+              </Step>
+              <Transition ID="5" X="120" Y="340"><Condition><STContent><Line Number="0">ReleaseRequest;</Line></STContent></Condition></Transition>
+              <Stop ID="6" X="120" Y="400" Operand="Complete"/>
+              <DirectedLink FromID="0" ToID="1"/>
+              <DirectedLink FromID="1" ToID="2"/>
+              <DirectedLink FromID="2" ToID="3"/>
+              <DirectedLink FromID="3" ToID="4"/>
+              <DirectedLink FromID="4" ToID="5"/>
+              <DirectedLink FromID="5" ToID="6"/>
+            </SFCContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

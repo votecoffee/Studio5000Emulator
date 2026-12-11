@@ -52,6 +52,8 @@ Text and running FBD and ladder routines in the same scan.
 **SFC last-scan lab** runs a step's cleanup logic before the chart stops.
 **SFC automatic reset lab** clears non-retentive ST commands and a ladder coil
 when the action shuts down.
+**SFC until-false lab** crosses two true transitions in one scan and waits
+at the next false condition.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

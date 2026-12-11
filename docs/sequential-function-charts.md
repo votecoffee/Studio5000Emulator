@@ -95,7 +95,7 @@ A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
 
-The profile uses **CurrentActive** execution with **Don't Scan**,
+The profile uses **CurrentActive** or **UntilFalse** execution with **Don't Scan**,
 **Programmatic Reset** or bounded **Automatic Reset** last-scan behavior.
 Each invocation checks selection transitions until one is true. Default
 priorities use left-to-right transition positions. A selection divergence
@@ -259,6 +259,23 @@ contacts, coils, and routine calls. It reports an execution blocker for
 postscan instructions and called routine types outside that profile.
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
+### Execute until a false transition
+
+Choose **SFC until-false lab** and set `StartRequest`. One scan crosses
+`Ready` and `Configure` and stops advancing at `AwaitRelease`.
+`SetupScans` and `WaitScans` both read 1. Set `ReleaseRequest` and scan again
+to reach `Complete`.
+
+With `SFCExecutionControl="UntilFalse"`, a chart continues from newly active
+steps within the same PLC scan. The simulation clock stays at the task release
+time. A parallel path waiting at a false transition runs its continuing
+actions once during the invocation, while eligible siblings can advance.
+A shared transition is eligible after every final step has executed at least
+once. A chart returns when it can make no further progress or when an
+action subroutine requests a pause or reset. A continuously true cycle
+uses the existing instruction budget and rolls back if it exceeds it.
+[Rockwell SFC execution settings](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/controller-properties/editing-controller-properties/controller-properties-dialog-box---sfc-execution-t.html)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -266,8 +283,8 @@ The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
 If it is true, the paths leave together. A lane can contain another
 simultaneous group with its own convergence. The inner group rejoins
-into its owning lane and any other lanes keep running. Each outer
-convergence checks the position at the beginning of the invocation,
+into its owning lane and any other lanes keep running. In CurrentActive,
+each outer convergence checks the position at the beginning of the invocation,
 so an inner join cannot complete an outer group in the same invocation.
 A lane may use selection branches, nested groups and loops. Every lane has
 a single entry and one final step wired to its group's convergence. Every
