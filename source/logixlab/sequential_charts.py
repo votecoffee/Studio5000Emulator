@@ -52,7 +52,15 @@ def element_id(element):
 def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs):
     groups, joins, owned = {}, {}, set()
     used_convergences = set()
-    for trigger, split in forks.items():
+    nested, visiting = set(), set()
+
+    def compile_group(trigger):
+        if trigger in groups:
+            return groups[trigger]
+        if trigger in visiting:
+            raise ModelError('SFC simultaneous branches cannot nest recursively')
+        visiting.add(trigger)
+        split = forks[trigger]
         lanes, endings = [], []
         starts = [successors[leg] for leg in branches[split][1]]
         coordinates = [nodes[start]['x'] for start in starts]
@@ -71,9 +79,12 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                     endings.append(end_legs[step])
                     break
                 options = choices[step]
-                if len(options) != 1 or options[0] not in targets:
+                if len(options) != 1:
                     raise ModelError('SFC simultaneous paths require a sequence of steps before convergence')
                 predecessor = options[0]
+                if predecessor in forks:
+                    nested.add(predecessor)
+                    predecessor = compile_group(predecessor)['transition']
                 step = targets[predecessor]
             lanes.append(lane)
         convergence = end_legs[lanes[0][-1]][0]
@@ -82,10 +93,18 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
             raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
         used_convergences.add(convergence)
         transition = successors[convergence]
-        if transition not in targets or targets[transition] in owned:
+        if transition not in targets:
             raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
         groups[trigger] = {'lanes': lanes, 'transition': transition}
         joins.update({lane[-1]: transition for lane in lanes})
+        visiting.remove(trigger)
+        return groups[trigger]
+
+    for trigger in forks:
+        compile_group(trigger)
+    for trigger, group in groups.items():
+        if trigger not in nested and targets[group['transition']] in owned:
+            raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
     if any(flow == 'ParallelConverge' and identity not in used_convergences
            for identity, (flow, _) in branches.items()):
         raise ModelError('SFC simultaneous convergence has no matching fork')
@@ -173,8 +192,9 @@ def compile_links(nodes, branches, links, initial):
             pending.append(joins[identity])
     if len(ordered) != len(nodes):
         raise ModelError('SFC chart contains unreachable elements')
-    return {'initial': initial, 'nodes': ordered, 'order': list(ordered),
-            'links': paths, 'choices': choices, 'parallel': groups, 'joins': joins}
+    convergences = {group['transition']: [lane[-1] for lane in group['lanes']] for group in groups.values()}
+    return {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
+            'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
 
 
 def parse(source, routine):
@@ -306,7 +326,6 @@ class StoredActionState:
 @dataclass(frozen=True)
 class ChartPosition:
     steps: tuple[StepState, ...]
-    parallel: str | None = None
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
 
@@ -372,8 +391,8 @@ class SequentialCharts:
         initial = routine.diagram['initial']
         previous = self.positions.get(routine.key)
         if previous and self.engine.project.sfc_settings['restart'] == 'MostRecent':
-            position = ChartPosition(tuple(StepState(step.active) for step in previous.steps),
-                                     previous.parallel, previous.stored)
+            position = replace(previous, steps=tuple(StepState(step.active) for step in previous.steps),
+                               pulses=frozenset())
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
@@ -562,34 +581,38 @@ class SequentialCharts:
             return
         steps = tuple(self._refresh_step(nodes[state.active], state, scope) for state in previous.steps)
 
-        parallel = previous.parallel
-        group = graph['parallel'].get(parallel)
-        ready = group and all(state.active == lane[-1] and state.started_ms is not None
-                              for state, lane in zip(previous.steps, group['lanes'], strict=True))
-        if ready and self._transition_fires(routine, group['transition'], scope, context):
-            for state in steps:
-                self._leave(routine, nodes[state.active], scope, depth, context, stored, pulses)
-            following = self._activate(nodes, (links[group['transition']],), scope)
-            parallel = None
-        else:
-            following = []
-            for old, state in zip(previous.steps, steps, strict=True):
-                step = nodes[state.active]
-                chosen = next((identity for identity in graph['choices'].get(state.active, ())
-                               if self._transition_fires(routine, identity, scope, context)), None)
-                if chosen is None:
-                    following.append(self._actions(routine, step, state, scope, depth, context,
-                                                   stored, scanned, pulses, first=old.started_ms is None))
+        # A parent sees the result of an inner join on the next chart invocation.
+        ready_steps = {state.active for state in previous.steps if state.started_ms is not None}
+        checked_joins, departed = set(), set()
+        following = []
+        for old, state in zip(previous.steps, steps, strict=True):
+            if state.active in departed:
+                continue
+            step = nodes[state.active]
+            join = graph['joins'].get(state.active)
+            if join is not None and join not in checked_joins:
+                checked_joins.add(join)
+                finals = graph['convergences'][join]
+                if ready_steps.issuperset(finals) and self._transition_fires(routine, join, scope, context):
+                    for identity in finals:
+                        self._leave(routine, nodes[identity], scope, depth, context, stored, pulses)
+                    departed.update(finals)
+                    following.extend(self._activate(nodes, (links[join],), scope))
                     continue
-                self._leave(routine, step, scope, depth, context, stored, pulses)
-                if chosen in graph['parallel']:
-                    parallel = chosen
-                    starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
-                    following.extend(self._activate(nodes, starts, scope))
-                else:
-                    following.extend(self._activate(nodes, (links[chosen],), scope))
+            chosen = next((identity for identity in graph['choices'].get(state.active, ())
+                           if self._transition_fires(routine, identity, scope, context)), None)
+            if chosen is None:
+                following.append(self._actions(routine, step, state, scope, depth, context,
+                                               stored, scanned, pulses, first=old.started_ms is None))
+                continue
+            self._leave(routine, step, scope, depth, context, stored, pulses)
+            if chosen in graph['parallel']:
+                starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
+                following.extend(self._activate(nodes, starts, scope))
+            else:
+                following.extend(self._activate(nodes, (links[chosen],), scope))
         self._remaining_actions(routine, scope, depth, context, stored, scanned)
-        position = ChartPosition(tuple(following), parallel, tuple(stored.items()), frozenset(pulses))
+        position = ChartPosition(tuple(following), tuple(stored.items()), frozenset(pulses))
         if position != previous:
             self.engine.set_instruction_record(self.positions, routine.key, position)
 
@@ -598,7 +621,7 @@ def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
                           'default-priority selection diverge and converge',
-                          'simultaneous sequential paths with a shared convergence',
+                          'simultaneous paths and nested groups with matched convergences',
                           'non-stored and stored ST and Boolean actions', 'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',

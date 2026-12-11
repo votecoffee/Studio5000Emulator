@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="NestedSFCLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="NestedSFCLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="MostRecent" SFCLastScan="DontScan">
+    <Tags>
+      <Tag Name="StartRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="SplitRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="CloseInner" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="CloseOuter" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="RightScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="Waiting" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="LeftBefore" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="RightReady" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="InnerLeft" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="InnerRight" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="LeftReady" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="CountRight" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="NestedSequence" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="NestedSequence" Type="SFC">
+            <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
+              <Step ID="0" X="240" Y="40" Operand="Waiting" InitialStep="true"/>
+              <Transition ID="1" X="240" Y="80"><Condition><STContent><Line Number="0">StartRequest;</Line></STContent></Condition></Transition>
+              <Branch ID="20" Y="110" BranchType="Simultaneous" BranchFlow="Diverge">
+                <Leg ID="21"/><Leg ID="22"/>
+              </Branch>
+              <Step ID="2" X="120" Y="160" Operand="LeftBefore"/>
+              <Step ID="3" X="360" Y="160" Operand="RightReady">
+                <Action ID="18" Operand="CountRight" Qualifier="N" IsBoolean="false"><Body><STContent>
+                  <Line Number="0"><![CDATA[RightScans := RightScans + 1;]]></Line>
+                </STContent></Body></Action>
+              </Step>
+              <Transition ID="4" X="120" Y="210"><Condition><STContent><Line Number="0">SplitRequest;</Line></STContent></Condition></Transition>
+              <Branch ID="30" Y="250" BranchType="Simultaneous" BranchFlow="Diverge">
+                <Leg ID="31"/><Leg ID="32"/>
+              </Branch>
+              <Step ID="5" X="60" Y="300" Operand="InnerLeft"/>
+              <Step ID="6" X="180" Y="300" Operand="InnerRight"/>
+              <Branch ID="40" Y="350" BranchType="Simultaneous" BranchFlow="Converge">
+                <Leg ID="41"/><Leg ID="42"/>
+              </Branch>
+              <Transition ID="7" X="120" Y="400"><Condition><STContent><Line Number="0">CloseInner;</Line></STContent></Condition></Transition>
+              <Step ID="8" X="120" Y="450" Operand="LeftReady"/>
+              <Branch ID="50" Y="500" BranchType="Simultaneous" BranchFlow="Converge">
+                <Leg ID="51"/><Leg ID="52"/>
+              </Branch>
+              <Transition ID="9" X="240" Y="550"><Condition><STContent><Line Number="0">CloseOuter;</Line></STContent></Condition></Transition>
+              <Stop ID="10" X="240" Y="600" Operand="Complete"/>
+              <DirectedLink FromID="0" ToID="1"/>
+              <DirectedLink FromID="1" ToID="20"/>
+              <DirectedLink FromID="21" ToID="2"/>
+              <DirectedLink FromID="22" ToID="3"/>
+              <DirectedLink FromID="2" ToID="4"/>
+              <DirectedLink FromID="4" ToID="30"/>
+              <DirectedLink FromID="31" ToID="5"/>
+              <DirectedLink FromID="32" ToID="6"/>
+              <DirectedLink FromID="5" ToID="41"/>
+              <DirectedLink FromID="6" ToID="42"/>
+              <DirectedLink FromID="40" ToID="7"/>
+              <DirectedLink FromID="7" ToID="8"/>
+              <DirectedLink FromID="8" ToID="51"/>
+              <DirectedLink FromID="3" ToID="52"/>
+              <DirectedLink FromID="50" ToID="9"/>
+              <DirectedLink FromID="9" ToID="10"/>
+            </SFCContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

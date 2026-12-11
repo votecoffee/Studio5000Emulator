@@ -36,9 +36,10 @@ implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
 The current model has 112 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
-with sequences, selection branches, simultaneous paths, stored, pulse and timed actions. **PLC language lab**
+with sequences, selection branches, nested simultaneous paths, stored, pulse and timed actions. **PLC language lab**
 runs all four languages in one scheduled program. **Parallel SFC lab** shows
-two active paths rejoining at a shared transition. **Stored SFC action lab** shows
+two active paths rejoining at a shared transition. **Nested SFC lab** shows an
+inner split and rejoin while the outer sibling lane continues. **Stored SFC action lab** shows
 actions continuing across steps until a reset. **Stored timed SFC lab** shows
 delays and time limits crossing step boundaries. [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),

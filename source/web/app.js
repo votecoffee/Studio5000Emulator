@@ -656,6 +656,7 @@ $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');
 $('language-demo').onclick=()=>loadDemo('LanguageLab');
 $('parallel-sfc-demo').onclick=()=>loadDemo('ParallelSFCLab');
+$('nested-sfc-demo').onclick=()=>loadDemo('NestedSFCLab');
 $('stored-sfc-demo').onclick=()=>loadDemo('SFCStoredActionLab');
 $('pulse-sfc-demo').onclick=()=>loadDemo('SFCPulseActionLab');
 $('timed-sfc-demo').onclick=()=>loadDemo('SFCTimedActionLab');

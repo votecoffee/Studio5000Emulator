@@ -1,4 +1,5 @@
 """Core SFC scan execution through a mixed-language L5X project."""
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from logixlab.runtime import Engine
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
+NESTED_SAMPLE = SAMPLE.with_name('NestedSFCLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
@@ -36,6 +38,97 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_nested_parallel_converges_before_its_parent_and_keeps_sibling_running(self):
+        def inner_first(_, chart):
+            transition = chart.find("Transition[@ID='4']")
+            chart.remove(transition)
+            chart.insert(0, transition)
+        engine = self.checked(inner_first, sample=NESTED_SAMPLE)
+        routine = engine.project.routines['mainprogram/nestedsequence']
+        expected = (
+            (('2', '3'), 0), (('5', '6', '3'), 1), (('5', '6', '3'), 2),
+            (('8', '3'), 3), (('8', '3'), 4), (('10',), 4),
+        )
+        for request, (active, visits) in zip(
+                ('StartRequest', 'SplitRequest', 'CloseInner', None, None, None), expected, strict=True):
+            if request:
+                engine.memory.write(request, True)
+            engine.memory.write('CloseOuter', True)
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), active)
+            self.assertEqual(engine.memory.read('RightScans'), visits)
+            transitions = [item['number'] for item in engine.trace if item.get('language') == 'SFC']
+            if active == ('5', '6', '3') and visits == 1:
+                engine.enter_run()
+                self.assertEqual(engine.sequential_charts.active_steps(routine), active)
+            if active == ('8', '3') and visits == 3:
+                self.assertEqual(transitions, ['7'])
+            if active == ('10',):
+                self.assertEqual(transitions, ['9'])
+
+    def test_two_nested_sibling_groups_can_join_on_the_same_invocation(self):
+        def second_group(controller, chart):
+            chart.remove(chart.find("DirectedLink[@FromID='3']"))
+            chart.find("Step[@ID='3']").set('Operand', 'RightBefore')
+            for name in ('RightBefore', 'InnerThird', 'InnerFourth'):
+                tag = deepcopy(controller.find("Tags/Tag[@Name='RightReady']"))
+                tag.set('Name', name)
+                controller.find('Tags').append(tag)
+            for identity, x, name in (('65', '300', 'InnerThird'), ('66', '420', 'InnerFourth'),
+                                      ('68', '360', 'RightReady')):
+                ET.SubElement(chart, 'Step', ID=identity, X=x, Operand=name)
+            for identity, condition in (('64', 'SplitRequest;'), ('67', 'CloseInner;')):
+                transition = ET.SubElement(chart, 'Transition', ID=identity)
+                content = ET.SubElement(ET.SubElement(transition, 'Condition'), 'STContent')
+                ET.SubElement(content, 'Line', Number='0').text = condition
+            for identity, flow, legs in (('70', 'Diverge', ('71', '72')), ('80', 'Converge', ('81', '82'))):
+                branch = ET.SubElement(chart, 'Branch', ID=identity, BranchType='Simultaneous', BranchFlow=flow)
+                for leg in legs:
+                    ET.SubElement(branch, 'Leg', ID=leg)
+            for start, target in (('3', '64'), ('64', '70'), ('71', '65'), ('72', '66'), ('65', '81'),
+                                  ('66', '82'), ('80', '67'), ('67', '68'), ('68', '52')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+        engine = self.checked(second_group, sample=NESTED_SAMPLE)
+        routine = engine.project.routines['mainprogram/nestedsequence']
+        for request, active in (
+            ('StartRequest', ('2', '3')), ('SplitRequest', ('5', '6', '65', '66')),
+            ('CloseInner', ('5', '6', '65', '66')), (None, ('8', '68')),
+            ('CloseOuter', ('8', '68')), (None, ('10',)),
+        ):
+            if request:
+                engine.memory.write(request, True)
+            engine.step(10)
+            self.assertEqual(engine.sequential_charts.active_steps(routine), active)
+            transitions = [item['number'] for item in engine.trace if item.get('language') == 'SFC']
+            if active == ('8', '68') and request is None:
+                self.assertEqual(transitions, ['7', '67'])
+
+    def test_nested_join_rolls_back_when_an_outer_sibling_faults(self):
+        def sibling_fault(_, chart):
+            chart.find(".//Action[@Operand='CountRight']/Body/STContent/Line").text = 'RightScans := 1 / RightScans;'
+        engine = self.checked(sibling_fault, sample=NESTED_SAMPLE)
+        routine = engine.project.routines['mainprogram/nestedsequence']
+        engine.memory.write('RightScans', 1)
+        for request in ('StartRequest', 'SplitRequest', 'CloseInner'):
+            engine.memory.write(request, True)
+            engine.step(10)
+        engine.memory.write('RightScans', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('5', '6', '3'))
+        self.assertTrue(engine.memory.read('InnerLeft.X'))
+        self.assertTrue(engine.memory.read('InnerRight.X'))
+        self.assertFalse(engine.memory.read('LeftReady.X'))
+        engine.memory.write('RightScans', 1)
+        engine.step(10)
+        self.assertEqual(engine.sequential_charts.active_steps(routine), ('8', '3'))
+
+    def test_crossed_nested_convergences_are_rejected(self):
+        def crossed(_, chart):
+            chart.find("DirectedLink[@FromID='5']").set('ToID', '51')
+            chart.find("DirectedLink[@FromID='8']").set('ToID', '41')
+        self.assertIn('one matching convergence', ' '.join(self.engine(crossed, sample=NESTED_SAMPLE).blockers))
 
     def test_stored_timers_distinguish_delays_after_leaving_and_expire_a_carried_limit(self):
         engine = self.checked(sample=STORED_TIMED_SAMPLE)

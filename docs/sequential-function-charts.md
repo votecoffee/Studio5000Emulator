@@ -23,6 +23,15 @@ advance to **LeftReady** while `RightPasses` keeps increasing. Set `Release` to
 let the paths rejoin and reach **Complete**. Setting `Release` early still lets
 both final steps run before they leave.
 
+## Nested SFC lab
+
+Open **Examples → Nested SFC lab**. Set `StartRequest` and step once to
+activate **LeftBefore** and **RightReady**. Set `SplitRequest` and step again.
+The left lane splits into **InnerLeft** and **InnerRight** while
+`RightScans` keeps counting on the right lane. Set `CloseInner` and
+`CloseOuter`, then step four times to see the inner pair rejoin at
+**LeftReady** before the outer group reaches **Complete**.
+
 ## Stored SFC action lab
 
 Open **Examples → Stored SFC action lab** and step once to start the stored
@@ -60,8 +69,8 @@ holds at 3. Set `ResetRequest` and step twice to clear the stored action.
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
 its directed links. A connected chart has one initial step. It supports
-sequences, default-priority selection branches, simultaneous paths with a
-shared convergence, Stop and links back to earlier steps.
+sequences, default-priority selection branches, simultaneous paths with
+matched convergences, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies.
 A reset references a stored action by its tag name in the same chart. Pulse,
@@ -115,8 +124,13 @@ clears the stored timers. [Rockwell SFC programming manual](https://literature.r
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
-If it is true, the paths leave together. The current profile supports
-non-nested simultaneous paths with a matching convergence.
+If it is true, the paths leave together. A lane can contain another
+simultaneous group with its own convergence. The inner group rejoins
+into its owning lane and any other lanes keep running. Each outer
+convergence checks the position at the beginning of the invocation,
+so an inner join cannot complete an outer group in the same invocation.
+The current profile supports lanes made of linear sequences and nested
+groups. Every group has a distinct matched convergence.
 
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the imported or edited `PRE`. It updates `A` and `Q` on actions,
@@ -125,7 +139,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Custom selection priority, nested parallel branches, preset expressions, calls from
+Custom selection priority, selection and loops inside simultaneous lanes, preset expressions, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
