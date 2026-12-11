@@ -95,7 +95,8 @@ A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
 
-The profile uses **CurrentActive** execution and **DontScan** last-scan behavior.
+The profile uses **CurrentActive** execution with **Don't Scan** or
+**Programmatic Reset** last-scan behavior.
 Each invocation checks selection transitions until one is true. Default
 priorities use left-to-right transition positions. A selection divergence
 with `Priority="UserDefined"` uses the order of its serialized `Leg` entries
@@ -215,6 +216,28 @@ presets and selects the new step. An existing pause stays in effect until
 takes effect on the next invocation of that chart.
 [Rockwell SFR reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html)
 
+### Programmatic last scan
+
+Choose **SFC last-scan lab** and step once. `WorkAction` sets `CommandActive`.
+Set `FinishRequest` and step again. The outgoing action runs its cleanup
+branch, clears `CommandActive`, and increments `LastScans` before the chart
+reaches `Complete`. `ObservedFinalFlags` records the values seen by the
+action during that scan.
+
+With `SFCLastScan="ProgrammaticReset"`, the emulator executes eligible
+actions one last time on an outgoing step, including each lane of a shared
+convergence. The step exposes `LS` during its outgoing actions when the
+export includes that member. A closing ST action sees `A` set and `Q`
+clear. A Boolean action keeps `Q` set during its final scan. Final action
+status clears on the next chart invocation.
+
+Stored actions continue across transitions until reset or until their time
+limit expires. An active stored action shut down by an `R` qualifier and
+an active time-limited action reaching its deadline get one final invocation.
+The emulator evaluates cleanup as ordinary logic. A fault in that logic
+rolls back the scan and chart transition.
+[Rockwell programmatic reset](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=39)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -237,7 +260,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Other instruction calls in action bodies, step high and low limit alarms,
+Automatic Reset and postscan, final action processing during a whole-chart
+`SFR` reset, other instruction calls in action bodies, step high and low limit alarms,
 SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains

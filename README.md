@@ -49,6 +49,7 @@ shows step and action timers recalculating their presets from live tags.
 Text and running FBD and ladder routines in the same scan.
 **SFC pause lab** shows ladder pausing a chart and Structured Text resuming it.
 **SFC reset lab** restarts a stopped chart at a named or initial step.
+**SFC last-scan lab** runs a step's cleanup logic before the chart stops.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

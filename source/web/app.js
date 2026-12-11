@@ -666,6 +666,7 @@ $('preset-sfc-demo').onclick=()=>loadDemo('SFCComputedPresetLab');
 $('sfc-call-demo').onclick=()=>loadDemo('SFCCallLab');
 $('sfc-pause-demo').onclick=()=>loadDemo('SFCPauseLab');
 $('sfc-reset-demo').onclick=()=>loadDemo('SFCResetLab');
+$('sfc-last-scan-demo').onclick=()=>loadDemo('SFCLastScanLab');
 $('stored-timed-sfc-demo').onclick=()=>loadDemo('SFCStoredTimedLab');
 $('multisheet-fbd-demo').onclick=()=>loadDemo('FBDMultiSheetLab');
 $('feedback-fbd-demo').onclick=()=>loadDemo('FBDFeedbackLab');
