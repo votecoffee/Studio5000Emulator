@@ -98,7 +98,7 @@ class AddOnPostscanTests(unittest.TestCase):
     def test_two_calls_to_the_same_subroutine_each_postscan(self):
         def call_twice(root):
             body = root.find('.//Action/Body/STContent')
-            ET.SubElement(body, 'Line', Number='1').text = body.find('Line').text
+            ET.SubElement(body, 'Line', Number=str(len(body))).text = body.find('Line').text
 
         engine = self.lab(call_twice)
         self.assertEqual(engine.blockers, [])
@@ -149,6 +149,70 @@ class AddOnPostscanTests(unittest.TestCase):
         engine = self.lab(invalidate)
         self.assertTrue(any('WorkAction' in item and 'Postscan' in item and 'BadOperand' in item
                             for item in engine.blockers), engine.blockers)
+
+    def test_optional_inout_uses_guarded_postscan_in_ladder_and_fbd_calls(self):
+        def use_fbd(root):
+            routine = root.find(".//Routine[@Name='RunOptionalCleanup']")
+            routine.set('Type', 'FBD')
+            routine.remove(routine.find('RLLContent'))
+            sheet = ET.SubElement(ET.SubElement(routine, 'FBDContent'), 'Sheet', Number='1')
+            for identity, instance, ref in (('1', 'BoundCleanup', 'OptionalRecord'),
+                                            ('2', 'UnboundCleanup', '0')):
+                block = ET.SubElement(sheet, 'AddOnInstruction', ID=identity,
+                                      Name='OptionalBatchCleanup', Operand=instance)
+                ET.SubElement(block, 'InOutParameter', Name='Record', Argument=ref)
+
+        for caller in (None, use_fbd):
+            with self.subTest(fbd=caller is not None):
+                engine = self.lab(caller)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                engine.step(10)
+                self.assertEqual(memory.read('OptionalRecord'), 7)
+                self.assertFalse(memory.read('UnboundCleanup.UsedFallback'))
+                memory.write('FinishRequest', True)
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('OptionalRecord'), -1)
+                self.assertFalse(memory.read('BoundCleanup.UsedFallback'))
+                self.assertTrue(memory.read('UnboundCleanup.UsedFallback'))
+                self.assertFalse(memory.read('UnboundCleanup.EnableOut'))
+
+    def test_nullable_inout_can_be_forwarded_to_nested_aoi_postscan(self):
+        def wrap(root):
+            definitions = root.find('.//AddOnInstructionDefinitions')
+            child = definitions.find("AddOnInstructionDefinition[@Name='OptionalBatchCleanup']")
+            wrapper = ET.SubElement(definitions, 'AddOnInstructionDefinition', Name='CleanupWrapper', Class='Standard')
+            wrapper.append(deepcopy(child.find('Parameters')))
+            ET.SubElement(ET.SubElement(wrapper, 'LocalTags'), 'LocalTag', Name='Core', DataType=child.get('Name'))
+            logic = ET.SubElement(ET.SubElement(wrapper, 'Routines'), 'Routine', Name='Logic', Type='RLL')
+            rung = ET.SubElement(ET.SubElement(logic, 'RLLContent'), 'Rung', Number='0', Type='N')
+            ET.SubElement(rung, 'Text').text = 'OptionalBatchCleanup(Core,Record);'
+            tag = root.find(".//Tag[@Name='UnboundCleanup']")
+            tag.set('DataType', 'CleanupWrapper')
+            data = tag.find('Data')
+            core = data.find('Structure')
+            data.remove(core)
+            instance = ET.SubElement(data, 'Structure', DataType='CleanupWrapper')
+            for name in ('EnableIn', 'EnableOut'):
+                instance.append(deepcopy(core.find(f"DataValueMember[@Name='{name}']")))
+            core.tag = 'StructureMember'
+            core.set('Name', 'Core')
+            instance.append(core)
+            root.find(".//Routine[@Name='RunOptionalCleanup']//Rung[@Number='1']/Text").text = (
+                'CleanupWrapper(UnboundCleanup,0);')
+
+        engine = self.lab(wrap)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step(10)
+        self.assertFalse(memory.read('UnboundCleanup.Core.UsedFallback'))
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('UnboundCleanup.Core.UsedFallback'))
+        self.assertFalse(memory.read('UnboundCleanup.Core.EnableOut'))
 
     def test_postscan_failure_rolls_back_actions_and_aoi_members(self):
         def fault(root):

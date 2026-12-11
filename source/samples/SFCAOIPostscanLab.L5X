@@ -26,12 +26,42 @@
           </STContent></Routine>
         </Routines>
       </AddOnInstructionDefinition>
+      <AddOnInstructionDefinition Name="OptionalBatchCleanup" Class="Standard" Revision="1.0" ExecutePostscan="true">
+        <Parameters>
+          <Parameter Name="EnableIn" DataType="BOOL" Usage="Input"/>
+          <Parameter Name="EnableOut" DataType="BOOL" Usage="Output"/>
+          <Parameter Name="Record" DataType="DINT" Usage="InOut" Required="true" Visible="true" CanBeNull="true"/>
+        </Parameters>
+        <LocalTags>
+          <LocalTag Name="UsedFallback" DataType="BOOL"/>
+        </LocalTags>
+        <Routines>
+          <Routine Name="Logic" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>XRP(Record)MOV(7,Record);</Text></Rung>
+          </RLLContent></Routine>
+          <Routine Name="Postscan" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>XRP(Record)MOV(-1,Record);</Text></Rung>
+            <Rung Number="1" Type="N"><Text>XRN(Record)OTE(UsedFallback);</Text></Rung>
+          </RLLContent></Routine>
+        </Routines>
+      </AddOnInstructionDefinition>
     </AddOnInstructionDefinitions>
     <Tags>
       <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="NextValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="7"/></Data></Tag>
       <Tag Name="Published" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="Cleanups" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="OptionalRecord" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="BoundCleanup" TagType="Base" DataType="OptionalBatchCleanup"><Data Format="Decorated"><Structure DataType="OptionalBatchCleanup">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UsedFallback" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="UnboundCleanup" TagType="Base" DataType="OptionalBatchCleanup"><Data Format="Decorated"><Structure DataType="OptionalBatchCleanup">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UsedFallback" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="Batch" TagType="Base" DataType="LabBatchState"><Data Format="Decorated"><Structure DataType="LabBatchState">
         <DataValueMember Name="EnableIn" DataType="BOOL" Value="0"/>
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
@@ -66,6 +96,7 @@
                 <Action ID="10" Operand="WorkAction" Qualifier="N" IsBoolean="false">
                   <Body><STContent>
                     <Line Number="0">JSR(RunBatch,0);</Line>
+                    <Line Number="1">JSR(RunOptionalCleanup,0);</Line>
                   </STContent></Body>
                 </Action>
               </Step>
@@ -75,6 +106,10 @@
               <DirectedLink FromID="1" ToID="2"/>
             </SFCContent>
           </Routine>
+          <Routine Name="RunOptionalCleanup" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>OptionalBatchCleanup(BoundCleanup,OptionalRecord);</Text></Rung>
+            <Rung Number="1" Type="N"><Text>OptionalBatchCleanup(UnboundCleanup,0);</Text></Rung>
+          </RLLContent></Routine>
           <Routine Name="RunBatch" Type="FBD">
             <FBDContent SheetSize="A3" SheetOrientation="Landscape">
               <Sheet Number="1">

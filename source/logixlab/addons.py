@@ -318,8 +318,16 @@ class AddOns:
         definition = self.engine.project.aois[op.name]
         if validate:
             parameters = definition.inouts if fbd else definition.required
-            references = op.args[:1] + [arg for param, arg in zip(parameters, op.args[1:])
-                                       if param.get('Usage') == 'InOut']
+            caller = self.memory.frames.get(scope, {})
+            references = list(op.args[:1])
+            for parameter, argument in zip(parameters, op.args[1:]):
+                if parameter.get('Usage') != 'InOut':
+                    continue
+                reference = argument.strip().lower()
+                nullable = parameter.get('Name').lower() in definition.nullable_inouts
+                if nullable and (reference == '0' or caller.get(reference, ()) is None):
+                    continue
+                references.append(argument)
             for ref in references:
                 if not static_reference(self.memory, ref, scope, follow_aliases=True, follow_bindings=True):
                     raise ModelError(f'SFC Automatic Reset requires a fixed AOI instance or InOut address for {ref}')
@@ -331,6 +339,15 @@ class AddOns:
                 yield definition, frame, address
         finally:
             self._set_frame(frame, previous)
+
+    def validate_postscan(self, definition, frame, stack):
+        previous = self.memory.validating
+        self.memory.validating = True
+        try:
+            with self._validate_null_operands(definition, frame, self.memory.frames[frame]):
+                self.validate_routine(definition.routines['postscan'], frame, stack)
+        finally:
+            self.memory.validating = previous
 
     def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False):
         if depth>32:raise ModelError('AOI nesting limit exceeded')

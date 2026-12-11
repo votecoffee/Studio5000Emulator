@@ -96,7 +96,8 @@ come from normal action scans.
 Ladder alarms and the FBD process alarm retain their last alarm state on exit.
 Ladder loops postscan their target once, clearing nonretentive outputs.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
-shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
+shows a batch AOI clearing its local state and a second AOI handling both
+bound and absent InOut references when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)
 shows a parent chart resetting a child chart so it can run again, with Most Recent selected for Run entry.
 **SFC action instruction lab** runs a timer, counter and one-shot directly in an

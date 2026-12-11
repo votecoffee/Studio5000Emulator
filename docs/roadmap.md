@@ -105,6 +105,8 @@ Ladder FOR postscans its target once. BRK, JMP, LBL and MCR leave the
 postscan traversal in lexical order, and DTR preserves its reference.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
+Ladder reference guards can handle nullable InOuts, including references
+forwarded through nested ladder AOIs.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)
 lets a parent action postscan its child chart and return it to the initial step
 under either Run-entry restart policy.

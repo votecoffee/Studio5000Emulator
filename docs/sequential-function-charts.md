@@ -673,8 +673,17 @@ and step again. Automatic Reset clears `Batch.Active` through the AOI's
 flag, sets the instance's `LastValue` to -1 and increments `Cleanups`
 through an InOut reference. `Published` keeps 7.
 
+The same action runs two ladder instances of `OptionalBatchCleanup`.
+`BoundCleanup` receives `OptionalRecord` and writes 7 on the normal scan.
+`UnboundCleanup` receives literal `0` for its nullable InOut. On exit,
+the authored routine uses `XRP` to write -1 through the bound reference
+and `XRN` to set `UnboundCleanup.UsedFallback`. A nested ladder AOI can
+forward the absent reference. When a reference is absent, keep its data
+accesses under a reference guard in the authored routine.
+
 The profile supports Standard AOIs reached through ST, ladder and FBD
-with fixed instance and InOut addresses. It uses the same automatic
+with fixed instance addresses and fixed addresses for present InOuts.
+It uses the same automatic
 cleanup operations for primary Logic, then runs the enabled authored
 routine as normal logic. Postscan uses existing instance inputs and
 outputs, clears the enable flags before entering Logic, and skips the

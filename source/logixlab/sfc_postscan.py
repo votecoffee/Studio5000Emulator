@@ -48,7 +48,7 @@ LADDER_NO_POSTSCAN = (
     | file_bit_compare.INSTRUCTIONS
     | comparisons.INSTRUCTIONS | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT', 'BRK',
-       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'TRN', 'IOT', 'MSG', 'DTR', 'JMP', 'LBL', 'MCR'}
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'TRN', 'IOT', 'MSG', 'DTR', 'JMP', 'LBL', 'MCR', 'XRP', 'XRN'}
 )
 
 
@@ -103,12 +103,7 @@ def plan(engine, body, scope):
             with engine.addons.postscan_frame(op, scope, fbd=fbd, validate=True) as (definition, frame, _):
                 logic = collect(definition.routines['logic'], frame, nested_stack)
                 if definition.modes['Postscan']:
-                    prior = memory.validating
-                    memory.validating = True
-                    try:
-                        engine.addons.validate_routine(definition.routines['postscan'], frame, nested_stack)
-                    finally:
-                        memory.validating = prior
+                    engine.addons.validate_postscan(definition, frame, nested_stack)
             steps.append(PostscanAOI(op, fbd, logic))
 
         def call(op, allowed):
