@@ -1584,13 +1584,51 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(engine.memory.read('LadderCommand'))
         self.assertEqual(engine.memory.read('RetainedScans'), 1)
 
-    def test_uncertain_postscan_instructions_block_automatic_mode(self):
-        def unsupported(controller, _):
-            line = controller.find(".//Routine[@Name='UpdateOutputs']/STContent/Line[@Number='2']")
-            line.text = 'SFP(AutomaticResetSequence,1);'
-        blockers = self.engine(unsupported, sample=AUTOMATIC_RESET_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for SFP is unsupported',
-                      ' '.join(blockers))
+    def test_automatic_reset_skips_chart_control_calls_at_action_exit(self):
+        for swap_languages in (False, True):
+            with self.subTest(swap_languages=swap_languages):
+                def configure(controller, _):
+                    if swap_languages:
+                        ladder = controller.find(".//Routine[@Name='UpdateLadder']//Rung[@Number='33']/Text")
+                        ladder.text = 'XIC(ResetControlTarget)SFR(ControlTarget,0);'
+                        text = controller.find(".//Routine[@Name='UpdateText']/STContent/Line[@Number='9']")
+                        text.text = 'IF HoldControlTarget THEN SFP(ControlTarget,1); END_IF;'
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                target = engine.project.routines['mainprogram/controltarget']
+                memory.write('AdvanceControlTarget', True)
+                engine.step(10)
+                self.assertTrue(memory.read('ControlInspect.X'))
+
+                memory.write('HoldControlTarget', True)
+                memory.write('FinishControlTarget', True)
+                engine.step(10)
+                self.assertTrue(engine.sequential_charts.is_paused(target))
+                self.assertTrue(memory.read('ControlInspect.X'))
+
+                memory.write('HoldControlTarget', False)
+                memory.write('ResetControlTarget', True)
+                memory.write('AdvanceControlTarget', False)
+                engine.step(10)
+                self.assertTrue(engine.sequential_charts.is_paused(target))
+                self.assertTrue(memory.read('ControlIdle.X'))
+
+                memory.write('ResetControlTarget', False)
+                memory.write('ResumeControlTarget', True)
+                memory.write('AdvanceControlTarget', True)
+                engine.step(10)
+                self.assertFalse(engine.sequential_charts.is_paused(target))
+                self.assertTrue(memory.read('ControlInspect.X'))
+
+                memory.write('ResumeControlTarget', False)
+                memory.write('HoldControlTarget', True)
+                memory.write('ResetControlTarget', True)
+                memory.write('FinishRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertFalse(engine.sequential_charts.is_paused(target))
+                self.assertTrue(memory.read('ControlDone.X'))
 
     def test_programmatic_final_action_sees_step_ls_and_action_flags_once(self):
         for finish_immediately in (False, True):

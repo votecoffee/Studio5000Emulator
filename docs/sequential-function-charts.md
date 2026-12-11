@@ -556,9 +556,18 @@ routine writes and reads back the simulated task watchdog at 125,000
 microseconds, then the ST routine sets it to 250,000 microseconds.
 Changing the request tags on the same scan as `FinishRequest` leaves
 the last watchdog setting and the readback tags in place. Postscan
-skips the reads and writes. Unsupported instructions still produce a
-validation error.
+skips the reads and writes.
 [Rockwell GSV and SSV execution](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/get-system-value--gsv--and-set-system-value--ssv-.html)
+
+Ladder and ST `SFP` and `SFR` issue pause and reset requests during a
+normal action scan. Postscan skips both instructions. In the mixed lab,
+set `AdvanceControlTarget` and step to put the second chart at
+`ControlInspect`. Set `HoldControlTarget`, `ResetControlTarget`,
+`FinishControlTarget` and `FinishRequest`, then step once. The main
+chart stops and the second chart reaches `ControlDone` on its own call,
+because the exiting action issues neither request.
+[Rockwell SFP execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html) ·
+[Rockwell SFR execution](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html)
 
 #### Add-On Instruction postscan
 
