@@ -667,6 +667,7 @@ $('ramp-soak-demo').onclick=()=>loadDemo('RampSoakLab');
 $('process-alarm-demo').onclick=()=>loadDemo('ProcessAlarmLab');
 $('pide-demo').onclick=()=>loadDemo('EnhancedPIDLab');
 $('imc-demo').onclick=()=>loadDemo('InternalModelControlLab');
+$('cc-demo').onclick=()=>loadDemo('CoordinatedControlLab');
 $('copy-demo').onclick=()=>loadDemo('CopyLab');
 $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');

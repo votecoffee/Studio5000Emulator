@@ -1,12 +1,10 @@
 """Internal Model Control for a first-order, nonintegrating process."""
-from bisect import bisect_right
-
 from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
 from .process_control import clamp, select_mode
+from .process_model import DELAY_SAMPLES, delayed_prediction, inverse_response, retain_model
 from .real_math import real
 from .st_accumulate import MAX_REAL, _interval
-from .st_filter import first_order_output
 
 INSTRUCTIONS = frozenset(('IMC',))
 PROGRAM = ('ProgProgReq', 'ProgOperReq', 'ProgCasRatReq', 'ProgAutoReq',
@@ -52,7 +50,6 @@ STATUS_ALIASES = {
         ('TimingModelInv', 'RTSMissed', 'RTSTimeInv', 'RTSTimeStampInv', 'DeltaTInv'), 27)},
 }
 STATUS_BITS = {name.lower(): place for name, place in STATUS_ALIASES.items()}
-DELAY_SAMPLES = 200
 
 
 def default():
@@ -81,32 +78,6 @@ def validate(engine, op, scope):
 def prescan(engine, op, scope):
     _, _, record = validate(engine, op, scope)
     record.update(EnableIn=False, EnableOut=False)
-
-
-def _lag(value, previous_input, previous_output, dt, constant):
-    if not constant:
-        return value
-    if not dt:
-        return previous_output
-    ratio = dt / (2 * constant)
-    return first_order_output(previous_output, ratio * (value + previous_input), ratio)
-
-
-def _retain_model(previous, model, clock, cv, gain, tc, deadtime, dt):
-    """Track actual selected CV through a lag and a timestamped transport delay."""
-    if previous is None or previous['model'] != model:
-        output = gain * cv
-        return dict(model=model, sent=cv, plant=output, marks=((clock, output),))
-    output = _lag(gain * cv, gain * previous['sent'], previous['plant'], dt, tc)
-    target = clock - deadtime
-    marks = previous['marks']
-    # Keep one point before the delay boundary plus the bounded active window.
-    edge = max(0, bisect_right(marks, (target, float('inf'))) - 1)
-    marks = marks[edge:]
-    if marks[-1][0] == clock:
-        marks = marks[:-1]
-    marks = (*marks, (clock, output))[-(DELAY_SAMPLES + 2):]
-    return dict(model=model, sent=cv, plant=output, marks=marks)
 
 
 def execute(engine, op, scope):
@@ -213,13 +184,10 @@ def execute(engine, op, scope):
     elif automatic:
         candidate = cv_prev
         if history and dt:
-            marks = history['marks']
-            edge = max(0, bisect_right(marks, (clock - deadtime, float('inf'))) - 1)
-            disturbance = pv_pct - (marks[edge][1] + bias)
+            disturbance = pv_pct - (delayed_prediction(history, clock, deadtime) + bias)
             demand = sp_pct - disturbance - bias
-            filtered = _lag(demand, history['demand'], history['filter'], dt, response)
-            # T*s+1 on the filtered demand, with the derivative from the filter equation.
-            candidate = (filtered + tc * (demand - filtered) / response) / gain
+            candidate, filtered = inverse_response(
+                demand, history['demand'], history['filter'], dt, gain, tc, response)
     else:
         pin = {'Hand': 'HandFB', 'Override': 'CVOverrideValue'}.get(mode, 'CV' + suffix)
         candidate = read(pin)
@@ -246,7 +214,7 @@ def execute(engine, op, scope):
         demand = filtered = gain * sent
         predicted = history['plant'] if history else filtered
         bias = pv_pct - predicted
-    model_state = _retain_model(history, model, clock, sent, gain, tc, deadtime, dt)
+    model_state = retain_model(history, model, clock, sent, gain, tc, deadtime, dt)
 
     reset_program = read('ProgValueReset')
     if program or mode == 'CasRat' or track_pv:

@@ -218,6 +218,11 @@
       "remaining": "Verified schema/layout plus associated stateful runtime behavior and conformance cases.",
       "source": null
     },
+    "coordinated_control": {
+      "label": "Coordinated control (partial)",
+      "remaining": "Three nonintegrating CC models. Native allocator, status layout, tuning, integrating models and RTS remain open.",
+      "source": "source/logixlab/st_cc.py"
+    },
     "internal_model_control": {
       "label": "Internal model control (partial)",
       "remaining": "First-order nonintegrating IMC. Integrating approximation, autotune, RTS and native layout/timing remain open.",
@@ -388,10 +393,11 @@
   },
   "summary": {
     "entries": 222,
-    "dedicated_bounded_models": 82,
-    "no_dedicated_model": 140,
+    "dedicated_bounded_models": 83,
+    "no_dedicated_model": 139,
     "status_counts": {
-      "no_dedicated_model": 140,
+      "no_dedicated_model": 139,
+      "coordinated_control": 1,
       "internal_model_control": 1,
       "enhanced_pid_model": 1,
       "process_alarm_model": 1,
@@ -732,7 +738,7 @@
       "identifier_candidate": "CC",
       "starred": false,
       "family": "process",
-      "model_status": "no_dedicated_model",
+      "model_status": "coordinated_control",
       "v35_listing": "exact",
       "v35_catalog_name": "CC",
       "notes": []

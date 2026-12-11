@@ -61,9 +61,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Process alarm model, partial | 1 | [ST/FBD ALM](process-alarm.md), logical level and rate-of-change indications |
 | Enhanced PID model, partial | 1 | [ST/FBD PIDE](enhanced-pid.md), velocity PID, mode requests, scaling and limits |
 | Internal model control, partial | 1 | [ST/FBD IMC](internal-model-control.md), first-order plant model, deadtime and CV limits |
-| No dedicated model | 140 | No dedicated bounded named runtime model |
+| Coordinated control, partial | 1 | [ST/FBD CC](coordinated-control.md), three first-order models and prioritized output allocation |
+| No dedicated model | 139 | No dedicated bounded named runtime model |
 
-Thus **82 entries have dedicated bounded models**. Each entry retains its
+Thus **83 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -138,7 +139,7 @@ Every dedicated model status still requires the qualifications above.
 | 21 | `CB_CRANKSHAFT_POS_MONITOR` | Metal forming/valves | No dedicated model | Listed |
 | 22 | `CB_INCH_MODE` | Metal forming/valves | No dedicated model | Listed |
 | 23 | `CB_SINGLE_STROKE_MODE` | Metal forming/valves | No dedicated model | Listed |
-| 24 | `CC` | Process/filter/drive | No dedicated model | Listed |
+| 24 | `CC` | Process/filter/drive | Coordinated control (partial) | Listed |
 | 25 | `CONFIGURABLE_ROUT` | Safety | No dedicated model | Listed |
 | 26 | `CONNECTION_STATUS` | Module/connection | No dedicated model | Listed |
 | 27 | `CONTROL` | Array/control state | CONTROL model (partial) | Listed |

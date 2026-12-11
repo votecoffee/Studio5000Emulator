@@ -1,0 +1,846 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="CoordinatedControlLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="CoordinatedControlLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="ProcessValue" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="30" />
+        </Data>
+      </Tag>
+      <Tag Name="Setpoint" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="50" />
+        </Data>
+      </Tag>
+      <Tag Name="FeedforwardOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="10" />
+        </Data>
+      </Tag>
+      <Tag Name="SecondTarget" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="10" />
+        </Data>
+      </Tag>
+      <Tag Name="ProgramControl" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FirstManual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="SecondAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="ThirdAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="ThirdHighLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="80" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STState" TagType="Base" DataType="CC" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="CC">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVManLimiting" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GainEUSpan" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVTracking" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVTrackReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManualAfterInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV1AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV1ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV2AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV2ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV3AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV3ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SPLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVTuneLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneTimeLimit" DataType="REAL" Value="60.0" />
+            <DataValueMember Name="Factor" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="E" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="EPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV1" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV2" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV3" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1InitValue" DataType="REAL" Value="10" />
+            <DataValueMember Name="CV1Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV1EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV1LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV1ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV1StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="CV2InitValue" DataType="REAL" Value="0" />
+            <DataValueMember Name="CV2Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV2EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV2LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV2ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV2StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="CV3InitValue" DataType="REAL" Value="20" />
+            <DataValueMember Name="CV3Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV3EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV3LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV3ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV3StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="ProcessType" DataType="DINT" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="NoiseLevel" DataType="DINT" Value="1" />
+            <DataValueMember Name="Act1stCV" DataType="DINT" Value="3" />
+            <DataValueMember Name="Act2ndCV" DataType="DINT" Value="2" />
+            <DataValueMember Name="Act3rdCV" DataType="DINT" Value="1" />
+            <DataValueMember Name="Target1stCV" DataType="DINT" Value="2" />
+            <DataValueMember Name="Target2ndCV" DataType="DINT" Value="3" />
+            <DataValueMember Name="Target3rdCV" DataType="DINT" Value="1" />
+            <DataValueMember Name="Status1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status2" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV2" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV3" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV1Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV2Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV3Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="CV1ResponseSpeed" DataType="DINT" Value="1" />
+            <DataValueMember Name="CV2ResponseSpeed" DataType="DINT" Value="1" />
+            <DataValueMember Name="CV3ResponseSpeed" DataType="DINT" Value="1" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="STCV1" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV2" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV3" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV3Initializing" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV1Manual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV2Auto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV3Auto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCV3HAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STSP" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STE" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus1" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus2" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus3CV3" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="CC" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="CC">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVManLimiting" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GainEUSpan" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVTracking" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVTrackReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManualAfterInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Initializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3HAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3LAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ROCNegAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3On" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Done" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Aborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3PVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3ModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3WindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3StepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3LimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3InitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3EUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Changed" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Timeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3PVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV1Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV2Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Start" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3UseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCV3Abort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV1ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV2ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3Fault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3InitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CV3ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV1HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV1AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV1ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV2HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV2AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV2ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3OverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCV3HandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV3AutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCV3ManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SPLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVTuneLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneTimeLimit" DataType="REAL" Value="60.0" />
+            <DataValueMember Name="Factor" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="E" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="EPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV1" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV2" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV3" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3EU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1InitValue" DataType="REAL" Value="10" />
+            <DataValueMember Name="CV1Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV1EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV1LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV1ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV1RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV1StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="CV2InitValue" DataType="REAL" Value="0" />
+            <DataValueMember Name="CV2Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV2EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV2LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV2ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV2RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV2StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="CV3InitValue" DataType="REAL" Value="20" />
+            <DataValueMember Name="CV3Prog" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3Oper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3OverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3TrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3EUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV3EUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3HLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CV3LLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3Target" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ModelGain" DataType="REAL" Value="1" />
+            <DataValueMember Name="CV3ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV3RespTC" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="CV3StepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="ProcessType" DataType="DINT" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="NoiseLevel" DataType="DINT" Value="1" />
+            <DataValueMember Name="Act1stCV" DataType="DINT" Value="3" />
+            <DataValueMember Name="Act2ndCV" DataType="DINT" Value="2" />
+            <DataValueMember Name="Act3rdCV" DataType="DINT" Value="1" />
+            <DataValueMember Name="Target1stCV" DataType="DINT" Value="2" />
+            <DataValueMember Name="Target2ndCV" DataType="DINT" Value="3" />
+            <DataValueMember Name="Target3rdCV" DataType="DINT" Value="1" />
+            <DataValueMember Name="Status1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status2" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV2" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status3CV3" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV1Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV2Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneCV3Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="CV1ResponseSpeed" DataType="DINT" Value="1" />
+            <DataValueMember Name="CV2ResponseSpeed" DataType="DINT" Value="1" />
+            <DataValueMember Name="CV3ResponseSpeed" DataType="DINT" Value="1" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV1" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV2" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV3" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV3Initializing" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV1Manual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV2Auto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV3Auto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV3HAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphSP" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphE" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus1" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus2" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus3CV3" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Main" Disabled="false" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="Main" Type="ST">
+            <STContent>
+              <Line Number="0">STState.PV := ProcessValue;</Line>
+              <Line Number="1">STState.SPProg := Setpoint;</Line>
+              <Line Number="2">STState.CV1Prog := FeedforwardOutput;</Line>
+              <Line Number="3">STState.CV2Target := SecondTarget;</Line>
+              <Line Number="4">STState.ProgProgReq := ProgramControl;</Line>
+              <Line Number="5">STState.ProgCV1ManualReq := FirstManual;</Line>
+              <Line Number="6">STState.ProgCV2AutoReq := SecondAuto;</Line>
+              <Line Number="7">STState.ProgCV3AutoReq := ThirdAuto;</Line>
+              <Line Number="8">STState.CV3HLimit := ThirdHighLimit;</Line>
+              <Line Number="9">CC(STState);</Line>
+              <Line Number="10">STCV1 := STState.CV1;</Line>
+              <Line Number="11">STCV2 := STState.CV2;</Line>
+              <Line Number="12">STCV3 := STState.CV3;</Line>
+              <Line Number="13">STCV3Initializing := STState.CV3Initializing;</Line>
+              <Line Number="14">STCV1Manual := STState.CV1Manual;</Line>
+              <Line Number="15">STCV2Auto := STState.CV2Auto;</Line>
+              <Line Number="16">STCV3Auto := STState.CV3Auto;</Line>
+              <Line Number="17">STCV3HAlarm := STState.CV3HAlarm;</Line>
+              <Line Number="18">STSP := STState.SP;</Line>
+              <Line Number="19">STE := STState.E;</Line>
+              <Line Number="20">STStatus1 := STState.Status1;</Line>
+              <Line Number="21">STStatus2 := STState.Status2;</Line>
+              <Line Number="22">STStatus3CV3 := STState.Status3CV3;</Line>
+              <Line Number="23">STEnabled := STState.EnableOut;</Line>
+              <Line Number="24">JSR(GraphCC,0);</Line>
+              <Line Number="25">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphCC" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare coordinated CV allocation in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="45" Operand="ProcessValue" />
+                <IRef ID="2" X="20" Y="90" Operand="Setpoint" />
+                <IRef ID="3" X="20" Y="135" Operand="FeedforwardOutput" />
+                <IRef ID="4" X="20" Y="180" Operand="SecondTarget" />
+                <IRef ID="5" X="20" Y="225" Operand="ProgramControl" />
+                <IRef ID="6" X="20" Y="270" Operand="FirstManual" />
+                <IRef ID="7" X="20" Y="315" Operand="SecondAuto" />
+                <IRef ID="8" X="20" Y="360" Operand="ThirdAuto" />
+                <IRef ID="9" X="20" Y="405" Operand="ThirdHighLimit" />
+                <IRef ID="10" X="20" Y="450" Operand="GraphEnable" />
+                <Block ID="100" X="350" Y="50" Type="CC" Operand="GraphState" VisiblePins="PV SPProg CV1Prog CV2Target ProgProgReq ProgCV1ManualReq ProgCV2AutoReq ProgCV3AutoReq CV3HLimit EnableIn CV1 CV2 CV3 CV3Initializing CV1Manual CV2Auto CV3Auto CV3HAlarm SP E Status1 Status2 Status3CV3 EnableOut" />
+                <ORef ID="101" X="710" Y="42" Operand="GraphCV1" />
+                <ORef ID="102" X="710" Y="84" Operand="GraphCV2" />
+                <ORef ID="103" X="710" Y="126" Operand="GraphCV3" />
+                <ORef ID="104" X="710" Y="168" Operand="GraphCV3Initializing" />
+                <ORef ID="105" X="710" Y="210" Operand="GraphCV1Manual" />
+                <ORef ID="106" X="710" Y="252" Operand="GraphCV2Auto" />
+                <ORef ID="107" X="710" Y="294" Operand="GraphCV3Auto" />
+                <ORef ID="108" X="710" Y="336" Operand="GraphCV3HAlarm" />
+                <ORef ID="109" X="710" Y="378" Operand="GraphSP" />
+                <ORef ID="110" X="710" Y="420" Operand="GraphE" />
+                <ORef ID="111" X="710" Y="462" Operand="GraphStatus1" />
+                <ORef ID="112" X="710" Y="504" Operand="GraphStatus2" />
+                <ORef ID="113" X="710" Y="546" Operand="GraphStatus3CV3" />
+                <ORef ID="114" X="710" Y="588" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="PV" />
+                <Wire FromID="2" ToID="100" ToParam="SPProg" />
+                <Wire FromID="3" ToID="100" ToParam="CV1Prog" />
+                <Wire FromID="4" ToID="100" ToParam="CV2Target" />
+                <Wire FromID="5" ToID="100" ToParam="ProgProgReq" />
+                <Wire FromID="6" ToID="100" ToParam="ProgCV1ManualReq" />
+                <Wire FromID="7" ToID="100" ToParam="ProgCV2AutoReq" />
+                <Wire FromID="8" ToID="100" ToParam="ProgCV3AutoReq" />
+                <Wire FromID="9" ToID="100" ToParam="CV3HLimit" />
+                <Wire FromID="10" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="CV1" ToID="101" />
+                <Wire FromID="100" FromParam="CV2" ToID="102" />
+                <Wire FromID="100" FromParam="CV3" ToID="103" />
+                <Wire FromID="100" FromParam="CV3Initializing" ToID="104" />
+                <Wire FromID="100" FromParam="CV1Manual" ToID="105" />
+                <Wire FromID="100" FromParam="CV2Auto" ToID="106" />
+                <Wire FromID="100" FromParam="CV3Auto" ToID="107" />
+                <Wire FromID="100" FromParam="CV3HAlarm" ToID="108" />
+                <Wire FromID="100" FromParam="SP" ToID="109" />
+                <Wire FromID="100" FromParam="E" ToID="110" />
+                <Wire FromID="100" FromParam="Status1" ToID="111" />
+                <Wire FromID="100" FromParam="Status2" ToID="112" />
+                <Wire FromID="100" FromParam="Status3CV3" ToID="113" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="114" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

@@ -112,7 +112,7 @@ ARITIES = {"XIC": 1, "XIO": 1, "XRP": 1, "XRN": 1, "OTE": 1, "OTL": 1, "OTU": 1,
            'SQR':2,'LN':2,'LOG':2,'XPY':3,'DEG':2,'RAD':2,'SIN':2,'COS':2,'TAN':2,'ASN':2,'ACS':2,'ATN':2,'AVE':6,'STD':6,'SRT':5,'FSC':5,'FAL':6,'LOWER':2,'UPPER':2,'STOR':2,'RTOS':2,'EVENT':1,'UID':0,'UIE':0,'SSV':4,'MCR':0,'DTR':3,'FBC':9,'DDT':9,'PID':7,'ALMD':5,'ALMA':5,'IOT':1,'MSG':1}
 
 
-ST_ONLY_ARITIES = {"TONR":1,"TOFR":1,"RTOR":1,"CTUD":1,"OSRI":1,"OSFI":1,"SCL":1,"HLL":1,"SNEG":1,"SSUM":1,"RLIM":1,"SCRV":1,"MAVE":3,"MSTD":2,"MAXC":1,"MINC":1,"LPF":1,"HPF":1,"NTCH":1,"LDL2":1,"LDLG":1,"DFF":1,"JKFF":1,"RESD":1,"SETD":1,"UPDN":1,"INTG":1,"TOT":1,"D2SD":1,"D3SD":1,"PMUL":1,"ESEL":1,"DERV":1,"FGEN":5,"DEDT":2,"PI":1,"SOC":1,"SRTP":1,"POSP":1,"RMPS":4,"ALM":1,"PIDE":1,"IMC":1,"BTDT":1,"MVMT":1}
+ST_ONLY_ARITIES = {"TONR":1,"TOFR":1,"RTOR":1,"CTUD":1,"OSRI":1,"OSFI":1,"SCL":1,"HLL":1,"SNEG":1,"SSUM":1,"RLIM":1,"SCRV":1,"MAVE":3,"MSTD":2,"MAXC":1,"MINC":1,"LPF":1,"HPF":1,"NTCH":1,"LDL2":1,"LDLG":1,"DFF":1,"JKFF":1,"RESD":1,"SETD":1,"UPDN":1,"INTG":1,"TOT":1,"D2SD":1,"D3SD":1,"PMUL":1,"ESEL":1,"DERV":1,"FGEN":5,"DEDT":2,"PI":1,"SOC":1,"SRTP":1,"POSP":1,"RMPS":4,"ALM":1,"PIDE":1,"IMC":1,"CC":1,"BTDT":1,"MVMT":1}
 
 ROUTINE_PARAMETER_LIMIT = 40
 ALMD_OPERAND_COUNTS = (ARITIES['ALMD'], 7)
@@ -681,7 +681,7 @@ class Project:
             if 'logic' not in aoi.routines:aoi.problems.append('Logic is missing or protected')
             for mode,enabled in aoi.modes.items():
                 if enabled and mode.lower() not in aoi.routines:aoi.problems.append(mode+' routine is missing or protected')
-        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','PID_ENHANCED','IMC','ALARM','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SEC_ORDER_CONTROLLER','SPLIT_RANGE','POSITION_PROP','RAMP_SOAK','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
+        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','PID_ENHANCED','IMC','CC','ALARM','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SEC_ORDER_CONTROLLER','SPLIT_RANGE','POSITION_PROP','RAMP_SOAK','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
         builtin.update(self.predefined_string_capacities)
         # Decorated structures explicitly describe stored fields, even where an
         # instruction's executable definition is unavailable. Never infer code.
@@ -897,6 +897,9 @@ class Project:
             if not alarm_model.available(self):
                 raise ModelError(f'{upper} storage requires the v35 ControlLogix 5580 profile')
             return alarm_model.default()
+        if upper == "CC":
+            from .st_cc import default
+            return default()
         if upper == "IMC":
             from .st_imc import default
             return default()
@@ -1428,8 +1431,10 @@ class Memory:
                             bit=STATUS_BITS[item.lower()];parts.extend(['Status',('bit',bit,32,True)])
                             dtype,value='BOOL',None if value['Status'] is None else bool((value['Status']>>bit)&1)
                             continue
-                    if dtype.upper() in ('PID_ENHANCED','IMC'):
-                        if dtype.upper() == 'IMC':
+                    if dtype.upper() in ('PID_ENHANCED','IMC','CC'):
+                        if dtype.upper() == 'CC':
+                            from .st_cc import STATUS_BITS as PROCESS_STATUS_BITS
+                        elif dtype.upper() == 'IMC':
                             from .st_imc import STATUS_BITS as PROCESS_STATUS_BITS
                         else:
                             from .st_pide import STATUS_BITS as PROCESS_STATUS_BITS
@@ -1521,6 +1526,9 @@ class Memory:
                         dtype=FIELDS[actual]
                     elif dtype.upper()=='MESSAGE' and not parts and key in self.project.message_configs:
                         from .ladder_message import FIELDS
+                        dtype=FIELDS[actual]
+                    elif dtype.upper() == 'CC':
+                        from .st_cc import FIELDS
                         dtype=FIELDS[actual]
                     elif dtype.upper() == 'IMC':
                         from .st_imc import FIELDS

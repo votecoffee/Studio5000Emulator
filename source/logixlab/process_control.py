@@ -5,19 +5,26 @@ def clamp(value, low, high):
     return min(high, max(low, value))
 
 
+def select_owner(read, previous):
+    return program_control(previous['program'] if previous else False, read('ProgProgReq'),
+                           read('ProgOperReq'), read('OperProgReq') and not read('OperOperReq'),
+                           read('OperOperReq'))
+
+
 def select_mode(read, previous):
-    program = program_control(previous['program'] if previous else False, read('ProgProgReq'),
-                              read('ProgOperReq'), read('OperProgReq') and not read('OperOperReq'),
-                              read('OperOperReq'))
+    program = select_owner(read, previous)
+    return program, requested_mode(read, program, previous['mode'] if previous else 'Manual')
+
+
+def requested_mode(read, program, old, *, cascade=True):
     if read('ProgHandReq'):
-        return program, 'Hand'
+        return 'Hand'
     if read('ProgOverrideReq'):
-        return program, 'Override'
+        return 'Override'
     prefix = 'Prog' if program else 'Oper'
-    for name in ('Manual', 'Auto', 'CasRat'):
+    for name in ('Manual', 'Auto', 'CasRat') if cascade else ('Manual', 'Auto'):
         if (name != 'CasRat' or read('AllowCasRat')) and read(prefix + name + 'Req'):
-            return program, name
-    old = previous['mode'] if previous else 'Manual'
+            return name
     if old in ('Hand', 'Override') or (old == 'CasRat' and not read('AllowCasRat')):
         old = 'Manual'
-    return program, old
+    return old
