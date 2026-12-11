@@ -41,7 +41,8 @@ mask to the current destination. Their POS does not advance again without a
 new enable edge. A changed indirect payload or mask index therefore matters
 on a held true call; these are not queue load/unload latches.
 
-Actual CONTROL addresses remain required at runtime, including false calls.
+A reached SQI requires the live CONTROL address when its rung is true.
+SQO and SQL also require the address on false rungs so they can clear EN.
 When SQO or SQL prescan can select the CONTROL, it sets EN. Prescan skips that
 write for an [out-of-bounds selection](controller-handlers.md#skip-out-of-bounds-control-records-during-prescan)
 or an [omitted index](controller-handlers.md#omitted-sequencer-and-statistics-control-indices).

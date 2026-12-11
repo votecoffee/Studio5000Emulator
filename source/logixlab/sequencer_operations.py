@@ -1,5 +1,6 @@
 """Bounded DINT ladder sequencers with canonical table references and CONTROL."""
 from . import bit_transfer, control_operations as controls
+from .bitwise import masked_match, masked_merge
 from .integer_math import CONTROLLERS, bit_value
 from .model import (ArrayBoundsError, BlockExtentError, ModelError, NullInOutReferenceError,
                     UnknownArrayIndexError, UnknownBitIndexError, UnknownValueError)
@@ -113,7 +114,7 @@ def row_matches(memory, key, path, ref, scope, mask):
         if (row & sign_mask) not in (0, sign_mask):
             return False
         raise
-    return (row & mask) == (value & mask)
+    return masked_match(row, mask, value)
 
 
 def execute(memory, op, power, scope):
@@ -226,7 +227,7 @@ def _execute_powered(memory, op, scope, obj, set_control):
     if type(source) is not int:
         raise ModelError('Sequencer table row is not DINT')
     old = 0 if full_mask else next(memory.read_cells(output_key, (output_parts,)))
-    memory.store(output_key, output_parts, bit_value((old & ~mask) | (source & mask), 'DINT'))
+    memory.store(output_key, output_parts, bit_value(masked_merge(source, mask, old), 'DINT'))
     return True
 
 

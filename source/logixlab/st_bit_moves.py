@@ -1,6 +1,7 @@
 """DINT explicit-target bit moves shared by ST calls and FBD Blocks."""
 from . import fbd_bitwise
-from .integer_math import CONTROLLERS
+from .bitwise import masked_merge
+from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
 
 TYPES={'BTDT':'FBD_BIT_FIELD_DISTRIBUTE','MVMT':'FBD_MASKED_MOVE'}
@@ -47,8 +48,8 @@ def execute(engine,op,scope):
     if not 1<=length<=32:raise ModelError('BTDT Length must be 1..32')
     if not 0<=dest<=31:raise ModelError('BTDT DestBit must be 0..31')
     mask=(((1<<length)-1)<<dest)&0xffffffff
-    result=((target&~mask)|(((source>>start)<<dest)&mask))&0xffffffff
-    if result>=1<<31:result-=1<<32
+    field=(source>>start)<<dest
+    result=bit_value(masked_merge(field,mask,target),'DINT')
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 
 

@@ -1,6 +1,7 @@
 """Width-aware SINT/INT/DINT ladder MVM and BTD; no native fault flags."""
 import re
 
+from .bitwise import masked_merge
 from .integer_math import CONTROLLERS, dint_radix
 from .model import ModelError, UnknownValueError, literal
 
@@ -143,7 +144,7 @@ def execute(memory, op, power, scope):
         return True
     bits = (source >> source_bit) << dest_bit
     dest = 0 if mask == full else unsigned(memory, op.args[2], scope, dest_width)
-    result = ((dest & ~mask) | (bits & mask)) & full
+    result = masked_merge(bits, mask, dest)
     if result >= 1 << (dest_width - 1):
         result -= 1 << dest_width
     memory.write(op.args[2], result, scope)

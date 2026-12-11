@@ -4,6 +4,7 @@ import operator
 
 from . import integer_math, time_values
 from .bit_transfer import operand
+from .bitwise import masked_match
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real
 from .numeric_storage import convert, lreal_math_source, real_math_source, typed_literal
@@ -181,11 +182,11 @@ def masked_equal(memory, args, scope):
         return True
     mask = integer_math.pattern(memory, args[1], scope, widths[1], radix=radix)
     source, compare = (
-        integer_math.pattern(memory, args[index], scope, widths[index], radix=radix) & mask
+        integer_math.pattern(memory, args[index], scope, widths[index], radix=radix)
         if mask & ((1 << widths[index]) - 1) else 0
         for index in (0, 2)
     )
-    return source == compare
+    return masked_match(source, mask, compare)
 
 
 def scalar_relation(memory, op, scope, *, radix=False, temporal=None):

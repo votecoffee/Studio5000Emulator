@@ -14,3 +14,13 @@ SYMBOLIC_BOOLEAN = {
 }
 
 BOOLEAN_BINARY = {**BITWISE_BINARY, **SYMBOLIC_BOOLEAN}
+
+
+def masked_match(source, mask, compare):
+    """Test equality of the selected bits in two resolved patterns."""
+    return (source & mask) == (compare & mask)
+
+
+def masked_merge(source, mask, target):
+    """Take selected bits from source and preserve the other target bits."""
+    return (source & mask) | (target & ~mask)

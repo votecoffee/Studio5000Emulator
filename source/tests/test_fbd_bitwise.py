@@ -119,6 +119,48 @@ class FBDBitwiseTests(unittest.TestCase):
         e=self.checked();self.settings(e,A=-(1<<31),Mask=-(1<<31),Target=5,CompareValue=-(1<<31))
         self.assertEqual(self.step(e)[4:],(-(1<<31)+5,True))
 
+    def test_masked_comparisons_and_moves_agree_across_languages(self):
+        def add_routines(root):
+            tags = root.find('./Controller/Tags')
+            for source, name in (('Merged', 'LadderMerged'), ('Matches', 'LadderMatch'),
+                                 ('MoveState', 'TextMove')):
+                tag = copy.deepcopy(tags.find(f'Tag[@Name="{source}"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            ladder = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = (
+                'MOV(Target,LadderMerged);',
+                'MVM(A,Mask,LadderMerged);',
+                'MEQ(A,Mask,CompareValue)OTE(LadderMatch);',
+                'JSR(MoveText,0);',
+            )
+            for number, text in enumerate(rungs, start=len(ladder)):
+                rung = E.SubElement(ladder, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='MoveText'), [
+                'TextMove.Source := A;',
+                'TextMove.Mask := Mask;',
+                'TextMove.Target := Target;',
+                'MVMT(TextMove);',
+            ])
+
+        engine = self.checked(add_routines)
+        sign_bit = -(1 << 31)
+        for source, mask, target, compare, merged, match in (
+            (170, 15, 240, 10, 250, True),
+            (-1, 0, -123, 0, -123, True),
+            (-456, -1, 123, -455, -456, False),
+            (sign_bit, sign_bit, 5, 0, sign_bit + 5, False),
+        ):
+            with self.subTest(mask=mask):
+                self.settings(engine, A=source, Mask=mask, Target=target, CompareValue=compare)
+                self.step(engine)
+                for name in ('Merged', 'LadderMerged', 'TextMove.Dest'):
+                    self.assertEqual(engine.memory.read(name), merged, name)
+                for name in ('Matches', 'LadderMatch'):
+                    self.assertIs(engine.memory.read(name), match, name)
+
     def test_meq_masks_both_source_and_compare(self):
         e=self.checked();self.settings(e,CompareValue=0x123a);self.assertTrue(self.step(e)[5])
         self.settings(e,CompareValue=0x123b);self.assertFalse(self.step(e)[5])

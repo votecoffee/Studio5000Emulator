@@ -22,6 +22,13 @@ Ladder, FBD and expressions use the same
 operation receives resolved operands. Each caller controls width, eager reads,
 unknown-value rules and whether the result is stored as a BOOL or an integer.
 
+Ladder and FBD share masked equality. Ladder, ST and FBD share the
+calculation that replaces selected bits in moves and ladder sequencer
+output. Each instruction selects its own source width, addresses, and
+target. Ladder MVM and BTD preserve the
+existing destination bits outside the mask. ST and FBD MVMT and BTDT
+take those bits from an explicit Target.
+
 `CPT`, `CMP` and Structured Text share the bounded expression parser.
 The syntax and precedence profile belongs to the consuming language or
 instruction. SFC transitions and embedded actions use the Structured Text

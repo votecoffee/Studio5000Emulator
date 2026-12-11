@@ -1,5 +1,5 @@
 """DINT bitwise/masked Block forms; native flags and packed layouts unqualified."""
-from .bitwise import BITWISE_BINARY
+from .bitwise import BITWISE_BINARY, masked_match, masked_merge
 from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
 
@@ -47,8 +47,8 @@ def execute(engine,op,scope):
     elif op.name=='NOT':result=~read('Source')
     else:
         source,mask=read('Source'),read('Mask')
-        if op.name=='MEQ':result=(source&mask)==(read('Compare')&mask)
-        else:result=(source&mask)|(read('Target')&(~mask&0xffffffff))
+        if op.name=='MEQ':result=masked_match(source,mask,read('Compare'))
+        else:result=masked_merge(source,mask,read('Target'))
     if type(result) is int:result=bit_value(result,'DINT')
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 

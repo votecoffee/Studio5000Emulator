@@ -241,15 +241,21 @@ class SequencerOperandTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Outputs'), [None, -73, 99])
         self.assertEqual(e.memory.read('Ctl.POS'), 1)
 
-    def test_runtime_checks_control_addresses_after_prescan(self):
-        for text in ('SQO(Queue[0],0,Outgoing,Controls[PayloadIndex],?,?);',
-                     'SQI(Queue[0],0,Incoming,Controls[PayloadIndex],?,?);'):
-            with self.subTest(instruction=text):
-                engine = self.checked(['AFI()' + text])
-                before = self.snapshot(engine)
-                with self.assertRaisesRegex(ModelError, 'outside bounds'):
-                    engine.step()
-                self.assertEqual(self.snapshot(engine), before)
+    def test_runtime_checks_control_addresses_when_the_instruction_uses_them(self):
+        for name, payload in (('SQO', 'Outgoing'), ('SQI', 'Incoming')):
+            for power, prefix in ((False, 'AFI()'), (True, '')):
+                with self.subTest(instruction=name, power=power):
+                    text = f'{prefix}{name}(Queue[0],0,{payload},Controls[PayloadIndex],?,?);'
+                    engine = self.checked([text])
+                    before = self.snapshot(engine)
+                    if name == 'SQI' and not power:
+                        engine.step()
+                        self.assertEqual(engine.scan_count, 1)
+                        self.assertEqual(engine.memory.values['controls'], before[0]['controls'])
+                    else:
+                        with self.assertRaisesRegex(ModelError, 'outside bounds'):
+                            engine.step()
+                        self.assertEqual(self.snapshot(engine), before)
 
     def test_alias_constant_mask_and_input_sources_resolve_canonical_values(self):
         def setup(root):
