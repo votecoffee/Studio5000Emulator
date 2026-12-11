@@ -660,6 +660,7 @@ $('pulse-multiplier-demo').onclick=()=>loadDemo('PulseMultiplierLab');
 $('process-demo').onclick=()=>loadDemo('ProcessLab');
 $('curve-demo').onclick=()=>loadDemo('CurveDelayLab');
 $('regulator-demo').onclick=()=>loadDemo('RegulatorLab');
+$('soc-demo').onclick=()=>loadDemo('SecondOrderControllerLab');
 $('copy-demo').onclick=()=>loadDemo('CopyLab');
 $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');

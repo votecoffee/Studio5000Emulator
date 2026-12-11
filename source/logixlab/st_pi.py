@@ -3,8 +3,11 @@ import math
 from .integer_math import CONTROLLERS,bit_value
 from .model import ModelError,coerce
 from .real_math import real
+from .st_accumulate import _interval, trapezoid
+from .st_filter import first_order_output
 
-INSTRUCTIONS=frozenset(('PI',))
+TYPES={'PI':'PROP_INT','SOC':'SEC_ORDER_CONTROLLER'}
+INSTRUCTIONS=frozenset(TYPES)
 FIELDS={'EnableIn':'BOOL','In':'REAL','Initialize':'BOOL','InitialValue':'REAL','Kp':'REAL','Wld':'REAL',
         'HighLimit':'REAL','LowLimit':'REAL','HoldHigh':'BOOL','HoldLow':'BOOL',
         'ShapeKpPlus':'REAL','ShapeKpMinus':'REAL','KpInRange':'REAL',
@@ -17,27 +20,47 @@ STATUS_ALIASES={'InstructFault':0,'KpInv':1,'WldInv':2,'HighLowLimsInv':3,
                 'ShapeWldPlusInv':7,'ShapeWldMinusInv':8,'WldInRangeInv':9,
                 'TimingModeInv':27,'RTSMissed':28,'RTSTimeInv':29,'RTSTimeStampInv':30,'DeltaTInv':31}
 STATUS_BITS={name.lower():bit for name,bit in STATUS_ALIASES.items()}
+SOC_FIELDS = {
+    **{name:kind for name,kind in FIELDS.items() if name not in
+       ('Kp','Wld','ShapeKpPlus','ShapeKpMinus','KpInRange','ShapeWldPlus','ShapeWldMinus',
+        'WldInRange','NonLinearMode','ParabolicLinear')},
+    **dict.fromkeys(('Gain','WLag','WLead','ZetaLead'),'REAL'),
+}
+SCHEMAS = {'PROP_INT':FIELDS, 'SEC_ORDER_CONTROLLER':SOC_FIELDS}
+SOC_ALIASES = {
+    'InstructFault':0, 'GainInv':1, 'WLagInv':2, 'WLeadInv':3, 'ZetaLeadInv':4,
+    'HighLowLimsInv':5,
+    **{name:bit for name,bit in STATUS_ALIASES.items() if bit >= 27},
+}
+RECORD_STATUS_ALIASES = {'PROP_INT':STATUS_ALIASES, 'SEC_ORDER_CONTROLLER':SOC_ALIASES}
+RECORD_STATUS_BITS = {dtype:{name.lower():bit for name,bit in aliases.items()}
+                      for dtype,aliases in RECORD_STATUS_ALIASES.items()}
 MIN_GAIN=real(2**-126)
 MAX_REAL=real(3.4028234663852886e38)
 MAX_DT=real(4194.303)
 
 
-def default():
+def default(dtype='PROP_INT'):
     obj={name:(name=='EnableIn') if kind=='BOOL' else 0.0 if kind=='REAL' else int(name=='RTSTime')
-         for name,kind in FIELDS.items()}
-    obj.update(Kp=MIN_GAIN,HighLimit=MAX_REAL,LowLimit=-MAX_REAL,KpInRange=MAX_REAL,WldInRange=MAX_REAL,
-               ShapeKpPlus=1.0,ShapeKpMinus=1.0,ShapeWldPlus=1.0,ShapeWldMinus=1.0)
+         for name,kind in SCHEMAS[dtype].items()}
+    obj.update(HighLimit=MAX_REAL,LowLimit=-MAX_REAL)
+    if dtype=='PROP_INT':
+        obj.update(Kp=MIN_GAIN,KpInRange=MAX_REAL,WldInRange=MAX_REAL,
+                   ShapeKpPlus=1.0,ShapeKpMinus=1.0,ShapeWldPlus=1.0,ShapeWldMinus=1.0)
+    else:
+        obj['Gain']=MIN_GAIN
     return obj
 
 
 def validate(engine,op,scope):
+    expected = TYPES[op.name]
     if engine.project.version!='35' or engine.project.processor.upper() not in CONTROLLERS:
-        raise ModelError('PI requires the v35 ControlLogix 5580 software profile')
-    if len(op.args)!=1:raise ModelError('PI requires one PROP_INT tag')
+        raise ModelError(op.name+' requires the v35 ControlLogix 5580 software profile')
+    if len(op.args)!=1:raise ModelError(op.name+' requires one '+expected+' tag')
     key,parts,dtype=engine.memory.check_writable(op.args[0],scope);obj=engine.memory.at(key,parts)
-    if dtype!='PROP_INT' or not isinstance(obj,dict) or set(obj)!=set(FIELDS):
-        raise ModelError('PI requires one writable logical PROP_INT record')
-    if 'prop_int' in engine.project.udts:raise ModelError('Redefined PROP_INT structures remain unqualified')
+    if dtype!=expected or not isinstance(obj,dict) or set(obj)!=set(SCHEMAS[expected]):
+        raise ModelError(op.name+' requires one writable logical '+expected+' record')
+    if dtype.lower() in engine.project.udts:raise ModelError('Redefined '+dtype+' structures remain unqualified')
     return key,parts,obj
 
 
@@ -45,30 +68,85 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
+def _soc_step(state, value, gain, lag, lead, zeta, dt):
+    # Partial fractions: H(s) = D + K/s + R/(s + WLag).
+    direct = gain * lag / (lead * lead)
+    residue = gain * (2 * zeta * lag / lead - lag * lag / (lead * lead) - 1)
+    previous = state['input']
+    r = lag * dt / 2
+    pole = first_order_output(state['pole'], r * (value + previous), r)
+    integral = trapezoid(state['integral'], gain, value, previous, dt)
+    return direct * value + residue / lag * pole, integral, pole
+
+
+def _soc(engine, identity, obj, state, read, bounded, timing):
+    now, dt, status = timing
+    value, initialize, high, low = (read(name) for name in ('In','Initialize','HighLimit','LowLimit'))
+    hold_high, hold_low = read('HoldHigh'), read('HoldLow')
+    gain, gain_status = bounded('Gain', MIN_GAIN, MAX_REAL, 1)
+    lead_low, lag_low, upper = (1e-5/dt, 1e-7/dt, 0.07*math.pi/dt) if dt > 0 else (MIN_GAIN, MIN_GAIN, MAX_REAL)
+    lag, lag_status = bounded('WLag', lag_low, upper, 2)
+    lead, lead_status = bounded('WLead', lead_low, upper, 3)
+    zeta, zeta_status = bounded('ZetaLead', 0, 10, 4)
+    status |= gain_status | lag_status | lead_status | zeta_status
+    seeded = state is not None
+    state = state or dict(input=0.0, pole=0.0, integral=0.0, out=0.0)
+    previous, pole, integral = state['input'], state['pole'], state['integral']
+    clamp = lambda val: min(high, max(low, val))
+    if high <= low:
+        status |= 33
+        out, integral, alarms = low, low, (True, True)
+    elif initialize:
+        out = integral = clamp(read('InitialValue'))
+        previous = pole = value
+        alarms = (out >= high, out <= low)
+    elif not seeded or dt == 0:
+        out = clamp(state['out'])
+        alarms = (out >= high, out <= low)
+    else:
+        dynamic, proposed, pole = _soc_step(state,value,gain,lag,lead,zeta,dt)
+        if (hold_high and proposed > integral) or (hold_low and proposed < integral):
+            proposed = integral
+        proposed = clamp(proposed)
+        raw = dynamic + proposed
+        alarms = (raw >= high, raw <= low)
+        out = clamp(raw)
+        integral = clamp(integral) if any(alarms) else proposed
+        previous = value
+        if not math.isfinite(pole):
+            raise ModelError('SOC lag state exceeds the finite model')
+    out, integral = real(out), real(integral)
+    obj.update(EnableIn=True,EnableOut=True,Out=out,HighAlarm=alarms[0],LowAlarm=alarms[1],
+               DeltaT=dt,Status=bit_value(status,'DINT'))
+    engine.set_instruction_state(identity,dict(at=now,input=previous,pole=pole,integral=integral,out=out))
+
+
 def execute(engine,op,scope):
-    key,parts,obj=validate(engine,op,scope);identity=('ST-PI',key,tuple(parts))
-    state=engine.last_timer.get(identity);now=engine.time_ms;status=0
+    key,parts,obj=validate(engine,op,scope)
+    identity=('ST-'+op.name,key,tuple(parts))
+    fields=SCHEMAS[TYPES[op.name]]
+    state=engine.last_timer.get(identity)
     def read(name):
-        value=obj[name];kind=FIELDS[name]
+        value=obj[name];kind=fields[name]
         expected=(bool,) if kind=='BOOL' else (int,) if kind=='DINT' else (int,float)
-        if type(value) not in expected:raise ModelError('PI '+name+' is unknown or has the wrong value type')
+        if type(value) not in expected:raise ModelError(op.name+' '+name+' is unknown or has the wrong value type')
         return value if kind=='BOOL' else coerce(value,'DINT') if kind=='DINT' else real(value)
+    def limit(name, low, high, bit):
+        value=read(name)
+        return min(high,max(low,value)), 0 if low <= value <= high else 1 | (1 << bit)
+
+    mode=read('TimingMode')
+    if mode==2:raise ModelError(op.name+' real time sampling mode remains unqualified')
+    now, dt, status = _interval(engine,op.name,mode,read,state)
+    if op.name=='SOC':
+        _soc(engine,identity,obj,state,read,limit,(now,dt,status))
+        return
+
     def bounded(name,low,high,bit):
         nonlocal status
-        value=read(name)
-        if not low<=value<=high:status|=1|(1<<bit)
-        return min(high,max(low,value))
-    mode=read('TimingMode')
-    if mode==2:raise ModelError('PI real time sampling mode remains unqualified')
-    if mode==0:
-        scheduler=engine._task_scheduler
-        task=next((t for t in scheduler.tasks if t.name==engine._executing_task),None) if scheduler else None
-        elapsed=now-state['at'] if state else 0
-        if elapsed<0:raise ModelError('PI simulation clock moved backwards')
-        dt=real((task.period if task is not None and task.kind=='Periodic' else elapsed)/1000)
-    elif mode==1:dt=read('OversampleDT')
-    else:status|=(1<<27)|1;dt=0.0
-    if not 0<=dt<=MAX_DT:status|=(1<<31)|1;dt=0.0
+        value, issues = limit(name,low,high,bit)
+        status |= issues
+        return value
     value,initialize,high,low=read('In'),read('Initialize'),read('HighLimit'),read('LowLimit')
     hold_high,hold_low,nonlinear=read('HoldHigh'),read('HoldLow'),read('NonLinearMode')
     kp=bounded('Kp',MIN_GAIN,MAX_REAL,1);upper=0.7*math.pi/dt if dt>0 else MAX_REAL
@@ -98,7 +176,7 @@ def execute(engine,op,scope):
     elif dt==0:
         out=clamp(state['out']);integral=clamp(old_i);alarms=(out>=high,out<=low)
     else:
-        proposed=old_i+kp*frequency*((sample+old_sample)/2)*dt
+        proposed=trapezoid(old_i,kp*frequency,sample,old_sample,dt)
         if (hold_high and proposed>old_i) or (hold_low and proposed<old_i):proposed=old_i
         integral=clamp(proposed);raw=pterm+integral;alarms=(raw>=high,raw<=low);out=clamp(raw)
         if any(alarms):integral=clamp(old_i)
@@ -124,3 +202,12 @@ def description():
                 remaining=['Native discrete coefficients, shaping constants/extension, gain thresholds, rounding and interacting-condition qualification',
                            'RTS/module timestamps, packed layouts, other profiles and full native status/fault/lifecycle parity',
                            'Separate PID/PIDE execution families'])
+
+def second_order_description():
+    return dict(profile='v35-5580-soc-software', languages=['ST','FBD'], instructions=['SOC'],
+                record=dict(SOC_FIELDS), native_runtime_parity=False,
+                status_aliases={name:'Status.'+str(bit) for name,bit in SOC_ALIASES.items()},
+                solver='Bilinear first-order lag and trapezoidal integration with direct lead contribution',
+                limits='Clamped initialization, directional integral holds and software anti-windup on output limits',
+                remaining=['Native integrator normalization, recurrence and saturation precedence',
+                           'RTS, nonfinite propagation and packed layouts'])

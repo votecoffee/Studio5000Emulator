@@ -80,7 +80,7 @@ def _interval(engine, name, mode, read, state):
     return now, dt, status
 
 
-def _trapezoid(previous, gain, value, prior_input, dt):
+def trapezoid(previous, gain, value, prior_input, dt):
     return previous + gain * ((value + prior_input) / 2) * dt
 
 
@@ -117,7 +117,7 @@ def _totalize(engine, obj, read, state):
         old, total = total, read('ResetValue')
         reset_done = reset_done or program
     elif running and state['running'] and not cutoff and valid_base and dt > 0:
-        total = _trapezoid(total, read('Gain'), value, state['input'], dt / TIME_BASES[time_base])
+        total = trapezoid(total, read('Gain'), value, state['input'], dt / TIME_BASES[time_base])
     displayed, target = real(total), read('Target')
     obj.update(EnableIn=True, EnableOut=True, Total=displayed, OldTotal=real(old),
                ProgOper=program, RunStop=running, ProgResetDone=reset_done,
@@ -167,7 +167,7 @@ def execute(engine,op,scope):
             # The software startup call establishes zero history; later valid
             # intervals apply the documented trapezoidal integral recurrence.
             if state is not None and dt>0:
-                candidate=_trapezoid(previous,gain,value,prior_in,dt)
+                candidate=trapezoid(previous,gain,value,prior_in,dt)
                 if not ((hold_high and candidate>previous) or (hold_low and candidate<previous)):out=candidate
                 prior_in=value
             out=min(high,max(low,out))

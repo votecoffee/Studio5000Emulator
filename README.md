@@ -1383,6 +1383,8 @@ and delay lab** to switch curve tables and compare the two chains.
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable
 `CallGraph` to compare the two outputs on the same process error.
+[Second-order controller lab](docs/second-order-controller.md) compares SOC lag,
+lead and integration in ST and FBD.
 
 [Ladder PID](docs/ladder-pid.md) adds bounded P/PI/PID calculations, scaling,
 limits, alarms and software manual tracking. PID journals changes to record

@@ -1715,6 +1715,7 @@ class Engine:
                 'ladder_alarms':ladder_alarm.description(self.project),
                 'ladder_analog_alarms':ladder_analog_alarm.description(self.project),
                 'st_pi':st_pi.description(),
+                'st_soc':st_pi.second_order_description(),
                 'st_bit_moves':st_bit_moves.description(),
                 'string_operations':string_operations.description(),
                 'string_conversions':string_conversions.description(),

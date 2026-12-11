@@ -54,9 +54,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Discrete device models, partial | 2 | [ST/FBD D2SD and D3SD](discrete-device.md), two- and three-state commands and feedback |
 | Pulse multiplier model, partial | 1 | [ST/FBD PMUL](pulse-multiplier.md), signed rollover and fractional carry |
 | S-curve software model, partial | 1 | [ST/FBD SCRV](s-curve.md), sampled jerk, linear ramps and holds |
-| No dedicated model | 147 | No dedicated bounded named runtime model |
+| Second-order controller model, partial | 1 | [ST/FBD SOC](second-order-controller.md), software lag and integral |
+| No dedicated model | 146 | No dedicated bounded named runtime model |
 
-Thus **75 entries have dedicated bounded models**. Each entry retains its
+Thus **76 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -294,7 +295,7 @@ Every dedicated model status still requires the qualifications above.
 | 184 | `SAFE_STOP_1` | Safety | No dedicated model | Listed |
 | 185 | `SAFE_STOP_2` | Safety | No dedicated model | Listed |
 | 186 | `SCALE` | Process/filter/drive | SCALE model (partial) | Listed |
-| 187 | `SEC_ORDER_CONTROLLER` | Process/filter/drive | No dedicated model | Listed |
+| 187 | `SEC_ORDER_CONTROLLER` | Process/filter/drive | Second-order controller model (partial) | Listed |
 | 188 | `SELECT` | Process/filter/drive | FBD selector model (partial) | Listed |
 | 189 | `SELECTABLE_NEGATE` | Process/filter/drive | SELECTABLE_NEGATE model (partial) | Listed |
 | 190 | `SELECTED_SUMMER` | Process/filter/drive | SELECTED_SUMMER model (partial) | Listed |

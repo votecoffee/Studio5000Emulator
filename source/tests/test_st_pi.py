@@ -348,4 +348,81 @@ class StructuredPITests(unittest.TestCase):
         self.assertEqual((e.memory.values,e.last_timer,e.time_ms),before)
 
 
+
+
+class SecondOrderControllerTests(unittest.TestCase):
+    def lab(self):
+        e = Engine(Project(SAMPLES / 'SecondOrderControllerLab.L5X'))
+        self.assertEqual(e.blockers, [])
+        return e
+
+    def assert_output(self, engine, expected):
+        for name in ('ControllerOutput', 'GraphOutput'):
+            self.assertAlmostEqual(engine.memory.read(name), expected, places=5)
+
+    def test_equivalent_pi_response_when_the_lag_cancels(self):
+        e = self.lab()
+        e.step(10)
+        self.assert_output(e, 0)
+        e.memory.write('ControllerInput', 4)
+        e.step(10)
+        self.assert_output(e, 4.25)
+        e.step(10)
+        self.assert_output(e, 4.75)
+
+    def test_separate_lag_recurrence_and_directional_hold(self):
+        e = self.lab()
+        e.memory.write('LeadDamping', 0)
+        e.memory.write('HoldIncrease', True)
+        e.step(10)
+        e.memory.write('ControllerInput', 4)
+        e.step(10)
+        self.assert_output(e, 4 - 8 / 17)
+        e.step(10)
+        self.assert_output(e, 4 - 392 / 289)
+        self.assertEqual(e.memory.resolve('GraphState.ZetaLeadInv')[2], 'BOOL')
+
+    def test_limit_diagnostics_and_initialize_in_both_languages(self):
+        e = self.lab()
+        e.memory.write('ControllerGain', -1)
+        e.memory.write('LagFrequency', -1)
+        e.memory.write('LeadFrequency', 4)
+        e.memory.write('LeadDamping', 11)
+        e.memory.write('UpperLimit', -2)
+        e.memory.write('LowerLimit', -1)
+        e.step(10)
+        self.assert_output(e, -1)
+        self.assertEqual(e.memory.read('GraphStatus'), 63)
+        self.assertIs(e.memory.read('GraphHighAlarm'), True)
+        self.assertIs(e.memory.read('GraphLowAlarm'), True)
+        e.memory.write('ControllerGain', 1)
+        e.memory.write('LagFrequency', 1)
+        e.memory.write('LeadFrequency', 1)
+        e.memory.write('LeadDamping', 1)
+        e.memory.write('UpperLimit', 2)
+        e.memory.write('InitializeController', True)
+        e.memory.write('InitialOutput', 10)
+        e.step(10)
+        self.assert_output(e, 2)
+        self.assertEqual(e.memory.read('GraphStatus'), 0)
+
+    def test_disabled_graph_and_later_fault_preserve_controller_history(self):
+        e = self.lab()
+        e.step(10)
+        e.memory.write('ControllerInput', 4)
+        e.memory.write('GraphEnable', False)
+        e.step(10)
+        self.assertEqual((e.memory.read('ControllerOutput'),e.memory.read('GraphOutput')), (4.25,0))
+        self.assertIs(e.memory.read('GraphEnabled'), False)
+        e.memory.write('GraphEnable', True)
+        e.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((e.memory.values,e.last_timer,e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step(10)
+        self.assertEqual((e.memory.values,e.last_timer,e.time_ms), before)
+        e.memory.write('FaultDivisor', 1)
+        e.step(10)
+        self.assertEqual((e.memory.read('ControllerOutput'),e.memory.read('GraphOutput')), (4.75,4.25))
+
+
 if __name__=='__main__':unittest.main()

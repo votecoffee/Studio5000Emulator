@@ -115,6 +115,10 @@ def _advance_biquad(value, history, r, damping, name, lead=None):
     return out, [value, xp, out, yp]
 
 
+def first_order_output(previous, feed, r):
+    return ((1 - r) * previous + feed) / (1 + r)
+
+
 def advance(order, r, value, sections, name, quality=None, lead_lag=None):
     # Bilinear transform without prewarping. Histories and coefficients
     # use host doubles; public operands and results use float32.
@@ -129,7 +133,7 @@ def advance(order, r, value, sections, name, quality=None, lead_lag=None):
             feed = value - xp if name == 'HPF' else r * (value + xp)
             if lead_lag is not None:
                 feed += lead_lag[0] * (value - xp)
-            out = ((1 - r)*yp + feed) / (1 + r)
+            out = first_order_output(yp, feed, r)
             result.append([value, out])
             value = out
         if order in (2, 3):

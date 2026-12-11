@@ -5,7 +5,7 @@ The v35 ControlLogix 5580 software profile executes a limited FBD graph containi
 [timer/counter/one-shot blocks](fbd-stateful.md). Choose **FBD selector lab** for
 manual/automatic selection or **FBD signal lab** for a scale/limit/negate/sum chain.
 [Boolean logic/memory](fbd-boolean.md), [rate limiting/extrema](fbd-rate-capture.md)
-and [accumulation and totalization](st-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2/LDLG](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [curves and delay](st-curves-delay.md#fbd-function-generator) plus [D2SD and D3SD](discrete-device.md) and [PMUL](pulse-multiplier.md) and [SCRV](s-curve.md) bring the inventory to 78 blocks. Other FBD instructions and complete native
+and [accumulation and totalization](st-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2/LDLG](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [curves and delay](st-curves-delay.md#fbd-function-generator) plus [D2SD and D3SD](discrete-device.md) and [PMUL](pulse-multiplier.md) and [SCRV](s-curve.md) plus [SOC](second-order-controller.md) bring the inventory to 79 blocks. Other FBD instructions and complete native
 graph semantics remain unfinished.
 
 ## Supported graph
@@ -176,9 +176,9 @@ BlockEnable gates all four blocks; ExecuteGraph skips the routine; FaultDivisor
 zero demonstrates whole-advance rollback. Restore it to 1 to retry.
 
 These four adapters add FBD forms to existing models; the 222-type inventory
-now contains 75 bounded models. There are 78 FBD blocks: 38 names shared with
+now contains 76 bounded models. There are 79 FBD blocks: 39 names shared with
 existing ST calls, 34 common RLL names and six FBD-only forms.
-ST-only dispatch has 38 entries. The full [instruction inventory](emulation-instructions.md) lists the ladder and ST totals.
+ST-only dispatch has 39 entries. The full [instruction inventory](emulation-instructions.md) lists the ladder and ST totals.
 Native startup/output-write/disabled/postscan behavior, intermediate precision
 and full controller fault/status parity remain unqualified.
 

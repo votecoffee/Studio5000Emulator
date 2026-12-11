@@ -1,0 +1,255 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SecondOrderControllerLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SecondOrderControllerLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="ControllerInput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ControllerGain" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="LagFrequency" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="LeadFrequency" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="LeadDamping" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="UpperLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="100" />
+        </Data>
+      </Tag>
+      <Tag Name="LowerLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="-100" />
+        </Data>
+      </Tag>
+      <Tag Name="InitializeController" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="InitialOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="HoldIncrease" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="HoldDecrease" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="SampleSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.125" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ControllerOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ControllerStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphHighAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphLowAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ControllerState" TagType="Base" DataType="SEC_ORDER_CONTROLLER">
+        <Data Format="Decorated">
+          <Structure DataType="SEC_ORDER_CONTROLLER">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighLimit" DataType="REAL" Value="3.4028234663852886e+38" />
+            <DataValueMember Name="LowLimit" DataType="REAL" Value="-3.4028234663852886e+38" />
+            <DataValueMember Name="HoldHigh" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HoldLow" DataType="BOOL" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="Gain" DataType="REAL" Value="1.1754943508222875e-38" />
+            <DataValueMember Name="WLag" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="WLead" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ZetaLead" DataType="REAL" Value="0.0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="SEC_ORDER_CONTROLLER">
+        <Data Format="Decorated">
+          <Structure DataType="SEC_ORDER_CONTROLLER">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighLimit" DataType="REAL" Value="3.4028234663852886e+38" />
+            <DataValueMember Name="LowLimit" DataType="REAL" Value="-3.4028234663852886e+38" />
+            <DataValueMember Name="HoldHigh" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HoldLow" DataType="BOOL" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="Gain" DataType="REAL" Value="1.1754943508222875e-38" />
+            <DataValueMember Name="WLag" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="WLead" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ZetaLead" DataType="REAL" Value="0.0" />
+          </Structure>
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags />
+        <Routines>
+          <Routine Name="MainRoutine" Type="ST">
+            <STContent>
+              <Line Number="0">ControllerState.In := ControllerInput;</Line>
+              <Line Number="1">ControllerState.Gain := ControllerGain;</Line>
+              <Line Number="2">ControllerState.WLag := LagFrequency;</Line>
+              <Line Number="3">ControllerState.WLead := LeadFrequency;</Line>
+              <Line Number="4">ControllerState.ZetaLead := LeadDamping;</Line>
+              <Line Number="5">ControllerState.HighLimit := UpperLimit;</Line>
+              <Line Number="6">ControllerState.LowLimit := LowerLimit;</Line>
+              <Line Number="7">ControllerState.Initialize := InitializeController;</Line>
+              <Line Number="8">ControllerState.InitialValue := InitialOutput;</Line>
+              <Line Number="9">ControllerState.HoldHigh := HoldIncrease;</Line>
+              <Line Number="10">ControllerState.HoldLow := HoldDecrease;</Line>
+              <Line Number="11">ControllerState.OversampleDT := SampleSeconds;</Line>
+              <Line Number="12">SOC(ControllerState);</Line>
+              <Line Number="13">ControllerOutput := ControllerState.Out;</Line>
+              <Line Number="14">ControllerStatus := ControllerState.Status;</Line>
+              <Line Number="15">JSR(GraphController,0);</Line>
+              <Line Number="16">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphController" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare software second-order controller outputs in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="50" Operand="ControllerInput" />
+                <IRef ID="2" X="20" Y="100" Operand="ControllerGain" />
+                <IRef ID="3" X="20" Y="150" Operand="LagFrequency" />
+                <IRef ID="4" X="20" Y="200" Operand="LeadFrequency" />
+                <IRef ID="5" X="20" Y="250" Operand="LeadDamping" />
+                <IRef ID="6" X="20" Y="300" Operand="UpperLimit" />
+                <IRef ID="7" X="20" Y="350" Operand="LowerLimit" />
+                <IRef ID="8" X="20" Y="400" Operand="InitializeController" />
+                <IRef ID="9" X="20" Y="450" Operand="InitialOutput" />
+                <IRef ID="10" X="20" Y="500" Operand="HoldIncrease" />
+                <IRef ID="11" X="20" Y="550" Operand="HoldDecrease" />
+                <IRef ID="12" X="20" Y="600" Operand="SampleSeconds" />
+                <IRef ID="13" X="20" Y="650" Operand="GraphEnable" />
+                <Block ID="100" X="380" Y="50" Type="SOC" Operand="GraphState" VisiblePins="In Gain WLag WLead ZetaLead HighLimit LowLimit Initialize InitialValue HoldHigh HoldLow OversampleDT EnableIn Out HighAlarm LowAlarm Status EnableOut" />
+                <ORef ID="101" X="755" Y="67" Operand="GraphOutput" />
+                <ORef ID="102" X="755" Y="134" Operand="GraphHighAlarm" />
+                <ORef ID="103" X="755" Y="201" Operand="GraphLowAlarm" />
+                <ORef ID="104" X="755" Y="268" Operand="GraphStatus" />
+                <ORef ID="105" X="755" Y="335" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="In" />
+                <Wire FromID="2" ToID="100" ToParam="Gain" />
+                <Wire FromID="3" ToID="100" ToParam="WLag" />
+                <Wire FromID="4" ToID="100" ToParam="WLead" />
+                <Wire FromID="5" ToID="100" ToParam="ZetaLead" />
+                <Wire FromID="6" ToID="100" ToParam="HighLimit" />
+                <Wire FromID="7" ToID="100" ToParam="LowLimit" />
+                <Wire FromID="8" ToID="100" ToParam="Initialize" />
+                <Wire FromID="9" ToID="100" ToParam="InitialValue" />
+                <Wire FromID="10" ToID="100" ToParam="HoldHigh" />
+                <Wire FromID="11" ToID="100" ToParam="HoldLow" />
+                <Wire FromID="12" ToID="100" ToParam="OversampleDT" />
+                <Wire FromID="13" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="Out" ToID="101" />
+                <Wire FromID="100" FromParam="HighAlarm" ToID="102" />
+                <Wire FromID="100" FromParam="LowAlarm" ToID="103" />
+                <Wire FromID="100" FromParam="Status" ToID="104" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="105" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>
