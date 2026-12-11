@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree as ET
 
+from logixlab.gsv_configuration import configure_module_connection
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 
@@ -1676,6 +1677,42 @@ class SequentialChartTests(unittest.TestCase):
                 event = next(task for task in engine.scheduler_description()['tasks']
                              if task['name'] == 'ActionEventTask')
                 self.assertEqual(event['executions'], 1)
+
+    def test_automatic_reset_skips_new_io_work_and_allows_pending_message_to_finish(self):
+        for already_queued in (False, True):
+            with self.subTest(already_queued=already_queued):
+                engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                configure_module_connection(engine, {
+                    'project_generation': 1, 'module': 'ActionOutput', 'state': 'running',
+                })
+                memory.write('RunActionTransfer', already_queued)
+                engine.step(10)
+                self.assertEqual(memory.read('TransferMessage.EW'), already_queued)
+                self.assertEqual(memory.read('TransferReply'), 0)
+                capture = deepcopy(engine.immediate_outputs)
+                if already_queued:
+                    self.assertEqual(capture['local:2:o']['value'], 17)
+                    self.assertEqual(capture['local:2:o']['sequence'], 1)
+                else:
+                    self.assertEqual(capture, {})
+
+                memory.write('RunActionTransfer', True)
+                memory.write('Local:2:O', 99)
+                memory.write('FinishRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('TransferMessage.ST'), already_queued)
+                self.assertEqual(memory.read('TransferReply'), 0)
+                self.assertEqual(engine.immediate_outputs, capture)
+                self.assertEqual(memory.read('Local:2:O'), 99)
+                engine.step(10)
+
+                self.assertEqual(memory.read('TransferMessage.DN'), already_queued)
+                self.assertFalse(memory.read('TransferMessage.ER'))
+                self.assertEqual(memory.read('TransferReply'), 17 if already_queued else 0)
+                self.assertEqual(engine._messages, {})
+                self.assertEqual(engine.immediate_outputs, capture)
 
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):

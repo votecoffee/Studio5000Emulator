@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SFCMixedPostscanLab" TargetType="Controller" ContainsContext="false">
   <Controller Name="SFCMixedPostscanLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="AutomaticReset">
+    <Modules>
+      <Module Name="Local" CatalogNumber="1756-L85E" Vendor="1" ProductType="14" ProductCode="168" Major="35" Minor="11" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="true">
+        <Ports><Port Id="1" Address="0" Type="ICP" Upstream="false"><Bus Size="17"/></Port></Ports>
+      </Module>
+      <Module Name="ActionOutput" CatalogNumber="1756-OB16D" Vendor="1" ProductType="7" ProductCode="4" Major="3" Minor="1" ParentModule="Local" ParentModPortId="1" Inhibited="false" MajorFault="false">
+        <Ports><Port Id="1" Address="2" Type="ICP" Upstream="true"/></Ports>
+      </Module>
+    </Modules>
     <Tags>
       <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="TimerDemand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
@@ -603,6 +611,13 @@
       <Tag Name="PIDOutput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
       <Tag Name="RunActionEvent" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ActionEvents" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="RunActionTransfer" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="TransferInput" TagType="Base" DataType="DINT" ExternalAccess="Read/Write"><Data Format="Decorated"><DataValue DataType="DINT" Value="17"/></Data></Tag>
+      <Tag Name="TransferReply" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="TransferMessage" TagType="Base" DataType="MESSAGE" ExternalAccess="None">
+        <Data Format="Message"><MessageParameters MessageType="CIP Data Table Read" LocalElement="TransferReply" RemoteElement="TransferInput" RequestedLength="1" ConnectedFlag="0" ConnectionPath="THIS" CommTypeCode="0"/></Data>
+      </Tag>
+      <Tag Name="Local:2:O" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="LadderRegulator" TagType="Base" DataType="PID"><Data Format="Decorated"><Structure DataType="PID">
         <DataValueMember Name="CTL" DataType="DINT" Value="0"/>
         <DataValueMember Name="SP" DataType="REAL" Value="50"/>
@@ -1009,6 +1024,7 @@
             <Rung Number="33" Type="N"><Text>XIC(HoldControlTarget)SFP(ControlTarget,1);</Text></Rung>
             <Rung Number="34" Type="N"><Text>PID(LadderRegulator,PIDInput,0,PIDOutput,0,0,0);</Text></Rung>
             <Rung Number="35" Type="N"><Text>XIC(RunActionEvent)UID()EVENT(ActionEventTask)UIE();</Text></Rung>
+            <Rung Number="36" Type="N"><Text>XIC(RunActionTransfer)MSG(TransferMessage)MOV(TransferInput,Local:2:O)IOT(Local:2:O);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>

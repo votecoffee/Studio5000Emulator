@@ -47,7 +47,7 @@ LADDER_NO_POSTSCAN = (
     | file_bit_compare.INSTRUCTIONS
     | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
-       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL', 'IOT', 'MSG'}
 )
 
 

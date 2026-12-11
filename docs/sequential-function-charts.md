@@ -621,6 +621,16 @@ and retains the output, other record fields, and solver history.
 [Rockwell EVENT execution](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/trigger-event-task--event-.html) ·
 [Rockwell UID/UIE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/user-interrupt-disable--uid--user-interrupt-enable.html)
 
+With the simulated `ActionOutput` module connection set to Running, set
+`RunActionTransfer` and scan once. The ladder action queues a local
+`MSG` and uses `IOT` to capture 17 from `Local:2:O`. Set
+`FinishRequest` before the next scan. The queued message completes at
+the normal scan boundary and writes 17 to `TransferReply` on the third
+scan. Postscan skips both instructions, so the `IOT` capture count stays
+at one. Task-end output processing follows the task settings independently.
+[Rockwell MSG execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/message--msg-.html) ·
+[Rockwell IOT execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/input-output-instructions/immediate-output--iot-.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

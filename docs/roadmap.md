@@ -95,6 +95,8 @@ The v35 FGEN postscan runs the shared ST and FBD interpolation using the
 record and live table, with FBD wires skipped.
 Ladder PID clears only its record enable on exit. Ladder and ST event
 triggers and interrupt controls execute during normal action scans.
+Ladder MSG and IOT run during normal action scans. Pending simulated
+messages continue through the existing scan-boundary service after exit.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

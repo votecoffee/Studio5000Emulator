@@ -91,6 +91,8 @@ an array-backed ramp/soak profile retains its current segment and timing.
 The Function Generator runs a final interpolation using the v35 postscan rule.
 Ladder PID holds its control output while its enable clears, and event triggers
 run only during normal action scans.
+A queued ladder message can finish after exit. Immediate-output captures
+come from normal action scans.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)
