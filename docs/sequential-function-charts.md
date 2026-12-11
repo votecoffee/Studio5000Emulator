@@ -23,6 +23,20 @@ advance to **LeftReady** while `RightPasses` keeps increasing. Set `Release` to
 let the paths rejoin and reach **Complete**. Setting `Release` early still lets
 both final steps run before they leave.
 
+### Repeat a simultaneous group
+
+In **Parallel SFC lab**, set `RepeatRequest` before leaving **AfterJoin**.
+The repeat transition jumps straight back to the split and starts both lanes
+again, even if `StartRequest` is now false. Clear `RepeatRequest` to finish
+at **Complete** after the next pass.
+
+Multiple transitions can enter the same simultaneous split. A top-level
+shared convergence can also jump directly to a split. Each entry starts
+fresh lane timers and applies the current path forces. Entries to a nested
+split must stay within the same parent lane. The emulator requires a step
+between a nested convergence and another split.
+[Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=20)
+
 ### Saved simultaneous path forces
 
 Reload **Parallel SFC lab** and check **Enable simulation SFC forces**.

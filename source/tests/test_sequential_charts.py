@@ -2303,7 +2303,7 @@ class SequentialChartTests(unittest.TestCase):
         memory.write('Release', True)
         for _ in range(6):
             engine.step(10)
-        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('AfterJoin.X'))
         self.assertEqual([memory.read('LeftPasses'), memory.read('RightPasses')], [1, 1])
         engine.step(10)
         self.assertEqual([memory.read('LeftPasses'), memory.read('RightPasses')], [1, 1])
@@ -3535,7 +3535,7 @@ class SequentialChartTests(unittest.TestCase):
         memory.write('Release', True)
         for _ in range(6):
             engine.step(10)
-        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('AfterJoin.X'))
         self.assertTrue(memory.read('LeftAction.A'))
         self.assertTrue(memory.read('RightAction.A'))
         self.assertEqual([memory.read('LeftPasses'), memory.read('RightPasses')], [1, 1])
@@ -3802,8 +3802,65 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('RightReady.X'))
         self.assertFalse(memory.read('LeftAction.A'))
         self.assertFalse(memory.read('RightAction.A'))
-        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('AfterJoin.X'))
         self.assertEqual((memory.read('LeftPasses'), memory.read('RightPasses')), (1, 4))
+
+    def test_parallel_loop_reenters_same_split_without_rechecking_original_entry(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+                engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+                memory, charts = engine.memory, engine.sequential_charts
+                routine = engine.project.routines['mainprogram/parallel']
+                for name in ('StartRequest', 'Release', 'RepeatRequest'):
+                    memory.write(name, True)
+                engine.step(10)
+                memory.write('StartRequest', False)
+                for _ in range(8):
+                    engine.step(10)
+                    if any(row['number'] == '9' and row['power'] for row in engine.trace):
+                        break
+                self.assertEqual(charts.active_steps(routine), ('2', '5'))
+                self.assertFalse(memory.read('Waiting.X'))
+                self.assertFalse(memory.read('AfterJoin.X'))
+                self.assertFalse(memory.read('Complete.X'))
+                self.assertEqual(sum(row['number'] == '9' and row['power'] for row in engine.trace), 1)
+                memory.write('RepeatRequest', False)
+                for _ in range(8):
+                    engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+
+    def test_top_level_join_can_return_directly_to_a_split_and_apply_lane_force(self):
+        def configure(_, chart):
+            chart.find("DirectedLink[@FromID='7']").set('ToID', '10')
+            for identity in ('8', '40', '9', '13', '14'):
+                chart.remove(chart.find(f"*[@ID='{identity}']"))
+            for identity in ('8', '41', '42', '9', '13'):
+                chart.remove(chart.find(f"DirectedLink[@FromID='{identity}']"))
+
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        memory, charts = engine.memory, engine.sequential_charts
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        memory.write('Release', True)
+        for _ in range(5):
+            engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('4', '5'))
+        charts.forces_enabled = True
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('5',))
+        self.assertEqual(charts.held_steps(routine), ('2',))
+        self.assertFalse(memory.read('LeftReady.X'))
+        self.assertEqual(charts.forces[routine.key], {'2': False})
+
+    def test_nested_split_rejects_an_entry_from_outside_its_lane(self):
+        def invalid(_, chart):
+            chart.find("DirectedLink[@FromID='9']").set('ToID', '30')
+            chart.remove(chart.find("Stop[@ID='10']"))
+
+        engine = self.engine(invalid, sample=NESTED_SAMPLE)
+        self.assertIn('entries must stay in the same owning lane', ' '.join(engine.blockers))
 
     def test_simultaneous_join_waits_for_condition_and_keeps_both_positions_on_run(self):
         engine = self.checked(sample=PARALLEL_SAMPLE)

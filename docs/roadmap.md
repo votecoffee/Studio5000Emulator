@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.164353` supports [SFC jumps back to a simultaneous split](sequential-function-charts.md#repeat-a-simultaneous-group).
+Each entry starts the destination lanes again and applies their current forces.
+
 Version `26.1211.163738` adds [live simulation force editing](sequential-function-charts.md#edit-forces-in-the-simulator)
 for SFC transitions and simultaneous paths.
 

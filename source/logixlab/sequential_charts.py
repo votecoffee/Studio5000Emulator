@@ -100,15 +100,15 @@ def subroutine_parameters(element, identity):
 def compile_parallel(nodes, branches, successors, predecessors, choices, targets, forks, end_legs):
     groups, joins, convergences, owned = {}, {}, {}, set()
     used_convergences = set()
-    nested, visiting = set(), set()
+    nested, nested_entries, visiting = {}, {}, set()
 
-    def compile_group(trigger):
-        if trigger in groups:
-            return groups[trigger]
-        if trigger in visiting:
+    def compile_group(split_id):
+        if split_id in groups:
+            return groups[split_id]
+        if split_id in visiting:
             raise ModelError('SFC simultaneous branches cannot nest recursively')
-        visiting.add(trigger)
-        split = branches[forks[trigger]]
+        visiting.add(split_id)
+        split = branches[split_id]
         lanes, endings = [], []
         starts = [successors[leg] for leg in split.legs]
         coordinates = [nodes[start]['x'] for start in starts]
@@ -133,12 +133,18 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 for transition in reversed(choices[step]):
                     exit_transition = transition
                     if transition in forks:
-                        nested.add(transition)
-                        exit_transition = compile_group(transition)['transition']
+                        inner = forks[transition]
+                        owner = (split_id, leg)
+                        if nested.setdefault(inner, owner) != owner:
+                            raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
+                        nested_entries.setdefault(inner, set()).add(transition)
+                        exit_transition = compile_group(inner)['transition']
                         if exit_transition is None:
                             # A terminal inner split ends this route in the owning lane.
                             terminal_forks.add(step)
                             continue
+                        if exit_transition in forks:
+                            raise ModelError('Nested SFC convergence must enter a step before another split')
                     following = targets[exit_transition]
                     upstream.setdefault(following, set()).add(step)
                     pending.append((exit_transition, following))
@@ -173,27 +179,29 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
             used_convergences.add(convergence)
             transition = successors[convergence]
-            if transition not in targets:
+            if transition not in targets and transition not in forks:
                 raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
             # Only the explicitly wired final steps can release this convergence.
             joins.update(dict.fromkeys(endings, transition))
             convergences[transition] = endings
-        groups[trigger] = {'lanes': lanes, 'transition': transition}
+        groups[split_id] = {'lanes': lanes, 'transition': transition}
         if split.forced_legs:
-            groups[trigger]['forced_starts'] = [successors[leg] for leg in split.forced_legs]
-        visiting.remove(trigger)
-        return groups[trigger]
+            groups[split_id]['forced_starts'] = [successors[leg] for leg in split.forced_legs]
+        visiting.remove(split_id)
+        return groups[split_id]
 
-    for trigger in forks:
-        compile_group(trigger)
-    for trigger, group in groups.items():
-        if (group['transition'] is not None and trigger not in nested
-                and targets[group['transition']] in owned):
+    for split_id in dict.fromkeys(forks.values()):
+        compile_group(split_id)
+    for trigger, split_id in forks.items():
+        if split_id in nested and trigger not in nested_entries[split_id]:
+            raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
+    for split_id, group in groups.items():
+        if split_id not in nested and targets.get(group['transition']) in owned:
             raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
     if any(branch.flow == 'ParallelConverge' and identity not in used_convergences
            for identity, branch in branches.items()):
         raise ModelError('SFC simultaneous convergence has no matching fork')
-    return groups, joins, convergences
+    return {trigger: groups[split_id] for trigger, split_id in forks.items()}, joins, convergences
 
 
 def compile_links(nodes, branches, links, initial):
@@ -220,7 +228,7 @@ def compile_links(nodes, branches, links, initial):
         target_role = roles.get(target)
         if target_role not in allowed.get(roles.get(start), ()):
             raise ModelError('Invalid SFC directed link between chart elements')
-        if start in successors or (target in incoming and target_role not in ('Step', 'Stop')):
+        if start in successors or (target in incoming and target_role not in ('Step', 'Stop', 'ParallelDiverge')):
             raise ModelError('SFC element has conflicting directed links')
         successors[start] = target
         incoming.setdefault(target, set()).add(start)
@@ -1226,6 +1234,13 @@ class SequentialCharts:
             states.append(StepState(identity, entered=not held, deferred=held))
         return tuple(states)
 
+    def _transition_targets(self, routine, transition, scope):
+        graph = routine.diagram
+        fork = graph['parallel'].get(transition)
+        starts = tuple(lane[0] for lane in fork['lanes']) if fork else (graph['links'][transition],)
+        deferred = self.forces[routine.key] if fork and self.forces_enabled else ()
+        return self._activate(graph['nodes'], starts, scope, deferred=deferred)
+
     def _mark_step_last_scan(self, step, scope):
         memory = self.engine.memory
         operand = step['operand']
@@ -1358,7 +1373,7 @@ class SequentialCharts:
     def _advance(self, routine, states, eligible, scope, depth, context, stored, scanned, pulses,
                  shared_active, blocked_joins):
         graph = routine.diagram
-        nodes, links = graph['nodes'], graph['links']
+        nodes = graph['nodes']
         ready_steps = {state.active for state in states if state.started_ms is not None}
         steps = {state.active: (self._refresh_step(nodes[state.active], state, scope)
                                 if state.active in eligible and nodes[state.active]['kind'] == 'Step' else state)
@@ -1382,9 +1397,9 @@ class SequentialCharts:
                             self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
                                         stored, scanned, pulses, shared_active, first=identity not in ready_steps)
                         departed.update(finals)
-                        destination = links[join]
-                        activated.add(destination)
-                        following.extend(self._activate(nodes, (destination,), scope))
+                        destinations = self._transition_targets(routine, join, scope)
+                        activated.update(state.active for state in destinations if not state.deferred)
+                        following.extend(destinations)
                         continue
                     blocked_joins.add(join)
             if state.active not in eligible or step['kind'] == 'Stop':
@@ -1399,11 +1414,9 @@ class SequentialCharts:
                 continue
             self._leave(routine, step, state, scope, depth, context, stored, scanned, pulses,
                         shared_active, first=state.active not in ready_steps)
-            fork = graph['parallel'].get(chosen)
-            starts = tuple(lane[0] for lane in fork['lanes']) if fork else (links[chosen],)
-            deferred = self.forces[routine.key] if fork and self.forces_enabled else ()
-            activated.update(identity for identity in starts if identity not in deferred)
-            following.extend(self._activate(nodes, starts, scope, deferred=deferred))
+            destinations = self._transition_targets(routine, chosen, scope)
+            activated.update(state.active for state in destinations if not state.deferred)
+            following.extend(destinations)
         return tuple(following), activated
 
     def _save_invocation(self, routine, steps, stored, pulses, shared_active):
@@ -1425,6 +1438,7 @@ def description():
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
+                          'direct transition jumps to a simultaneous split, including after a top-level convergence',
                           'non-stored and stored ST and Boolean actions', 'shared non-stored Boolean actions',
                           'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',
