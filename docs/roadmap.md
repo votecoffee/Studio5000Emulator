@@ -19,6 +19,7 @@ clock code in ST and FBD and adds time bases, cutoff, requests and target flags.
 feedback model in both languages. [D3SD](discrete-device.md#three-state-device)
 reuses the same feedback timing and alarms and adds a configurable output map.
 [PMUL](pulse-multiplier.md) shares fixed-point position scaling across ST and FBD.
+[SCRV](s-curve.md) uses the same clock and linear ramp code as RLIM and adds sampled jerk and holds.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

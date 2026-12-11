@@ -112,7 +112,7 @@ ARITIES = {"XIC": 1, "XIO": 1, "XRP": 1, "XRN": 1, "OTE": 1, "OTL": 1, "OTU": 1,
            'SQR':2,'LN':2,'LOG':2,'XPY':3,'DEG':2,'RAD':2,'SIN':2,'COS':2,'TAN':2,'ASN':2,'ACS':2,'ATN':2,'AVE':6,'STD':6,'SRT':5,'FSC':5,'FAL':6,'LOWER':2,'UPPER':2,'STOR':2,'RTOS':2,'EVENT':1,'UID':0,'UIE':0,'SSV':4,'MCR':0,'DTR':3,'FBC':9,'DDT':9,'PID':7,'ALMD':5,'ALMA':5,'IOT':1,'MSG':1}
 
 
-ST_ONLY_ARITIES = {"TONR":1,"TOFR":1,"RTOR":1,"CTUD":1,"OSRI":1,"OSFI":1,"SCL":1,"HLL":1,"SNEG":1,"SSUM":1,"RLIM":1,"MAVE":3,"MSTD":2,"MAXC":1,"MINC":1,"LPF":1,"HPF":1,"NTCH":1,"LDL2":1,"LDLG":1,"DFF":1,"JKFF":1,"RESD":1,"SETD":1,"UPDN":1,"INTG":1,"TOT":1,"D2SD":1,"D3SD":1,"PMUL":1,"ESEL":1,"DERV":1,"FGEN":5,"DEDT":2,"PI":1,"BTDT":1,"MVMT":1}
+ST_ONLY_ARITIES = {"TONR":1,"TOFR":1,"RTOR":1,"CTUD":1,"OSRI":1,"OSFI":1,"SCL":1,"HLL":1,"SNEG":1,"SSUM":1,"RLIM":1,"SCRV":1,"MAVE":3,"MSTD":2,"MAXC":1,"MINC":1,"LPF":1,"HPF":1,"NTCH":1,"LDL2":1,"LDLG":1,"DFF":1,"JKFF":1,"RESD":1,"SETD":1,"UPDN":1,"INTG":1,"TOT":1,"D2SD":1,"D3SD":1,"PMUL":1,"ESEL":1,"DERV":1,"FGEN":5,"DEDT":2,"PI":1,"BTDT":1,"MVMT":1}
 
 ROUTINE_PARAMETER_LIMIT = 40
 ALMD_OPERAND_COUNTS = (ARITIES['ALMD'], 7)
@@ -681,7 +681,7 @@ class Project:
             if 'logic' not in aoi.routines:aoi.problems.append('Logic is missing or protected')
             for mode,enabled in aoi.modes.items():
                 if enabled and mode.lower() not in aoi.routines:aoi.problems.append(mode+' routine is missing or protected')
-        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
+        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
         builtin.update(self.predefined_string_capacities)
         # Decorated structures explicitly describe stored fields, even where an
         # instruction's executable definition is unavailable. Never infer code.
@@ -909,9 +909,9 @@ class Project:
         if upper in ("MOVING_AVERAGE","MOVING_STD_DEV"):
             from .st_moving import default
             return default(upper)
-        if upper == "RATE_LIMITER":
+        if upper in ("RATE_LIMITER","S_CURVE"):
             from .st_rate import default
-            return default()
+            return default(upper)
         if upper == "SCALE":
             from .st_scale import default
             return default()
@@ -1358,7 +1358,7 @@ class Memory:
                     dtype, value = "BOOL", None if value is None else bool((value >> bit) & 1)
                 else:
                     if not isinstance(value, dict): raise ModelError(f"Not a structure: {ref}")
-                    if dtype.upper() in ('FBD_TIMER','SCALE','HL_LIMIT','PULSE_MULTIPLIER','RATE_LIMITER','MOVING_AVERAGE','MOVING_STD_DEV','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','MULTIPLEXER','ALARM_DIGITAL','ALARM_ANALOG'):
+                    if dtype.upper() in ('FBD_TIMER','SCALE','HL_LIMIT','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','MULTIPLEXER','ALARM_DIGITAL','ALARM_ANALOG'):
                         if dtype.upper()=='ALARM_ANALOG':
                             from .ladder_analog_alarm import STATUS_BITS
                         elif dtype.upper()=='ALARM_DIGITAL':
@@ -1385,8 +1385,9 @@ class Memory:
                             STATUS_BITS=FILTER_STATUS_BITS[dtype.upper()]
                         elif dtype.upper() in ('MOVING_AVERAGE','MOVING_STD_DEV'):
                             from .st_moving import STATUS_BITS
-                        elif dtype.upper()=='RATE_LIMITER':
-                            from .st_rate import STATUS_BITS
+                        elif dtype.upper() in ('RATE_LIMITER','S_CURVE'):
+                            from .st_rate import RECORD_STATUS_BITS as RATE_STATUS_BITS
+                            STATUS_BITS=RATE_STATUS_BITS[dtype.upper()]
                         elif dtype.upper()=='PULSE_MULTIPLIER':
                             from .st_signal import PMUL_STATUS_BITS as STATUS_BITS
                         elif dtype.upper()=='HL_LIMIT':
@@ -1504,9 +1505,9 @@ class Memory:
                     elif dtype.upper() in ('MOVING_AVERAGE','MOVING_STD_DEV'):
                         from .st_moving import SCHEMAS
                         dtype=SCHEMAS[dtype.upper()][actual]
-                    elif dtype.upper()=='RATE_LIMITER':
-                        from .st_rate import FIELDS
-                        dtype=FIELDS[actual]
+                    elif dtype.upper() in ('RATE_LIMITER','S_CURVE'):
+                        from .st_rate import SCHEMAS
+                        dtype=SCHEMAS[dtype.upper()][actual]
                     elif self.project.string_capacity(dtype) is not None:
                         dtype='DINT' if actual=='LEN' else 'SINT'
                     else:

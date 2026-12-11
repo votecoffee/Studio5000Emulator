@@ -53,9 +53,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
 | Discrete device models, partial | 2 | [ST/FBD D2SD and D3SD](discrete-device.md), two- and three-state commands and feedback |
 | Pulse multiplier model, partial | 1 | [ST/FBD PMUL](pulse-multiplier.md), signed rollover and fractional carry |
-| No dedicated model | 148 | No dedicated bounded named runtime model |
+| S-curve software model, partial | 1 | [ST/FBD SCRV](s-curve.md), sampled jerk, linear ramps and holds |
+| No dedicated model | 147 | No dedicated bounded named runtime model |
 
-Thus **74 entries have dedicated bounded models**. Each entry retains its
+Thus **75 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -317,7 +318,7 @@ Every dedicated model status still requires the qualifications above.
 | 208 | `STRING` | Strings | STRING model (partial) | Listed |
 | 209 | `STRING_16` | Strings | STRING model (partial) | Listed |
 | 210 | `STRING_32` | Strings | STRING model (partial) | Listed |
-| 211 | `S_CURVE` | Process/filter/drive | No dedicated model | Spelling variant |
+| 211 | `S_CURVE` | Process/filter/drive | S-curve software model (partial) | Spelling variant |
 | 212 | `THRS_ENHANCED` | Safety | No dedicated model | Listed |
 | 213 | `TIME` | Time/date | Time/date model (bounded) | Listed |
 | 214 | `TIME32` | Time/date | Time/date model (bounded) | Listed |

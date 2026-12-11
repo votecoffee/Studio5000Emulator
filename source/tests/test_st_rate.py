@@ -290,4 +290,89 @@ class StructuredRateTests(unittest.TestCase):
         self.assertEqual(profile['status_aliases']['DeltaTInv'],'Status.31')
 
 
+
+
+class SCurveTests(unittest.TestCase):
+    def lab(self):
+        e = Engine(Project(SAMPLES / 'SCurveLab.L5X'))
+        self.assertEqual(e.blockers, [])
+        return e
+
+    def assert_ramp(self, engine, value, rate):
+        for output in ('RampOutput','GraphOutput'):
+            self.assertAlmostEqual(engine.memory.read(output), value, places=5)
+        for output in ('RampRate','GraphRate'):
+            self.assertAlmostEqual(engine.memory.read(output), rate, places=5)
+
+    def test_smoothing_tracks_bounded_rates_and_reaches_target_in_both_languages(self):
+        e = self.lab()
+        e.step(10)
+        self.assert_ramp(e, 0.0625, 0.5)
+        self.assertIs(e.memory.read('GraphSmooth'), True)
+        e.step(10)
+        self.assert_ramp(e, 0.25, 1)
+        e.step(10)
+        self.assert_ramp(e, 0.5625, 1.5)
+        for _ in range(24):
+            e.step(10)
+        self.assert_ramp(e, 4, 0)
+
+    def test_absolute_and_algebraic_linear_modes_differ_at_zero(self):
+        e = self.lab()
+        e.memory.write('Jerk', 0)
+        e.memory.write('Accel', 4)
+        e.memory.write('Decel', 2)
+        e.memory.write('InitialOutput', 0.5)
+        e.memory.write('InitializeRamp', True)
+        e.step(10)
+        self.assert_ramp(e, 0.5, 0)
+        e.memory.write('InitializeRamp', False)
+        e.memory.write('Setpoint', -3)
+        e.step(10)
+        self.assert_ramp(e, 0, -2)
+        e.step(10)
+        self.assert_ramp(e, -1, -4)
+        e.memory.write('AbsoluteRamp', False)
+        e.step(10)
+        self.assert_ramp(e, -1.5, -2)
+
+    def test_hold_latches_mode_and_invalid_rate_status_stays_visible(self):
+        e = self.lab()
+        e.step(10)
+        e.step(10)
+        e.memory.write('HoldRamp', True)
+        e.step(10)
+        self.assert_ramp(e, 0.4375, 0.5)
+        e.memory.write('ImmediateHold', True)
+        e.step(10)
+        self.assert_ramp(e, 0.5, 0)
+        e.memory.write('HoldRamp', False)
+        e.memory.write('Accel', -2)
+        e.step(10)
+        self.assert_ramp(e, 0.5, 0)
+        self.assertEqual(e.memory.read('GraphStatus'), 3)
+        self.assertEqual(e.memory.read('GraphState.AccelRate'), -2)
+        self.assertIs(e.memory.read('GraphState.AcceRateInv'), True)
+        e.memory.write('SampleSeconds', 0)
+        e.step(10)
+        self.assertIs(e.memory.read('GraphState.DeltaTInv'), True)
+
+    def test_disable_and_later_fault_rollback_preserve_curve_state(self):
+        e = self.lab()
+        e.step(10)
+        e.memory.write('GraphEnable', False)
+        e.step(10)
+        self.assertEqual((e.memory.read('RampOutput'),e.memory.read('GraphOutput')), (0.25, 0.0625))
+        self.assertIs(e.memory.read('GraphEnabled'), False)
+        e.memory.write('GraphEnable', True)
+        e.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((e.memory.values,e.last_timer,e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step(10)
+        self.assertEqual((e.memory.values,e.last_timer,e.time_ms), before)
+        e.memory.write('FaultDivisor', 1)
+        e.step(10)
+        self.assertEqual((e.memory.read('RampOutput'),e.memory.read('GraphOutput')), (0.5625, 0.25))
+
+
 if __name__=='__main__':unittest.main()

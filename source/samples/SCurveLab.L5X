@@ -1,0 +1,235 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SCurveLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SCurveLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="Setpoint" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="4" />
+        </Data>
+      </Tag>
+      <Tag Name="Accel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="2" />
+        </Data>
+      </Tag>
+      <Tag Name="Decel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="2" />
+        </Data>
+      </Tag>
+      <Tag Name="Jerk" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="2" />
+        </Data>
+      </Tag>
+      <Tag Name="AbsoluteRamp" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="InitializeRamp" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="InitialOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="HoldRamp" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ImmediateHold" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="SampleSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.25" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="RampOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="RampRate" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphRate" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphSmooth" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="RampState" TagType="Base" DataType="S_CURVE">
+        <Data Format="Decorated">
+          <Structure DataType="S_CURVE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AbsAlgRamp" DataType="BOOL" Value="1" />
+            <DataValueMember Name="HoldMode" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HoldEnable" DataType="BOOL" Value="0" />
+            <DataValueMember Name="S_Mode" DataType="BOOL" Value="0" />
+            <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AccelRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DecelRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="JerkRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Rate" DataType="REAL" Value="0.0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="S_CURVE">
+        <Data Format="Decorated">
+          <Structure DataType="S_CURVE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AbsAlgRamp" DataType="BOOL" Value="1" />
+            <DataValueMember Name="HoldMode" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HoldEnable" DataType="BOOL" Value="0" />
+            <DataValueMember Name="S_Mode" DataType="BOOL" Value="0" />
+            <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AccelRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DecelRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="JerkRate" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Rate" DataType="REAL" Value="0.0" />
+          </Structure>
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags />
+        <Routines>
+          <Routine Name="MainRoutine" Type="ST">
+            <STContent>
+              <Line Number="0">RampState.In := Setpoint;</Line>
+              <Line Number="1">RampState.AccelRate := Accel;</Line>
+              <Line Number="2">RampState.DecelRate := Decel;</Line>
+              <Line Number="3">RampState.JerkRate := Jerk;</Line>
+              <Line Number="4">RampState.AbsAlgRamp := AbsoluteRamp;</Line>
+              <Line Number="5">RampState.Initialize := InitializeRamp;</Line>
+              <Line Number="6">RampState.InitialValue := InitialOutput;</Line>
+              <Line Number="7">RampState.HoldEnable := HoldRamp;</Line>
+              <Line Number="8">RampState.HoldMode := ImmediateHold;</Line>
+              <Line Number="9">RampState.OversampleDT := SampleSeconds;</Line>
+              <Line Number="10">SCRV(RampState);</Line>
+              <Line Number="11">RampOutput := RampState.Out;</Line>
+              <Line Number="12">RampRate := RampState.Rate;</Line>
+              <Line Number="13">JSR(GraphRamp,0);</Line>
+              <Line Number="14">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphRamp" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare the sampled S-curve and hold response in Structured Text and FBD.</Description>
+                <IRef ID="1" X="20" Y="57" Operand="Setpoint" />
+                <IRef ID="2" X="20" Y="114" Operand="Accel" />
+                <IRef ID="3" X="20" Y="171" Operand="Decel" />
+                <IRef ID="4" X="20" Y="228" Operand="Jerk" />
+                <IRef ID="5" X="20" Y="285" Operand="AbsoluteRamp" />
+                <IRef ID="6" X="20" Y="342" Operand="InitializeRamp" />
+                <IRef ID="7" X="20" Y="399" Operand="InitialOutput" />
+                <IRef ID="8" X="20" Y="456" Operand="HoldRamp" />
+                <IRef ID="9" X="20" Y="513" Operand="ImmediateHold" />
+                <IRef ID="10" X="20" Y="570" Operand="SampleSeconds" />
+                <IRef ID="11" X="20" Y="627" Operand="GraphEnable" />
+                <Block ID="100" X="370" Y="57" Type="SCRV" Operand="GraphState" VisiblePins="In AccelRate DecelRate JerkRate AbsAlgRamp Initialize InitialValue HoldEnable HoldMode OversampleDT EnableIn Out Rate S_Mode Status EnableOut" />
+                <ORef ID="101" X="745" Y="67" Operand="GraphOutput" />
+                <ORef ID="102" X="745" Y="134" Operand="GraphRate" />
+                <ORef ID="103" X="745" Y="201" Operand="GraphSmooth" />
+                <ORef ID="104" X="745" Y="268" Operand="GraphStatus" />
+                <ORef ID="105" X="745" Y="335" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="In" />
+                <Wire FromID="2" ToID="100" ToParam="AccelRate" />
+                <Wire FromID="3" ToID="100" ToParam="DecelRate" />
+                <Wire FromID="4" ToID="100" ToParam="JerkRate" />
+                <Wire FromID="5" ToID="100" ToParam="AbsAlgRamp" />
+                <Wire FromID="6" ToID="100" ToParam="Initialize" />
+                <Wire FromID="7" ToID="100" ToParam="InitialValue" />
+                <Wire FromID="8" ToID="100" ToParam="HoldEnable" />
+                <Wire FromID="9" ToID="100" ToParam="HoldMode" />
+                <Wire FromID="10" ToID="100" ToParam="OversampleDT" />
+                <Wire FromID="11" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="Out" ToID="101" />
+                <Wire FromID="100" FromParam="Rate" ToID="102" />
+                <Wire FromID="100" FromParam="S_Mode" ToID="103" />
+                <Wire FromID="100" FromParam="Status" ToID="104" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="105" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

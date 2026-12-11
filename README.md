@@ -1331,6 +1331,7 @@ Choose **Signal lab** to combine limits, negation, selected gains and bias.
 [Structured Text rate limiting](docs/st-rate-limiter.md) adds RLIM with a logical
 RATE_LIMITER record, separate ramp rates, bypass and period/oversample timing.
 Choose **Rate lab** to try ramps, timing diagnostics and clock rollback.
+[S-curve lab](docs/s-curve.md) compares SCRV jerk, holds and ramp direction in ST and FBD.
 
 [Ladder FOR/BRK](docs/ladder-loops.md) adds indexed subroutine loops, nested
 early exits, shared limits and transactional rollback. Choose **Loop lab** to try
