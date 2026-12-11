@@ -144,7 +144,7 @@ clears the stored timers. [Rockwell SFC programming manual](https://literature.r
 
 ### Computed timer presets
 
-Choose **Computed SFC preset lab** and step in 10 ms increments. The
+Choose **SFC preset expression lab** and step in 10 ms increments. The
 `TimingWindow` step computes 40 ms from `StepBaseMs + StepExtraMs`.
 `DelayedAction` computes 30 ms from `DelayBaseMs + DelayExtraMs`. Its
 Boolean output turns on at 30 ms, then clears when the chart reaches
