@@ -1,4 +1,4 @@
-"""RLL Add-On Instructions: copied parameters, reference bindings and scan modes.
+"""Add-On Instructions: copied parameters, reference bindings and scan modes.
 
 Local values absent from the export remain unknown. Definition DefaultData is
 not evidence of the saved state of an existing instance.
@@ -86,7 +86,8 @@ class AddOns:
         finally:
             self.caller_program, self.prescanning, self.prescan_recovery = previous
 
-    def _prepare_binding(self, op, scope, *, resolve_outputs_and_inouts=True, defer_parameter_indices=False):
+    def _prepare_binding(self, op, scope, *, resolve_outputs_and_inouts=True,
+                         defer_parameter_indices=False, fbd=False):
         def parameter_address(resolve, argument):
             try:
                 return resolve(argument, scope)
@@ -102,7 +103,8 @@ class AddOns:
 
         definition=self.engine.project.aois[op.name]
         if definition.problems:raise ModelError('; '.join(definition.problems))
-        if len(op.args)!=len(definition.required)+1:
+        parameters = definition.inouts if fbd else definition.required
+        if len(op.args)!=len(parameters)+1:
             raise ModelError('Expected instance plus required parameters in definition order')
         key,parts,dtype=self.memory.check_writable(op.args[0],scope)
         if dtype!=definition.name.upper() or not isinstance(self.memory.at(key, parts, mutable=False), dict):
@@ -111,7 +113,7 @@ class AddOns:
         bindings={}
         for item in definition.parameters+definition.locals:
             if item.get('Usage')!='InOut':bindings[item.get('Name').lower()]=(address+'.'+item.get('Name'),'')
-        for parameter,argument in zip(definition.required,op.args[1:]):
+        for parameter,argument in zip(parameters,op.args[1:]):
             usage=parameter.get('Usage');expected=parameter.get('DataType','').upper()
             if not resolve_outputs_and_inouts and usage in ('Output', 'InOut'):
                 continue
@@ -242,14 +244,16 @@ class AddOns:
             if self._new_instances is not None:
                 self._new_instances.append(address)
 
-    def validate(self,op,scope,stack=()):
+    def validate(self,op,scope,stack=(),*,fbd=False):
         defer_indices = self.engine.mode == 'project' and numeric_available(self.engine.project)
-        definition, frame, address, bindings = self._prepare_binding(op, scope, defer_parameter_indices=defer_indices)
+        definition, frame, address, bindings = self._prepare_binding(
+            op, scope, defer_parameter_indices=defer_indices, fbd=fbd
+        )
         self._set_frame(frame, bindings)
         self._register_instance(address, definition, frame)
         if definition.name.upper() in stack:raise ModelError('Recursive AOI call: '+definition.name)
         with self.program_context(scope), self._validate_null_operands(definition, frame, bindings):
-            identity=(definition.name.upper(),frame,tuple(op.args[1:]),scope,self.caller_program)
+            identity=(definition.name.upper(),frame,tuple(op.args[1:]),scope,self.caller_program,fbd)
             if identity in self.validated:return
             self.validated.add(identity);self.active.add(definition.name)
             # Keep the caller expressions for static checks. Resolved frame
@@ -261,7 +265,7 @@ class AddOns:
             }
             authored.update({
                 item.get('Name').lower(): (argument, scope)
-                for item, argument in zip(definition.required, op.args[1:])
+                for item, argument in zip(definition.inouts if fbd else definition.required, op.args[1:])
                 if item.get('Usage') == 'InOut'
             })
             self.memory.validation_bindings[frame] = authored
@@ -272,6 +276,9 @@ class AddOns:
                 for name in names:
                     routine=definition.routines[name]
                     if routine.problems:raise ModelError(routine.key+': '+'; '.join(routine.problems))
+                    if routine.kind == 'FBD':
+                        self.engine.function_blocks.validate(routine, frame, aoi_stack=stack+(op.name,))
+                        continue
                     if routine.kind=='ST':self.engine.structured.validate(routine,frame)
                     self.engine._build_labels(routine)
                     for rung in routine.rungs:
@@ -292,7 +299,7 @@ class AddOns:
                 self.memory.validating = previous
                 del self.memory.validation_bindings[frame]
 
-    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False):
+    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False):
         if depth>32:raise ModelError('AOI nesting limit exceeded')
         definition = self.engine.project.aois[op.name]
         copy_outputs = prescan or power or definition.modes['EnableInFalse']
@@ -303,10 +310,10 @@ class AddOns:
             recover_operands = qualified and (not self.prescanning or self.prescan_recovery)
         defer_prescan_indices = recover_prescan and recover_operands
         # In v35, a false ladder call without EnableInFalse only copies Inputs.
-        resolve_outputs_and_inouts = copy_outputs or not qualified
+        resolve_outputs_and_inouts = fbd or copy_outputs or not qualified
         try:
             definition, frame, address, bindings = self._prepare_binding(
-                op, scope, resolve_outputs_and_inouts=resolve_outputs_and_inouts
+                op, scope, resolve_outputs_and_inouts=resolve_outputs_and_inouts, fbd=fbd
             )
         except ArrayBoundsError as error:
             if recover_operands:
@@ -323,7 +330,8 @@ class AddOns:
             with self._transfer(op, 'input', recover_operands):
                 self.memory.write(address+'.EnableIn', enabled)
                 self.memory.write('EnableOut', enabled, frame)
-                self._copy_inputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
+                if not fbd:
+                    self._copy_inputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
         except (CallOperandBoundsError, OmittedPrescanAddress):
             self._set_frame(frame, previous)
             raise
@@ -338,8 +346,9 @@ class AddOns:
                     else:
                         mode = 'logic' if power else 'enableinfalse'
                         self.engine._execute_routine(definition.routines[mode],frame,depth+1,address)
-                with self._transfer(op, 'output', recover_operands):
-                    self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
+                if not fbd:
+                    with self._transfer(op, 'output', recover_operands):
+                        self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
             finally:
                 if not enabled:
                     self.memory.write('EnableOut', False, frame)

@@ -4,6 +4,11 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+[FBD Add-On Instructions](function-blocks.md#add-on-instruction-lab) use
+typed pins and named InOut bindings with the shared AOI runtime. Ladder, ST
+and FBD can call a Standard AOI with an FBD body. The lab nests an ST AOI in
+an FBD AOI and exercises Prescan and EnableInFalse.
+
 [FBD LPF](st-low-pass-filter.md) and [FBD PI](st-pi-regulation.md) run the
 existing ST solvers through typed block pins. Filter lab and Regulator
 lab compare their FBD and ST routines on the same inputs.

@@ -6,6 +6,20 @@ const instruction = require('../../web/instruction-view.js');
 const op = (name, ...args) => ({name, args});
 const rung = nodes => ({number: '0', comment: 'Seal in', text: 'source retained', nodes});
 const seal = () => graph.compile(rung([op('XIO', 'Stop'), {branch: [[op('XIC', 'Start')], [op('XIC', 'Latch')]]}, op('OTE', 'Latch')]), 'Main/Main');
+test('FBD AOI faceplate uses instance pins and named InOut bindings', () => {
+  const parameters = [
+    {name: 'Increment', usage: 'Input', required: true, visible: true},
+    {name: 'Result', usage: 'Output', required: true, visible: true},
+    {name: 'Shared', usage: 'InOut', required: true, visible: true},
+  ];
+  const definitions = {LABBATCH: {name: 'LabBatch', parameters}};
+  const fbd = {opcode: 'LabBatch', operands: ['Batch'], kind: 'AddOnInstruction', inouts: {Shared: 'SharedTotal'}};
+  assert.deepEqual(instruction.describe(fbd, definitions).fields.map(field => field.ref),
+    ['Batch', 'Batch.Increment', 'Batch.Result', 'SharedTotal']);
+  const ladder = {opcode: 'LabBatch', operands: ['Batch', 'Increment', 'Total', 'SharedTotal']};
+  assert.deepEqual(instruction.describe(ladder, definitions).fields.map(field => field.ref),
+    ['Batch', 'Increment', 'Total', 'SharedTotal']);
+});
 test('grouped ladder radix monitoring applies only to immediate operands in the v35 profile', () => {
   const cases = {DTR: [0, 1], SQI: [1, 2], SQO: [1], SQL: [1], MVM: [0, 1], BTD: [0, 1, 3, 4],
     FLL: [0, 2], COP: [2], CPS: [2], FFL: [0], LFL: [0], FFU: [], LFU: [],

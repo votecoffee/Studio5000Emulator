@@ -7,7 +7,7 @@
 
 An experimental offline Logix v35 emulator with a browser UI and local EtherNet/IP endpoint.
 
-Execute supported ladder, Structured Text and FBD signal logic, inspect scan
+Execute supported ladder, Structured Text, FBD and SFC logic, inspect scan
 traces and connect external device simulators. The app and executable use the
 name **LogixLab**.
 
@@ -40,7 +40,9 @@ with sequences, default and user-defined selection priorities, nested simultaneo
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
 **PLC language lab**
-runs all four languages in one scheduled program. **Parallel SFC lab** shows
+runs all four languages in one scheduled program. [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
+wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
+updates a shared tag through `InOut`. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. **Nested SFC lab** shows an
 inner split and rejoin while the outer sibling lane continues. **Parallel choice
 SFC lab** shows a lane retrying while its sibling runs. **Stored SFC action lab** shows

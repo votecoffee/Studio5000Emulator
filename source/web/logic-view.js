@@ -289,7 +289,7 @@
       const fields = item.fields || parameters(item.node), event = doc.graph ? doc.power?.nodes[selected] : null;
       const loop = event?.loopTrace;
       const rows = fields.map(field => ({...field, ...operandDisplay(field, item.node, event)}));
-      const face = item.graph ? presentation(item.node) : null;
+      const face = item.graph || item.node.kind === 'AddOnInstruction' ? presentation(item.node) : null;
       const recovery = faultCode(event?.recoveredFault);
       const fingerprint = JSON.stringify([selected, rows, event?.in, event?.out, loop, recovery, face?.description]);if (fingerprint === inspection) return;
       inspection = fingerprint;inspector.replaceChildren();
@@ -301,7 +301,7 @@
       if (target) {const open = html('button', '', 'Open routine ↗');open.onclick = () => options.onOpenRoutine(target.key);head.insertBefore(open, close);}
       const jump = item.node.opcode === 'JMP' && labelTarget(documents.filter(d => d.graph).map(d => d.graph), item.node.operands[0]);
       if (jump) {const open = html('button', '', 'Go to label ↗');open.onclick = () => select(jump.nodeId, true);head.insertBefore(open, close);}
-      const aoi = item.graph && openAOI(item.node);
+      const aoi = (item.graph || item.node.kind === 'AddOnInstruction') && openAOI(item.node);
       if (aoi) {const open = html('button', '', 'Open AOI logic ↗');open.onclick = () => options.onOpenRoutine(aoi.key, aoi.context);head.insertBefore(open, close);}
       inspector.append(head);
       if (recovery) inspector.append(html('p', 'lv-inspector-fault', faultMessage(recovery)));
@@ -670,7 +670,12 @@
         const value = svg('text', {x: p.width - 9, y: 20, class: 'lv-param-value'});group.append(value);
         bind(group, id, `${node.type || node.kind} ${node.operand}. Select details.`);
         const members = current.state.tags.filter(row => row.name.toLowerCase().startsWith((node.operand + '.').toLowerCase())).slice(0, 40);
-        doc.instructions.set(id, {group, node: {...node, opcode: node.type || node.kind}, fields: members.length ? members.map(row => ({label: row.name.slice(node.operand.length + 1), ref: row.name})) : [{label: 'Operand', ref: node.operand}], monitors: [{el: value, ref: node.operand}]});
+        const detail = {...node, opcode: node.type || node.kind, operands: [node.operand]};
+        const face = node.kind === 'AddOnInstruction' ? presentation(detail) : null;
+        const fields = face ? [...face.fields, ...face.flags]
+          : members.length ? members.map(row => ({label: row.name.slice(node.operand.length + 1), ref: row.name}))
+            : [{label: 'Operand', ref: node.operand}];
+        doc.instructions.set(id, {group, node: detail, fields, monitors: [{el: value, ref: node.operand}]});
       }
       canvas.append(picture);
     }

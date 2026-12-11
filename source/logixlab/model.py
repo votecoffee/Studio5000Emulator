@@ -523,6 +523,10 @@ class AddOn:
         return [p for p in self.parameters if p.get('Required','false').lower()=='true'
                 and p.get('Name','').lower() not in ('enablein','enableout')]
 
+    @property
+    def inouts(self):
+        return [p for p in self.parameters if p.get('Usage') == 'InOut']
+
     def register_local_alias(self, parameter, locals_by_name, project, used_targets):
         name = parameter.get('Name', '')
         usage = parameter.get('Usage')
@@ -793,10 +797,9 @@ class Project:
                 routine.problems.append(str(error))
             return routine
         if routine.kind=='FBD':
-            if scope.startswith('AOI:'):routine.problems.append('FBD within AOIs remains unsupported');return routine
             from .function_blocks import INSTRUCTION_KINDS,parse
             try:
-                routine.diagram=parse(r)
+                routine.diagram=parse(r, self.aois)
                 if count:
                     for node in routine.diagram['nodes']:
                         if node['kind'] in INSTRUCTION_KINDS:self.instruction_counts[node['type']]+=1

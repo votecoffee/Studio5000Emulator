@@ -835,7 +835,7 @@ class Engine:
                 self._prescan_routine(routine,routine.program,0)
 
     def _prescan_routine(self,routine,scope,depth):
-        if routine.kind=='FBD':self.function_blocks.prescan(routine,scope);return
+        if routine.kind=='FBD':self.function_blocks.prescan(routine,scope,depth);return
         if routine.kind=='SFC':self.sequential_charts.prescan(routine,scope);return
         if routine.kind=='ST':self.structured.prescan(routine,scope,depth);return
         for rung in routine.rungs:

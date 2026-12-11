@@ -1,0 +1,164 @@
+"""Exercise FBD AOI pins, shared scan modes and nested reference bindings."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from logixlab.model import ModelError, Project
+from logixlab.runtime import Engine
+
+
+SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'FBDAOILab.L5X'
+MAIN = './Controller/Programs/Program/Routines/Routine'
+TAGS = './Controller/Tags'
+DEFS = './Controller/AddOnInstructionDefinitions'
+
+
+class FBDAOITests(unittest.TestCase):
+    def lab(self, edit=None):
+        if edit is None:
+            return Engine(Project(SAMPLE))
+        root = ET.parse(SAMPLE)
+        main = root.find(MAIN)
+        edit(root, main, main.find('FBDContent/Sheet'))
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / SAMPLE.name
+        root.write(path, encoding='utf-8', xml_declaration=True)
+        return Engine(Project(path))
+
+    def test_nested_prescan_true_and_false_use_shared_instance_runtime(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Batch.Core.Count', 45)
+        engine.enter_run()
+        self.assertEqual(memory.read('Batch.Core.Count'), 0)
+        self.assertFalse(memory.read('Batch.Core.EnableOut'))
+        watched = ('Total', 'SharedTotal', 'BatchReady', 'Batch.Increment', 'Batch.Core.Count')
+        for enabled, increment, expected in (
+                (True, 3, (3, 13, True, 3, 3)),
+                (False, 8, (-1, 13, False, 8, 3)),
+                (True, -1, (2, 12, False, -1, 2))):
+            memory.write('RunBatch', enabled)
+            memory.write('Increment', increment)
+            engine.step(10)
+            self.assertEqual(tuple(memory.read(ref) for ref in watched), expected)
+        self.assertEqual(engine.addons.instances['Batch.Core']['definition'], 'LabAccumulate')
+        self.assertIn(('AOI:LabBatch/Logic', 'Batch', 'FBD'),
+                      [(row['routine'], row['context'], row['language']) for row in engine.trace])
+
+    def test_ladder_and_st_can_call_an_fbd_definition(self):
+        for kind in ('RLL', 'ST'):
+            def edit(_, main, sheet):
+                main.set('Type', kind)
+                main.remove(main.find('FBDContent'))
+                call = 'LabBatch(Batch,Increment,Total,SharedTotal);'
+                if kind == 'RLL':
+                    rung = ET.SubElement(ET.SubElement(main, 'RLLContent'), 'Rung', Number='0', Type='N')
+                    ET.SubElement(rung, 'Text').text = call
+                else:
+                    ET.SubElement(ET.SubElement(main, 'STContent'), 'Line', Number='0').text = call
+            with self.subTest(kind=kind):
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                engine.step(10)
+                self.assertEqual(engine.memory.read('Total'), 3)
+                self.assertEqual(engine.memory.read('SharedTotal'), 13)
+
+    def test_unwired_enable_runs_and_an_optional_feedback_input_uses_prior_value(self):
+        def edit(root, _, sheet):
+            sheet.remove(sheet.find('Wire[@ToParam="EnableIn"]'))
+            params = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]/Parameters')
+            ET.SubElement(params, 'Parameter', Name='Previous', DataType='DINT', Usage='Input')
+            ET.SubElement(sheet, 'FeedbackWire', FromID='10', FromParam='result', ToID='10', ToParam='previous')
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('RunBatch', False)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('BatchReady'))
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.Previous'), 3)
+        self.assertEqual(engine.memory.read('Total'), 6)
+
+    def test_disabled_call_without_a_false_routine_still_updates_pins(self):
+        def edit(root, _main, _sheet):
+            root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]').set('ExecuteEnableInFalse', 'false')
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        engine.memory.write('RunBatch', False)
+        engine.memory.write('Increment', 4)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.Increment'), 4)
+        self.assertEqual(engine.memory.read('Total'), 3)
+        self.assertEqual(engine.memory.read('SharedTotal'), 13)
+        self.assertFalse(engine.memory.read('BatchReady'))
+
+    def test_fault_rolls_back_wired_inputs_local_state_and_inout_writes(self):
+        def edit(root, _, sheet):
+            # The last ORef targets a bit in an omitted DINT array element.
+            tags = root.find(TAGS)
+            tag = ET.SubElement(tags, 'Tag', Name='ReadyWords', DataType='DINT', Dimensions='1')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'Array', DataType='DINT', Dimensions='1')
+            sheet.find('ORef[@ID="21"]').set('Operand', 'ReadyWords[0].0')
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('SharedTotal'), 10)
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 0)
+        self.assertFalse(engine.memory.read('Batch.EnableIn'))
+        self.assertEqual(engine.memory.read('Batch.Increment'), 0)
+
+    def test_fbd_body_rejects_an_indirect_ladder_inout_binding(self):
+        def edit(root, main, _):
+            root.find(TAGS + '/Tag[@Name="Increment"]/Data/DataValue').set('Value', '1')
+            tag = root.find(TAGS + '/Tag[@Name="SharedTotal"]')
+            tag.set('Dimensions', '2')
+            data = tag.find('Data')
+            data.remove(data.find('DataValue'))
+            array = ET.SubElement(data, 'Array', DataType='DINT', Dimensions='2')
+            ET.SubElement(array, 'Element', Index='[0]', Value='10')
+            ET.SubElement(array, 'Element', Index='[1]', Value='20')
+            main.set('Type', 'RLL')
+            main.remove(main.find('FBDContent'))
+            rung = ET.SubElement(ET.SubElement(main, 'RLLContent'), 'Rung', Number='0', Type='N')
+            ET.SubElement(rung, 'Text').text = 'LabBatch(Batch,Increment,Total,SharedTotal[Increment]);'
+        engine = self.lab(edit)
+        self.assertIn('FBD AOI InOut requires a fixed address', str(engine.blockers))
+
+    def test_bad_pins_types_and_inout_bindings_block_before_prescan(self):
+        for problem, change in (
+                ('required pin is unwired', lambda sheet: sheet.remove(sheet.find('Wire[@ToParam="Increment"]'))),
+                ('matching scalar types', lambda sheet: sheet.find('IRef[@ID="2"]').set('Operand', 'RunBatch')),
+                ('named InOut bindings', lambda sheet: sheet.find('.//InOutParameter').set('Name', 'Misspelled')),
+                ('overlapping graph reference', lambda sheet: sheet.find('.//InOutParameter').set('Argument', 'Total')),
+                ('Invalid FBD destination pin', lambda sheet: sheet.find('Wire[@ToParam="Increment"]').set('ToParam', 'Shared'))):
+            with self.subTest(problem=problem):
+                engine = self.lab(lambda root, main, sheet: change(sheet))
+                self.assertIn(problem, str(engine.blockers))
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_recursion_through_an_fbd_body_is_rejected(self):
+        def edit(root, _, sheet):
+            batch = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]')
+            ET.SubElement(batch.find('Parameters'), 'Parameter', Name='Peer', DataType='LabBatch',
+                          Usage='InOut', Required='true')
+            tags = root.find(TAGS)
+            peer = ET.fromstring(ET.tostring(tags.find('Tag[@Name="Batch"]')))
+            peer.set('Name', 'SecondBatch')
+            tags.append(peer)
+            ET.SubElement(sheet.find('AddOnInstruction'), 'InOutParameter', Name='Peer', Argument='SecondBatch')
+            graph = batch.find('.//FBDContent/Sheet')
+            node = graph.find('AddOnInstruction')
+            node.set('Name', 'LabBatch')
+            node.set('Operand', 'Peer')
+            node.set('VisiblePins', 'Increment Result EnableOut')
+            ET.SubElement(node, 'InOutParameter', Name='Peer', Argument='Peer')
+            graph.find('Wire[@ToParam="Step"]').set('ToParam', 'Increment')
+            graph.find('Wire[@FromParam="Total"]').set('FromParam', 'Result')
+        engine = self.lab(edit)
+        self.assertIn('Recursive AOI call: LabBatch', str(engine.blockers))
+        self.assertEqual(engine.prescan_count, 0)

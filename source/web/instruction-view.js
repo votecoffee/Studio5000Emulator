@@ -90,8 +90,10 @@
       const instance = args[0] || '?', fields = [{label: 'Instance', ref: instance, instance: true, visible: true}];
       for (const parameter of definition.parameters) {
         if (enableParameter(parameter.name)) continue;
-        // Consume required arguments even when hidden; optional parameters live in the instance.
-        const ref = parameter.required ? args[argument++] || '?' : instance + '.' + parameter.name;
+        // FBD pins use instance members. Only InOut has a named argument.
+        const ref = node.kind === 'AddOnInstruction'
+          ? parameter.usage === 'InOut' ? node.inouts[parameter.name] || '?' : instance + '.' + parameter.name
+          : parameter.required ? args[argument++] || '?' : instance + '.' + parameter.name;
         fields.push({label: parameter.name, ref, usage: parameter.usage, type: parameter.type,
           dimensions: parameter.dimensions, description: parameter.description, required: parameter.required, visible: parameter.visible});
       }

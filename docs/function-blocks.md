@@ -148,6 +148,29 @@ supported literals where readable. The unwired boundary form uses `In` for
 names listed in the Import/Export manual when only one list is populated.
 [Rockwell JSR, SBR and RET reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
 
+## Add-On Instruction lab
+
+Open **Examples → FBD AOI lab**. The diagram calls `LabBatch`, an FBD-defined
+AOI that calls the ST-defined `LabAccumulate` and passes `SharedTotal` by
+reference. With the default increment of 3, the first step sets `Total` to 3
+and `SharedTotal` to 13. Clear `RunBatch` and step to run the outer
+`EnableInFalse` routine. It publishes -1 to `Total` and leaves `SharedTotal`
+at 13. Select the block in the Logic Monitor to inspect its instance pins and
+`InOut` binding or open the instance's logic.
+
+Standard AOIs with ladder, ST or FBD bodies use the same instance runtime.
+The diagram reads the saved `AddOnInstruction` and `InOutParameter` elements.
+Required Input and Output parameters need wires. Optional pins may also be
+wired. Wires carry matching scalar BOOL, DINT or REAL values. `InOut` parameters
+use named fixed bindings with the existing AOI type, shape and write checks.
+An unwired `EnableIn` defaults true. A false wire selects `EnableInFalse` when
+defined and enabled. Wired inputs still update, and downstream wires receive
+the instance outputs after the call. The AOI's `Prescan` routine can initialize
+its instance on Run entry. FBD prescan leaves regular signal wires and output
+references dormant. Native Studio import and controller parity remain unverified.
+[Rockwell Import/Export reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=235)
+[Rockwell AOI scan modes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/add-on-instruction-scan-modes.html)
+
 ## Selector lab
 
 `SelectorLab.L5X` contains 14 root tags, a ladder caller and one FBD sheet with ten
@@ -246,7 +269,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, wired FBD transfer nodes and AOIs, decorations beyond descriptions, packed
+other blocks/functions, wired FBD transfer nodes, AOI postscan, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 
