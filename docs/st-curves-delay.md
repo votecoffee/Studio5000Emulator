@@ -1,4 +1,4 @@
-# Structured Text curves and transport delay
+# Curves and transport delay
 
 `FGEN(State,X1,Y1[,X2,Y2])` and `DEDT(State,Storage)` run in the bounded v35
 ControlLogix 5580 L81E–L85E software profile. Choose **Curve and delay lab**, or
@@ -8,7 +8,7 @@ a configurable process delay.
 Logical schemas and algorithms were checked against installed Studio v35 help
 and Rockwell's [process control and drives reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf).
 Native startup, precision, timing transitions and interacting diagnostics remain
-unqualified. FBD graphs, packed layouts and other controller profiles remain
+unqualified. FBD FGEN, packed layouts and other controller profiles remain
 unfinished. The public sample is synthetic.
 
 ## Records and arrays
@@ -95,6 +95,28 @@ Status aliases: InstructFault=.0, InFaulted=.1, DeadtimeInv=.2,
 TimingModeInv=.27, RTSMissed=.28, RTSTimeInv=.29, RTSTimeStampInv=.30 and
 DeltaTInv=.31. TimingModeInv does not shadow the DINT TimingMode member.
 Diagnostics are recomputed each reached call.
+
+## FBD deadtime
+
+DEDT uses the same DEADTIME record and delay history in both languages.
+Bind a writable REAL buffer using a StorageArray child on the FBD block.
+Out, DeltaT, Status and the BOOL diagnostic aliases can drive wires.
+A wired false EnableIn holds the output and buffer. In oversample mode,
+the next enabled call advances one sample at the configured interval.
+[Rockwell DEDT reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/process-control-instructions/dedt.html)
+
+```xml
+<Block Type="DEDT" ID="100" X="330" Y="65" Operand="GraphDelayState" VisiblePins="In Out">
+  <Array Name="StorageArray" Operand="GraphDelayBuffer" />
+</Block>
+```
+
+The lab feeds the curve output into both DEDT calls with separate buffers.
+With the default 0.5 s delay and 0.25 s sample interval, step once at Input 0
+to initialize. Set Input to 5 and step three more times. DelayedOutput and
+GraphDelayedOutput each read 0, 0, then 50. GraphDelayEnable gates the FBD
+block independently of the ST delay. Both use the same gain, bias and
+input-fault tags. [Rockwell L5X array example](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=245)
 
 ## Lifecycle and transactions
 

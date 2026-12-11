@@ -1369,9 +1369,9 @@ selection and DERV rate of change. Choose **Process lab** to try selection modes
 Program/Operator requests, bypass, timing and fault recovery. [FBD process signals](docs/fbd-process-signals.md)
 add the same ESEL/DERV models to graphs, with an **FBD process lab**.
 
-[Structured Text curves and delay](docs/st-curves-delay.md) adds FGEN piecewise
-conversion and DEDT transport delay. Choose **Curve and delay lab** to try table
-switching, buffer timing/resizing, health recovery and transactional faults.
+[Curves and transport delay](docs/st-curves-delay.md) supports FGEN piecewise
+conversion in Structured Text and DEDT sampled delay in ST and FBD. Choose
+**Curve and delay lab** to compare the two delay outputs and inspect their buffers.
 
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable

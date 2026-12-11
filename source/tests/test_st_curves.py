@@ -337,4 +337,75 @@ class StructuredCurveTests(unittest.TestCase):
         self.assertEqual(self.step(candidate)[2],[3,3,9,8])
 
 
+
+
+class FBDDeadtimeTests(unittest.TestCase):
+    def lab(self, mutate=None):
+        fixture = SAMPLES / 'CurveDelayLab.L5X'
+        if mutate is None:
+            return Engine(Project(fixture))
+        project = E.parse(fixture)
+        mutate(project.find('.//Routine[@Name="GraphDelay"]/FBDContent/Sheet/Block'))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'deadtime-fbd.L5X'
+            project.write(path, encoding='utf-8', xml_declaration=True)
+            return Engine(Project(path))
+
+    def test_delay_uses_two_samples_and_typed_outputs_in_both_languages(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        engine.memory.write('Input', 5)
+        engine.memory.write('ProcessGain', 2)
+        engine.memory.write('ProcessBias', 1)
+        for expected in (0, 0, 101):
+            engine.step(10)
+            self.assertEqual(engine.memory.read('DelayedOutput'), expected)
+            self.assertEqual(engine.memory.read('GraphDelayedOutput'), expected)
+            self.assertEqual(engine.memory.read('GraphDeltaT'), 0.25)
+        self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [101, 101])
+        engine.memory.write('DelaySeconds', 3)
+        engine.step(10)
+        self.assertIs(engine.memory.read('GraphDelayInvalid'), True)
+        self.assertEqual(engine.memory.read('GraphDelayState.Status'), 5)
+
+    def test_enable_holds_delay_buffer_and_reenable_resumes_sampling(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        engine.step(250)
+        engine.memory.write('Input', 5)
+        engine.step(250)
+        self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [50, 0])
+        engine.memory.write('GraphDelayEnable', False)
+        engine.memory.write('Input', 10)
+        engine.step(250)
+        self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [50, 0])
+        self.assertEqual(engine.memory.read('GraphDelayedOutput'), 0)
+        self.assertIs(engine.memory.read('GraphDelayEnabled'), False)
+        engine.memory.write('GraphDelayEnable', True)
+        engine.step(250)
+        self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [100, 50])
+        self.assertIs(engine.memory.read('GraphDelayEnabled'), True)
+
+    def test_shared_st_storage_and_late_fault_restore_state_and_buffer(self):
+        shared = self.lab(lambda block: block.find('Array').set('Operand', 'DelayBuffer'))
+        self.assertEqual(shared.blockers, [])
+        before = copy.deepcopy((shared.memory.values, shared.last_timer))
+        with self.assertRaisesRegex(ModelError, 'cannot share overlapping storage'):
+            shared.step(250)
+        self.assertEqual((shared.memory.values, shared.last_timer), before)
+
+        engine = self.lab()
+        engine.step(250)
+        engine.memory.write('Input', 5)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(250)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(250)
+        self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [50, 0])
+
+
 if __name__=='__main__':unittest.main()

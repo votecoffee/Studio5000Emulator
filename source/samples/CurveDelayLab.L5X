@@ -204,6 +204,81 @@
           </Array>
         </Data>
       </Tag>
+      <Tag Name="GraphDelayState" TagType="Base" DataType="DEADTIME">
+        <Data Format="Decorated">
+          <Structure DataType="DEADTIME">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="InFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Deadtime" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Gain" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="Bias" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphDelayBuffer" TagType="Base" DataType="REAL" Dimensions="8">
+        <Data Format="Decorated">
+          <Array DataType="REAL" Dimensions="8">
+            <Element Index="[0]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[1]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[2]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[3]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[4]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[5]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[6]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+            <Element Index="[7]">
+              <DataValue DataType="REAL" Value="0" />
+            </Element>
+          </Array>
+        </Data>
+      </Tag>
+      <Tag Name="GraphDelayEnable" DataType="BOOL" TagType="Base" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphDelayedOutput" DataType="REAL" TagType="Base" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphDeltaT" DataType="REAL" TagType="Base" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphDelayInvalid" DataType="BOOL" TagType="Base" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphDelayEnabled" DataType="BOOL" TagType="Base" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="MainRoutine" Disabled="false" Class="Standard">
@@ -221,8 +296,41 @@
               <Line Number="7">DEDT(DelayState,DelayBuffer); CallCount:=CallCount+1;</Line>
               <Line Number="8">END_IF;</Line>
               <Line Number="9">CurveOutput:=CurveState.Out; DelayedOutput:=DelayState.Out;</Line>
-              <Line Number="10">GuardResult:=1/FaultDivisor;</Line>
+              <Line Number="10">IF CallLogic THEN JSR(GraphDelay,0); END_IF;</Line>
+              <Line Number="11">GuardResult:=1/FaultDivisor;</Line>
             </STContent>
+          </Routine>
+          <Routine Name="GraphDelay" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare DEDT in FBD and Structured Text with the same curve output and distinct buffers.</Description>
+                <IRef ID="1" X="20" Y="65" Operand="CurveOutput" />
+                <IRef ID="2" X="20" Y="130" Operand="InputFault" />
+                <IRef ID="3" X="20" Y="195" Operand="DelaySeconds" />
+                <IRef ID="4" X="20" Y="260" Operand="ProcessGain" />
+                <IRef ID="5" X="20" Y="325" Operand="ProcessBias" />
+                <IRef ID="6" X="20" Y="390" Operand="SampleTime" />
+                <IRef ID="7" X="20" Y="455" Operand="GraphDelayEnable" />
+                <Block ID="100" X="330" Y="65" Type="DEDT" Operand="GraphDelayState" VisiblePins="In InFault Deadtime Gain Bias OversampleDT EnableIn Out DeltaT DeadtimeInv EnableOut">
+                  <Array Name="StorageArray" Operand="GraphDelayBuffer" />
+                </Block>
+                <ORef ID="201" X="650" Y="65" Operand="GraphDelayedOutput" />
+                <ORef ID="202" X="650" Y="130" Operand="GraphDeltaT" />
+                <ORef ID="203" X="650" Y="195" Operand="GraphDelayInvalid" />
+                <ORef ID="204" X="650" Y="260" Operand="GraphDelayEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="In" />
+                <Wire FromID="2" ToID="100" ToParam="InFault" />
+                <Wire FromID="3" ToID="100" ToParam="Deadtime" />
+                <Wire FromID="4" ToID="100" ToParam="Gain" />
+                <Wire FromID="5" ToID="100" ToParam="Bias" />
+                <Wire FromID="6" ToID="100" ToParam="OversampleDT" />
+                <Wire FromID="7" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="Out" ToID="201" />
+                <Wire FromID="100" FromParam="DeltaT" ToID="202" />
+                <Wire FromID="100" FromParam="DeadtimeInv" ToID="203" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="204" />
+              </Sheet>
+            </FBDContent>
           </Routine>
         </Routines>
       </Program>
