@@ -12,6 +12,12 @@ Each caller resolves its own operands, selects precision, and applies its
 result conversion and status rules. Integer division truncates toward zero.
 The remainder has the dividend's sign.
 
+Ladder instructions, FBD blocks, and expressions use one set of
+[REAL math functions](../source/logixlab/real_math.py) for square roots,
+logarithms, trigonometry, and angle conversions. The expression parser
+maps ST aliases such as `ASIN` to the corresponding function. Numeric
+precision, integer roots, and domain handling follow the active profile.
+
 Ladder comparisons, FBD comparison blocks, and expressions share
 [the six relational operations](../source/logixlab/relations.py). Ladder and
 FBD also share the inclusive limit test, including reversed bounds. Each

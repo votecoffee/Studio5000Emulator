@@ -6,15 +6,17 @@ from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
 from .model import ModelError, UnknownValueError, coerce, literal
-from .real_math import square_root
+from .real_math import FUNCTIONS as REAL_FUNCTIONS, square_root
 from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
 
-FUNCTIONS = {'ABS': abs, 'SQR': square_root, 'SQRT': square_root, 'TRN': math.trunc,
-             'TRUNC': math.trunc, 'LN': math.log, 'LOG': math.log10,
-             'SIN': math.sin, 'COS': math.cos, 'TAN': math.tan,
-             'ASN': math.asin, 'ACS': math.acos, 'ATN': math.atan,
-             'DEG': math.degrees, 'RAD': math.radians}
+FUNCTIONS = {
+    **REAL_FUNCTIONS,
+    'ABS': abs,
+    'SQRT': REAL_FUNCTIONS['SQR'],
+    'TRN': math.trunc,
+    'TRUNC': math.trunc,
+}
 BCD_FUNCTIONS = frozenset(('FRD','TOD'))
 INDEX_FUNCTIONS = BCD_FUNCTIONS | {'SQR'}
 
@@ -59,7 +61,9 @@ class Expression:
         if structured:
             self.minimum=0
             self.precedence={'OR':1,'XOR':2,'AND':3,'=':4,'<>':4,'<':5,'<=':5,'>':5,'>=':5,'+':6,'-':6,'*':7,'/':7,'MOD':7,'**':10}
-            self.function_map.update(ASIN=math.asin,ACOS=math.acos,ATAN=math.atan)
+            self.function_map.update(
+                ASIN=REAL_FUNCTIONS['ASN'], ACOS=REAL_FUNCTIONS['ACS'], ATAN=REAL_FUNCTIONS['ATN'],
+            )
         self.tokens = []
         self.refs = []
         self.functions = set()
@@ -273,7 +277,7 @@ class Expression:
                 x=visit(node[2]);return number(x if value=='+' else -x if value=='-' else ~x)
             if kind == 'call':
                 x=visit(node[2])
-                return number(index_function(value,x) if index or value in BCD_FUNCTIONS or not real and value=='SQR' else FUNCTIONS[value](x))
+                return number(index_function(value,x) if index or value in BCD_FUNCTIONS or not real and value=='SQR' else self.function_map[value](x))
             if partial_integer_arithmetic and not real and value in OMITTED_SOURCE_OPERATORS:
                 x, y = integer_expression_sources(memory, value, node[2:], scope, visit, 'DINT')
             else:

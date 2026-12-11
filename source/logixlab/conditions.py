@@ -3,7 +3,7 @@ import math
 from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY, SYMBOLIC_BOOLEAN
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
-from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
+from .expressions import Expression, BCD_FUNCTIONS, index_function
 from .model import ModelError, UnknownValueError, coerce
 from . import comparisons, string_operations, time_values
 from .relations import EXPRESSION_RELATIONS as RELATIONS
@@ -148,7 +148,7 @@ class Condition(Expression):
                     return x
                 return number(x) if types[value]=='number' else bool(x)
             if kind=='call':
-                x=visit(node[2]);return number(index_function(value,x) if value in BCD_FUNCTIONS or not real and value=='SQR' else FUNCTIONS[value](x))
+                x=visit(node[2]);return number(index_function(value,x) if value in BCD_FUNCTIONS or not real and value=='SQR' else self.function_map[value](x))
             if kind=='unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2])

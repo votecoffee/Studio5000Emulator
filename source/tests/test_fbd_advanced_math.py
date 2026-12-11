@@ -89,15 +89,60 @@ class FBDAdvancedMathTests(unittest.TestCase):
         angle=coerce(math.radians(coerce(1234567,'REAL')),'REAL');self.assertEqual(e.memory.read('Radians'),angle)
         self.assertEqual(e.memory.read('Sine'),coerce(math.sin(angle),'REAL'))
 
-    def test_rll_and_fbd_share_finite_math_without_native_parity_claim(self):
-        def ladder(root):
-            tags=root.find('./Controller/Tags');body=root.find('.//Routine[@Name="MainRoutine"]/RLLContent')
-            refs=('RootInput','LogInput','LogInput','PowerBase,PowerExponent','AngleDegrees','Radians','Radians','Radians','Ratio','Ratio','Slope','ArcSine')
-            for i,((op,_,out),args) in enumerate(zip(BLOCKS,refs,strict=True),3):
-                name='Ladder'+out;tag=E.SubElement(tags,'Tag',Name=name,TagType='Base',DataType='REAL');E.SubElement(E.SubElement(tag,'Data',Format='Decorated'),'DataValue',DataType='REAL',Value='0')
-                E.SubElement(E.SubElement(body,'Rung',Number=str(i),Type='N'),'Text').text=op+'('+args+','+name+');'
-        e=self.checked(ladder);self.settings(e,RootInput=-25,PowerBase=-2,PowerExponent=3,Ratio=-.5,AngleDegrees=-30,Slope=-2);self.step(e)
-        for _,_,out in BLOCKS:self.assertEqual(e.memory.read(out),e.memory.read('Ladder'+out))
+    def test_finite_math_agrees_in_fbd_ladder_cpt_cmp_and_st(self):
+        def add_routines(root):
+            tags = root.find('./Controller/Tags')
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            body = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+
+            def add_tag(template, name):
+                tag = copy.deepcopy(tags.find(f'Tag[@Name="{template}"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+
+            refs = ('RootInput', 'LogInput', 'LogInput', 'PowerBase,PowerExponent',
+                    'AngleDegrees', 'Radians', 'Radians', 'Radians', 'Ratio', 'Ratio',
+                    'Slope', 'ArcSine')
+            aliases = {'SQR': 'SQRT', 'ASN': 'ASIN', 'ACS': 'ACOS', 'ATN': 'ATAN'}
+            rungs = []
+            statements = []
+            for (op, _, output), ref in zip(BLOCKS, refs, strict=True):
+                for prefix in ('Ladder', 'Compute', 'Text'):
+                    add_tag(output, prefix + output)
+                ladder_ref = 'Ladder' + ref if ref in ('Radians', 'ArcSine') else ref
+                cpt_ref = 'Compute' + ref if ref in ('Radians', 'ArcSine') else ref
+                text_ref = 'Text' + ref if ref in ('Radians', 'ArcSine') else ref
+                rungs.append(f'{op}({ladder_ref},Ladder{output});')
+                if op == 'XPY':
+                    compute = structured = 'PowerBase**PowerExponent'
+                else:
+                    compute = f'{op}({cpt_ref})'
+                    structured = f'{aliases.get(op, op)}({text_ref})'
+                rungs.append(f'CPT(Compute{output},{compute});')
+                statements.append(f'Text{output} := {structured};')
+
+            add_tag('MathEnabled', 'ArcMatches')
+            rungs.extend(('CMP(ASN(Ratio)=ArcSine)OTE(ArcMatches);', 'JSR(AdvancedMathText,0);'))
+            for number, text in enumerate(rungs, start=len(body)):
+                rung = E.SubElement(body, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='AdvancedMathText'), statements)
+
+        engine = self.checked(add_routines)
+        for settings in (
+            {},
+            dict(RootInput=-25, LogInput=.01, PowerBase=-2, PowerExponent=3,
+                 Ratio=-.5, AngleDegrees=-30, Slope=-2),
+            dict(RootInput=-0.0, LogInput=1, PowerBase=4, PowerExponent=.5,
+                 Ratio=1, AngleDegrees=1234567, Slope=0),
+        ):
+            with self.subTest(settings=settings):
+                self.settings(engine, **settings)
+                results = self.step(engine)
+                for (_, _, output), result in zip(BLOCKS, results, strict=True):
+                    for prefix in ('Ladder', 'Compute', 'Text'):
+                        self.assertEqual(engine.memory.read(prefix + output), result, prefix + output)
+                self.assertIs(engine.memory.read('ArcMatches'), True)
 
     def test_domains_fail_without_partial_outputs_or_advance(self):
         for values,op in (({'LogInput':0},'LN'),({'LogInput':-1},'LN'),({'Ratio':1.01},'ASN'),({'Ratio':-1.01},'ASN'),({'PowerBase':-2,'PowerExponent':.5},'XPY'),({'PowerBase':0,'PowerExponent':-1},'XPY')):
