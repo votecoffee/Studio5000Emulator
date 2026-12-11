@@ -1,6 +1,7 @@
 """Deterministic ST TONR/TOFR/RTOR using logical FBD_TIMER records."""
 from .integer_math import CONTROLLERS
 from .model import ModelError, coerce
+from .timer_interval import advance_interval
 
 INSTRUCTIONS = frozenset(('TONR','TOFR','RTOR'))
 FIELDS = {'EnableIn':'BOOL','TimerEnable':'BOOL','PRE':'DINT','Reset':'BOOL',
@@ -56,26 +57,33 @@ def execute(engine,op,scope):
     if reset:
         obj.update(EN=False,TT=False,DN=False,ACC=preset if op.name=='TOFR' else 0)
         state.update(active=False,armed=False);return
-    obj['EN']=enabled
-    if op.name=='TOFR':
+    obj['EN'] = enabled
+    off_delay = op.name == 'TOFR'
+    if off_delay:
         if enabled:
-            obj.update(ACC=0,TT=False,DN=True);state.update(active=False,armed=True);return
+            obj.update(ACC=0, TT=False, DN=True)
+            state.update(active=False, armed=True)
+            return
         if not state['armed']:
-            obj.update(TT=False,DN=False);state['active']=False;return
-        acc=read('ACC')
-        if acc<0:raise ModelError('ST timer ACC must be nonnegative')
-        acc=min(preset,acc+elapsed)
-        obj.update(ACC=acc,TT=acc<preset,DN=acc<preset)
-        state['active']=acc<preset;state['armed']=acc<preset
+            obj.update(TT=False, DN=False)
+            state['active'] = False
+            return
+    elif not enabled:
+        obj['TT'] = False
+        state['active'] = False
+        if op.name == 'TONR':
+            obj.update(ACC=0, DN=False)
         return
-    if not enabled:
-        obj['TT']=False;state['active']=False
-        if op.name=='TONR':obj.update(ACC=0,DN=False)
-        return
-    acc=read('ACC')
-    if acc<0:raise ModelError('ST timer ACC must be nonnegative')
-    acc=min(preset,acc+elapsed)
-    obj.update(ACC=acc,TT=acc<preset,DN=acc>=preset);state['active']=acc<preset
+
+    acc = read('ACC')
+    if acc < 0:
+        raise ModelError('ST timer ACC must be nonnegative')
+    acc, complete = advance_interval(acc, elapsed, preset, limit=preset)
+    active = not complete
+    obj.update(ACC=acc, TT=active, DN=active if off_delay else complete)
+    state['active'] = active
+    if off_delay:
+        state['armed'] = active
 
 
 def description():

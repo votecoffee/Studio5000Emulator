@@ -24,6 +24,11 @@ share the SINT/INT narrowing rule for DINT-range results. The instruction
 still selects its destination, records status where applicable, and
 handles exceptional values. FBD TRN keeps its signed DINT result range.
 
+The v35 ladder timers and ST/FBD timer records share the active timing
+calculation. Ladder caps the accumulator at the DINT limit, while ST
+and FBD cap it at the preset. Each profile controls when an interval
+starts, which values it reads, and how it updates its status.
+
 Ladder comparisons, FBD comparison blocks, and expressions share
 [the six relational operations](../source/logixlab/relations.py). Ladder and
 FBD also share the inclusive limit test, including reversed bounds. Each

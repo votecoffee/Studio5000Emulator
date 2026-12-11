@@ -6,7 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
-from test_st_timers import logic
+from test_st_timers import logic, record as timer_record
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -79,6 +79,47 @@ class FBDStatefulTests(unittest.TestCase):
         v=self.step(e);self.assertEqual((v['OnACC'],v['RetainedACC']),(10,15))
         e.memory.write('TimerInput',False);v=self.step(e);self.assertEqual((v['OnACC'],v['RetainedACC'],v['OffACC']),(0,15,0))
         self.assertEqual(self.step(e)['OffACC'],10);v=self.step(e);self.assertEqual(v['OffACC'],20);self.assertFalse(v['OffDone'])
+
+    def test_ladder_st_and_fbd_share_on_delay_with_profile_specific_accumulators(self):
+        def add_timers(root):
+            tags = root.find('./Controller/Tags')
+            timer_record(tags, 'TextOn', {'PRE': 20})
+            tag = E.SubElement(tags, 'Tag', Name='LadderOn', TagType='Base', DataType='TIMER')
+            data = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='TIMER')
+            for name, dtype, value in (('PRE', 'DINT', 20), ('ACC', 'DINT', 0),
+                                       ('EN', 'BOOL', 0), ('TT', 'BOOL', 0), ('DN', 'BOOL', 0)):
+                E.SubElement(data, 'DataValueMember', Name=name, DataType=dtype, Value=str(value))
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            body = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = ('MOV(OnPreset,LadderOn.PRE);', 'XIC(TimerInput)TON(LadderOn,?,?);',
+                     'JSR(TextTiming,0);')
+            for number, text in enumerate(rungs, start=len(body)):
+                rung = E.SubElement(body, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='TextTiming'), [
+                'TextOn.PRE := OnPreset;',
+                'TextOn.TimerEnable := TimerInput;',
+                'TONR(TextOn);',
+            ])
+
+        engine = self.checked(add_timers, direct=True)
+        for preset, enabled, elapsed, ladder, block, done in (
+            (20, False, 10, 0, 0, False),
+            (20, True, 10, 0, 0, False),
+            (20, True, 10, 10, 10, False),
+            (20, True, 10, 20, 20, True),
+            (15, False, 10, 0, 0, False),
+            (15, True, 10, 0, 0, False),
+            (15, True, 23, 23, 15, True),
+        ):
+            with self.subTest(preset=preset, enabled=enabled, elapsed=elapsed):
+                engine.memory.write('OnPreset', preset)
+                engine.memory.write('TimerInput', enabled)
+                self.step(engine, elapsed)
+                for ref, acc in (('LadderOn', ladder), ('TextOn', block), ('OnDelay', block)):
+                    self.assertEqual(engine.memory.read(ref + '.ACC'), acc, ref)
+                    self.assertIs(engine.memory.read(ref + '.DN'), done, ref)
+                    self.assertIs(engine.memory.read(ref + '.TT'), enabled and not done, ref)
 
     def test_timer_enable_pause_differs_from_disabled_fbd_call(self):
         e=self.checked(direct=True);e.memory.write('TimerInput',True);self.step(e);self.step(e)

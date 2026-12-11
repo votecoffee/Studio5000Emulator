@@ -15,6 +15,7 @@ from . import gsv_configuration, immediate_output, ladder_message, program_contr
 from .gsv_timing import TimingAdvance
 from . import task_runtime
 from .task_scheduler import TaskScheduler
+from .timer_interval import advance_interval
 from .wall_clock import CoordinatedClock, ClockAdjustment, adjusted_microseconds, current_value_microseconds, MAX_SET_MICROSECONDS, SET_INTERVAL_MICROSECONDS
 from .runtime_references import RuntimeReferences
 from .change_detection import ChangeDetection
@@ -714,8 +715,9 @@ class Engine:
                 timer.update(EN=True, TT=False, DN=True, ACC=0)
             else:
                 if flag('DN') and not flag('EN'):
-                    timer['ACC'] = min(timer['ACC'] + elapsed, accumulator_limit)
-                    timer['DN'] = timer['ACC'] < timer['PRE']
+                    timer['ACC'], complete = advance_interval(
+                        timer['ACC'], elapsed, timer['PRE'], limit=accumulator_limit)
+                    timer['DN'] = not complete
                 timer.update(EN=False, TT=timer['DN'])
         elif not power:
             timer.update(EN=False, TT=False)
@@ -723,8 +725,8 @@ class Engine:
                 timer.update(ACC=0, DN=False)
         else:
             if not flag('DN') and flag('EN'):
-                timer['ACC'] = min(timer['ACC'] + elapsed, accumulator_limit)
-                timer['DN'] = timer['ACC'] >= timer['PRE']
+                timer['ACC'], timer['DN'] = advance_interval(
+                    timer['ACC'], elapsed, timer['PRE'], limit=accumulator_limit)
             timer.update(EN=True, TT=not timer['DN'])
         self._store_record_fields(key, parts, obj, timer)
         self.set_instruction_state(identity, self.time_ms)
