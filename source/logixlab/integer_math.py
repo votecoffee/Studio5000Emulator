@@ -353,6 +353,13 @@ def bit_value(value, dtype):
     return value
 
 
+def step_dint_counter(accumulator, delta):
+    """Apply one count to a DINT and report whether it wrapped."""
+    next_value = accumulator + delta
+    stored = bit_value(next_value, 'DINT')
+    return stored, stored != next_value
+
+
 def can_narrow_dint_result(dtype, result):
     """Check whether a DINT-range result can use SINT or INT bit truncation."""
     return dtype in NARROW_RESULT_TYPES and -(1 << 31) <= result < (1 << 31)

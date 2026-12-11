@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
+from test_st_counter import record as counter_record
 from test_st_timers import logic, record as timer_record
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
@@ -68,6 +69,59 @@ class FBDStatefulTests(unittest.TestCase):
         self.assertEqual(v['Count'],2147483647);self.assertTrue(e.memory.read('Overflow'));self.assertTrue(e.memory.read('Underflow'))
         e.memory.write('CounterReset',True);v=self.step(e);self.assertEqual(v['Count'],0)
         self.assertFalse(e.memory.read('Overflow'));self.assertFalse(e.memory.read('Underflow'))
+
+    def test_ladder_st_and_fbd_share_signed_wrap_with_profile_specific_flags(self):
+        def add_counters(root):
+            wire = self.sheet(root).find('Wire[@ToID="300"][@ToParam="CUEnable"]')
+            wire.set('FromID', '1')
+            wire.set('FromParam', 'In')
+            tags = root.find('./Controller/Tags')
+            counter_record(tags, 'TextCount', {'PRE': 0})
+            tag = E.SubElement(tags, 'Tag', Name='LadderCount', TagType='Base', DataType='COUNTER')
+            data = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType='COUNTER')
+            for name, dtype in (('PRE', 'DINT'), ('ACC', 'DINT'), ('CU', 'BOOL'), ('CD', 'BOOL'),
+                                ('DN', 'BOOL'), ('OV', 'BOOL'), ('UN', 'BOOL')):
+                E.SubElement(data, 'DataValueMember', Name=name, DataType=dtype, Value='0')
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            ladder = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = ('MOV(CountPreset,LadderCount.PRE);', 'XIC(CounterReset)RES(LadderCount);',
+                     'XIC(Input)CTU(LadderCount,?,?);', 'XIC(CountDown)CTD(LadderCount,?,?);',
+                     'JSR(TextCounting,0);')
+            for number, text in enumerate(rungs, start=len(ladder)):
+                rung = E.SubElement(ladder, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='TextCounting'), [
+                'TextCount.PRE := CountPreset;',
+                'TextCount.CUEnable := Input;',
+                'TextCount.CDEnable := CountDown;',
+                'TextCount.Reset := CounterReset;',
+                'CTUD(TextCount);',
+            ])
+
+        engine = self.checked(add_counters)
+        maximum = (1 << 31) - 1
+        minimum = -(1 << 31)
+        engine.memory.write('CountPreset', 0)
+        self.step(engine)
+        for name in ('LadderCount', 'TextCount', 'Counter'):
+            engine.memory.write(name + '.ACC', maximum)
+
+        for up, down, reset, acc, ladder_flags, block_flags in (
+            (True, False, False, minimum, (True, True, False), (False, True, False)),
+            (True, True, False, maximum, (True, False, False), (True, True, True)),
+            (True, True, False, maximum, (True, False, False), (True, True, True)),
+            (False, False, True, 0, (True, False, False), (True, False, False)),
+            (False, True, False, -1, (False, False, False), (False, False, False)),
+        ):
+            with self.subTest(up=up, down=down, reset=reset, acc=acc):
+                engine.memory.write('Input', up)
+                engine.memory.write('CountDown', down)
+                engine.memory.write('CounterReset', reset)
+                self.step(engine)
+                for name, flags in (('LadderCount', ladder_flags), ('TextCount', block_flags), ('Counter', block_flags)):
+                    self.assertEqual(engine.memory.read(name + '.ACC'), acc, name)
+                    self.assertEqual(tuple(engine.memory.read(f'{name}.{flag}') for flag in ('DN', 'OV', 'UN')),
+                                     flags, name)
 
     def test_counter_reset_establishes_unknown_accumulator(self):
         e=self.checked();self.unknown(e,'Counter.ACC');e.memory.write('CounterReset',True)

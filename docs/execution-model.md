@@ -29,6 +29,11 @@ calculation. Ladder caps the accumulator at the DINT limit, while ST
 and FBD cap it at the preset. Each profile controls when an interval
 starts, which values it reads, and how it updates its status.
 
+Ladder CTU/CTD and ST/FBD CTUD use the same signed DINT counter step.
+Ladder holds DN during a latched wrap and clears both flags on an
+opposite wrap. CTUD compares ACC with PRE on each call and retains its
+wrap flags until reset or an explicit write.
+
 Ladder comparisons, FBD comparison blocks, and expressions share
 [the six relational operations](../source/logixlab/relations.py). Ladder and
 FBD also share the inclusive limit test, including reversed bounds. Each

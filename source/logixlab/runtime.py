@@ -783,9 +783,9 @@ class Engine:
         value = None
         if power and not obj[edge]:
             delta = 1 if op.name == 'CTU' else -1
-            value = dint('ACC') + delta
-            if not -2147483648 <= value <= 2147483647:
-                value, latch, opposite = (-2147483648, 'OV', 'UN') if delta > 0 else (2147483647, 'UN', 'OV')
+            value, wrapped = integer_math.step_dint_counter(dint('ACC'), delta)
+            if wrapped:
+                latch, opposite = ('OV', 'UN') if delta > 0 else ('UN', 'OV')
                 if obj[opposite] is True:
                     updates.update(OV=False, UN=False)
                 else:

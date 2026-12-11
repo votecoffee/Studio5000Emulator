@@ -1,5 +1,5 @@
 """Bounded ST CTUD with logical FBD_COUNTER and per-record sampled edges."""
-from .integer_math import CONTROLLERS,bit_value
+from .integer_math import CONTROLLERS, step_dint_counter
 from .model import ModelError,coerce
 
 INSTRUCTIONS=frozenset(('CTUD',))
@@ -42,11 +42,13 @@ def execute(engine,op,scope):
     acc=read('ACC')
     # The two arithmetic operations are separate: both can wrap on one call.
     if up and not previous[0]:
-        if acc==2147483647:obj['OV']=True
-        acc=bit_value(acc+1,'DINT')
+        acc, wrapped = step_dint_counter(acc, 1)
+        if wrapped:
+            obj['OV'] = True
     if down and not previous[1]:
-        if acc==-2147483648:obj['UN']=True
-        acc=bit_value(acc-1,'DINT')
+        acc, wrapped = step_dint_counter(acc, -1)
+        if wrapped:
+            obj['UN'] = True
     obj.update(ACC=acc,DN=acc>=preset)
 
 
