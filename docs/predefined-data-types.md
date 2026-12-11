@@ -58,9 +58,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Split-range duty model, partial | 1 | [ST/FBD SRTP](split-range.md), independent heat and cool pulse durations and diagnostics |
 | Position pulse model, partial | 1 | [ST/FBD POSP](position-proportional.md), scaled feedback, cycle-based open/close and limits |
 | Ramp/soak model, partial | 1 | [ST/FBD RMPS](ramp-soak.md), array-backed profiles, feedback checks and mode handling |
-| No dedicated model | 143 | No dedicated bounded named runtime model |
+| Process alarm model, partial | 1 | [ST/FBD ALM](process-alarm.md), logical level and rate-of-change indications |
+| No dedicated model | 142 | No dedicated bounded named runtime model |
 
-Thus **79 entries have dedicated bounded models**. Each entry retains its
+Thus **80 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -112,7 +113,7 @@ Every dedicated model status still requires the qualifications above.
 
 | # | Supplied name | Family | Current model | Installed v35 index |
 | --- | --- | --- | --- | --- |
-| 1 | `ALARM` | Alarms | No dedicated model | Listed |
+| 1 | `ALARM` | Alarms | Process alarm model (partial) | Listed |
 | 2 | `ALARM_ANALOG` | Alarms | [Ladder ALMA, partial](ladder-alarm.md#analog-level-alarms) | Listed |
 | 3 | `ALARM_DIGITAL` | Alarms | [Ladder ALMD, partial](ladder-alarm.md) | Listed |
 | 4 | `ALARM_SET_CONTROL` | Alarms | No dedicated model | Listed |

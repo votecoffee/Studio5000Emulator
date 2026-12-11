@@ -26,6 +26,8 @@ reuses the same feedback timing and alarms and adds a configurable output map.
 position-based open and close commands in both languages.
 [RMPS](ramp-soak.md) shares array-backed ramp/soak segments, elapsed timing,
 and Program/Operator control across ST and FBD.
+[ALM](process-alarm.md) uses one ST/FBD solver and shares analog threshold
+and rate sampling calculations with ladder ALMA.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

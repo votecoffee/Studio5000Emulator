@@ -218,6 +218,11 @@
       "remaining": "Verified schema/layout plus associated stateful runtime behavior and conformance cases.",
       "source": null
     },
+    "process_alarm_model": {
+      "label": "Process alarm model (partial)",
+      "remaining": "Bounded ST/FBD levels, deadband and sampled rates. Native timing, overflow and packed layout remain open.",
+      "source": "source/logixlab/st_process_alarm.py"
+    },
     "ramp_soak_model": {
       "label": "Ramp/soak model (partial)",
       "remaining": "Bounded ST/FBD ramp and soak profiles, feedback and modes. Native mode ordering, timing, overflow and packed layout remain open.",
@@ -373,10 +378,11 @@
   },
   "summary": {
     "entries": 222,
-    "dedicated_bounded_models": 79,
-    "no_dedicated_model": 143,
+    "dedicated_bounded_models": 80,
+    "no_dedicated_model": 142,
     "status_counts": {
-      "no_dedicated_model": 143,
+      "no_dedicated_model": 142,
+      "process_alarm_model": 1,
       "ramp_soak_model": 1,
       "position_pulse_model": 1,
       "split_range_model": 1,
@@ -438,7 +444,7 @@
       "identifier_candidate": "ALARM",
       "starred": false,
       "family": "alarm",
-      "model_status": "no_dedicated_model",
+      "model_status": "process_alarm_model",
       "v35_listing": "exact",
       "v35_catalog_name": "ALARM",
       "notes": []

@@ -1,6 +1,7 @@
 """Ladder ALMA for the v35 ControlLogix 5580 software model."""
 from typing import NamedTuple
 
+from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .ladder_alarm import (
     MAX_DINT, STATUS_BITS as DIGITAL_STATUS_BITS, available, alarm_parameters, _command, _record, _shelf_deadline, _store_fields,
 )
@@ -46,13 +47,6 @@ FIELDS.update(dict.fromkeys(TIMESTAMPS, 'LINT'))
 STATUS_BITS = DIGITAL_STATUS_BITS | {'alarmlimitsinv': 3, 'deadbandinv': 4,
                                     'rocposlimitinv': 5, 'rocneglimitinv': 6,
                                     'rocperiodinv': 7, 'overflow': 8}
-
-
-class RocSample(NamedTuple):
-    period: float
-    time_ms: int
-    value: float
-    rate: float | None
 
 
 class DirectionTiming(NamedTuple):
@@ -141,10 +135,10 @@ def _direction(obj, levels, enabled, sample, band, timing, now, preset, high):
     retained = {}
     for level in levels:
         limit = obj[level+'Limit']
-        if level in enabled and (sample >= limit if high else sample <= limit):
+        if level in enabled and level_condition(sample, limit, 0.0, high=high):
             tripped.add(level)
         retained[level] = level in enabled and obj[level+'InAlarm'] and (
-            sample >= limit - band if high else sample <= limit + band)
+            level_condition(sample, limit, band, high=high))
     if not tripped and not any(retained.values()):
         return dict.fromkeys(levels, False), None, tripped
     started = now if timing is None else timing.started_ms
@@ -152,21 +146,6 @@ def _direction(obj, levels, enabled, sample, band, timing, now, preset, high):
     active = {level: retained[level] or
               (level in tripped and (qualified or not obj[level+'MinDurationEnable'])) for level in levels}
     return active, DirectionTiming(started, qualified), tripped
-
-
-def _sample_roc(previous, period, sample, now):
-    if not period:
-        return None
-    if previous is None or previous.period != period:
-        return RocSample(period, now, sample, 0.0)
-    # Compare seconds in REAL so a configured 0.1 s expires at 100 ms.
-    if coerce((now - previous.time_ms) / 1000, 'REAL') < period:
-        return previous
-    try:
-        rate = coerce((sample - previous.value) / period, 'REAL')
-    except (OverflowError, ModelError):
-        rate = None
-    return RocSample(period, now, sample, rate)
 
 
 def execute(engine, op, power, scope):
@@ -204,14 +183,15 @@ def execute(engine, op, power, scope):
     now = engine.time_ms
     low, low_timing, low_tripped = _direction(obj, LOW_LEVELS, detected, sample, band, history.low, now, preset, False)
     high, high_timing, high_tripped = _direction(obj, HIGH_LEVELS, detected, sample, band, history.high, now, preset, True)
-    roc = _sample_roc(history.roc, 0.0 if disabled else period, sample, now)
+    roc = sample_roc(history.roc, 0.0 if disabled else period, sample, now)
     rate = roc.rate if roc is not None else 0.0
     if rate is None:
         status |= (1 << STATUS_BITS['overflow']) | 1
         rate = 0.0
+    positive, negative = roc_conditions(rate, obj['ROCPosLimit'], obj['ROCNegLimit'])
     active = low | high | {
-        'ROCPos': 'ROCPos' in roc_enabled and rate >= obj['ROCPosLimit'],
-        'ROCNeg': 'ROCNeg' in roc_enabled and rate <= -obj['ROCNegLimit'],
+        'ROCPos': 'ROCPos' in roc_enabled and positive,
+        'ROCNeg': 'ROCNeg' in roc_enabled and negative,
     }
     old_active = {level for level in CONDITIONS if obj[level+'InAlarm']}
     activating = {level for level, in_alarm in active.items() if in_alarm} - old_active

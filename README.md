@@ -1383,6 +1383,8 @@ and delay lab** to switch curve tables and compare the two chains.
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable
 `CallGraph` to compare the two outputs on the same process error.
+[Process alarm lab](docs/process-alarm.md) compares level alarms, deadband and
+sampled rate of change in ST and FBD.
 [Ramp and soak lab](docs/ramp-soak.md) compares an array-defined two-segment
 process profile in ST and FBD.
 [Position proportional lab](docs/position-proportional.md) compares open and close
