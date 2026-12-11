@@ -70,8 +70,6 @@ def plan(engine, body, scope):
                 key, _, _ = engine.calls.call_spec(op, scope)
                 callee = engine.project.routines[key]
                 if callee.kind == 'SFC':
-                    if engine.project.sfc_settings['restart'] != 'InitialStep':
-                        raise ModelError('SFC Automatic Reset of a called chart requires Restart at Initial Step')
                     steps.append(PostscanChart(key))
                     return
                 if key in visiting:

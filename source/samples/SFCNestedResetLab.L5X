@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SFCNestedResetLab" TargetType="Controller" ContainsContext="false">
-  <Controller Name="SFCNestedResetLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="AutomaticReset">
+  <Controller Name="SFCNestedResetLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="MostRecent" SFCLastScan="AutomaticReset">
     <Tags>
       <Tag Name="StartRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="FinishChild" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>

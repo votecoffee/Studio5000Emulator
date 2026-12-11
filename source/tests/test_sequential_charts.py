@@ -1,5 +1,6 @@
 """Core SFC scan execution through a mixed-language L5X project."""
 from copy import deepcopy
+from itertools import product
 from pathlib import Path
 import tempfile
 import unittest
@@ -553,9 +554,12 @@ class SequentialChartTests(unittest.TestCase):
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):
-        for child_stopped in (False, True):
-            with self.subTest(child_stopped=child_stopped):
-                engine = self.checked(sample=NESTED_RESET_SAMPLE)
+        for restart, child_stopped in product(('InitialStep', 'MostRecent'), (False, True)):
+            with self.subTest(restart=restart, child_stopped=child_stopped):
+                def configure(controller, _):
+                    controller.set('SFCRestartPosition', restart)
+
+                engine = self.checked(configure, sample=NESTED_RESET_SAMPLE)
                 memory = engine.memory
                 memory.write('StartRequest', True)
                 engine.step(10)
@@ -611,11 +615,28 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('CountBatch.A'))
         self.assertEqual(engine.sequential_charts.positions['MainProgram/BatchChart'].stored, ())
 
-    def test_nested_reset_with_most_recent_reports_the_unqualified_restart_mode(self):
-        def configure(controller, _):
-            controller.set('SFCRestartPosition', 'MostRecent')
-        engine = self.engine(configure, sample=NESTED_RESET_SAMPLE)
-        self.assertIn('called chart requires Restart at Initial Step', ' '.join(engine.blockers))
+    def test_nested_chart_with_most_recent_retains_stop_on_run_entry(self):
+        engine = self.checked(sample=NESTED_RESET_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        engine.step(10)
+        memory.write('FinishChild', True)
+        engine.step(10)
+        self.assertTrue(memory.read('ChildDone.X'))
+
+        engine.enter_run()
+        engine.step(10)
+        self.assertTrue(memory.read('ParentWork.X'))
+        self.assertTrue(memory.read('ChildDone.X'))
+        self.assertEqual(memory.read('RetainedTotal'), 3)
+
+        memory.write('StartRequest', False)
+        memory.write('LeaveParent', True)
+        engine.step(10)
+        self.assertTrue(memory.read('ParentIdle.X'))
+        self.assertTrue(memory.read('ChildWork.X'))
+        self.assertFalse(memory.read('ChildDone.X'))
 
     def test_recursive_called_charts_are_blocked(self):
         def cycle(controller, _):

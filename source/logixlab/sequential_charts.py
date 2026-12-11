@@ -1181,7 +1181,7 @@ def description():
                           'optional Step, Stop and Action activation counts and Step maximum completed time',
                           'continuing step SA status and last-scan LS status for Programmatic Reset and Don’t Scan',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
-                          'automatic reset of called charts with Restart at Initial Step',
+                          'automatic reset of called charts independent of the Run-entry restart position',
                           'SFP pause and resume', 'SFR reset to an initial step, named step or Stop, with optional Reset members',
                           'Stop for a whole chart or an independently ending simultaneous path, including nested splits'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

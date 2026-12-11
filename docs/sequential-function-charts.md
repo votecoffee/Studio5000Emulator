@@ -401,14 +401,19 @@ returns to `ParentIdle`, the child returns to `ChildWork`, and
 `ChildDone.X` clears. To run another batch, clear `FinishChild` and
 `LeaveParent`, set `StartRequest`, and step twice.
 
-This profile requires **Restart at Initial Step**. When the calling action
-shuts down, the child postscans its active, stored and pending-pulse actions
-as applicable. The reset clears its timing and Stop flags and puts the
-initial step in position for the next normal call. The child's retentive data
-and the last values passed across the call boundary are kept during cleanup.
-The same reset path serves direct action calls and calls through qualified
-ladder, ST or FBD subroutines.
-[Rockwell nested SFC restart behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=47)
+When the calling action shuts down, the child postscans its active, stored
+and pending-pulse actions. The reset clears the child chart's timing and Stop
+flags and positions it at the initial step for the next normal call. Retentive
+data and the last values passed across the call boundary are kept during
+cleanup. The same reset path serves direct action calls and calls through
+qualified ladder, ST or FBD subroutines.
+[Rockwell nested SFC reset behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=47)
+
+This works with either restart setting. The lab uses **Most Recent**. If you
+switch from Run to Program and back to Run while the child is at `ChildDone`,
+the child stays there until the parent action ends. **Restart at Initial Step**
+also returns the chart to the initial step on Run entry.
+[Rockwell Run-entry restart settings](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=73)
 
 ### Execute until a false transition
 
@@ -498,9 +503,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-General postscan for other instructions, called-chart Automatic Reset with
-MostRecent restart, Programmatic Reset
-final actions during a whole-chart `SFR` reset, mixed terminal and converging
+General postscan for other instructions, Programmatic Reset final actions
+during a whole-chart `SFR` reset, mixed terminal and converging
 routes in one simultaneous lane, SFR targets within simultaneous paths,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
