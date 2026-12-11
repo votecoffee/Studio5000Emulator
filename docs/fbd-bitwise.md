@@ -18,8 +18,9 @@ MEQ compares `(Source & Mask)` with `(Compare & Mask)`, returning a real BOOL.
 MVMT combines Source bits selected by Mask with the remaining bits from Target.
 It reads Target on every enabled call and never uses the previous Dest as a
 baseline. Mask zero returns Target; all bits set returns Source. Negative masks
-and the sign bit are supported. Wider, mixed, REAL and tagless Function forms
-remain outside this Block profile. [ST MVMT calls](target-bit-moves.md) now use the same explicit-target model. [FBD TOD/FRD](fbd-conversions.md) share
+and the sign bit are supported. [Tagless DINT functions](function-blocks.md#tagless-logic-function-lab)
+also cover AND, OR, XOR, NOT and MEQ. Wider, mixed and REAL operands remain open.
+[ST MVMT calls](target-bit-moves.md) use the same explicit-target model. [FBD TOD/FRD](fbd-conversions.md) share
 the existing FBD_CONVERT schema; its NOT implementation remains available.
 
 Every required operand must be a known signed DINT, including Source/Compare

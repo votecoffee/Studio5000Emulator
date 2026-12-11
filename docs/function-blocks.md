@@ -157,7 +157,7 @@ the calibration offset, giving 3.5, and compares it to the target of 4.0.
 Set `RawCount` to 19 and step again to turn `AtTarget` on. Select a function in
 the Logic Monitor to inspect its last input and output values.
 
-The executable v35 5580 profile supports 13 tagless L5X `Function` types.
+The executable v35 5580 profile supports 23 tagless L5X `Function` types.
 `ADD_F`, `SUB_F`, `MUL_F`, `DIV_F` and `MOD_F` use two input pins.
 `ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
 `LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. DINT-only arithmetic yields DINT,
@@ -172,6 +172,22 @@ the advance in this profile. Wider operands, other function forms and native
 fault behavior remain open.
 [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)
 [Rockwell L5X Function element example](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=245)
+
+## Tagless logic function lab
+
+Open **Examples → FBD logic function lab** and step once. The sample accepts
+the default status word and input value. Set `StatusWord` to 1, set
+`SampleValue` outside 2–8, or turn on `Inhibit` to see `Accepted` clear.
+Select a gate or comparison to inspect last-scan pin values.
+
+`BAND_F`, `BOR_F` and `BXOR_F` take two BOOL inputs, `In1` and `In2`.
+`BNOT_F` takes one BOOL input, `In`. All four publish `Out`.
+`AND_F`, `OR_F`, `XOR_F`, and `NOT_F` operate on signed DINT bit patterns.
+`MEQ_F` compares DINT `Source` and `Compare` under a DINT `Mask`.
+`LIM_F` promotes DINT and REAL inputs like the numeric comparisons and
+accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
+`Dest`. All wired inputs must have known values, including both sides of a gate.
+[Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=23)
 
 ## Add-On Instruction lab
 

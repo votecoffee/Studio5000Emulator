@@ -1,5 +1,6 @@
 """Exercise tagless FBD function nodes through L5X admission and scanning."""
 
+import operator
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,15 +11,16 @@ from logixlab.runtime import Engine
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'FBDFunctionLab.L5X'
+LOGIC_SAMPLE = SAMPLE.with_name('FBDLogicFunctionLab.L5X')
 
 
 class FBDFunctionTests(unittest.TestCase):
-    def lab(self, edit=None):
+    def lab(self, edit=None, *, sample=SAMPLE):
         if edit is None:
-            return Engine(Project(SAMPLE))
-        root = ET.parse(SAMPLE)
+            return Engine(Project(sample))
+        root = ET.parse(sample)
         edit(root, *root.findall('.//FBDContent/Sheet'))
-        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / SAMPLE.name
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / sample.name
         root.write(path, encoding='utf-8', xml_declaration=True)
         return Engine(Project(path))
 
@@ -76,6 +78,93 @@ class FBDFunctionTests(unittest.TestCase):
                 self.assertEqual(engine.blockers, [])
                 engine.step(10)
                 self.assertIs(engine.memory.read('AtTarget'), result)
+
+    def test_logic_sample_chains_word_limit_and_boolean_types(self):
+        engine = self.lab(sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        for word, sample, inhibited, expected in (
+                (5, 2.0, False, True), (5, 8.0, False, True), (1, 6.0, False, False),
+                (5, 8.25, False, False), (5, 6.0, True, False), (5, 6.0, False, True)):
+            with self.subTest(word=word, sample=sample, inhibited=inhibited):
+                engine.memory.write('StatusWord', word)
+                engine.memory.write('SampleValue', sample)
+                engine.memory.write('Inhibit', inhibited)
+                engine.step(10)
+                self.assertIs(engine.memory.read('Accepted'), expected)
+                visits = {visit['number']: visit['pin_samples'] for visit in engine.trace}
+                self.assertEqual(visits['10']['Dest']['type'], 'DINT')
+                self.assertEqual(visits['11']['Dest']['type'], 'BOOL')
+                self.assertEqual(visits['15']['Out'], {'type': 'BOOL', 'value': expected})
+
+    def test_each_boolean_gate_truth_table(self):
+        for name, boolean in (('BAND_F', operator.and_), ('BOR_F', operator.or_), ('BXOR_F', operator.xor)):
+            engine = self.lab(lambda root, sheet: sheet.find('Function[@ID="13"]').set('Type', name),
+                              sample=LOGIC_SAMPLE)
+            self.assertEqual(engine.blockers, [])
+            for word, sample in ((0, 0.0), (0, 6.0), (4, 0.0), (4, 6.0)):
+                with self.subTest(name=name, word=word, sample=sample):
+                    engine.memory.write('StatusWord', word)
+                    engine.memory.write('SampleValue', sample)
+                    engine.step(10)
+                    self.assertIs(engine.memory.read('Accepted'), boolean(word == 4, sample == 6.0))
+
+    def test_bitwise_functions_preserve_signed_dint_patterns(self):
+        for name, result in (('AND_F', 7), ('OR_F', -1), ('XOR_F', -8), ('NOT_F', 0)):
+            def edit(_, sheet):
+                sheet.find('Function[@ID="10"]').set('Type', name)
+                if name == 'NOT_F':
+                    sheet.remove(sheet.find('Wire[@FromID="2"]'))
+                    sheet.find('Wire[@FromID="1"]').set('ToParam', 'Source')
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=LOGIC_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('StatusWord', -1)
+                engine.step(10)
+                visit = next(visit for visit in engine.trace if visit['number'] == '10')
+                self.assertEqual(visit['pin_samples']['Dest'], {'type': 'DINT', 'value': result})
+
+    def test_limit_reuses_reversed_limit_selection(self):
+        def edit(_, sheet):
+            sheet.find('IRef[@ID="5"]').set('Operand', '8')
+            sheet.find('IRef[@ID="7"]').set('Operand', '2.0')
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        for sample, expected in ((2.0, True), (6.0, False), (8.0, True)):
+            engine.memory.write('SampleValue', sample)
+            engine.step(10)
+            self.assertIs(engine.memory.read('Accepted'), expected)
+
+    def test_boolean_and_word_pins_require_the_expected_type(self):
+        for tag, invalid, expected in (('1', '0.0', 'AND_F requires DINT'),
+                                       ('3', '0.0', 'MEQ_F requires DINT'),
+                                       ('8', '0', 'BNOT_F requires BOOL')):
+            def edit(_, sheet):
+                sheet.find(f'IRef[@ID="{tag}"]').set('Operand', invalid)
+            with self.subTest(tag=tag):
+                engine = self.lab(edit, sample=LOGIC_SAMPLE)
+                self.assertIn(expected, str(engine.blockers))
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_an_unknown_gate_input_rolls_back_instead_of_short_circuiting(self):
+        def edit(root, sheet):
+            tags = root.find('./Controller/Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='Requests', DataType='BOOL', Dimensions='2')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            entries = ET.SubElement(data, 'Array', DataType='BOOL', Dimensions='2')
+            ET.SubElement(entries, 'Element', Index='[0]', Value='0')
+            sheet.find('IRef[@ID="8"]').set('Operand', 'Requests[1]')
+            # Leave the gate's right input unknown while the left input is false.
+            sheet.remove(sheet.find('Wire[@ToID="14"]'))
+            sheet.remove(sheet.find('Function[@ID="14"]'))
+            wire = sheet.find('Wire[@FromID="14"]')
+            wire.set('FromID', '8')
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StatusWord', 0)
+        with self.assertRaisesRegex(ModelError, 'BAND_F input is unknown'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.trace, [])
 
     def test_late_failure_rolls_back_output_and_trace(self):
         def edit(_, first, second):

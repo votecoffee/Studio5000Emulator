@@ -43,15 +43,18 @@ def execute(engine,op,scope):
         value=obj[member]
         if type(value) is not bool:raise ModelError(op.name+' '+member+' is unknown or not BOOL')
         values.append(value)
-    if op.name == 'BAND':
-        result = all(values)
-    elif op.name == 'BOR':
-        result = any(values)
-    elif op.name == 'BNOT':
-        result = not values[0]
-    else:
-        result = BITWISE_BINARY['XOR'](*values)
-    obj.update(EnableIn=True,EnableOut=True,Out=result)
+    obj.update(EnableIn=True,EnableOut=True,Out=evaluate(op.name, values))
+
+
+def evaluate(name, values):
+    """Evaluate either the backed block or tagless gate's checked BOOL inputs."""
+    if name == 'BAND':
+        return all(values)
+    if name == 'BOR':
+        return any(values)
+    if name == 'BNOT':
+        return not values[0]
+    return BITWISE_BINARY['XOR'](*values)
 
 
 def description():
@@ -62,5 +65,5 @@ def description():
                 defaults='Declaration shapes follow installed v35 help; saved omissions are never replaced with shape values',
                 lifecycle='Prescan clears enables only; disabled/skipped calls retain output; no hidden state',
                 native_runtime_parity=False,
-                remaining=['Tagless FBD Function forms and other controller profiles',
+                remaining=['Other controller profiles',
                            'Native initialization/postscan/disabled/layout/status/fault qualification'])

@@ -7,6 +7,8 @@ expanding detailed operands, edge cases and native conformance.
 [Tagless FBD functions](function-blocks.md#tagless-function-lab) add arithmetic
 and comparisons with DINT/REAL promotion, typed graph connections and live pin
 traces. They share numeric and comparison operations with ladder and ST.
+[Tagless FBD logic](function-blocks.md#tagless-logic-function-lab) connects BOOL
+gates, signed DINT bitwise functions, masked equality and numeric limits.
 
 [FBD Add-On Instructions](function-blocks.md#add-on-instruction-lab) use
 typed pins and named InOut bindings with the shared AOI runtime. Ladder, ST

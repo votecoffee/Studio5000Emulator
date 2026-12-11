@@ -46,9 +46,9 @@ Clock, DInput and Clear drive flip-flops; SetInput/ResetInput drive both latches
 BlockEnable gates blocks, ExecuteGraph skips the call, and FaultDivisor zero
 demonstrates a late fault. Restore it to 1 to retry without a duplicate toggle.
 
-The [FBD graph rules](function-blocks.md) still apply. Boolean names are
-enabled as FBD **Block** forms only; tagless FBD Function and ST/RLL forms remain
-blocked. Integer bitwise instructions are separate. Native initialization,
+The [FBD graph rules](function-blocks.md) apply to both backed blocks and
+the [tagless Boolean functions](function-blocks.md#tagless-logic-function-lab).
+The four Boolean instruction names are specific to FBD. Native initialization,
 postscan, disabled behavior, packed layouts and complete fault/status parity
 remain unqualified; this sample has not been imported/verified in native Studio.
 Installed v35 help 14793/14794/14808/14809 and Rockwell's

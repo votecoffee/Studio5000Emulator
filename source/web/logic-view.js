@@ -664,7 +664,7 @@
             ...p.outgoing.map(pin => ({label: pin, ref: pin, pin, usage: 'Output'})),
           ];
           doc.instructions.set(id, {group, node: {...node, opcode: node.type, operands: []}, fields,
-            monitors: [{el: value, pin: 'Dest'}]});
+            monitors: [{el: value, pin: p.outgoing[0]}]});
           continue;
         }
         if (['JSR', 'SBR', 'RET'].includes(node.kind)) {

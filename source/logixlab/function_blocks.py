@@ -157,8 +157,9 @@ def parse_sheet(sheet, definitions):
             source_pins = source['outputs']
             wire['source_pin'] = fbd_aois.pin_name(source, wire['source_pin'], 'outputs')
         elif source['kind']=='Function':
-            source_pins=(fbd_functions.OUTPUT,)
-            if not wire['source_pin']:wire['source_pin']=fbd_functions.OUTPUT
+            output=fbd_functions.output_pin(source['type'])
+            source_pins=(output,)
+            if not wire['source_pin']:wire['source_pin']=output
         else:
             source_pins=('In',) if source['kind'] in ('IRef','ICon') else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
         if wire['source_pin'] not in source_pins:raise ModelError('Invalid FBD source pin')
@@ -188,7 +189,7 @@ def parse_sheet(sheet, definitions):
                 if (ident,pin) not in wired:
                     raise ModelError('FBD AOI required pin is unwired: '+pin)
         elif node['kind']=='Function':
-            if (ident,fbd_functions.OUTPUT) not in outgoing or any(
+            if (ident,fbd_functions.output_pin(node['type'])) not in outgoing or any(
                     (ident,pin) not in incoming for pin in fbd_functions.INPUTS[node['type']]):
                 raise ModelError('FBD '+node['type']+' requires all input and output pins wired')
     result=dict(number=number,nodes=list(nodes.values()),wires=wires)
@@ -375,7 +376,7 @@ class FunctionBlocks:
                 inputs[pin] = types[wire['source']][wire['source_pin']]
             operand_type, result_type = fbd_functions.types(name, inputs.values())
             signatures[ident] = (operand_type, result_type)
-            types[ident] = inputs | {fbd_functions.OUTPUT:result_type}
+            types[ident] = inputs | {fbd_functions.output_pin(name):result_type}
         for wire in graph['wires']:
             dtype = types[wire['source']][wire['source_pin']]
             if dtype not in SCALARS or dtype!=types[wire['target']][wire['target_pin']]:
@@ -453,9 +454,10 @@ class FunctionBlocks:
                 operand_type,result_type=signatures[ident]
                 args=[samples[pin] for pin in fbd_functions.INPUTS[name]]
                 result=fbd_functions.evaluate(name,args,operand_type,result_type)
-                values[(ident,fbd_functions.OUTPUT)]=result
+                output=fbd_functions.output_pin(name)
+                values[(ident,output)]=result
                 pin_samples={pin:{'value':value} for pin,value in samples.items()}
-                pin_samples[fbd_functions.OUTPUT]=dict(type=result_type,value=result)
+                pin_samples[output]=dict(type=result_type,value=result)
                 enabled=True
             elif kind in BLOCK_KINDS:
                 for wire in inputs[ident]:
@@ -505,8 +507,9 @@ def description():
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR, optional BOOL EnableIn, FBD SBR before source sampling and RET after output references are written',
                 aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
-                functions=dict(instructions=sorted(fbd_functions.INPUTS), inputs='DINT or REAL; any REAL input promotes the operation to REAL',
-                               output='Promoted numeric result or BOOL comparison; no backing tag or enable pin'),
+                functions=dict(instructions=sorted(fbd_functions.INPUTS),
+                               inputs='Matching BOOL gates, DINT bitwise and masked comparisons; arithmetic and numeric comparisons promote to REAL when wired to REAL',
+                               output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates; no backing tag or enable pin'),
                 references='Static scalar BOOL/DINT/REAL; exact wire types; distinct backing records and storage arrays; no ORef/input/backing overlap',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,

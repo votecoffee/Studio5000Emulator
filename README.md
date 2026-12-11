@@ -42,6 +42,8 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 **PLC language lab**
 runs all four languages in one scheduled program. [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions across two sheets.
+[**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
+combines a status mask, numeric limits and an inhibit with tagless gates.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. **Parallel SFC lab** shows

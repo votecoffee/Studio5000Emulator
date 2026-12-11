@@ -14,7 +14,7 @@ Both records also contain BOOL EnableIn. Binary comparisons use their named
 relation over represented float32 inputs, without an equality tolerance. Signed
 zero values compare equal. Rounding can make two supplied numbers represent the
 same REAL value. The [tagless Function profile](function-blocks.md#tagless-function-lab)
-supports the six binary relations on DINT and REAL inputs.
+supports the six binary relations and LIM on DINT and REAL inputs.
 
 LIM includes both boundaries. With LowLimit <= HighLimit, Dest is true when
 LowLimit <= Test <= HighLimit. Reversed limits select the outside region:
