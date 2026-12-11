@@ -472,10 +472,17 @@ lanes keep scanning. Stored actions still run after all lanes stop.
 Use `SFR` to restart the chart and clear the Stop positions.
 [Rockwell Stop behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=46)
 
-Choose **SFC parallel stops lab**. Set `StartRequest` and step once. Set
-`FastDoneRequest` and step again. The monitor shows `FastComplete` as
-**Stopped** and `SlowPath` as **Active**. On the next scan `SlowScans`
-increments again. Set `SlowDoneRequest` and step to stop the remaining lane.
+Choose **SFC parallel stops lab**. Set `StartRequest` and step twice.
+Both paths run the same non-stored Boolean action, `PathsRunning`.
+Set `FastDoneRequest` and step. The monitor shows `FastComplete` as
+**Stopped** and `SlowPath` as **Active**. `PathsRunning.Q` stays on and
+`PathsRunning.Count` stays at 1. Set `SlowDoneRequest` and step to turn
+the shared action off.
+
+The emulator combines the `A` and `Q` status of all occurrences of the
+same non-stored Boolean action tag within one chart, including final scans
+under Programmatic Reset. `Count` tracks activations of the shared tag.
+[Rockwell Boolean actions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=26)
 
 In **SFC nested stops lab**, set `StartRequest` and step twice to activate
 `FastPath`, `InspectPath`, and `SlowPath`. Set `FastDoneRequest`, then

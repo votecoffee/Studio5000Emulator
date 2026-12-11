@@ -85,6 +85,68 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertTrue(memory.read('FastComplete.X'))
                 self.assertTrue(memory.read('SlowComplete.X'))
 
+    def test_parallel_steps_share_a_nonstored_boolean_action(self):
+        modes = ('DontScan', 'AutomaticReset', 'ProgrammaticReset')
+        for last_scan, first in product(modes, ('Fast', 'Slow')):
+            with self.subTest(last_scan=last_scan, first=first):
+                def configure(controller, chart):
+                    controller.set('SFCLastScan', last_scan)
+                    chart.find(".//Action[@ID='22']").set('Operand', 'pathsrunning')
+
+                engine = self.checked(configure, sample=PARALLEL_STOPS_SAMPLE)
+                memory = engine.memory
+                memory.write('StartRequest', True)
+                engine.step(10)
+                self.assertFalse(memory.read('PathsRunning.Q'))
+                engine.step(10)
+                self.assertEqual(memory.read('PathsRunning'), dict(A=True, Q=True, Count=1))
+
+                second = 'Slow' if first == 'Fast' else 'Fast'
+                memory.write(first + 'DoneRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read(first + 'Complete.X'))
+                self.assertEqual(memory.read('PathsRunning'), dict(A=True, Q=True, Count=1))
+                engine.step(10)
+                self.assertEqual(memory.read('PathsRunning'), dict(A=True, Q=True, Count=1))
+
+                memory.write(second + 'DoneRequest', True)
+                engine.step(10)
+                final = last_scan == 'ProgrammaticReset'
+                self.assertEqual(memory.read('PathsRunning'), dict(A=final, Q=final, Count=1))
+                engine.step(10)
+                self.assertEqual(memory.read('PathsRunning'), dict(A=False, Q=False, Count=1))
+
+    def test_shared_action_activation_rolls_back_with_a_later_action_fault(self):
+        def configure(_, chart):
+            chart.find(".//Action[@Operand='CountSlow']//Line").text = 'SlowScans := 1 / SlowScans;'
+
+        engine = self.checked(configure, sample=PARALLEL_STOPS_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(memory.read('PathsRunning'), dict(A=False, Q=False, Count=0))
+
+        memory.write('SlowScans', 1)
+        engine.step(10)
+        self.assertEqual(memory.read('PathsRunning'), dict(A=True, Q=True, Count=1))
+
+    def test_shared_action_rejects_other_qualifiers_or_a_text_body(self):
+        for qualify in ('P1', 'S', 'ST'):
+            with self.subTest(qualify=qualify):
+                def configure(_, chart):
+                    action = chart.find(".//Action[@ID='22']")
+                    if qualify == 'ST':
+                        action.set('IsBoolean', 'false')
+                        content = ET.SubElement(ET.SubElement(action, 'Body'), 'STContent')
+                        ET.SubElement(content, 'Line', Number='0').text = 'SlowScans := 0;'
+                    else:
+                        action.set('Qualifier', qualify)
+
+                blockers = self.engine(configure, sample=PARALLEL_STOPS_SAMPLE).blockers
+                self.assertIn('SFC backing tag PathsRunning is shared by multiple chart elements', ' '.join(blockers))
+
     def test_nested_stops_keep_inner_and_outer_siblings_running_until_reset(self):
         for mode in ('CurrentActive', 'UntilFalse'):
             with self.subTest(mode=mode):

@@ -70,6 +70,8 @@ lets a parent action postscan its child chart and return it to the initial step
 under either Run-entry restart policy.
 [Nested SFC Stops](sequential-function-charts.md#simultaneous-paths-and-monitor)
 let inner and outer simultaneous paths stop independently and restart together with SFR.
+[Shared non-stored Boolean actions](sequential-function-charts.md#simultaneous-paths-and-monitor)
+keep one action tag active across overlapping steps within a chart.
 [SFC Step and Stop diagnostics](sequential-function-charts.md#simultaneous-paths-and-monitor)
 count activations and record the longest completed Step time in exported backing tags.
 [SFC Action counts](sequential-function-charts.md#stored-timed-sfc-lab)

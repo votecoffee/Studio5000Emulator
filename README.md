@@ -84,8 +84,8 @@ ST action and shows their enable status clearing at step exit.
 at the next false condition.
 **SFC step alarm lab** flags a step that runs too long and one that ends
 before its minimum time.
-**SFC parallel stops lab** shows one path stopping while its sibling keeps
-scanning.
+**SFC parallel stops lab** shows a shared Boolean action staying on while
+either parallel path is still running.
 [**SFC nested stops lab**](docs/sequential-function-charts.md#simultaneous-paths-and-monitor)
 shows independent Stops, activation counts, and the longest completed Step time.
 [Run the language labs](docs/sequential-function-charts.md).

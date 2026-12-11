@@ -445,10 +445,17 @@ class StoredActionState:
 
 
 @dataclass(frozen=True)
+class SharedAction:
+    operand: str
+    occurrences: frozenset[str]
+
+
+@dataclass(frozen=True)
 class ChartPosition:
     steps: tuple[StepState, ...]
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
+    shared_active: frozenset[str] = frozenset()
     paused: bool = False
     resuming: bool = False
     reset_to: str | None = None
@@ -459,7 +466,8 @@ class SequentialCharts:
     def __init__(self, engine):
         self.engine = engine
         self.positions = {}
-        self.backing_tags = {}
+        self.backing_tags = set()
+        self.shared_actions = {}
         self.postscan_outputs = {}
         self.until_false = engine.project.sfc_settings['execution'] == 'UntilFalse'
         self.automatic_reset = engine.project.sfc_settings['last_scan'] == 'AutomaticReset'
@@ -490,18 +498,21 @@ class SequentialCharts:
                 or settings['restart'] not in ('InitialStep', 'MostRecent')):
             raise ModelError('SFC execution requires CurrentActive or UntilFalse with a supported last-scan mode and restart position')
         memory, structured = self.engine.memory, self.engine.structured
-        claims = {}
+        claims, shareable = set(), {}
         callees = []
         postscan_outputs = {}
 
-        def check(name, dtype, fields):
+        def check(name, dtype, fields, *, shared_id=None):
             key, parts, actual = memory.check_writable(name, scope)
             identity = (key, tuple(parts))
             if actual != dtype or (not fields and isinstance(memory.at(key, parts, mutable=False), (list, dict))):
                 raise ModelError(f'SFC operand {name} requires scalar {dtype}')
-            if identity in claims or identity in self.backing_tags:
+            if identity in self.backing_tags or (
+                    identity in claims and (shared_id is None or identity not in shareable)):
                 raise ModelError(f'SFC backing tag {name} is shared by multiple chart elements')
-            claims[identity] = routine.key
+            claims.add(identity)
+            if shared_id is not None:
+                shareable.setdefault(identity, []).append((shared_id, name))
             for field, expected in fields.items():
                 if memory.check_writable(f'{name}.{field}', scope)[2] != expected:
                     raise ModelError(f'SFC operand {name}.{field} requires {expected}')
@@ -542,9 +553,10 @@ class SequentialCharts:
                     fields = TIMED_ACTION_FIELDS if action.get('qualifier') in TIMED_QUALIFIERS else ACTION_FIELDS
                     if self.action_count:
                         fields = {**fields, 'Count': 'DINT'}
-                    check(action['operand'], 'SFC_ACTION', fields)
-                    self._validate_timing(action.get('preset'), scope, 'preset')
                     body = routine.sfc_actions.get(action['id'])
+                    shared_id = action['id'] if body is None and action.get('qualifier') is None else None
+                    check(action['operand'], 'SFC_ACTION', fields, shared_id=shared_id)
+                    self._validate_timing(action.get('preset'), scope, 'preset')
                     if body is not None:
                         callees.extend(self._validate_action(body, scope, action['operand']))
                         if self.automatic_reset:
@@ -565,6 +577,14 @@ class SequentialCharts:
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
+        shared_actions = {}
+        for occurrences in shareable.values():
+            if len(occurrences) > 1:
+                ids = frozenset(identity for identity, _ in occurrences)
+                group = SharedAction(occurrences[0][1], ids)
+                shared_actions.update(dict.fromkeys(ids, group))
+        if shared_actions:
+            self.shared_actions[routine.key] = shared_actions
         return callees
 
     def _validate_action(self, body, scope, operand):
@@ -688,7 +708,7 @@ class SequentialCharts:
         if previous and not restart_at_initial:
             position = replace(previous, steps=tuple(StepState(step.active, entered=step.entered)
                                                       for step in previous.steps),
-                               pulses=frozenset())
+                               pulses=frozenset(), shared_active=frozenset())
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
@@ -908,7 +928,23 @@ class SequentialCharts:
             finally:
                 memory.first_scan = previous_first_scan
 
-    def _actions(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first, last=False):
+    def _update_shared_action(self, group, identity, scope, active, pulses, *, running, final=False):
+        # An occurrence ending must leave the shared output on while another step holds it.
+        was_active = not active.isdisjoint(group.occurrences) or group.operand in pulses
+        if self.action_count and (running or final) and not was_active:
+            self._increment_count(group.operand, scope)
+        if running:
+            active.add(identity)
+        else:
+            active.discard(identity)
+        if final:
+            self._charge()
+            pulses.add(group.operand)
+        self._action_status(group.operand, scope,
+                            not active.isdisjoint(group.occurrences) or group.operand in pulses)
+
+    def _actions(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
+                 first, last=False):
         if self.step_scan_active and not last:
             self.engine.memory.write(step['operand'] + '.SA', not first, scope)
         deadlines = dict(state.deadlines)
@@ -935,7 +971,12 @@ class SequentialCharts:
                     self._scan_stored_action(routine, action, scope, depth, context, stored, pulses, first=starting)
                     scanned.add(identity)
             elif qualifier is None:
-                self._run_action(routine, action, scope, depth, context, pulses, first=first, transient=last)
+                group = self.shared_actions.get(routine.key, {}).get(action['id'])
+                if group is None:
+                    self._run_action(routine, action, scope, depth, context, pulses, first=first, transient=last)
+                else:
+                    self._update_shared_action(group, action['id'], scope, shared_active, pulses,
+                                               running=not last, final=last)
             elif ((last and qualifier in ('P0', 'P')) or (first and not last and qualifier in ('P1', 'P'))):
                 self._run_action(routine, action, scope, depth, context, pulses,
                                  first=first and not last, transient=True, pulse=True)
@@ -1002,7 +1043,8 @@ class SequentialCharts:
             self._count_activation(nodes[identity], scope)
         return tuple(StepState(identity, entered=True) for identity in identities)
 
-    def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first):
+    def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
+               first):
         memory = self.engine.memory
         operand = step['operand']
         if self.step_scan_active:
@@ -1015,7 +1057,7 @@ class SequentialCharts:
             self._check_time_alarm(step, scope, self._elapsed(state.started_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
         if self.programmatic_reset:
-            self._actions(routine, step, state, scope, depth, context, stored, scanned, pulses,
+            self._actions(routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active,
                           first=first, last=True)
         for action in step['actions']:
             qualifier = action.get('qualifier')
@@ -1028,7 +1070,11 @@ class SequentialCharts:
                 if qualifier is None or qualifier in STEP_TIMED_QUALIFIERS:
                     if self.automatic_reset and not first and self._ends_with_step(action, reached):
                         self._postscan_action(routine, action['operand'], scope, depth=depth)
-                    self._action_status(action['operand'], scope, False)
+                    group = self.shared_actions.get(routine.key, {}).get(action['id'])
+                    if group is None:
+                        self._action_status(action['operand'], scope, False)
+                    else:
+                        self._update_shared_action(group, action['id'], scope, shared_active, pulses, running=False)
                 elif qualifier in ('P0', 'P'):
                     self._run_action(routine, action, scope, depth, context, pulses, transient=True, pulse=True)
         for field in ('X', 'FS'):
@@ -1082,7 +1128,10 @@ class SequentialCharts:
             self.engine.set_instruction_record(self.positions, routine.key, previous)
         graph = routine.diagram
         nodes = graph['nodes']
-        for operand in sorted(previous.pulses):
+        shared_active = set(previous.shared_active)
+        groups = self.shared_actions.get(routine.key, {})
+        held = {groups[identity].operand for identity in shared_active}
+        for operand in sorted(previous.pulses - held):
             if self.automatic_reset:
                 self._postscan_action(routine, operand, scope, depth=depth)
             self._action_status(operand, scope, False)
@@ -1099,7 +1148,7 @@ class SequentialCharts:
         blocked_joins = set()
         while any(nodes[state.active]['kind'] != 'Stop' for state in states):
             states, eligible = self._advance(routine, states, eligible, scope, depth, context,
-                                             stored, scanned, pulses, blocked_joins)
+                                             stored, scanned, pulses, shared_active, blocked_joins)
             current = self.positions[routine.key]
             if not self.until_false or current.paused or current.reset_to is not None:
                 break
@@ -1109,9 +1158,10 @@ class SequentialCharts:
                            for join, finals in graph['convergences'].items()):
                     break
         self._remaining_actions(routine, scope, depth, context, stored, scanned, pulses)
-        self._save_invocation(routine, states, stored, pulses)
+        self._save_invocation(routine, states, stored, pulses, shared_active)
 
-    def _advance(self, routine, states, eligible, scope, depth, context, stored, scanned, pulses, blocked_joins):
+    def _advance(self, routine, states, eligible, scope, depth, context, stored, scanned, pulses,
+                 shared_active, blocked_joins):
         graph = routine.diagram
         nodes, links = graph['nodes'], graph['links']
         ready_steps = {state.active for state in states if state.started_ms is not None}
@@ -1132,7 +1182,7 @@ class SequentialCharts:
                     if self._transition_fires(routine, join, scope, depth, context):
                         for identity in finals:
                             self._leave(routine, nodes[identity], steps[identity], scope, depth, context,
-                                        stored, scanned, pulses, first=identity not in ready_steps)
+                                        stored, scanned, pulses, shared_active, first=identity not in ready_steps)
                         departed.update(finals)
                         destination = links[join]
                         activated.add(destination)
@@ -1146,10 +1196,11 @@ class SequentialCharts:
                            if self._transition_fires(routine, identity, scope, depth, context)), None)
             if chosen is None:
                 following.append(self._actions(routine, step, state, scope, depth, context,
-                                               stored, scanned, pulses, first=state.active not in ready_steps))
+                                               stored, scanned, pulses, shared_active,
+                                               first=state.active not in ready_steps))
                 continue
             self._leave(routine, step, state, scope, depth, context, stored, scanned, pulses,
-                        first=state.active not in ready_steps)
+                        shared_active, first=state.active not in ready_steps)
             if chosen in graph['parallel']:
                 starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
             else:
@@ -1158,10 +1209,11 @@ class SequentialCharts:
             following.extend(self._activate(nodes, starts, scope))
         return tuple(following), activated
 
-    def _save_invocation(self, routine, steps, stored, pulses):
+    def _save_invocation(self, routine, steps, stored, pulses, shared_active):
         # Keep control requests issued by subroutines during this invocation.
         current = self.positions[routine.key]
-        position = replace(current, steps=tuple(steps), stored=tuple(stored.items()), pulses=frozenset(pulses))
+        position = replace(current, steps=tuple(steps), stored=tuple(stored.items()), pulses=frozenset(pulses),
+                           shared_active=frozenset(shared_active))
         if position != current:
             self.engine.set_instruction_record(self.positions, routine.key, position)
 
@@ -1172,7 +1224,8 @@ def description():
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
-                          'non-stored and stored ST and Boolean actions', 'ST instruction calls and JSR from ST actions',
+                          'non-stored and stored ST and Boolean actions', 'shared non-stored Boolean actions',
+                          'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
