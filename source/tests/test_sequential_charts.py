@@ -1586,6 +1586,49 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(memory.read('PublishedProfile'), 99.0)
                 self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_runs_v35_curve_with_live_table_without_replaying_wires(self):
+        def use_text(controller, chart):
+            diagram = controller.find(".//Routine[@Name='UpdateBlock']/FBDContent")
+            diagram.remove(diagram.find("Sheet[@Number='11']"))
+            routine = chart.find(".//Action[@Operand='WorkAction']/Body/STContent")
+            for number, text in enumerate(('ExitCurve.In := CurveInput;',
+                                           'FGEN(ExitCurve,CurveX,CurveY);',
+                                           'PublishedCurve := ExitCurve.Out;'), 1):
+                ET.SubElement(routine, 'Line', Number=str(number)).text = text
+
+        for language, configure in (('ST', use_text), ('FBD', None)):
+            with self.subTest(language=language):
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                self.assertFalse(memory.read('ExitCurve.EnableIn'))
+                self.assertFalse(memory.read('ExitCurve.EnableOut'))
+                self.assertEqual(memory.read('ExitCurve.Out'), 77.0)
+                engine.step(10)
+                self.assertTrue(memory.read('ExitCurve.EnableOut'))
+                self.assertEqual(memory.read('ExitCurve.Out'), 50.0)
+                self.assertEqual(memory.read('PublishedCurve'), 50.0)
+                memory.write('CurveInput', 10.0)
+                memory.write('CurveEnabled', False)
+                memory.write('ExitCurve.EnableIn', False)
+                memory.write('FinishRequest', True)
+                key, parts, _ = memory.resolve('CurveY[1]')
+                memory.store(key, parts, None)
+                before = memory.read('ExitCurve').copy()
+
+                with self.assertRaisesRegex(ModelError, 'active array value is unknown'):
+                    engine.step(10)
+                self.assertTrue(memory.read('Work.X'))
+                self.assertEqual(memory.read('ExitCurve'), before)
+                self.assertEqual(memory.read('PublishedCurve'), 50.0)
+
+                memory.write('CurveY[1]', 300.0)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('ExitCurve'), {
+                    **before, 'EnableIn': True, 'EnableOut': True, 'Out': 150.0,
+                })
+                self.assertEqual(memory.read('PublishedCurve'), 50.0)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

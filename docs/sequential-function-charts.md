@@ -599,6 +599,16 @@ FBD. `MMC` retains its control variables and model history.
 [Rockwell RMPS execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/process-control-instructions/rmps.html) ·
 [Rockwell MMC execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/process-control-instructions/mmc.html)
 
+On the eleventh FBD sheet, `FGEN` publishes 50.0 on the first 10 ms
+scan. Before the next scan, set `CurveInput` to 10, clear `CurveEnabled`,
+set `CurveY[1]` to 300, and set `FinishRequest` to true. The v35
+installed help (topic 14798) specifies that `FGEN` runs interpolation
+during postscan with both enables set. In the emulator, it uses the
+record's last input of 5 and the updated table, so `ExitCurve.Out` becomes
+150.0. The input and output wires are skipped, so `PublishedCurve`
+remains 50.0. Structured Text uses the same interpolation during postscan
+and skips ordinary assignments.
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

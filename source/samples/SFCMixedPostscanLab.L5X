@@ -596,6 +596,27 @@
       <Tag Name="RegulatorInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="4.0"/></Data></Tag>
       <Tag Name="PublishedRegulator" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
       <Tag Name="PublishedProfile" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="CurveInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="5.0"/></Data></Tag>
+      <Tag Name="CurveEnabled" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
+      <Tag Name="PublishedCurve" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="CurveX" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
+        <Element Index="[0]"><DataValue DataType="REAL" Value="0.0"/></Element>
+        <Element Index="[1]"><DataValue DataType="REAL" Value="10.0"/></Element>
+      </Array></Data></Tag>
+      <Tag Name="CurveY" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
+        <Element Index="[0]"><DataValue DataType="REAL" Value="0.0"/></Element>
+        <Element Index="[1]"><DataValue DataType="REAL" Value="100.0"/></Element>
+      </Array></Data></Tag>
+      <Tag Name="ExitCurve" TagType="Base" DataType="FUNCTION_GENERATOR"><Data Format="Decorated"><Structure DataType="FUNCTION_GENERATOR">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="5.0"/>
+        <DataValueMember Name="XY1Size" DataType="DINT" Value="2"/>
+        <DataValueMember Name="XY2Size" DataType="DINT" Value="0"/>
+        <DataValueMember Name="Select" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="77.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="ProfileRamps" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
         <Element Index="[0]"><DataValue DataType="REAL" Value="60000.0"/></Element>
         <Element Index="[1]"><DataValue DataType="REAL" Value="60000.0"/></Element>
@@ -881,6 +902,19 @@
                 </Block>
                 <ORef ID="101" X="435" Y="65" Operand="PublishedProfile"/>
                 <Wire FromID="100" FromParam="Out" ToID="101"/>
+              </Sheet>
+              <Sheet Number="11">
+                <Description>Evaluate the live curve table on exit and retain the last wired output.</Description>
+                <IRef ID="110" X="25" Y="65" Operand="CurveInput"/>
+                <IRef ID="111" X="25" Y="105" Operand="CurveEnabled"/>
+                <Block ID="112" X="205" Y="30" Type="FGEN" Operand="ExitCurve" VisiblePins="In EnableIn XY1Size Out EnableOut Status">
+                  <Array Name="X1" Operand="CurveX"/>
+                  <Array Name="Y1" Operand="CurveY"/>
+                </Block>
+                <ORef ID="113" X="435" Y="65" Operand="PublishedCurve"/>
+                <Wire FromID="110" ToID="112" ToParam="In"/>
+                <Wire FromID="111" ToID="112" ToParam="EnableIn"/>
+                <Wire FromID="112" FromParam="Out" ToID="113"/>
               </Sheet>
             </FBDContent>
           </Routine>

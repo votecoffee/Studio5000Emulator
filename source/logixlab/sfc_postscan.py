@@ -4,10 +4,10 @@ from dataclasses import dataclass
 
 from . import (
     array_sort, array_statistics, bit_logic, bit_transfer, control_operations,
-    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_convert, fbd_math,
+    fbd_aois, fbd_bitwise, fbd_blocks, fbd_boolean, fbd_compare, fbd_convert, fbd_math,
     file_arithmetic, file_bit_compare, file_search, function_blocks, real_math,
     scalar_math, sequencer_operations,
-    st_accumulate, st_bit_moves, st_capture, st_cc, st_counter, st_derivative, st_digital,
+    st_accumulate, st_bit_moves, st_capture, st_cc, st_counter, st_curves, st_derivative, st_digital,
     st_discrete, st_filter, st_imc, st_mmc, st_moving, st_oneshot, st_pi, st_pide,
     st_position_proportional, st_ramp_soak, st_rate,
     st_scale, st_select, st_signal, st_split_range, st_timers,
@@ -76,15 +76,24 @@ def plan(engine, body, scope):
     def collect(routine, scope, stack=()):
         steps = []
 
-        def reset(ref, timer=None):
+        def require_fixed(ref, label):
             if not static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True):
-                raise ModelError(f'SFC Automatic Reset requires a fixed destination for {ref}')
+                raise ModelError(f'SFC Automatic Reset requires a fixed {label} for {ref}')
+
+        def reset(ref, timer=None):
+            require_fixed(ref, 'destination')
             memory.check_writable(ref, scope)
             steps.append((ref, timer))
 
         def reset_enables(ref):
             for field in ('EnableIn', 'EnableOut'):
                 reset(f'{ref}.{field}')
+
+        def interpolate(op):
+            for ref in op.args:
+                require_fixed(ref, 'FGEN operand')
+            st_curves.validate(engine, op, scope)
+            steps.append(op)
 
         def addon(op, *, fbd=False):
             if op.name in stack or len(stack) >= 32:
@@ -130,7 +139,9 @@ def plan(engine, body, scope):
                     reset(statement.target)
                 elif statement.kind == 'call':
                     op = statement.op
-                    if op.name in CLEAR_ENABLES and op.name not in engine.project.aois:
+                    if op.name == 'FGEN' and op.name not in engine.project.aois:
+                        interpolate(op)
+                    elif op.name in CLEAR_ENABLES and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
                             raise ModelError(problem)
@@ -156,6 +167,8 @@ def plan(engine, body, scope):
                     call(function_blocks.jump(node), ())
                 elif kind == fbd_aois.KIND:
                     addon(fbd_aois.operation(node), fbd=True)
+                elif kind == 'Block' and node['type'] == 'FGEN':
+                    interpolate(fbd_blocks.block_op(node))
                 elif kind == 'Block' and node['type'] in FBD_CLEAR_ENABLES:
                     reset_enables(node['operand'])
                 elif kind == 'Block' and node['type'] in FBD_NO_POSTSCAN:
@@ -191,6 +204,13 @@ def execute(engine, steps, scope, *, initializing=False, depth=0):
                 execute(engine, step.logic, frame, depth=depth+1)
                 if definition.modes['Postscan']:
                     engine._execute_routine(definition.routines['postscan'], frame, depth+1, address)
+        elif isinstance(step, Op):
+            # v35 FGEN executes during an actual postscan, including with
+            # stored EnableIn clear. Prescan clears enables without interpolating.
+            if initializing:
+                st_curves.prescan(engine, step, scope)
+            else:
+                st_curves.execute(engine, step, scope)
         else:
             target, timer = step
             if timer is None:

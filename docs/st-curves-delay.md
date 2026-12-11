@@ -115,7 +115,9 @@ In the lab, set Input to 5 and step. CurveOutput and GraphCurveOutput both
 read 50. Enable SelectSecond and step again to see both read 150.
 GraphCurveEnable gates the FBD generator independently of the delay block.
 When the generator is disabled, the delay can continue to sample its held
-output. [Rockwell FGEN reference](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/fgen.html)
+output. The emulator follows the installed v35 help for FGEN
+[during SFC Automatic Reset](sequential-function-charts.md#automatic-reset).
+[Rockwell FGEN reference](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/fgen.html)
 
 ## FBD deadtime
 
