@@ -7,8 +7,9 @@ from . import (
     fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_convert, fbd_math,
     file_arithmetic, file_bit_compare, file_search, function_blocks, real_math,
     scalar_math, sequencer_operations,
-    st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
-    st_discrete, st_filter, st_moving, st_oneshot, st_position_proportional, st_rate,
+    st_accumulate, st_bit_moves, st_capture, st_cc, st_counter, st_derivative, st_digital,
+    st_discrete, st_filter, st_imc, st_moving, st_oneshot, st_pi, st_pide,
+    st_position_proportional, st_rate,
     st_scale, st_select, st_signal, st_split_range, st_timers,
     string_conversions, string_operations,
 )
@@ -25,6 +26,7 @@ CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.I
                  | st_moving.INSTRUCTIONS | st_digital.INSTRUCTIONS
                  | st_accumulate.INSTRUCTIONS | st_discrete.INSTRUCTIONS
                  | st_position_proportional.INSTRUCTIONS | st_split_range.INSTRUCTIONS
+                 | st_pi.INSTRUCTIONS | st_pide.INSTRUCTIONS | st_imc.INSTRUCTIONS | st_cc.INSTRUCTIONS
                  | {'DEDT'})
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 # The v35 SEL table specifies no postscan action, unlike MUX.

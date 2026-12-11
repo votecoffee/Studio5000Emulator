@@ -593,6 +593,38 @@
       </Structure></Data></Tag>
       <Tag Name="RequestDeviceOn" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="PublishedDeviceOut" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="RegulatorInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="4.0"/></Data></Tag>
+      <Tag Name="PublishedRegulator" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="SignalRegulator" TagType="Base" DataType="PROP_INT"><Data Format="Decorated"><Structure DataType="PROP_INT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Initialize" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Kp" DataType="REAL" Value="2.0"/>
+        <DataValueMember Name="Wld" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="HighLimit" DataType="REAL" Value="100.0"/>
+        <DataValueMember Name="LowLimit" DataType="REAL" Value="-100.0"/>
+        <DataValueMember Name="HoldHigh" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="HoldLow" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ShapeKpPlus" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="ShapeKpMinus" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="KpInRange" DataType="REAL" Value="3.4028234663852886e+38"/>
+        <DataValueMember Name="ShapeWldPlus" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="ShapeWldMinus" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="WldInRange" DataType="REAL" Value="3.4028234663852886e+38"/>
+        <DataValueMember Name="NonLinearMode" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ParabolicLinear" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="TimingMode" DataType="DINT" Value="1"/>
+        <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.25"/>
+        <DataValueMember Name="RTSTime" DataType="DINT" Value="1"/>
+        <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="HighAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="DeviceBlock" TagType="Base" DataType="DISCRETE_2STATE"><Data Format="Decorated"><Structure DataType="DISCRETE_2STATE">
         <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
         <DataValueMember Name="ProgCommand" DataType="BOOL" Value="0"/>
@@ -777,6 +809,14 @@
                 <ORef ID="82" X="435" Y="65" Operand="PublishedDeviceOut"/>
                 <Wire FromID="80" ToID="81" ToParam="ProgCommand"/>
                 <Wire FromID="81" FromParam="Out" ToID="82"/>
+              </Sheet>
+              <Sheet Number="9">
+                <Description>Regulate the input and retain the output when the action exits.</Description>
+                <IRef ID="90" X="25" Y="65" Operand="RegulatorInput"/>
+                <Block ID="91" X="205" Y="30" Type="PI" Operand="SignalRegulator" VisiblePins="EnableIn In Kp Wld OversampleDT EnableOut Out DeltaT Status"/>
+                <ORef ID="92" X="435" Y="65" Operand="PublishedRegulator"/>
+                <Wire FromID="90" ToID="91" ToParam="In"/>
+                <Wire FromID="91" FromParam="Out" ToID="92"/>
               </Sheet>
             </FBDContent>
           </Routine>

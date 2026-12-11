@@ -1477,6 +1477,75 @@ class SequentialChartTests(unittest.TestCase):
                     self.assertEqual(memory.read('TestDevice'), {**record, 'EnableIn': False, 'EnableOut': False})
                     self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_holds_wired_regulator_output_and_integral(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        record = memory.read('SignalRegulator').copy()
+        self.assertTrue(record['EnableIn'])
+        self.assertTrue(record['EnableOut'])
+        self.assertEqual(record['Out'], 9.0)
+        self.assertEqual(memory.read('PublishedRegulator'), 9.0)
+        key, parts, _ = memory.resolve('SignalRegulator')
+        history_key = ('ST-PI', key, tuple(parts))
+        history = engine.last_timer[history_key].copy()
+        self.assertEqual(history['integral'], 1.0)
+
+        memory.write('RegulatorInput', 50.0)
+        memory.write('PublishedRegulator', 99.0)
+        memory.write('FinishRequest', True)
+        engine.step(500)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('SignalRegulator'), {**record, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedRegulator'), 99.0)
+        self.assertEqual(engine.last_timer[history_key], history)
+
+    def test_automatic_reset_holds_process_control_models_in_st_and_fbd(self):
+        cases = (
+            ('PI', 'RegulatorLab', 'Initialize', 'InitialValue', 'Out'),
+            ('SOC', 'SecondOrderControllerLab', 'Initialize', 'InitialValue', 'Out'),
+            ('PIDE', 'EnhancedPIDLab', 'CVInitReq', 'CVInitValue', 'CV'),
+            ('IMC', 'InternalModelControlLab', 'CVInitReq', 'CVInitValue', 'CV'),
+            ('CC', 'CoordinatedControlLab', 'CV1InitReq', 'CV1InitValue', 'CV1'),
+        )
+        for instruction, fixture, initialize, initial_value, output in cases:
+            for language in ('ST', 'FBD'):
+                with self.subTest(instruction=instruction, language=language):
+                    def configure(controller, _):
+                        sample = ET.parse(SAMPLE.with_name(fixture + '.L5X'))
+                        tag = deepcopy(sample.find(".//Tag[@Name='GraphState']"))
+                        tag.set('Name', 'TestRegulator')
+                        controller.find('Tags').append(tag)
+                        if language == 'ST':
+                            body = controller.find(".//Routine[@Name='UpdateText']/STContent")
+                            ET.SubElement(body, 'Line', Number='10').text = f'{instruction}(TestRegulator);'
+                        else:
+                            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='9']")
+                            ET.SubElement(sheet, 'Block', ID='93', Type=instruction, Operand='TestRegulator')
+
+                    engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                    memory = engine.memory
+                    memory.write(f'TestRegulator.{initialize}', True)
+                    memory.write(f'TestRegulator.{initial_value}', 25.0)
+                    engine.step(10)
+                    self.assertTrue(memory.read('TestRegulator.EnableIn'))
+                    self.assertTrue(memory.read('TestRegulator.EnableOut'))
+                    self.assertAlmostEqual(memory.read(f'TestRegulator.{output}'), 25.0)
+                    key, parts, _ = memory.resolve('TestRegulator')
+                    history_key = (f'ST-{instruction}', key, tuple(parts))
+                    history = deepcopy(engine.last_timer[history_key])
+
+                    memory.write(f'TestRegulator.{initial_value}', 75.0)
+                    record = memory.read('TestRegulator').copy()
+                    memory.write('FinishRequest', True)
+                    engine.step(500)
+
+                    self.assertTrue(memory.read('Complete.X'))
+                    self.assertEqual(memory.read('TestRegulator'), {**record, 'EnableIn': False, 'EnableOut': False})
+                    self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

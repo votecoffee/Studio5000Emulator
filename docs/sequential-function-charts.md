@@ -578,6 +578,16 @@ device or pulse outputs and internal timing state.
 [Rockwell D2SD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/d2sd.html) ·
 [Rockwell SRTP execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/process-control-instructions/srtp.html)
 
+On the ninth FBD sheet, `PI` drives `PublishedRegulator` to 9.0 after two
+normal scans with the default input. Set `RegulatorInput` to 50,
+`PublishedRegulator` to 99, and `FinishRequest` to true before the next scan.
+Postscan clears the regulator's enable bits and holds its previous output
+and integral. It skips the wires, so `PublishedRegulator` stays at 99.
+`SOC`, `PIDE`, `IMC`, and `CC` use the same enable cleanup in ST and FBD
+while retaining their outputs, status, and model history.
+[Rockwell PIDE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/pide.html) ·
+[Rockwell SOC execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/drives-instructions/second-order-controller--soc-.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD
