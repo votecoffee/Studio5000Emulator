@@ -183,6 +183,27 @@
         <Element Index="[2]" Value="0.0"/>
       </Array></Data></Tag>
       <Tag Name="PublishedMean" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="ClockInput" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ClockedState" TagType="Base" DataType="FLIP_FLOP_D"><Data Format="Decorated"><Structure DataType="FLIP_FLOP_D">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="D" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="Clear" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Clock" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="QNot" DataType="BOOL" Value="1"/>
+      </Structure></Data></Tag>
+      <Tag Name="PublishedLatch" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="SignalTotal" TagType="Base" DataType="UP_DOWN_ACCUM"><Data Format="Decorated"><Structure DataType="UP_DOWN_ACCUM">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="InPlus" DataType="REAL" Value="3.0"/>
+        <DataValueMember Name="InMinus" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Initialize" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Hold" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+      </Structure></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -278,6 +299,15 @@
                 <ORef ID="52" X="435" Y="65" Operand="PublishedMean"/>
                 <Wire FromID="50" ToID="51" ToParam="In"/>
                 <Wire FromID="51" FromParam="Out" ToID="52"/>
+              </Sheet>
+              <Sheet Number="6">
+                <Description>Latch a rising edge and accumulate during each normal action scan.</Description>
+                <IRef ID="60" X="25" Y="65" Operand="ClockInput"/>
+                <Block ID="61" X="205" Y="30" Type="DFF" Operand="ClockedState" VisiblePins="EnableIn D Clear Clock EnableOut Q QNot"/>
+                <ORef ID="62" X="435" Y="65" Operand="PublishedLatch"/>
+                <Block ID="63" X="205" Y="230" Type="UPDN" Operand="SignalTotal" VisiblePins="EnableIn InPlus InMinus Initialize InitialValue Hold EnableOut Out"/>
+                <Wire FromID="60" ToID="61" ToParam="Clock"/>
+                <Wire FromID="61" FromParam="Q" ToID="62"/>
               </Sheet>
             </FBDContent>
           </Routine>

@@ -1100,6 +1100,85 @@ class SequentialChartTests(unittest.TestCase):
                     if storage:
                         self.assertEqual(memory.read(storage), samples)
 
+    def test_automatic_reset_retains_wired_flip_flop_and_accumulator(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertFalse(memory.read('PublishedLatch'))
+        self.assertEqual(memory.read('SignalTotal.Out'), 3.0)
+        memory.write('ClockInput', True)
+        engine.step(10)
+        self.assertTrue(memory.read('PublishedLatch'))
+        self.assertEqual(memory.read('SignalTotal.Out'), 6.0)
+
+        memory.write('ClockInput', False)
+        memory.write('ClockedState.Clear', True)
+        memory.write('PublishedLatch', False)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('ClockedState.EnableOut'))
+        self.assertTrue(memory.read('ClockedState.Clock'))
+        self.assertTrue(memory.read('ClockedState.Q'))
+        self.assertFalse(memory.read('PublishedLatch'))
+        self.assertFalse(memory.read('SignalTotal.EnableOut'))
+        self.assertEqual(memory.read('SignalTotal.Out'), 6.0)
+
+    def test_automatic_reset_retains_boolean_and_accumulated_state_in_st_and_fbd(self):
+        cases = (
+            ('DFF', 'DigitalLab.L5X', 'DState', {'D': True}, {'Clock': True}, 'Q', True, 'Clear'),
+            ('JKFF', 'DigitalLab.L5X', 'ToggleState', {}, {'Clock': True}, 'Q', True, 'Clear'),
+            ('RESD', 'DigitalLab.L5X', 'ResetState', {'Set': True}, {}, 'Out', True, 'Reset'),
+            ('SETD', 'DigitalLab.L5X', 'SetState', {'Reset': True}, {}, 'Out', False, 'Set'),
+            ('UPDN', 'AccumulatorLab.L5X', 'TotalState', {'InPlus': 3.0}, {}, 'Out', 6.0, 'Initialize'),
+            ('INTG', 'AccumulatorLab.L5X', 'IntegralState',
+             {'TimingMode': 1, 'OversampleDT': 0.5, 'IGain': 2.0, 'In': 8.0, 'Initialize': True},
+             {'Initialize': False}, 'Out', 8.0, 'Initialize'),
+            ('TOT', 'TotalizerLab.L5X', 'GraphState',
+             {'OversampleDT': 0.5, 'In': 8.0, 'ProgProgReq': True, 'ProgStartReq': True},
+             {}, 'Total', 4.0, 'ProgResetReq'),
+        )
+        for instruction, fixture, record, initial, second, output, expected, request in cases:
+            for language in ('ST', 'FBD'):
+                with self.subTest(instruction=instruction, language=language):
+                    def configure(controller, _):
+                        source = ET.parse(SAMPLE.with_name(fixture))
+                        tag = source.find(f".//Tag[@Name='{record}']")
+                        controller.find('Tags').append(deepcopy(tag))
+                        if language == 'ST':
+                            body = controller.find('.//Action/Body/STContent')
+                            ET.SubElement(body, 'Line', Number='1').text = f'{instruction}({record});'
+                        else:
+                            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='6']")
+                            ET.SubElement(sheet, 'Block', ID='64', Type=instruction, Operand=record)
+
+                    engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                    memory = engine.memory
+                    for member, value in initial.items():
+                        memory.write(f'{record}.{member}', value)
+                    engine.step(10)
+                    for member, value in second.items():
+                        memory.write(f'{record}.{member}', value)
+                    engine.step(10)
+
+                    self.assertTrue(memory.read(f'{record}.EnableIn'))
+                    self.assertTrue(memory.read(f'{record}.EnableOut'))
+                    self.assertEqual(memory.read(f'{record}.{output}'), expected)
+                    key, parts, _ = memory.resolve(record)
+                    history_kind = 'ST-DIGITAL' if fixture == 'DigitalLab.L5X' else 'ST-ACCUMULATE'
+                    history_key = (history_kind, key, tuple(parts))
+                    history = engine.last_timer[history_key].copy()
+
+                    memory.write(f'{record}.{request}', True)
+                    memory.write('FinishRequest', True)
+                    before = memory.read(record).copy()
+                    engine.step(10)
+
+                    self.assertTrue(memory.read('Complete.X'))
+                    self.assertEqual(memory.read(record), {**before, 'EnableIn': False, 'EnableOut': False})
+                    self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

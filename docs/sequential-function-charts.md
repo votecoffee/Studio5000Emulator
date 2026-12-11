@@ -463,10 +463,20 @@ default value of 80, set `RawSignal` to 20 and step again to publish 50.
 Set `FinishRequest` and step to clear `SignalMean.EnableIn` and
 `SignalMean.EnableOut`. The result and sample buffer hold at 50 and
 `[20, 80, 0]`. `MSTD`, `MAXC`, `MINC` and `DEDT` follow the same
-rule in ST and FBD. Unsupported block types still produce a validation
-error.
+rule in ST and FBD.
 [Rockwell MAVE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/statistical-instructions/mave.html) ·
 [Rockwell DEDT execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/process-control-instructions/dedt.html)
+
+On the sixth FBD sheet, step once with `ClockInput` clear, then set it
+and step again. `DFF` latches `ClockedState.Q` true, and `UPDN` has
+accumulated 6 in `SignalTotal.Out`. Set `FinishRequest` and step. Both
+instructions clear their enable bits and keep those values. In the v35
+profile, `JKFF`, `RESD`, `SETD`, `INTG` and `TOT` use the same
+cleanup in ST and FBD. No clock edge, reset request, or accumulation is
+processed during cleanup. Unsupported block types still produce a
+validation error.
+[Rockwell DFF execution](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/logical-and-move-instructions/d-flip-flop--dff-.html) ·
+[Rockwell UPDN execution](https://www.rockwellautomation.com/en-au/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/drives-instructions/up-down-accumulator--updn-.html)
 
 #### Add-On Instruction postscan
 
