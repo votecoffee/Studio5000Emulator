@@ -62,9 +62,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Enhanced PID model, partial | 1 | [ST/FBD PIDE](enhanced-pid.md), velocity PID, mode requests, scaling and limits |
 | Internal model control, partial | 1 | [ST/FBD IMC](internal-model-control.md), first-order plant model, deadtime and CV limits |
 | Coordinated control, partial | 1 | [ST/FBD CC](coordinated-control.md), three first-order models and prioritized output allocation |
-| No dedicated model | 139 | No dedicated bounded named runtime model |
+| Multivariable control, partial | 1 | [ST/FBD MMC](multivariable-control.md), six model paths and prioritized two-PV allocation |
+| No dedicated model | 138 | No dedicated bounded named runtime model |
 
-Thus **83 entries have dedicated bounded models**. Each entry retains its
+Thus **84 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -212,7 +213,7 @@ Every dedicated model status still requires the qualifications above.
 | 94 | `MAXIMUM_CAPTURE` | Process/filter/drive | Capture model (partial) | Listed |
 | 95 | `MESSAGE` | Message/serial | [MESSAGE model (partial)](ladder-message.md) | Listed |
 | 96 | `MINIMUM_CAPTURE` | Process/filter/drive | Capture model (partial) | Listed |
-| 97 | `MMC` | Process/filter/drive | No dedicated model | Listed |
+| 97 | `MMC` | Process/filter/drive | Multivariable control (partial) | Listed |
 | 98 | `MODULE` | Module/connection | No dedicated model | Listed |
 | 99 | `MOTION_GROUP` | Motion/axis/reference | No dedicated model | Listed |
 | 100 | `MOTION_INSTRUCTION` | Motion/axis/reference | No dedicated model | Listed |

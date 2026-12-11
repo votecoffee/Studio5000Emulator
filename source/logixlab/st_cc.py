@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
-from .process_control import clamp, requested_mode, select_owner
+from .process_control import Channel, clamp, prepare_channel, select_owner
 from .process_model import DELAY_SAMPLES, delayed_prediction, inverse_response, lag, retain_model
 from .real_math import real
 from .st_accumulate import MAX_REAL, _interval
@@ -85,96 +85,38 @@ def prescan(engine, op, scope):
 
 
 @dataclass
-class Channel:
-    name: str
-    mode: str
-    control: float
+class ModelChannel(Channel):
     gain: float
     tc: float
     deadtime: float
     response: float
-    target: float
-    low: float
-    high: float
-    eu_min: float
-    eu_span: float
-    up: float
-    down: float
-    fault: bool
-    initializing: bool
     track_value: float | None
-    previous_cv: float
     history: dict | None
     model: tuple
     current_demand: float | None = None
     current_filter: float | None = None
 
-    def constrain(self, requested, dt):
-        if self.initializing:
-            return clamp(requested, 0.0, 100.0), False, False
-        up = self.up > 0 and dt > 0 and requested - self.previous_cv > self.up * dt
-        down = self.down > 0 and dt > 0 and self.previous_cv - requested > self.down * dt
-        if up:
-            requested = self.previous_cv + self.up * dt
-        if down:
-            requested = self.previous_cv - self.down * dt
-        return clamp(requested, self.low, self.high), up, down
-
 
 def _channel(name, read, flag, bound, previous, program, dt, interval, bad_loop, gain_scale):
-    history = previous
-    previous_cv = previous['cv'] if previous else 0.0
-    mode = requested_mode(lambda field: read(field[:4] + name + field[4:]), program,
-                          previous['mode'] if previous else 'Manual', cascade=False)
-    fault = flag(name + 'Faulted', read(name + 'Fault'))
-    flag(name + 'HandFBFaulted', read(name + 'HandFBFault'))
-    eu_min, eu_max = read(name + 'EUMin'), read(name + 'EUMax')
-    eu_invalid = flag(name + 'EUSpanInv', eu_min == eu_max)
     gain = read(name + 'ModelGain') * gain_scale
     tc, deadtime, response = (bound(name + pin, 0.0, MAX_REAL) for pin in ('ModelTC', 'ModelDT', 'RespTC'))
     too_small = flag('SampleTimeTooSmall', dt > 0 and deadtime > DELAY_SAMPLES * dt)
-    if mode == 'Auto':
+
+    def model_unavailable():
         bad_gain = flag(name + 'ModelGainInv', gain == 0)
         bad_response = flag(name + 'RespTCInv', response == 0)
-        if bad_loop or fault or eu_invalid or too_small or bad_gain or bad_response:
-            mode = 'Manual'
-    initializing = not (fault or eu_invalid) and (
-        previous is None or previous['fault'] or read(name + 'InitReq'))
-    if initializing and mode == 'Auto' and read('ManualAfterInit'):
-        mode = 'Manual'
+        return too_small or bad_gain or bad_response
 
-    limit = mode == 'Auto' or (mode == 'Manual' and read('CVManLimiting'))
-    cv_low, cv_high = read(name + 'LLimit'), read(name + 'HLimit')
-    flag(name + 'LimitsInv', not 0 <= cv_low < cv_high <= 100)
-    low = clamp(cv_low, 0.0, 100.0) if limit else 0.0
-    high = clamp(cv_high, low, 100.0) if limit else 100.0
-    up, down = read(name + 'ROCPosLimit'), read(name + 'ROCNegLimit')
-    flag(name + 'ROCLimitInv', min(up, down) < 0)
-    target = bound(name + 'Target', 0.0, 100.0)
-    if initializing:
-        control = (read(name + 'InitValue') - eu_min) * 100 / (eu_max - eu_min)
-    elif mode == 'Auto':
-        control = previous_cv
-    else:
-        field = {'Hand': 'HandFB', 'Override': 'OverrideValue'}.get(mode, 'Prog' if program else 'Oper')
-        control = read(name + field)
-        flag(name + field + 'Inv', not low <= control <= high)
-
-    want_track = mode == 'Auto' and not initializing and read('CVTrackReq')
+    channel = prepare_channel(name, read, flag, bound, previous, program, bad_loop,
+                              model_unavailable=model_unavailable)
+    want_track = channel.mode == 'Auto' and not channel.initializing and read('CVTrackReq')
     track_value = bound(name + 'TrackValue', 0.0, 100.0) if want_track else None
     model = (gain, tc, deadtime, response, interval)
-    if not history or history['model'] != model or read(name + 'ModelInit') or initializing:
+    history = previous
+    if not history or history['model'] != model or read(name + 'ModelInit') or channel.initializing:
         history = None
-    windup_high = read(name + 'WindupHIn')
-    windup_low = read(name + 'WindupLIn')
-    if not (initializing or fault or eu_invalid):
-        if windup_high:
-            high = clamp(previous_cv, low, high)
-        if windup_low:
-            low = clamp(previous_cv, low, high)
-    return Channel(name, mode, control, gain, tc, deadtime, response, target, low, high, eu_min,
-                   eu_max - eu_min, up if limit else 0.0, down if limit else 0.0,
-                   fault, initializing, track_value, previous_cv, history, model)
+    return ModelChannel(**vars(channel), gain=gain, tc=tc, deadtime=deadtime, response=response,
+                        track_value=track_value, history=history, model=model)
 
 
 def _allocate(channels, candidates, act, targets, demand, dt):

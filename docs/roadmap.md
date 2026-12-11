@@ -34,6 +34,8 @@ calculation across ST and FBD.
 first-order filter calculation with the existing signal blocks.
 [CC](coordinated-control.md) reuses the IMC prediction and response models to
 coordinate three CVs on one process variable.
+[MMC](multivariable-control.md) reuses the first-order model paths and CV
+modes for two coupled process variables and up to three outputs.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

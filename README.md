@@ -1383,6 +1383,8 @@ and delay lab** to switch curve tables and compare the two chains.
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable
 `CallGraph` to compare the two outputs on the same process error.
+[Multivariable control lab](docs/multivariable-control.md) compares two coupled
+process variables and three bounded outputs in ST and FBD.
 [Coordinated control lab](docs/coordinated-control.md) compares three-output
 allocation and limit handoff in ST and FBD.
 [Internal model control lab](docs/internal-model-control.md) compares

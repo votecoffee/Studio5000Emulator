@@ -668,6 +668,7 @@ $('process-alarm-demo').onclick=()=>loadDemo('ProcessAlarmLab');
 $('pide-demo').onclick=()=>loadDemo('EnhancedPIDLab');
 $('imc-demo').onclick=()=>loadDemo('InternalModelControlLab');
 $('cc-demo').onclick=()=>loadDemo('CoordinatedControlLab');
+$('mmc-demo').onclick=()=>loadDemo('MultivariableControlLab');
 $('copy-demo').onclick=()=>loadDemo('CopyLab');
 $('selector-demo').onclick=()=>loadDemo('SelectorLab');
 $('fbd-signal-demo').onclick=()=>loadDemo('FBDSignalLab');
