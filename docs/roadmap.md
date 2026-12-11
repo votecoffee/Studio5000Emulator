@@ -70,7 +70,8 @@ and comparisons. Called FBD routines can use the existing REAL math and
 comparison blocks and retain their last values during postscan. Boolean gates
 and ST/FBD target bit moves clear their enable bits. Bitwise logic blocks
 retain their records. FBD SEL retains its record, while MUX and ST/FBD ESEL
-clear their enable bits and retain their results.
+clear their enable bits and retain their results. SCL, HLL, SNEG, SSUM and
+PMUL share that cleanup in ST and FBD.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

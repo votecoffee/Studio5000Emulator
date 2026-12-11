@@ -846,18 +846,75 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertTrue(memory.read('Complete.X'))
                 self.assertEqual(memory.read('Selector'), {**previous, 'EnableIn': False, 'EnableOut': False})
 
+    def test_automatic_reset_clears_signal_enables_without_replaying_wires(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        scale = memory.read('ScaleSignal').copy()
+        limit = memory.read('LimitSignal').copy()
+        self.assertTrue(scale['EnableOut'])
+        self.assertEqual(scale['Out'], 8.0)
+        self.assertTrue(limit['EnableOut'])
+        self.assertTrue(limit['HighAlarm'])
+        self.assertEqual(memory.read('PublishedSignal'), 6.0)
+
+        memory.write('RawSignal', 20.0)
+        memory.write('PublishedSignal', 15.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('ScaleSignal'), {**scale, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('LimitSignal'), {**limit, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedSignal'), 15.0)
+
+    def test_automatic_reset_preserves_pulse_history_in_st_and_fbd(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                def configure(controller, _):
+                    pulse_lab = ET.parse(SAMPLE.with_name('PulseMultiplierLab.L5X'))
+                    controller.find('Tags').append(deepcopy(pulse_lab.find(".//Tag[@Name='PulseState']")))
+                    if language == 'ST':
+                        body = controller.find('.//Action/Body/STContent')
+                        ET.SubElement(body, 'Line', Number='1').text = 'PMUL(PulseState);'
+                    else:
+                        sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='4']")
+                        ET.SubElement(sheet, 'Block', ID='34', Type='PMUL', Operand='PulseState')
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                memory.write('PulseState.Multiplier', 150000)
+                engine.step(10)
+                memory.write('PulseState.In', 3)
+                engine.step(10)
+                self.assertTrue(memory.read('PulseState.EnableOut'))
+                self.assertEqual(memory.read('PulseState.Out'), 4.0)
+                key, parts, _ = memory.resolve('PulseState')
+                history_key = ('ST-PULSE-MULTIPLIER', key, tuple(parts))
+                history = engine.last_timer[history_key].copy()
+                self.assertEqual(history['remainder'], 50000)
+
+                memory.write('PulseState.In', 10)
+                memory.write('FinishRequest', True)
+                previous = memory.read('PulseState').copy()
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('PulseState'), {**previous, 'EnableIn': False, 'EnableOut': False})
+                self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='16', Type='SCL', Operand='Scaler')
-            signal_lab = ET.parse(SAMPLE.with_name('FBDSignalLab.L5X'))
-            controller.find('Tags').append(deepcopy(signal_lab.find(".//Tag[@Name='Scaler']")))
+            ET.SubElement(sheet, 'Block', ID='16', Type='RLIM', Operand='Ramp')
+            trend_lab = ET.parse(SAMPLE.with_name('FBDTrendLab.L5X'))
+            controller.find('Tags').append(deepcopy(trend_lab.find(".//Tag[@Name='Ramp']")))
 
         self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
         blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
                                sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD SCL is unsupported',
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD RLIM is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):

@@ -66,6 +66,34 @@
         <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
         <DataValueMember Name="Status" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="RawSignal" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="80.0"/></Data></Tag>
+      <Tag Name="PublishedSignal" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="ScaleSignal" TagType="Base" DataType="SCALE"><Data Format="Decorated"><Structure DataType="SCALE">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="InRawMax" DataType="REAL" Value="100.0"/>
+        <DataValueMember Name="InRawMin" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="InEUMax" DataType="REAL" Value="10.0"/>
+        <DataValueMember Name="InEUMin" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Limiting" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="MaxAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="MinAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="LimitSignal" TagType="Base" DataType="HL_LIMIT"><Data Format="Decorated"><Structure DataType="HL_LIMIT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="HighLimit" DataType="REAL" Value="6.0"/>
+        <DataValueMember Name="LowLimit" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="SelectLimit" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="HighAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -174,6 +202,15 @@
                 <Wire FromID="21" FromParam="Out" ToID="23" ToParam="In2"/>
                 <Wire FromID="22" ToID="23" ToParam="Selector"/>
                 <Wire FromID="23" FromParam="Out" ToID="24"/>
+              </Sheet>
+              <Sheet Number="4">
+                <IRef ID="30" X="25" Y="95" Operand="RawSignal"/>
+                <Block ID="31" X="205" Y="30" Type="SCL" Operand="ScaleSignal" VisiblePins="EnableIn In InRawMax InRawMin InEUMax InEUMin EnableOut Out Status"/>
+                <Block ID="32" X="425" Y="60" Type="HLL" Operand="LimitSignal" VisiblePins="EnableIn In HighLimit LowLimit EnableOut Out HighAlarm Status"/>
+                <ORef ID="33" X="625" Y="95" Operand="PublishedSignal"/>
+                <Wire FromID="30" ToID="31" ToParam="In"/>
+                <Wire FromID="31" FromParam="Out" ToID="32" ToParam="In"/>
+                <Wire FromID="32" FromParam="Out" ToID="33"/>
               </Sheet>
             </FBDContent>
           </Routine>

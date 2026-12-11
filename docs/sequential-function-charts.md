@@ -425,10 +425,19 @@ hold its last result and report status 3. Set `FinishRequest` and step.
 In the v35 profile, `SEL` retains its full record. `MUX` and `ESEL`
 clear `EnableIn` and `EnableOut` and retain their results and diagnostics.
 ST `ESEL` calls share the same cleanup. No wires are evaluated on exit.
-Unsupported block types still produce a validation error.
 [Rockwell SEL execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/sel.html) ·
 [Rockwell MUX execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/select-limit-instructions/mux.html) ·
 [Rockwell ESEL execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/esel.html) ·
+
+On the fourth FBD sheet, `SCL` scales 80 to 8.0 and `HLL` limits it to
+6.0 and sets the high alarm. On action exit, both blocks clear
+`EnableIn` and `EnableOut` and keep their last inputs, outputs and alarms.
+The same cleanup applies to `SNEG`, `SSUM` and `PMUL`, including calls
+in Structured Text. The pulse multiplier keeps its previous sample and
+fractional pulse remainder. Wires keep their last written values during
+cleanup. Unsupported block types still produce a validation error.
+[Rockwell SCL execution](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/scl.html) ·
+[Rockwell HLL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/select-limit-instructions/hll.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan
