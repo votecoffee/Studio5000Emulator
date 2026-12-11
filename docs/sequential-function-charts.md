@@ -524,9 +524,19 @@ scan as `FinishRequest`. The chart reaches Stop, the math destinations
 hold and `MathReady` clears. The other qualified ladder operations
 `MOD`, `NEG`, `ABS`, `LN`, `DEG`, `RAD`, `SIN`, `COS`, `TAN`,
 `ASN`, `ACS` and `ATN` also leave their results during postscan.
-Unsupported instructions still produce a validation error.
 [Rockwell SQR execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compute-math-instructions/square-root--sqrt-.html) ·
 [Rockwell LOG execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/advanced-math-instructions/log.html)
+
+Ladder `BSL` and `BSR`, FIFO `FFL` and `FFU`, LIFO `LFL` and
+`LFU`, and sequencer `SQO`, `SQI` and `SQL` keep their data and
+`CONTROL` fields during postscan. Step once with `AdvanceData` clear,
+then set it and step again. The queue and stack each contain 42 at
+position 1, and `SequenceValue` is 20. Set `UnloadData` and
+`FinishRequest` on the same scan. The queue and stack stay loaded, the
+sequencer holds its position and output, and the `SequenceMatch` coil
+clears. Unsupported instructions still produce a validation error.
+[Rockwell SQO execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/sequencer-instructions/sequencer-output--sqo-.html) ·
+[Rockwell FFL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array--file--shift-instructions/fifo-load--ffl-.html)
 
 #### Add-On Instruction postscan
 

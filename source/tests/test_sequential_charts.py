@@ -1317,6 +1317,40 @@ class SequentialChartTests(unittest.TestCase):
         for name, value in expected.items():
             self.assertEqual(memory.read(name), value, name)
 
+    def test_automatic_reset_preserves_queue_shift_and_sequencer_control(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('AdvanceData', True)
+        engine.step(10)
+
+        expected = {
+            'BatchQueue': [42, 0, 0], 'BatchStack': [42, 0, 0],
+            'LearnedSequence': [0, 42, 0, 0], 'SequenceValue': 20,
+            'QueueValue': -1, 'StackValue': -1,
+            'ShiftLeftData': [3], 'ShiftRightData': [129],
+        }
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+        self.assertTrue(memory.read('SequenceMatch'))
+        controls = {}
+        for name in ('QueueControl', 'StackControl', 'SequenceControl', 'LearnControl',
+                     'ShiftLeftControl', 'ShiftRightControl'):
+            controls[name] = memory.read(name).copy()
+            self.assertTrue(controls[name]['EN'], name)
+            self.assertEqual(controls[name]['POS'], 8 if name.startswith('Shift') else 1, name)
+
+        memory.write('AdvanceData', False)
+        memory.write('UnloadData', True)
+        memory.write('LabelNumber', 99)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('SequenceMatch'))
+        for name, value in (expected | controls).items():
+            self.assertEqual(memory.read(name), value, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

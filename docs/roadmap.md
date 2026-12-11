@@ -83,7 +83,8 @@ instructions, bit transfers and one-shots also retain their destinations
 or storage during cleanup. Ladder and ST COP, CPS and SIZE, and ladder
 FLL, run only during the normal action scan. Ladder and ST string edits,
 searches, case changes and numeric conversions also keep their results
-when the action ends.
+when the action ends. Ladder shift, FIFO, LIFO and sequencer instructions
+preserve their data and CONTROL records during cleanup.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

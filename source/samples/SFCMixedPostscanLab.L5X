@@ -310,6 +310,106 @@
       <Tag Name="MathAbsolute" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
       <Tag Name="MathRemainder" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="MathReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="AdvanceData" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="UnloadData" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="QueueValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="-1"/></Data></Tag>
+      <Tag Name="StackValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="-1"/></Data></Tag>
+      <Tag Name="SequenceValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="SequenceMatch" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="QueueControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="3"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="StackControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="3"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="SequenceControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="3"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="LearnControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="3"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="ShiftLeftControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="8"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="ShiftRightControl" TagType="Base" DataType="CONTROL"><Data Format="Decorated"><Structure DataType="CONTROL">
+        <DataValueMember Name="LEN" DataType="DINT" Value="8"/>
+        <DataValueMember Name="POS" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EU" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EM" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="ER" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="UL" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="IN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FD" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="BatchQueue" TagType="Base" DataType="DINT" Dimensions="3"><Data Format="Decorated"><Array DataType="DINT" Dimensions="3" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+      </Array></Data></Tag>
+      <Tag Name="BatchStack" TagType="Base" DataType="DINT" Dimensions="3"><Data Format="Decorated"><Array DataType="DINT" Dimensions="3" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+      </Array></Data></Tag>
+      <Tag Name="LearnedSequence" TagType="Base" DataType="DINT" Dimensions="4"><Data Format="Decorated"><Array DataType="DINT" Dimensions="4" Radix="Decimal">
+        <Element Index="[0]" Value="0"/>
+        <Element Index="[1]" Value="0"/>
+        <Element Index="[2]" Value="0"/>
+        <Element Index="[3]" Value="0"/>
+      </Array></Data></Tag>
+      <Tag Name="ShiftLeftData" TagType="Base" DataType="DINT" Dimensions="1"><Data Format="Decorated"><Array DataType="DINT" Dimensions="1" Radix="Decimal">
+        <Element Index="[0]" Value="1"/>
+      </Array></Data></Tag>
+      <Tag Name="ShiftRightData" TagType="Base" DataType="DINT" Dimensions="1"><Data Format="Decorated"><Array DataType="DINT" Dimensions="1" Radix="Decimal">
+        <Element Index="[0]" Value="2"/>
+      </Array></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -447,6 +547,15 @@
             <Rung Number="13" Type="N"><Text>INSERT(LabelPrefix,LabelDigits,5,LadderLabel)OTE(LabelReady);</Text></Rung>
             <Rung Number="14" Type="N"><Text>SQR(MathInput,MathRoot)LOG(MathInput,MathLog)XPY(MathRoot,2.0,MathPower)OTE(MathReady);</Text></Rung>
             <Rung Number="15" Type="N"><Text>NEG(MathRoot,MathNegated)ABS(MathNegated,MathAbsolute)MOD(LabelNumber,5,MathRemainder);</Text></Rung>
+            <Rung Number="16" Type="N"><Text>XIC(AdvanceData)FFL(LabelNumber,BatchQueue[0],QueueControl,?,?);</Text></Rung>
+            <Rung Number="17" Type="N"><Text>XIC(UnloadData)FFU(BatchQueue[0],QueueValue,QueueControl,?,?);</Text></Rung>
+            <Rung Number="18" Type="N"><Text>XIC(AdvanceData)LFL(LabelNumber,BatchStack[0],StackControl,?,?);</Text></Rung>
+            <Rung Number="19" Type="N"><Text>XIC(UnloadData)LFU(BatchStack[0],StackValue,StackControl,?,?);</Text></Rung>
+            <Rung Number="20" Type="N"><Text>XIC(AdvanceData)SQO(ArraySource[0],255,SequenceValue,SequenceControl,?,?);</Text></Rung>
+            <Rung Number="21" Type="N"><Text>XIC(AdvanceData)SQI(ArraySource[0],255,SequenceValue,SequenceControl,?,?)OTE(SequenceMatch);</Text></Rung>
+            <Rung Number="22" Type="N"><Text>XIC(AdvanceData)SQL(LearnedSequence[0],LabelNumber,LearnControl,?,?);</Text></Rung>
+            <Rung Number="23" Type="N"><Text>XIC(AdvanceData)BSL(ShiftLeftData[0],ShiftLeftControl,AdvanceData,?);</Text></Rung>
+            <Rung Number="24" Type="N"><Text>XIC(AdvanceData)BSR(ShiftRightData[0],ShiftRightControl,AdvanceData,?);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>

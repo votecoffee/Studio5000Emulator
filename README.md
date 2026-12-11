@@ -82,7 +82,8 @@ a flip-flop and accumulator retaining their state and a BCD conversion
 chain holding its results when the action ends. The ladder routine also
 shows one-shot state surviving the exit while its downstream coil clears.
 Ladder and ST array and string operations keep their results on exit.
-Ladder math also holds its results, including logarithms and powers.
+Ladder math results, queue and stack contents, shift registers and sequencer
+positions also hold on exit.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)
