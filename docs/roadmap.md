@@ -28,6 +28,8 @@ position-based open and close commands in both languages.
 and Program/Operator control across ST and FBD.
 [ALM](process-alarm.md) uses one ST/FBD solver and shares analog threshold
 and rate sampling calculations with ladder ALMA.
+[PIDE](enhanced-pid.md) shares velocity-form regulation, timing and diagnostic
+calculation across ST and FBD.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

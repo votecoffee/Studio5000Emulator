@@ -59,9 +59,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Position pulse model, partial | 1 | [ST/FBD POSP](position-proportional.md), scaled feedback, cycle-based open/close and limits |
 | Ramp/soak model, partial | 1 | [ST/FBD RMPS](ramp-soak.md), array-backed profiles, feedback checks and mode handling |
 | Process alarm model, partial | 1 | [ST/FBD ALM](process-alarm.md), logical level and rate-of-change indications |
-| No dedicated model | 142 | No dedicated bounded named runtime model |
+| Enhanced PID model, partial | 1 | [ST/FBD PIDE](enhanced-pid.md), velocity PID, mode requests, scaling and limits |
+| No dedicated model | 141 | No dedicated bounded named runtime model |
 
-Thus **80 entries have dedicated bounded models**. Each entry retains its
+Thus **81 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -228,7 +229,7 @@ Every dedicated model status still requires the qualifications above.
 | 113 | `PHASE_INSTRUCTION` | Phase/sequence | No dedicated model | Listed |
 | 114 | `PID` | Process/filter/drive | PID software model (bounded) | Listed |
 | 115 | `PIDE_AUTOTUNE` | Process/filter/drive | No dedicated model | Listed |
-| 116 | `PID_ENHANCED` | Process/filter/drive | No dedicated model | Listed |
+| 116 | `PID_ENHANCED` | Process/filter/drive | Enhanced PID model (partial) | Listed |
 | 117 | `POSITION_DATA` | Motion/axis/reference | No dedicated model | Listed |
 | 118 | `POSITION_PROP` | Process/filter/drive | Position pulse model (partial) | Listed |
 | 119 | `PROP_INT` | Process/filter/drive | PI software model (partial) | Listed |

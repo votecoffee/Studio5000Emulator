@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **114 built-in ladder entries**,
-**71 Structured Text instruction calls** and **83 FBD blocks**. Core ladder,
+**72 Structured Text instruction calls** and **84 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -42,11 +42,12 @@ records. [FGEN and DEDT in ST/FBD](st-curves-delay.md) add piecewise curves and 
 [ST and FBD POSP](position-proportional.md) pulse open or close based on position feedback.
 [ST and FBD RMPS](ramp-soak.md) execute array-defined ramp and soak segments.
 [ST and FBD ALM](process-alarm.md) use an ALARM record for level and rate-of-change indications.
+[ST and FBD PIDE](enhanced-pid.md) share a PID_ENHANCED velocity-form regulator.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
-operations with logical records. These 43 additional calls are excluded from the RLL dispatch count.
+operations with logical records. These 44 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 83 blocks include 43 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 84 blocks include 44 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -94,7 +95,7 @@ with its existing integer, REAL and LREAL destination types.
 | Move/Logical Instructions | `AND`, `BTD`, `CLR`, `MOV`, `MVM`, `NOT`, `OR`, `SWPB`, `XOR` | — | — (ST/FBD BTDT/MVMT, FBD Boolean blocks and ST/FBD DFF/JKFF/RESD/SETD listed above) |
 | Multi-Axis Coordinated Motion Instructions | — | — | `MCCD`, `MCCM`, `MCLM`, `MCPM`, `MCS`, `MCSD`, `MCSR`, `MCT`, `MCTO`, `MCTP`, `MCTPO`, `MDCC` |
 | PlantPAx instructions | — | — | `PAH`, `PAI`, `PAID`, `PAIM`, `PAO`, `PBL`, `PCMDSRC`, `PD4SD`, `PDBC`, `PDI`, `PDO`, `PDOSE`, `PFO`, `PHLS`, `PINTLK`, `PLLS`, `PMTR`, `PNPOS`, `PPERM`, `PPID`, `PPTC`, `PRI`, `PRT`, `PTST`, `PVLV`, `PVLVMP`, `PVLVS`, `PVSD` |
-| Process Control Instructions | — | — | `CC`, `IMC`, `MMC`, `PIDE` (SRTP, POSP, RMPS and ALM listed above) |
+| Process Control Instructions | — | — | `CC`, `IMC`, `MMC` (SRTP, POSP, RMPS, ALM and PIDE listed above) |
 | Program Control Instructions | `AFI`, `EVENT`, `JMP`, `JSR`, `LBL`, `MCR`, `NOP`, `RET`, `SBR`, `SFP`, `SFR`, `TND`, `UID`, `UIE` | — | `EOT`, `JXR` |
 | Safety Instructions | — | — | `CROUT`, `DCA`, `DCAF`, `DCM`, `DCS`, `DCSRT`, `DCST`, `DCSTL`, `DCSTM`, `DIN`, `ENPEN`, `ESTOP`, `FPMS`, `FSBM`, `LC`, `RIN`, `ROUT`, `SMAT`, `THRS`, `THRSE`, `TSAM`, `TSSM` |
 | Select/Limit Instructions | — | — | — (FBD-only SEL/MUX, ST/FBD HLL/SNEG/SSUM and ST/FBD ESEL/RLIM listed above) |
@@ -185,7 +186,8 @@ still require writable tags. **AOI constants lab** demonstrates all four types.
 | FLL/SIZE | [Numeric FLL](numeric-fill.md) qualifies v35 5580 integer narrowing/sign extension, representable REAL conversion and lazy references. Other cross-member layouts, REAL overflow/status, wider FLL types and other aggregate fill qualification remain unfinished; [PID zero fills](aggregate-fill.md#pid-zero-fills) now support logical records and nested UDTs; [SIZE](size-truncate.md) handles selected/member arrays, scalar string capacity and REAL results; [Aggregate zero fills](aggregate-fill.md) add typed schema-based TIMER/COUNTER/CONTROL/string/UDT writes, including LREAL/time/date members, unknown destinations, lazy operands, logical clipping, complete ST FOR effects and bounded actual scalar work; [all-ones integral record patterns](aggregate-fill.md#all-ones-record-fills) and [whole aligned numeric UDT patterns](aggregate-fill.md#aligned-numeric-record-patterns) also execute; other layouts and wider patterns, other operational records and native ABI/history/reset parity remain unfinished. |
 | CPT/CMP/MEQ | [Narrow integer division](integer-expressions.md) now works in CPT/CMP and FAL/FSC expressions with documented REAL promotion. [Homogeneous LINT/unsigned ladder forms](ladder-wide-expressions.md) add exact CPT/CMP; MEQ also mixes all eight integer types with bounded immediates. [Mixed integer CMP](ladder-wide-expressions.md#mixed-integer-cmp) adds direct relations and eager Boolean composition when every tag range fits the highest-ranked actual type. [Numeric CPT/CMP selection](integer-expressions.md#operand-selection) adds structural preflight and lazy saved values/indices without expanding calculations. [Mixed CPT/CMP arithmetic](ladder-wide-expressions.md#mixed-integer-arithmetic) adds exact operations when every arithmetic subtree contains a source of the common type and the CPT result matches that type. [Matching decimal L/U/UL constants](ladder-wide-expressions.md#matching-typed-constants) and [typed radix expressions](ladder-wide-expressions.md#typed-radix-expressions) and [FAL/FSC integer expressions](integer-files.md) share the qualified source rules. Other intermediates/conversions, nonmatching typed or untyped larger constants, integer functions/power, additional file/index forms and native arithmetic/status parity remain unfinished. [LREAL expressions](lreal-expressions.md) use a separate binary64 profile. |
 | PID (ladder software profile) | [Logical PID](ladder-pid.md), independent/dependent P/PI/PID, scaling, limits, [integer operands and hardware manual](pid-operands.md), alarms, [derivative/deadband](pid-dynamics.md) and [manual PVT/inhold](pid-restart.md), [one-way cascade](pid-cascade.md) and [ladder AOI PID](aoi-pid.md), [matching record copies](aggregate-copies.md#pid-records), [zero fills](aggregate-fill.md#pid-zero-fills) and [queue snapshots](record-queues.md#pid-payloads). Native smoothing coefficients/cascade feedback/module restart, further operands/languages and native coefficients/status/fault/layout parity remain unfinished. |
-| PI (ST/FBD, software profile) | [Logical PROP_INT regulation](st-pi-regulation.md), linear/shaped gains, trapezoidal integral, holds, limits, initialization, timing and rollback. Native coefficients/thresholds/rounding/ordering, RTS and packed layouts remain unfinished; the separate [ladder PID](ladder-pid.md) has bounded P/PI/PID behavior and PIDE remains unimplemented. |
+| PI (ST/FBD, software profile) | [Logical PROP_INT regulation](st-pi-regulation.md), linear/shaped gains, trapezoidal integral, holds, limits, initialization, timing and rollback. Native coefficients/thresholds/rounding/ordering, RTS and packed layouts remain unfinished; the separate [ladder PID](ladder-pid.md) has bounded P/PI/PID behavior. |
+| PIDE (ST/FBD, software profile) | [Enhanced PID](enhanced-pid.md) shares velocity-form independent and dependent gains, scaled inputs and outputs, mode requests, limits and diagnostics. Autotune, derivative smoothing, RTS and native parity remain open. |
 | FGEN and DEDT (ST/FBD) | [Logical curves and delay](st-curves-delay.md), selected piecewise tables, endpoint clamps, sample queues, resizing, health/timing/status and rollback. Native startup/conditional diagnostics/precision/resize/recovery, RTS and packed layouts remain unfinished. |
 | ESEL/DERV (ST/FBD) | [Logical process signals](st-process-signals.md), healthy high/low/median/mean/manual selection, Program/Operator requests, timed rate of change, bypass and rollback. Native startup/request/health/timing/rounding qualification, RTS, general FBD forms and packed layouts remain unfinished. |
 | UPDN/INTG/TOT (ST/FBD) | [Logical accumulation records](st-accumulation.md), per-call totals, trapezoidal integration, initialization, holds, limits, alarms, totalizer requests, cutoff, targets, timing and rollback. Native startup/rounding/precedence, RTS, general FBD forms and packed layouts remain unfinished. |
