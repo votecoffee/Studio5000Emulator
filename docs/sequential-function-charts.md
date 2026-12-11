@@ -514,9 +514,19 @@ called ST routine extracts the digits with `MID`, parses them back to
 the string and numeric destinations hold and the ladder `LabelReady`
 coil clears. `CONCAT`, `FIND`, `DELETE`, `LOWER`, `STOR` and
 `RTOS` also keep their results during postscan in both languages.
-Unsupported instructions still produce a validation error.
 [Rockwell INSERT execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/ascii-string-instructions/insert-string--insert-.html) ·
 [Rockwell MID execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/ascii-string-instructions/middle-string--mid-.html)
+
+The called ladder routine also runs standalone arithmetic and math.
+With `MathInput` set to 100, `SQR` produces 10, `LOG` produces 2, and
+`XPY` raises the root back to 100. Set `MathInput` to 0 on the same
+scan as `FinishRequest`. The chart reaches Stop, the math destinations
+hold and `MathReady` clears. The other qualified ladder operations
+`MOD`, `NEG`, `ABS`, `LN`, `DEG`, `RAD`, `SIN`, `COS`, `TAN`,
+`ASN`, `ACS` and `ATN` also leave their results during postscan.
+Unsupported instructions still produce a validation error.
+[Rockwell SQR execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compute-math-instructions/square-root--sqrt-.html) ·
+[Rockwell LOG execution](https://www.rockwellautomation.com/en-in/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/advanced-math-instructions/log.html)
 
 #### Add-On Instruction postscan
 

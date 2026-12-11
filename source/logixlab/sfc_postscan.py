@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from . import (
     bit_logic, bit_transfer, fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare,
-    fbd_convert, fbd_math, function_blocks, scalar_math,
+    fbd_convert, fbd_math, function_blocks, real_math, scalar_math,
     st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
     st_filter, st_moving, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
     string_conversions, string_operations,
@@ -31,10 +31,11 @@ SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRU
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
-    | bit_transfer.INSTRUCTIONS | scalar_math.BITWISE | LADDER_CONVERSIONS
+    | bit_transfer.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
+    | LADDER_CONVERSIONS
     | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
-       'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}
 )
 
 

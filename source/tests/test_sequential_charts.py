@@ -1290,6 +1290,33 @@ class SequentialChartTests(unittest.TestCase):
         for name, record in records.items():
             self.assertEqual(memory.read(name), record, name)
 
+    def test_automatic_reset_keeps_ladder_math_results_without_evaluating_inputs(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+
+        expected = {'MathRoot': 10.0, 'MathLog': 2.0, 'MathPower': 100.0,
+                    'MathNegated': -10.0, 'MathAbsolute': 10.0, 'MathRemainder': 2}
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+        self.assertTrue(memory.read('MathReady'))
+
+        memory.write('MathInput', 0.0)
+        with self.assertRaisesRegex(ModelError, 'LOG outside the finite REAL math profile'):
+            engine.step(10)
+        self.assertTrue(memory.read('MathReady'))
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+
+        memory.write('LabelNumber', 19)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('MathReady'))
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

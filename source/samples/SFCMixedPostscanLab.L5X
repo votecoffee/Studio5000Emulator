@@ -302,6 +302,14 @@
       <Tag Name="LabelStart" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="5"/></Data></Tag>
       <Tag Name="ParsedLabelNumber" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="LabelReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="MathInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="100.0"/></Data></Tag>
+      <Tag Name="MathRoot" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="MathLog" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="MathPower" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="MathNegated" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="MathAbsolute" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="MathRemainder" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="MathReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -437,6 +445,8 @@
             <Rung Number="11" Type="N"><Text>CPS(LadderArray[0],LadderSnapshot[0],4)SIZE(LadderSnapshot,0,LadderArraySize);</Text></Rung>
             <Rung Number="12" Type="N"><Text>DTOS(LabelNumber,LabelDigits);</Text></Rung>
             <Rung Number="13" Type="N"><Text>INSERT(LabelPrefix,LabelDigits,5,LadderLabel)OTE(LabelReady);</Text></Rung>
+            <Rung Number="14" Type="N"><Text>SQR(MathInput,MathRoot)LOG(MathInput,MathLog)XPY(MathRoot,2.0,MathPower)OTE(MathReady);</Text></Rung>
+            <Rung Number="15" Type="N"><Text>NEG(MathRoot,MathNegated)ABS(MathNegated,MathAbsolute)MOD(LabelNumber,5,MathRemainder);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>
