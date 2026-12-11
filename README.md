@@ -55,7 +55,8 @@ two active paths rejoining at a shared transition. **Nested SFC lab** shows an
 inner split and rejoin while the outer sibling lane continues. **Parallel choice
 SFC lab** shows a lane retrying while its sibling runs. **Stored SFC action lab** shows
 actions continuing across steps until a reset. **Stored timed SFC lab** shows
-delays and time limits crossing step boundaries. **SFC preset expression lab**
+delays and time limits crossing step boundaries. The Logic Monitor shows how
+many times each action activated. **SFC preset expression lab**
 shows step and action timers recalculating their presets from live tags.
 **SFC subroutine call lab** shows an action passing parameters to Structured
 Text and running FBD and ladder routines in the same scan.

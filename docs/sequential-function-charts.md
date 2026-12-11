@@ -66,6 +66,7 @@ Open **Examples → Pulse SFC action lab**. The first step increments
 with `Advance` still false clears the pulse. Set `Advance` and step
 again. `Exits` becomes 1, `Edges` becomes 2, and `ExitPulse.Q` is on
 for that invocation.
+The monitor shows `CountEdges.Count` reaching 2, once for each pulse.
 
 ## Timed SFC action lab
 
@@ -82,6 +83,8 @@ three timed actions. Set `Advance` and step to **CarryTimers** before the
 20 ms delay. `LocalDelay` stays off, `CarriedDelay` turns on at 20 ms
 and `CarriedLimit` stops running at 30 ms. The ST counter `CarryScans`
 holds at 3. Set `ResetRequest` and step twice to clear the stored action.
+The action counts are `LocalDelay.Count = 0`, `CarriedDelay.Count = 1`,
+and `CarriedLimit.Count = 1`.
 
 ## Executable profile
 
@@ -144,6 +147,13 @@ waiting after the step exits, and `SL` can keep running after exit until its
 limit. A matching `R` resets an active action or cancels a pending delay.
 Retention also applies at Stop and on a MostRecent restart. InitialStep restart
 clears the stored timers. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=28)
+
+When an exported action tag declares a DINT `Count`, the emulator increments
+it once per activation or pulse. Waiting out a delay and running a cleanup
+scan leave the count as it was. A delay counts when the action starts, including
+an `SD` that starts after its step has left. An `R` action clears the stored
+action's active state. Counters roll from 2,147,483,647 to zero and follow the
+same Run-entry restart rules as Step and Stop counters. [Rockwell Action Count semantics](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=27)
 
 ### Computed timer presets
 

@@ -464,12 +464,13 @@ class SequentialCharts:
         self.automatic_reset = engine.project.sfc_settings['last_scan'] == 'AutomaticReset'
         self.programmatic_reset = engine.project.sfc_settings['last_scan'] == 'ProgrammaticReset'
         fields = {}
-        for kind in ('Step', 'Stop'):
+        for kind in ('Step', 'Stop', 'Action'):
             schema = engine.project.udts.get('sfc_' + kind.lower())
             fields[kind] = ({member.get('Name', '').casefold() for member in schema.findall('Members/Member')}
                             if schema is not None else set())
-        self.reset_members = frozenset(kind for kind, members in fields.items() if 'reset' in members)
+        self.reset_members = frozenset(kind for kind in ('Step', 'Stop') if 'reset' in fields[kind])
         self.count_members = frozenset(kind for kind, members in fields.items() if 'count' in members)
+        self.action_count = 'Action' in self.count_members
         members = fields['Step']
         self.step_max_time = 'tmax' in members
         self.step_last_scan = self.programmatic_reset and 'ls' in members
@@ -535,6 +536,8 @@ class SequentialCharts:
                     if action.get('qualifier') == 'R':
                         continue
                     fields = TIMED_ACTION_FIELDS if action.get('qualifier') in TIMED_QUALIFIERS else ACTION_FIELDS
+                    if self.action_count:
+                        fields = {**fields, 'Count': 'DINT'}
                     check(action['operand'], 'SFC_ACTION', fields)
                     self._validate_timing(action.get('preset'), scope, 'preset')
                     body = routine.sfc_actions.get(action['id'])
@@ -687,6 +690,10 @@ class SequentialCharts:
                     self.engine.memory.write(node['operand'] + '.Count', 0, scope)
                 if node['kind'] == 'Step' and self.step_max_time:
                     self.engine.memory.write(node['operand'] + '.TMax', 0, scope)
+                if self.action_count:
+                    for action in node.get('actions', ()):
+                        if action.get('qualifier') != 'R':
+                            self.engine.memory.write(action['operand'] + '.Count', 0, scope)
         for body in routine.sfc_actions.values():
             self.engine.structured.prescan(body, scope, 0)
         if self.automatic_reset:
@@ -781,9 +788,12 @@ class SequentialCharts:
 
     def _count_activation(self, node, scope):
         if node['kind'] in self.count_members:
-            reference = node['operand'] + '.Count'
-            count = self._diagnostic_value(reference, scope)
-            self.engine.memory.write(reference, count + 1 if 0 <= count < 0x7fffffff else 0, scope)
+            self._increment_count(node['operand'], scope)
+
+    def _increment_count(self, operand, scope):
+        reference = operand + '.Count'
+        count = self._diagnostic_value(reference, scope)
+        self.engine.memory.write(reference, count + 1 if 0 <= count < 0x7fffffff else 0, scope)
 
     def _record_step_max(self, step, scope):
         memory = self.engine.memory
@@ -865,9 +875,12 @@ class SequentialCharts:
             del engine.trace[:-5000]
         return advance
 
-    def _run_action(self, routine, action, scope, depth, context, pulses, *, first=False, transient=False):
+    def _run_action(self, routine, action, scope, depth, context, pulses, *, first=False,
+                    transient=False, pulse=False, cleanup=False):
         engine, memory = self.engine, self.engine.memory
         operand = action['operand']
+        if self.action_count and not cleanup and (pulse or self._diagnostic_value(operand + '.A', scope) is not True):
+            self._increment_count(operand, scope)
         if transient:
             self._charge()
             pulses.add(operand)
@@ -894,7 +907,7 @@ class SequentialCharts:
                 prior = stored.pop(target, None)
                 scanned.discard(target)
                 if self.programmatic_reset and prior is not None and prior.active:
-                    self._run_action(routine, target_action, scope, depth, context, pulses, transient=True)
+                    self._run_action(routine, target_action, scope, depth, context, pulses, transient=True, cleanup=True)
                 elif target_action['operand'] not in pulses:
                     if self.automatic_reset and prior is not None and prior.active:
                         self._postscan_action(routine, target_action['operand'], scope, depth=depth)
@@ -910,7 +923,8 @@ class SequentialCharts:
             elif qualifier is None:
                 self._run_action(routine, action, scope, depth, context, pulses, first=first, transient=last)
             elif ((last and qualifier in ('P0', 'P')) or (first and not last and qualifier in ('P1', 'P'))):
-                self._run_action(routine, action, scope, depth, context, pulses, first=first and not last, transient=True)
+                self._run_action(routine, action, scope, depth, context, pulses,
+                                 first=first and not last, transient=True, pulse=True)
             elif qualifier in STEP_TIMED_QUALIFIERS:
                 self._scan_timed_action(routine, action, scope, depth, context, deadlines, pulses,
                                         self._elapsed(state.started_ms), first=first, last=last)
@@ -930,7 +944,7 @@ class SequentialCharts:
         active = not reached if limited else reached
         expired = limited and reached and not crossed and not first
         if (last and active) or (self.programmatic_reset and expired):
-            self._run_action(routine, action, scope, depth, context, pulses, transient=True)
+            self._run_action(routine, action, scope, depth, context, pulses, transient=True, cleanup=expired)
         elif active:
             self._run_action(routine, action, scope, depth, context, pulses, first=first if limited else not crossed)
         else:
@@ -948,7 +962,7 @@ class SequentialCharts:
             if qualifier == 'SL' and elapsed >= self._preset(action, scope):
                 del stored[identity]
                 if self.programmatic_reset and not first:
-                    self._run_action(routine, action, scope, depth, context, pulses, transient=True)
+                    self._run_action(routine, action, scope, depth, context, pulses, transient=True, cleanup=True)
                 else:
                     if self.automatic_reset and not first:
                         self._postscan_action(routine, operand, scope, depth=depth)
@@ -1001,7 +1015,7 @@ class SequentialCharts:
                         self._postscan_action(routine, action['operand'], scope, depth=depth)
                     self._action_status(action['operand'], scope, False)
                 elif qualifier in ('P0', 'P'):
-                    self._run_action(routine, action, scope, depth, context, pulses, transient=True)
+                    self._run_action(routine, action, scope, depth, context, pulses, transient=True, pulse=True)
         for field in ('X', 'FS'):
             memory.write(step['operand'] + '.' + field, False, scope)
 
@@ -1140,7 +1154,7 @@ def description():
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
                           'latched step high and low time alarms with tag or expression limits',
-                          'optional Step and Stop activation counts and Step maximum completed time',
+                          'optional Step, Stop and Action activation counts and Step maximum completed time',
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts with Restart at Initial Step',

@@ -753,6 +753,12 @@
         for (const action of node.actions || []) {
           const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
           const row = html('div', 'lv-sfc-action', label);
+          if (action.qualifier !== 'R') {
+            const counter = html('span', 'lv-sfc-action-time', '');
+            counter.dataset.sfcActionCount = action.operand;
+            counter.hidden = true;
+            row.append(counter);
+          }
           const timed = ['D', 'L', 'DS', 'SD', 'SL'].includes(action.qualifier);
           if (timed || ['S', 'P', 'P1', 'P0'].includes(action.qualifier)) {
             if (timed) {
@@ -844,6 +850,11 @@
           if (action.dataset.sfcTimed) {
             action.querySelector('.lv-sfc-action-time').textContent = sfcTimerText(operand);
           }
+        }
+        for (const counter of canvas.querySelectorAll('[data-sfc-action-count]')) {
+          const count = read(counter.dataset.sfcActionCount + '.Count')?.value;
+          counter.hidden = !Number.isInteger(count);
+          counter.textContent = counter.hidden ? '' : 'Count ' + count;
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
           const id = element.dataset.sfcId;

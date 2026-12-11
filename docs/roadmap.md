@@ -71,6 +71,8 @@ lets a parent action postscan its child chart and return it to the initial step.
 let inner and outer simultaneous paths stop independently and restart together with SFR.
 [SFC Step and Stop diagnostics](sequential-function-charts.md#simultaneous-paths-and-monitor)
 count activations and record the longest completed Step time in exported backing tags.
+[SFC Action counts](sequential-function-charts.md#stored-timed-sfc-lab)
+follow activation and pulse boundaries for non-stored, stored and timed actions.
 [Named SFC resets](sequential-function-charts.md#reset-to-a-step-or-stop)
 select a step or Stop and expose the pending target through decorated Reset members.
 

@@ -720,6 +720,7 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertFalse(memory.read('Work.LS'))
                 self.assertTrue(memory.read('WorkAction.A'))
                 self.assertFalse(memory.read('WorkAction.Q'))
+                self.assertEqual(memory.read('WorkAction.Count'), 1)
                 engine.step(10)
                 self.assertFalse(memory.read('WorkAction.A'))
                 self.assertEqual(memory.read('LastScans'), 1)
@@ -751,6 +752,7 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertTrue(memory.read('ObservedFinalFlags'))
                 self.assertEqual(memory.read('LastScans'), 1)
                 self.assertFalse(memory.read('CommandActive'))
+                self.assertEqual(memory.read('WorkAction.Count'), 1)
                 engine.step(10)
                 self.assertFalse(memory.read('WorkAction.A'))
                 self.assertEqual(memory.read('LastScans'), 1)
@@ -758,6 +760,8 @@ class SequentialChartTests(unittest.TestCase):
     def test_programmatic_reset_action_finalizes_only_a_latched_action(self):
         def configure(controller, chart):
             controller.set('SFCLastScan', 'ProgrammaticReset')
+            for record in controller.findall(".//Structure[@DataType='SFC_ACTION']"):
+                ET.SubElement(record, 'DataValueMember', Name='Count', DataType='DINT', Value='0')
             body = chart.find(".//Action[@ID='21']/Body/STContent/Line")
             body.text = 'IF CountStored.Q THEN StoredScans := StoredScans + 1; ELSE StoredScans := -100; END_IF;'
         engine = self.checked(configure, sample=STORED_SAMPLE)
@@ -770,6 +774,7 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('StoredScans'), -100)
         self.assertTrue(engine.memory.read('CountStored.A'))
         self.assertFalse(engine.memory.read('CountStored.Q'))
+        self.assertEqual(engine.memory.read('CountStored.Count'), 1)
         engine.memory.write('StoredScans', 7)
         engine.step(10)
         self.assertFalse(engine.memory.read('CountStored.A'))
@@ -1461,6 +1466,8 @@ class SequentialChartTests(unittest.TestCase):
             observed = [memory.read(name) for name in ('LocalDelay.Q', 'CarriedDelay.Q',
                                                        'CarriedLimit.A', 'CarryScans')]
             self.assertEqual(observed, [local, delayed, limit, scans])
+            counts = [memory.read(name + '.Count') for name in ('LocalDelay', 'CarriedDelay', 'CarriedLimit')]
+            self.assertEqual(counts, [0, int(delayed), 1])
         self.assertTrue(memory.read('CarryTimers.X'))
         self.assertEqual(memory.read('LocalDelay.T'), 0)
         self.assertEqual(memory.read('CarriedDelay.T'), 30)
@@ -1656,6 +1663,8 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('AfterPulse.X'))
         self.assertTrue(memory.read('ExitPulse.Q'))
         self.assertEqual([memory.read(name) for name in ('Entries', 'Exits', 'Edges')], [1, 1, 2])
+        self.assertEqual([memory.read(name + '.Count') for name in ('CountEntry', 'CountExit', 'CountEdges')],
+                         [1, 1, 2])
         engine.step()
         self.assertFalse(memory.read('ExitPulse.Q'))
         self.assertEqual(memory.read('Exits'), 1)
@@ -1707,11 +1716,46 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('EntryPulse.Q'))
         self.assertFalse(memory.read('ExitPulse.Q'))
         self.assertEqual(memory.read('Edges'), 1)
+        self.assertEqual(memory.read('CountEdges.Count'), 1)
+        self.assertEqual(memory.read('CountExit.Count'), 0)
         memory.write('Exits', 1)
         engine.step()
         self.assertFalse(memory.read('EntryPulse.Q'))
         self.assertTrue(memory.read('ExitPulse.Q'))
         self.assertEqual(memory.read('Edges'), 2)
+        self.assertEqual(memory.read('CountEdges.Count'), 2)
+        self.assertEqual(memory.read('CountExit.Count'), 1)
+
+    def test_both_edge_action_can_count_two_pulses_in_one_invocation(self):
+        def configure(controller, chart):
+            controller.set('SFCExecutionControl', 'UntilFalse')
+            for record in controller.findall(".//Structure[@DataType='SFC_ACTION']"):
+                ET.SubElement(record, 'DataValueMember', Name='Count', DataType='DINT', Value='0')
+            for step in ('LeftReady', 'RightReady'):
+                chart.find(f"Step[@Operand='{step}']/Action").set('Qualifier', 'P')
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('Release', True)
+        for _ in range(6):
+            engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual([memory.read(name) for name in ('LeftPasses', 'RightPasses')], [2, 2])
+        self.assertEqual([memory.read(name) for name in ('LeftAction.Count', 'RightAction.Count')], [2, 2])
+
+    def test_action_count_resets_at_initial_run_entry_and_preserves_most_recent(self):
+        for restart in ('InitialStep', 'MostRecent'):
+            with self.subTest(restart=restart):
+                def configure(controller, _):
+                    controller.set('SFCRestartPosition', restart)
+                engine = self.checked(configure, sample=STORED_TIMED_SAMPLE)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('CarriedLimit.Count'), 1)
+                engine.enter_run()
+                expected = int(restart == 'MostRecent')
+                self.assertEqual(engine.memory.read('CarriedLimit.Count'), expected)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('CarriedLimit.Count'), 1)
 
     def test_parallel_convergence_runs_each_final_step_falling_pulse(self):
         def pulse_on_join(_, chart):

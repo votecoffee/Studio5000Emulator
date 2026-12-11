@@ -28,18 +28,21 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="LocalDelay" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="20"/>
       </Structure></Data></Tag>
       <Tag Name="CarriedDelay" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="20"/>
       </Structure></Data></Tag>
       <Tag Name="CarriedLimit" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>

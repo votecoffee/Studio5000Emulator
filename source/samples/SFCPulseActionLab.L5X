@@ -22,22 +22,27 @@
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="CountEntry" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="CountExit" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="CountEdges" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="EntryPulse" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="ExitPulse" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
+        <DataValueMember Name="Count" DataType="DINT" Value="0"/>
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
