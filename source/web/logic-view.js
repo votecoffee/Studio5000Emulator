@@ -692,6 +692,13 @@
         heading.append(html('strong', '', node.operand || node.kind),
                        html('span', 'lv-sfc-status', ''));
         item.append(heading);
+        if (node.kind === 'Step') {
+          const alarm = html('div', 'lv-sfc-alarm', '');
+          alarm.setAttribute('aria-live', 'polite');
+          alarm.dataset.sfcStepAlarm = node.operand;
+          alarm.hidden = true;
+          item.append(alarm);
+        }
         if (node.preset) {
           const timer = html('div', 'lv-sfc-step-timer', '');
           timer.dataset.sfcStepTimer = node.operand;
@@ -766,6 +773,14 @@
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
         for (const timer of canvas.querySelectorAll('[data-sfc-step-timer]')) {
           timer.textContent = sfcTimerText(timer.dataset.sfcStepTimer);
+        }
+        for (const alarm of canvas.querySelectorAll('[data-sfc-step-alarm]')) {
+          const operand = alarm.dataset.sfcStepAlarm;
+          const labels = [];
+          if (read(operand + '.AlarmHigh')?.value === true) labels.push('High time alarm');
+          if (read(operand + '.AlarmLow')?.value === true) labels.push('Low time alarm');
+          alarm.textContent = labels.join(' · ');
+          alarm.hidden = labels.length === 0;
         }
         for (const action of canvas.querySelectorAll('[data-sfc-stored], [data-sfc-pulse], [data-sfc-timed]')) {
           const operand = action.dataset.sfcStored ?? action.dataset.sfcPulse ?? action.dataset.sfcTimed;

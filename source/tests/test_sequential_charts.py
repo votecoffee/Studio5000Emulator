@@ -23,6 +23,7 @@ RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
 AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
 UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
+ALARM_SAMPLE = SAMPLE.with_name('SFCStepAlarmLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -47,6 +48,102 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_step_time_alarms_latch_at_high_threshold_and_short_departure(self):
+        engine = self.checked(sample=ALARM_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('Work.LimitHigh'), 20)
+        engine.step(10)
+        self.assertFalse(memory.read('Work.AlarmHigh'))
+        engine.step(10)
+        self.assertEqual(memory.read('Work.T'), 20)
+        self.assertTrue(memory.read('Work.AlarmHigh'))
+        memory.write('Work.AlarmEn', False)
+        memory.write('AdvanceRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Work.AlarmHigh'))
+        self.assertTrue(memory.read('Inspect.X'))
+        self.assertFalse(memory.read('Inspect.AlarmLow'))
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('Inspect.AlarmLow'))
+        memory.write('Work.AlarmHigh', False)
+        engine.step(10)
+        self.assertFalse(memory.read('Work.AlarmHigh'))
+        self.assertTrue(memory.read('Inspect.AlarmLow'))
+
+    def test_step_time_alarms_use_live_threshold_and_zero_disables_comparison(self):
+        engine = self.checked(sample=ALARM_SAMPLE)
+        memory = engine.memory
+        memory.write('LimitExtraMs', -15)
+        engine.step(10)
+        engine.step(10)
+        self.assertEqual(memory.read('Work.LimitHigh'), 0)
+        self.assertFalse(memory.read('Work.AlarmHigh'))
+        memory.write('LimitExtraMs', 5)
+        engine.step(10)
+        self.assertEqual(memory.read('Work.LimitHigh'), 20)
+        self.assertTrue(memory.read('Work.AlarmHigh'))
+        memory.write('AdvanceRequest', True)
+        memory.write('Inspect.LimitLow', 0)
+        engine.step(10)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertFalse(memory.read('Inspect.AlarmLow'))
+
+    def test_step_low_limit_expression_allows_departure_at_exact_threshold(self):
+        def computed(_, chart):
+            step = chart.find("Step[@Operand='Inspect']")
+            step.set('LimitLowUsesExpression', 'Yes')
+            limit = ET.SubElement(step, 'LimitLow')
+            ET.SubElement(ET.SubElement(limit, 'STContent'), 'Line', Number='0').text = 'LimitBaseMs * 2;'
+        engine = self.checked(computed, sample=ALARM_SAMPLE)
+        memory = engine.memory
+        memory.write('AdvanceRequest', True)
+        for _ in range(4):
+            engine.step(10)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertEqual(memory.read('Inspect.T'), 30)
+        self.assertEqual(memory.read('Inspect.LimitLow'), 30)
+        self.assertFalse(memory.read('Inspect.AlarmLow'))
+
+    def test_invalid_low_limit_expression_rolls_back_departure_and_recovers(self):
+        def invalid(_, chart):
+            step = chart.find("Step[@Operand='Inspect']")
+            step.set('LimitLowUsesExpr', 'true')
+            limit = ET.SubElement(step, 'LimitLow')
+            ET.SubElement(ET.SubElement(limit, 'STContent'), 'Line', Number='0').text = '10 / LimitExtraMs;'
+        engine = self.checked(invalid, sample=ALARM_SAMPLE)
+        memory = engine.memory
+        memory.write('AdvanceRequest', True)
+        engine.step(10)
+        memory.write('FinishRequest', True)
+        memory.write('LimitExtraMs', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertTrue(memory.read('Inspect.X'))
+        self.assertFalse(memory.read('Inspect.AlarmLow'))
+        self.assertFalse(memory.read('Complete.X'))
+        memory.write('LimitExtraMs', 5)
+        engine.step(10)
+        self.assertEqual(memory.read('Inspect.LimitLow'), 2)
+        self.assertTrue(memory.read('Inspect.AlarmLow'))
+        self.assertTrue(memory.read('Complete.X'))
+
+    def test_step_limit_expression_requires_numeric_type_and_backing_alarm_fields(self):
+        def boolean(_, chart):
+            chart.find('Step/LimitHigh/STContent/Line').text = 'FinishRequest;'
+        self.assertIn('high limit expression requires a numeric result',
+                      ' '.join(self.engine(boolean, sample=ALARM_SAMPLE).blockers))
+        def missing_fields(controller, _):
+            for structure in controller.findall(".//Structure[@DataType='SFC_STEP']"):
+                structure.remove(structure.find("./DataValueMember[@Name='AlarmEn']"))
+        self.assertIn('LimitHigh expression requires AlarmEn, AlarmHigh and LimitHigh',
+                      ' '.join(self.engine(missing_fields, sample=ALARM_SAMPLE).blockers))
 
     def test_until_false_crosses_two_steps_then_waits_once_at_false_transition(self):
         engine = self.checked(sample=UNTIL_FALSE_SAMPLE)

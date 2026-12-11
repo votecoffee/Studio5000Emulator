@@ -276,6 +276,24 @@ action subroutine requests a pause or reset. A continuously true cycle
 uses the existing instruction budget and rolls back if it exceeds it.
 [Rockwell SFC execution settings](https://www.rockwellautomation.com/en-dk/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/controller-properties/editing-controller-properties/controller-properties-dialog-box---sfc-execution-t.html)
 
+### Step time alarms
+
+Choose **SFC step alarm lab** and step three times at 10 ms. `Work` shows
+**High time alarm** when its elapsed timer reaches the computed 20 ms limit.
+Turn on `AdvanceRequest` and step to `Inspect`. Then turn on
+`FinishRequest` and step immediately. `Inspect` shows **Low time alarm**
+because it ended before its 30 ms minimum. Both flags stay visible after
+the chart reaches `Complete`.
+
+With `AlarmEn` set on the step tag, the emulator latches `AlarmHigh` at
+or above `LimitHigh`, and `AlarmLow` at departure below `LimitLow`.
+A zero limit disables its comparison. Each limit can use a saved DINT tag
+value or an exported ST expression. The emulator samples the high
+expression while the step is active and the low expression at departure.
+Clear a latched flag by writing it false. An ongoing high-limit violation
+can set it again on the next scan.
+[Rockwell step alarm properties](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/connect-steps/step-properties---general.html)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -299,7 +317,7 @@ shows active steps or Stop, highlights active stored and pulse actions and lists
 transitions in priority order.
 
 General postscan for timers, AOIs, FBD and nested charts, Programmatic Reset
-final actions during a whole-chart `SFR` reset, other instruction calls in action bodies, step high and low limit alarms,
+final actions during a whole-chart `SFR` reset, other instruction calls in action bodies,
 SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains

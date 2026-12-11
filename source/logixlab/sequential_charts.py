@@ -8,6 +8,7 @@ from .model import ModelError, Routine, coerce
 from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
+ALARM_DIRECTIONS = ('High', 'Low')
 ACTION_FIELDS = {'A': 'BOOL', 'Q': 'BOOL'}
 TIMED_ACTION_FIELDS = {**ACTION_FIELDS, 'T': 'DINT', 'PRE': 'DINT'}
 STEP_TIMED_QUALIFIERS = ('D', 'L')
@@ -45,15 +46,15 @@ def uses_expression(element, setting):
                for attribute in (setting + 'UsesExpr', setting + 'UsesExpression'))
 
 
-def preset_expression(element):
-    if not uses_expression(element, 'Preset'):
+def timing_expression(element, setting):
+    if not uses_expression(element, setting):
         return None
-    elements = element.findall('Preset')
+    elements = element.findall(setting)
     if len(elements) != 1:
-        raise ModelError('SFC expression preset requires one Preset element')
+        raise ModelError(f'SFC expression {setting.lower()} requires one {setting} element')
     source = st_source(elements[0].find('STContent')).strip().removesuffix(';').strip()
     if not source:
-        raise ModelError('SFC preset expression is empty')
+        raise ModelError(f'SFC {setting.lower()} expression is empty')
     return source
 
 
@@ -309,14 +310,17 @@ def parse(source, routine):
                 if initial is not None:
                     raise ModelError('SFC requires exactly one initial step')
                 initial = identity
-            if any(uses_expression(element, setting) for setting in ('LimitHigh', 'LimitLow')):
-                raise ModelError('SFC step limit expressions are unsupported')
-            preset = preset_expression(element)
+            for direction in ALARM_DIRECTIONS:
+                member = 'Limit' + direction
+                expression = timing_expression(element, member)
+                if expression is not None:
+                    node.setdefault('limits', {})[direction] = expression
+            preset = timing_expression(element, 'Preset')
             if preset is not None:
                 node['preset'] = preset
             node['actions'] = []
             for action in element:
-                if action.tag == 'Preset':
+                if action.tag in ('Preset', 'LimitHigh', 'LimitLow'):
                     continue
                 if action.tag != 'Action':
                     raise ModelError(f'SFC Step child {action.tag} is unsupported')
@@ -327,7 +331,7 @@ def parse(source, routine):
                 qualifier = ACTION_QUALIFIERS.get(action.get('Qualifier'))
                 if qualifier is None:
                     raise ModelError(f"SFC action qualifier {action.get('Qualifier')!r} is unsupported")
-                preset = preset_expression(action)
+                preset = timing_expression(action, 'Preset')
                 if preset is not None and qualifier not in TIMED_QUALIFIERS:
                     raise ModelError('SFC action preset expressions require a timed action qualifier')
                 boolean = action.get('IsBoolean', 'false').lower() == 'true'
@@ -409,9 +413,12 @@ class SequentialCharts:
         self.automatic_reset = engine.project.sfc_settings['last_scan'] == 'AutomaticReset'
         self.programmatic_reset = engine.project.sfc_settings['last_scan'] == 'ProgrammaticReset'
         step_schema = engine.project.udts.get('sfc_step')
-        self.step_last_scan = (self.programmatic_reset and step_schema is not None and
-                               any(member.get('Name', '').casefold() == 'ls'
-                                   for member in step_schema.findall('Members/Member')))
+        members = ({member.get('Name', '').casefold() for member in step_schema.findall('Members/Member')}
+                   if step_schema is not None else set())
+        self.step_last_scan = self.programmatic_reset and 'ls' in members
+        self.alarm_limits = frozenset(direction for direction in ALARM_DIRECTIONS
+                                      if {'alarmen', 'alarm' + direction.lower(),
+                                          'limit' + direction.lower()} <= members)
 
     def validate(self, routine, scope):
         project = self.engine.project
@@ -439,17 +446,29 @@ class SequentialCharts:
                 if memory.check_writable(f'{name}.{field}', scope)[2] != expected:
                     raise ModelError(f'SFC operand {name}.{field} requires {expected}')
 
-        step_fields = {**STEP_FIELDS, 'LS': 'BOOL'} if self.step_last_scan else STEP_FIELDS
+        step_fields = STEP_FIELDS.copy()
+        if self.step_last_scan:
+            step_fields['LS'] = 'BOOL'
+        if self.alarm_limits:
+            step_fields['AlarmEn'] = 'BOOL'
+            for direction in ALARM_DIRECTIONS:
+                if direction in self.alarm_limits:
+                    step_fields['Alarm' + direction] = 'BOOL'
+                    step_fields['Limit' + direction] = 'DINT'
         for node in routine.diagram['nodes'].values():
             if node['kind'] == 'Step':
                 check(node['operand'], 'SFC_STEP', step_fields)
-                self._validate_preset(node, scope)
+                self._validate_timing(node.get('preset'), scope, 'preset')
+                for direction, expression in node.get('limits', {}).items():
+                    if direction not in self.alarm_limits:
+                        raise ModelError(f'SFC Limit{direction} expression requires AlarmEn, Alarm{direction} and Limit{direction}')
+                    self._validate_timing(expression, scope, f'{direction.lower()} limit')
                 for action in node['actions']:
                     if action.get('qualifier') == 'R':
                         continue
                     fields = TIMED_ACTION_FIELDS if action.get('qualifier') in TIMED_QUALIFIERS else ACTION_FIELDS
                     check(action['operand'], 'SFC_ACTION', fields)
-                    self._validate_preset(action, scope)
+                    self._validate_timing(action.get('preset'), scope, 'preset')
                     body = routine.sfc_actions.get(action['id'])
                     if body is not None:
                         structured.validate(body, scope)
@@ -479,15 +498,15 @@ class SequentialCharts:
         self.postscan_outputs.update(postscan_outputs)
         return callees
 
-    def _validate_preset(self, node, scope):
-        if 'preset' not in node:
+    def _validate_timing(self, expression, scope, label):
+        if expression is None:
             return
         memory = self.engine.memory
         prior = memory.structural
         memory.structural = True
         try:
-            if self.engine.structured.type(node['preset'], scope, 'DINT') != 'number':
-                raise ModelError('SFC preset expression requires a numeric result')
+            if self.engine.structured.type(expression, scope, 'DINT') != 'number':
+                raise ModelError(f'SFC {label} expression requires a numeric result')
         finally:
             memory.structural = prior
 
@@ -634,18 +653,32 @@ class SequentialCharts:
         done = state.done or elapsed >= preset
         for field, value in (('X', True), ('FS', first), ('T', elapsed), ('DN', done)):
             memory.write(name + '.' + field, value, scope)
+        if 'High' in self.alarm_limits:
+            self._check_time_alarm(step, scope, elapsed, 'High')
         return replace(state, started_ms=started, done=done)
+
+    def _check_time_alarm(self, step, scope, elapsed, direction):
+        memory = self.engine.memory
+        base = step['operand'] + '.'
+        if memory.read(base + 'AlarmEn', scope) is not True:
+            return
+        expression = step.get('limits', {}).get(direction)
+        limit = self._timing_value(step, scope, 'Limit' + direction, expression)
+        if limit > 0 and (elapsed >= limit if direction == 'High' else elapsed < limit):
+            memory.write(base + 'Alarm' + direction, True, scope)
 
     def _elapsed(self, started_ms):
         return min(0x7fffffff, self.engine.time_ms - started_ms)
 
     def _preset(self, node, scope):
+        return self._timing_value(node, scope, 'PRE', node.get('preset'))
+
+    def _timing_value(self, node, scope, member, expression):
         memory = self.engine.memory
         operand = node['operand']
-        reference = operand + '.PRE'
-        expression = node.get('preset')
+        reference = operand + '.' + member
         label = node.get('kind', 'action').lower()
-        problem = f'SFC {label} {operand} requires a known nonnegative DINT PRE'
+        problem = f'SFC {label} {operand} requires a known nonnegative DINT {member}'
         if expression is None:
             preset = memory.read(reference, scope)
             if type(preset) is not int or preset < 0:
@@ -791,6 +824,8 @@ class SequentialCharts:
 
     def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, *, first):
         memory = self.engine.memory
+        if 'Low' in self.alarm_limits:
+            self._check_time_alarm(step, scope, self._elapsed(state.started_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
         if self.programmatic_reset:
             if self.step_last_scan:
@@ -918,6 +953,7 @@ def description():
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
+                          'latched step high and low time alarms with tag or expression limits',
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments and ladder OTE',
                           'SFP pause and resume', 'SFR reset to an initial or named step', 'Stop'],

@@ -54,6 +54,8 @@ Text and running FBD and ladder routines in the same scan.
 when the action shuts down.
 **SFC until-false lab** crosses two true transitions in one scan and waits
 at the next false condition.
+**SFC step alarm lab** flags a step that runs too long and one that ends
+before its minimum time.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

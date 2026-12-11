@@ -181,6 +181,7 @@ main {padding-top:20px}
 .lv-sfc-action-state{margin-left:10px}
 .lv-sfc-action-time{margin-left:10px;font-family:monospace}
 .lv-sfc-step-timer{margin-top:6px;font-family:monospace}
+.lv-sfc-alarm{margin-top:6px;color:#8a3018;font-weight:600}
 .lv-sfc-action-active{font-weight:600;color:#1d7247}
 .lv-sfc-code{white-space:pre-wrap}
 .lv-sfc-active{border-color:#238453;box-shadow:inset 4px 0 #238453;background:#e5f6eb}

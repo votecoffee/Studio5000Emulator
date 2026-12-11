@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="SFCStepAlarmLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SFCStepAlarmLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="DontScan">
+    <Tags>
+      <Tag Name="AdvanceRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="FinishRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="LimitBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="15"/></Data></Tag>
+      <Tag Name="LimitExtraMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="5"/></Data></Tag>
+      <Tag Name="Work" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="AlarmEn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="AlarmHigh" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="AlarmLow" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LimitHigh" DataType="DINT" Value="0"/>
+        <DataValueMember Name="LimitLow" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="Inspect" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="T" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="AlarmEn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="AlarmHigh" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="AlarmLow" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="LimitHigh" DataType="DINT" Value="0"/>
+        <DataValueMember Name="LimitLow" DataType="DINT" Value="30"/>
+      </Structure></Data></Tag>
+      <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
+        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+      </Structure></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MonitorSteps" Class="Standard" Disabled="false">
+        <Routines>
+          <Routine Name="MonitorSteps" Type="SFC">
+            <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
+              <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true" LimitHighUsesExpr="true">
+                <LimitHigh><STContent><Line Number="0">LimitBaseMs + LimitExtraMs;</Line></STContent></LimitHigh>
+              </Step>
+              <Transition ID="1" X="120" Y="100"><Condition><STContent><Line Number="0">AdvanceRequest;</Line></STContent></Condition></Transition>
+              <Step ID="2" X="120" Y="160" Operand="Inspect"/>
+              <Transition ID="3" X="120" Y="220"><Condition><STContent><Line Number="0">FinishRequest;</Line></STContent></Condition></Transition>
+              <Stop ID="4" X="120" Y="280" Operand="Complete"/>
+              <DirectedLink FromID="0" ToID="1"/>
+              <DirectedLink FromID="1" ToID="2"/>
+              <DirectedLink FromID="2" ToID="3"/>
+              <DirectedLink FromID="3" ToID="4"/>
+            </SFCContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>
