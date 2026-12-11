@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 let state = null, selected = '', selectedContext = '', running = false, stepping = false, modePending = false, observing = false, currentTab = 'ladder', report = null, editTag = null;
 let connectivityPoll = null;
 let moduleFormGeneration, modulePending = false;
+let sfcForcePending = false;
 const moduleStatusLabels = {4096:'Faulted',16384:'Running',24576:'Inhibited',28672:'Waiting'};
 const moduleInputLabels = {clear:'Cleared',running:'Running',faulted:'Faulted'};
 let locatorTimer = null, locatorRequest = null, locatorDeadline = 0;
@@ -227,6 +228,10 @@ function render() {
   ['reset','step','run','apply','snapshot','report','mode','logic-fit','logic-zoom','logic-zoom-in','logic-zoom-out','logic-values','logic-comments'].forEach(id => $(id).disabled = !loaded);
   $('save-logic').disabled=!loaded||running||!state?.routine_edits?.l5x_export_available||!!state?.connectivity?.native_programming_lease?.owned;
   $('harness').disabled = !loaded || $('mode').value !== 'routine';
+  const forces = state?.sfc_forces;
+  $('sfc-force-control').hidden = !forces?.installed;
+  $('sfc-forces').checked = !!forces?.enabled;
+  $('sfc-forces').disabled = sfcForcePending || !!state?.connectivity?.native_programming_lease?.scan_inhibited;
   renderConnectivity();
   renderModuleSimulation();
   renderOutputSamples('immediate-outputs', 'immediate-output-values', state?.immediate_outputs || [], 'Send');
@@ -676,6 +681,20 @@ $('language-demo').onclick=()=>loadDemo('LanguageLab');
 $('parallel-sfc-demo').onclick=()=>loadDemo('ParallelSFCLab');
 $('nested-sfc-demo').onclick=()=>loadDemo('NestedSFCLab');
 $('priority-sfc-demo').onclick=()=>loadDemo('SFCPriorityLab');
+$('sfc-forces').onchange = async event => {
+  const enabled = event.target.checked;
+  sfcForcePending = true;
+  event.target.disabled = true;
+  try {
+    await accept(await api('sfc-forces', {project_generation: state.project_generation, enabled}));
+  } catch (e) {
+    error(e);
+  } finally {
+    sfcForcePending = false;
+    event.target.checked = !!state?.sfc_forces?.enabled;
+    event.target.disabled = !!state?.connectivity?.native_programming_lease?.scan_inhibited;
+  }
+};
 $('lane-choice-sfc-demo').onclick=()=>loadDemo('SFCLaneChoiceLab');
 $('stored-sfc-demo').onclick=()=>loadDemo('SFCStoredActionLab');
 $('pulse-sfc-demo').onclick=()=>loadDemo('SFCPulseActionLab');

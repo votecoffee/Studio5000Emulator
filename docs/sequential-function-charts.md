@@ -61,6 +61,23 @@ result written during the scan, and a transition skipped by priority leaves
 it alone. The Logic Monitor trace still records each evaluation separately.
 [Rockwell example with a reused transition tag](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=279)
 
+### Saved transition forces
+
+Reload **SFC priority lab**, turn off `AllowLeft` and `AllowCenter`, then
+check **Simulate saved SFC forces** and step once. The saved FALSE force
+holds the right transition. The left condition is false. The saved TRUE
+force then selects **CenterSelected**.
+
+For a saved L5X `Transition` with `Force="true"` or `Force="false"`, the
+emulator uses that value in place of the reached transition's condition
+or JSR result. It writes the effective result to the backing tag and
+marks the trace entry as forced. Transition priority and simultaneous
+convergence readiness still apply. The toggle starts unchecked on import,
+Reset, or a change of execution scope. It affects the current simulation
+only. Live force editing and simultaneous path forces are open.
+[Rockwell L5X transition Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=269) ·
+[Rockwell Force TRUE command](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/force-true-command.html)
+
 ## Stored SFC action lab
 
 Open **Examples → Stored SFC action lab** and step once to start the stored

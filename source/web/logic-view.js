@@ -718,6 +718,7 @@
       const branching = Object.keys(graph.parallel || {}).length > 0
         || Object.values(graph.choices || {}).some(options => options.length > 1);
       const userPriorities = new Set(graph.user_priorities || []);
+      const forceLabel = node => typeof node.force === 'boolean' ? ' · Saved force ' + (node.force ? 'TRUE' : 'FALSE') : '';
       const chart = html('ol', branching ? 'lv-sfc lv-sfc-branching' : 'lv-sfc');
       chart.setAttribute('aria-label', 'Sequential function chart');
       const order = branching ? ['Step', 'Stop'].flatMap(kind =>
@@ -749,7 +750,10 @@
           timer.title = 'Preset expression · ' + node.preset;
           item.append(timer);
         }
-        if (node.condition) item.append(html('code', 'lv-sfc-condition', node.condition));
+        if (node.condition) {
+          item.append(html('code', 'lv-sfc-condition', node.condition));
+          if (typeof node.force === 'boolean') item.append(html('span', '', forceLabel(node)));
+        }
         for (const action of node.actions || []) {
           const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
           const row = html('div', 'lv-sfc-action', label);
@@ -794,7 +798,7 @@
             const option = html('li', 'lv-sfc-choice');
             if (join) option.append(html('span', '', 'Join when '));
             option.append(html('code', 'lv-sfc-condition', transition.condition),
-                          html('span', 'lv-sfc-target', ' → ' + targets));
+                          html('span', 'lv-sfc-target', ' → ' + targets + forceLabel(transition)));
             options.append(option);
           }
           item.append(options);

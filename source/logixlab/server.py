@@ -277,6 +277,8 @@ class Application:
                 "source_sha256": e.project.sha256,
                 "processor": e.project.processor, "scan": e.scan_count, "ms": e.time_ms,
                 "mode": e.mode, "selected": e.selected, "blockers": e.blockers,
+                'sfc_forces': {'installed': e.sequential_charts.transition_forces,
+                               'enabled': e.sequential_charts.forces_enabled},
                 "module_simulation": gsv_configuration.simulated_module_connections(e),
                 'entry_routines':e.entries,
                 "fault": e.fault, "tags": tags, "trace": e.trace,'connectivity':self.connectivity(),
@@ -644,6 +646,15 @@ class Application:
                     raise ModelError('Release the native programming preparation before clearing the I/O major fault')
                 gsv_configuration.clear_module_major_fault(e, data['fault_id'])
                 self._io_dirty = True
+            elif action == 'sfc-forces':
+                generation, enabled = data.get('project_generation'), data.get('enabled')
+                if type(generation) is not int or generation != self.generation or type(enabled) is not bool:
+                    raise ModelError('SFC forces require the current project generation and a Boolean enable state')
+                if self.scan_inhibited():
+                    raise ModelError('Release the native programming preparation before changing simulation forces')
+                if enabled and not e.sequential_charts.transition_forces:
+                    raise ModelError('No saved transition forces in the execution scope')
+                e.sequential_charts.forces_enabled = enabled
             elif action == "configure":
                 engine = Engine(e.project, data.get("mode", "project"), data.get("routine", ""),defer_prescan=True,
                                 coordinated_clock=self.coordinated_clock,application_instance_id=self.instance_id,

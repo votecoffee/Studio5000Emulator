@@ -51,6 +51,17 @@ class TransitionCallTests(unittest.TestCase):
                   if event['instruction'] == 'EOT' and event.get('transfer')]
         self.assertEqual(result[-1]['operand_samples'], [{'address':'FinishRequest','type':'BOOL','value':True}])
 
+    def test_enabled_force_skips_transition_jsr(self):
+        def force(root):
+            root.find(".//Transition[@ID='1']").set('Force', 'true')
+
+        engine = self.lab(force)
+        self.assertEqual(engine.blockers, [])
+        engine.sequential_charts.forces_enabled = True
+        engine.step(10)
+        self.assertTrue(engine.memory.read('StartResult'))
+        self.assertEqual(engine.memory.read('StChecks'), 0)
+
     def test_nested_normal_call_cannot_complete_its_parent_transition(self):
         def edit(root):
             root.find('.//Routine[@Name="CheckStart"]/STContent/Line[@Number="2"]').text = (

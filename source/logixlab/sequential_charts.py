@@ -349,8 +349,11 @@ def parse(source, routine):
         node = {'id': identity, 'kind': kind, 'operand': name,
                 'x': int(x) if re.fullmatch(r'[0-9]{1,10}', x) else None}
         nodes[identity] = node
-        if 'Force' in element.attrib:
-            raise ModelError('SFC forces are outside the sequential chart profile')
+        force = element.get('Force')
+        if force is not None:
+            if kind != 'Transition' or force not in ('true', 'false'):
+                raise ModelError('SFC Force requires a transition and a true or false value')
+            node['force'] = force == 'true'
         if kind == 'Step':
             if enabled_attribute(element, 'InitialStep'):
                 if initial is not None:
@@ -479,6 +482,8 @@ class SequentialCharts:
     def __init__(self, engine):
         self.engine = engine
         self.positions = {}
+        self.transition_forces = 0
+        self.forces_enabled = False
         self.backing_tags = set()
         self.shared_actions = {}
         self.postscan_outputs = {}
@@ -599,6 +604,7 @@ class SequentialCharts:
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
+        self.transition_forces += sum('force' in node for node in routine.diagram['nodes'].values())
         shared_actions = {}
         for occurrences in shareable.values():
             if len(occurrences) > 1:
@@ -980,7 +986,10 @@ class SequentialCharts:
         self._charge()
         engine = self.engine
         transition = routine.diagram['nodes'][identity]
-        if 'call' in transition:
+        forced = self.forces_enabled and 'force' in transition
+        if forced:
+            advance = transition['force']
+        elif 'call' in transition:
             advance = engine.calls.call(Op('JSR', transition['call']), scope, depth, transition=True)
         else:
             advance = engine.structured.boolean(transition['condition'], scope)
@@ -988,7 +997,8 @@ class SequentialCharts:
             engine.memory.write(transition['operand'], advance, scope)
         engine.trace.append({'routine': routine.key, 'context': context, 'number': identity,
                              'language': 'SFC', 'power': advance, 'events': [],
-                             'task': engine._executing_task, 'release_ms': engine.time_ms})
+                             'task': engine._executing_task, 'release_ms': engine.time_ms,
+                             **({'forced': True} if forced else {})})
         if len(engine.trace) > 5000:
             del engine.trace[:-5000]
         return advance
@@ -1315,6 +1325,7 @@ def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'reused BOOL transition result tags within one chart',
+                          'opt-in simulation of saved SFC transition forces',
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',

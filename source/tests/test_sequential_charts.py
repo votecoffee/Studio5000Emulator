@@ -3042,6 +3042,59 @@ class SequentialChartTests(unittest.TestCase):
         blockers = self.engine(duplicate_result, sample=PRIORITY_SAMPLE).blockers
         self.assertIn('SFC backing tag TransitionResult is shared by multiple chart elements', ' '.join(blockers))
 
+    def test_saved_transition_forces_override_only_reached_conditions(self):
+        def faulting_condition(_, chart):
+            chart.find(".//Transition[@ID='3']//Line").text = '1 / Choose.PRE > 0;'
+
+        engine = self.checked(faulting_condition, sample=PRIORITY_SAMPLE)
+        charts = engine.sequential_charts
+        self.assertEqual(charts.transition_forces, 2)
+        self.assertFalse(charts.forces_enabled)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+
+        engine = self.checked(faulting_condition, sample=PRIORITY_SAMPLE)
+        engine.sequential_charts.forces_enabled = True
+        engine.memory.write('AllowCenter', False)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('LeftSelected.X'))
+        evaluations = [row for row in engine.trace if row['language'] == 'SFC']
+        self.assertEqual([(row['number'], row['power'], row.get('forced')) for row in evaluations],
+                         [('3', False, True), ('1', True, None)])
+
+        engine = self.checked(faulting_condition, sample=PRIORITY_SAMPLE)
+        engine.sequential_charts.forces_enabled = True
+        engine.memory.write('AllowLeft', False)
+        engine.memory.write('AllowCenter', False)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('CenterSelected.X'))
+        self.assertTrue(engine.memory.read('TransitionResult'))
+
+    def test_forced_parallel_join_waits_for_its_wired_steps(self):
+        def force_join(_, chart):
+            chart.find("Transition[@ID='9']").set('Force', 'true')
+
+        engine = self.checked(force_join, sample=LANE_CHOICE_SAMPLE)
+        engine.sequential_charts.forces_enabled = True
+        engine.memory.write('StartRequest', True)
+        for _ in range(3):
+            engine.step(10)
+        self.assertTrue(engine.memory.read('RightReady.X'))
+        self.assertFalse(any(row['number'] == '9' for row in engine.trace))
+        engine.memory.write('AcceptResult', True)
+        for _ in range(3):
+            engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertFalse(engine.memory.read('Release'))
+        self.assertTrue(any(row['number'] == '9' and row.get('forced') for row in engine.trace))
+
+    def test_invalid_saved_transition_force_blocks_execution(self):
+        def invalid(_, chart):
+            chart.find("Transition[@ID='3']").set('Force', 'unknown')
+
+        self.assertIn('SFC Force requires a transition and a true or false value',
+                      ' '.join(self.engine(invalid, sample=PRIORITY_SAMPLE).blockers))
+
     def test_user_order_is_independent_of_drawing_coordinates_and_link_order(self):
         def omit_positions(_, chart):
             for transition in chart.findall('Transition'):
