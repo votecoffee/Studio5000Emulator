@@ -636,4 +636,70 @@ class LeadLagFilterTests(unittest.TestCase):
         self.assertIs(engine.memory.read('GraphEnabled'), False)
 
 
+
+
+class TimedLeadLagTests(unittest.TestCase):
+    def lab(self):
+        engine = Engine(Project(SAMPLES / 'TimedLeadLagLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        return engine
+
+    def test_gain_bias_and_time_constant_response_match_in_st_and_fbd(self):
+        engine = self.lab()
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Filtered'), 1)
+        engine.memory.write('Input', 3)
+        for expected in (4, 7):
+            engine.step(10)
+            self.assertEqual(engine.memory.read('Filtered'), expected)
+            self.assertEqual(engine.memory.read('GraphFiltered'), expected)
+            self.assertEqual(engine.memory.read('GraphElapsedSeconds'), 0.125)
+        engine.memory.write('LeadSeconds', 0.0625)
+        engine.memory.write('Input', 5)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Filtered'), 11)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 11)
+
+    def test_clamp_status_and_initialize_keep_visible_inputs(self):
+        engine = self.lab()
+        engine.memory.write('LeadSeconds', -1)
+        engine.memory.write('LagSeconds', 0)
+        engine.memory.write('Input', 3)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphStatus'), 7)
+        self.assertIs(engine.memory.read('GraphLeadInvalid'), True)
+        self.assertIs(engine.memory.read('GraphState.LagInv'), True)
+        self.assertEqual(engine.memory.read('FilterState.Lead'), -1)
+        self.assertEqual(engine.memory.read('FilterState.Lag'), 0)
+        self.assertEqual(engine.memory.resolve('GraphState.LagInv')[2], 'BOOL')
+        engine.memory.write('Input', 5)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (9, 9))
+        engine.memory.write('LeadSeconds', 0)
+        engine.memory.write('LagSeconds', 0.125)
+        engine.memory.write('InitializeFilter', True)
+        engine.memory.write('Input', 5)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphStatus'), 0)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (11, 11))
+        self.assertEqual(default('LEAD_LAG')['Gain'], 1)
+
+    def test_disable_and_late_fault_retain_history(self):
+        engine = self.lab()
+        engine.step(10)
+        engine.memory.write('Input', 3)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.memory.write('GraphEnable', False)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (4, 1))
+        engine.memory.write('GraphEnable', True)
+        engine.step(10)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (7, 4))
+
+
 if __name__=='__main__':unittest.main()

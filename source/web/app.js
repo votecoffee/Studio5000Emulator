@@ -649,6 +649,7 @@ $('filter-demo').onclick=()=>loadDemo('FilterLab');
 $('high-pass-demo').onclick=()=>loadDemo('HighPassLab');
 $('notch-demo').onclick=()=>loadDemo('NotchLab');
 $('lead-lag-demo').onclick=()=>loadDemo('LeadLagLab');
+$('timed-lead-lag-demo').onclick=()=>loadDemo('TimedLeadLagLab');
 $('digital-demo').onclick=()=>loadDemo('DigitalLab');
 $('accumulator-demo').onclick=()=>loadDemo('AccumulatorLab');
 $('process-demo').onclick=()=>loadDemo('ProcessLab');

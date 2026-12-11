@@ -103,6 +103,25 @@ and step three times. Filtered and GraphFiltered both show 17.5, 2.5 and 10
 at order 2 with ZetaLead 0.5 and ZetaLag 1. Reset the lab and choose order 1
 before repeating the steps to get 15, 10 and 10.
 
+## Timed lead-lag
+
+`LDLG(State)` in ST and the FBD LDLG block use LEAD_LAG. The input to the
+filter is In times Gain plus Bias. Lead and Lag are time constants in seconds.
+The shared first-order bilinear solver models `(1 + Lead*s) / (1 + Lag*s)`.
+The first call and Initialize seed the history and publish the scaled input.
+[Rockwell LDLG reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/ldlg.html)
+
+The solver clamps Lead to at least zero and Lag to at least DeltaT/2.
+Clamping sets LeadInv or LagInv, at Status.1 and Status.2, plus InstructFault
+at Status.0. The record retains the requested values. An effective Lead of
+zero gives a first-order lag. Equal positive Lead and Lag make the modeled
+transfer unity under constant settings and settled history.
+
+Open **Timed lead-lag lab** in Examples. Its default sample interval is
+0.125 seconds, its Lag is 0.0625 seconds and its Lead is zero. With Gain 2
+and Bias 1, step at Input 0 to initialize both outputs to 1. Set Input to 3
+and step twice. Filtered and GraphFiltered both move to 4 and then 7.
+
 ## LPF solver and initialization
 
 WLag is in radians/second. The model starts from these continuous transfer

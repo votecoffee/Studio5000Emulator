@@ -10,7 +10,8 @@ lab compare their FBD and ST routines on the same inputs.
 [HPF](st-low-pass-filter.md#high-pass-filter), [NTCH](st-low-pass-filter.md#notch-filter)
 and [LDL2](st-low-pass-filter.md#lead-lag-filter) share the same timing and
 bilinear solver in ST and FBD. LDL2 adds independent pole and zero frequency
-and damping inputs.
+and damping inputs. [LDLG](st-low-pass-filter.md#timed-lead-lag) uses the
+same first-order solver with time constants, gain and bias.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

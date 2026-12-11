@@ -1,13 +1,13 @@
-"""LPF, HPF, NTCH and LDL2 software profiles with shared bilinear sections."""
+"""LPF, HPF, NTCH, LDL2 and LDLG software profiles with shared bilinear sections."""
 import math
 
 from .integer_math import CONTROLLERS,bit_value
 from .model import ModelError,coerce
 from .real_math import real
 
-TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS', 'NTCH': 'FILTER_NOTCH', 'LDL2': 'LEAD_LAG_SEC_ORDER'}
+TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS', 'NTCH': 'FILTER_NOTCH', 'LDL2': 'LEAD_LAG_SEC_ORDER', 'LDLG': 'LEAD_LAG'}
 FREQUENCIES = {'LPF': 'WLag', 'HPF': 'WLead', 'NTCH': 'WNotch', 'LDL2': 'WLag'}
-STATE_KEYS = {'LPF': 'ST-LOW-PASS', 'HPF': 'ST-HIGH-PASS', 'NTCH': 'ST-NOTCH', 'LDL2': 'ST-LEAD-LAG'}
+STATE_KEYS = {'LPF': 'ST-LOW-PASS', 'HPF': 'ST-HIGH-PASS', 'NTCH': 'ST-NOTCH', 'LDL2': 'ST-LEAD-LAG', 'LDLG': 'ST-TIMED-LEAD-LAG'}
 INSTRUCTIONS = frozenset(TYPES)
 FIELDS={'EnableIn':'BOOL','In':'REAL','Initialize':'BOOL','WLag':'REAL','Order':'REAL',
         'TimingMode':'DINT','OversampleDT':'REAL','RTSTime':'DINT','RTSTimeStamp':'DINT',
@@ -22,6 +22,8 @@ SCHEMAS = {
         'QFactor': 'REAL',
     },
     'LEAD_LAG_SEC_ORDER': {**FIELDS, 'WLead': 'REAL', 'ZetaLead': 'REAL', 'ZetaLag': 'REAL'},
+    'LEAD_LAG': {name: kind for name, kind in FIELDS.items() if name not in ('Order', 'WLag')}
+                | dict(Lead='REAL', Lag='REAL', Gain='REAL', Bias='REAL'),
 }
 RECORD_STATUS_ALIASES = {
     'FILTER_LOW_PASS': STATUS_ALIASES,
@@ -35,6 +37,8 @@ RECORD_STATUS_ALIASES = {
         **STATUS_ALIASES, 'WLeadInv': 1, 'WLagInv': 2, 'ZetaLeadInv': 3,
         'ZetaLagInv': 4, 'OrderInv': 5, 'WLagRatioInv': 6,
     },
+    'LEAD_LAG': {name: bit for name, bit in STATUS_ALIASES.items() if name not in ('WLagInv', 'OrderInv')}
+                | dict(LeadInv=1, LagInv=2),
 }
 RECORD_STATUS_BITS = {
     dtype: {name.lower(): bit for name, bit in aliases.items()}
@@ -48,15 +52,18 @@ LEAD_LAG_LOWER = {1: 1e-6, 2: 1e-5}
 LEAD_LAG_RATIOS = {1: 40, 2: 10}
 ZETA_LAG_MIN = real(0.05)
 MAX_DT=real(4194.303)
+MAX_REAL = real(3.4028234663852886e38)
 
 
 def default(dtype='FILTER_LOW_PASS'):
     values = {name:(name=='EnableIn') if kind=='BOOL' else float(name=='Order') if kind=='REAL'
               else int(name=='RTSTime') for name,kind in SCHEMAS[dtype].items()}
     if dtype == 'FILTER_NOTCH':
-        values.update(Order=2.0, WNotch=real(3.4028234663852886e38), QFactor=NOTCH_Q_LIMITS[0])
+        values.update(Order=2.0, WNotch=MAX_REAL, QFactor=NOTCH_Q_LIMITS[0])
     if dtype == 'LEAD_LAG_SEC_ORDER':
         values.update(Order=2.0, ZetaLag=ZETA_LAG_MIN)
+    if dtype == 'LEAD_LAG':
+        values['Gain'] = 1.0
     return values
 
 
@@ -146,6 +153,7 @@ def execute(engine,op,scope):
     fields = SCHEMAS[dtype]
     notch = name == 'NTCH'
     lead_lag = name == 'LDL2'
+    time_constants = name == 'LDLG'
     aliases = RECORD_STATUS_ALIASES[dtype]
     identity = (STATE_KEYS[name], key, tuple(parts))
     state=engine.last_timer.get(identity);now=engine.time_ms
@@ -156,12 +164,19 @@ def execute(engine,op,scope):
         return value if kind=='BOOL' else coerce(value,'DINT') if kind=='DINT' else real(value)
     mode=read('TimingMode')
     if mode==2:raise ModelError(f'{op.name} real time sampling mode remains unqualified')
-    value, initialize, requested = read('In'), read('Initialize'), read('Order')
-    frequency = read(FREQUENCIES[name])
-    bounds = LEAD_LAG_LOWER if lead_lag else NOTCH_LOWER if notch else LOWER
-    fallback = 2 if lead_lag or notch else 1
-    order = int(requested) if requested in bounds else fallback
-    status = 0 if requested == order else (1 << aliases['OrderInv']) | 1
+    value, initialize = read('In'), read('Initialize')
+    status = 0
+    if time_constants:
+        order = 1
+        value = real(value * read('Gain') + read('Bias'))
+    else:
+        requested = read('Order')
+        frequency = read(FREQUENCIES[name])
+        bounds = LEAD_LAG_LOWER if lead_lag else NOTCH_LOWER if notch else LOWER
+        fallback = 2 if lead_lag or notch else 1
+        order = int(requested) if requested in bounds else fallback
+        if requested != order:
+            status = (1 << aliases['OrderInv']) | 1
 
     def limit(value, diagnostic, low, high):
         nonlocal status
@@ -186,19 +201,26 @@ def execute(engine,op,scope):
     else:status|=(1<<27)|1;dt=0.0
     if not 0<=dt<=MAX_DT:status|=(1<<31)|1;dt=0.0
     lead_lag_parameters = None
-    if dt > 0:
+    if time_constants:
+        lead = limit(read('Lead'), 'LeadInv', 0.0, MAX_REAL)
+        lag = limit(read('Lag'), 'LagInv', dt / 2, MAX_REAL)
+        if dt > 0:
+            r = dt / (2 * lag)
+            lead_lag_parameters = lead / lag, 0.0, 0.0
+    elif dt > 0:
         low, high = bounds[order]/dt, 0.7*math.pi/dt
         frequency = limit(frequency, FREQUENCIES[name] + 'Inv', low, high)
         if lead_lag:
             lead_frequency = limit(lead_frequency, 'WLeadInv', low, high)
             frequency = limit(frequency, 'WLagRatioInv', low, LEAD_LAG_RATIOS[order] * lead_frequency)
             lead_lag_parameters = frequency / lead_frequency, zeta_lead, zeta_lag
+        r = frequency * dt / 2
     if state is None or initialize or state['order']!=order:
         out = value if initialize or name != 'HPF' else 0.0
         sections = seed(order, value, name)
     elif dt==0:out,sections=state['out'],state['sections']
     else:
-        out, sections = advance(order, frequency*dt/2, value, state['sections'], name, quality, lead_lag_parameters)
+        out, sections = advance(order, r, value, state['sections'], name, quality, lead_lag_parameters)
     obj.update(EnableIn=True,EnableOut=True,Out=out,DeltaT=dt,Status=bit_value(status,'DINT'))
     engine.set_instruction_state(identity, dict(at=now,order=order,out=out,sections=sections))
 
@@ -226,5 +248,11 @@ def description(name='LPF'):
         report.update(
             orders='1: first-order pole and zero; 2: one biquad with independent lead and lag damping',
             parameters='Invalid order uses 2; lead and lag frequencies and their ratio clamp internally; damping limits apply in order 2 only. Status.0/.1–.6 identify invalid parameters.',
+        )
+    elif name == 'LDLG':
+        report.update(
+            orders='Fixed first order with lead and lag time constants in seconds',
+            parameters='Filter input is In * Gain + Bias. Lead clamps to 0 and Lag clamps to DeltaT / 2 with Status.0/.1–.2. Input settings are retained.',
+            lifecycle='First call and Initialize seed from the scaled input. Run clears history; skipped and disabled calls retain history; rollback/replacement preserve histories.',
         )
     return report
