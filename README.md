@@ -46,6 +46,8 @@ chains arithmetic and comparison functions across two sheets.
 combines a status mask, numeric limits and an inhibit with tagless gates.
 [**FBD advanced function lab**](docs/function-blocks.md#tagless-advanced-function-lab)
 shows angle conversion, sine, a double-precision square root and a 64-bit truncation result.
+[**FBD wired subroutine lab**](docs/function-blocks.md#wired-subroutine-parameters)
+passes a value through JSR, SBR, a function and RET using diagram wires.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. **Parallel SFC lab** shows

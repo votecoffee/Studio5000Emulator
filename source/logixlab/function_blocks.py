@@ -32,6 +32,17 @@ def uint(text,label,limit=0xffffffff):
     return int(text)
 
 
+def transfer_pin(names, name, *, direction):
+    matches = [candidate for candidate in names if candidate.casefold() == name.casefold()]
+    if len(matches) != 1:
+        raise ModelError(f'Invalid FBD {direction} pin or ambiguous parameter: {name}')
+    return matches[0]
+
+
+def pin_sample(dtype, value):
+    return {'type': dtype, 'value': str(value) if dtype == 'LINT' and value is not None else value}
+
+
 def parse(element, definitions):
     if any(child.tag not in ('Description','FBDContent') for child in element):
         raise ModelError('Unsupported/protected FBD routine content')
@@ -144,9 +155,9 @@ def parse_sheet(sheet, definitions):
     for wire in wires:
         source,target=nodes.get(wire['source']),nodes.get(wire['target'])
         if source is None or target is None:raise ModelError('FBD wire references a missing element on its sheet')
-        if source['kind'] in TRANSFERS or target['kind'] in TRANSFERS:
-            raise ModelError('FBD SBR and RET are routine boundaries and do not accept wires in this profile')
-        if source['kind'] in ('ORef','OCon','JSR') or target['kind'] in ('IRef','ICon'):
+        if source['kind'] == 'RET' or target['kind'] == 'SBR':
+            raise ModelError('FBD routine boundaries allow wires out of SBR and into RET')
+        if source['kind'] in ('ORef','OCon') or target['kind'] in ('IRef','ICon'):
             raise ModelError('Invalid FBD wire direction')
         if wire.get('feedback') and (source['kind'] not in (*BLOCK_KINDS,'ICon') or target['kind'] not in BLOCK_KINDS):
             raise ModelError('FBD feedback requires a block output and block input')
@@ -160,11 +171,19 @@ def parse_sheet(sheet, definitions):
             output=fbd_functions.output_pin(source['type'])
             source_pins=(output,)
             if not wire['source_pin']:wire['source_pin']=output
+        elif source['kind'] in ('JSR','SBR'):
+            source_pins=source['returns'] if source['kind']=='JSR' else source['parameters']
+            wire['source_pin']=transfer_pin(source_pins,wire['source_pin'],direction='source')
         else:
             source_pins=('In',) if source['kind'] in ('IRef','ICon') else fbd_blocks.OUTPUTS[fbd_blocks.TYPES[source['type']]]
         if wire['source_pin'] not in source_pins:raise ModelError('Invalid FBD source pin')
         if target['kind'] in ('ORef','OCon'):target_pins=('Out',)
-        elif target['kind']=='JSR':target_pins=('EnableIn',)
+        elif target['kind'] in ('JSR','RET'):
+            if target['kind']=='JSR' and wire['target_pin']=='EnableIn':
+                target_pins=('EnableIn',)
+            else:
+                target_pins=target['inputs'] if target['kind']=='JSR' else target['parameters']
+                wire['target_pin']=transfer_pin(target_pins,wire['target_pin'],direction='destination')
         elif target['kind'] == fbd_aois.KIND:
             target_pins = target['inputs']
             wire['target_pin'] = fbd_aois.pin_name(target, wire['target_pin'], 'inputs')
@@ -276,7 +295,8 @@ def execution_order(nodes,wires):
         if nodes[source]['kind'] in BLOCK_KINDS and nodes[target]['kind'] in BLOCK_KINDS:
             if flow.setdefault((source,target),feedback)!=feedback:
                 raise ModelError('FBD wires in the same direction between two blocks must use consistent feedback')
-        if not feedback:dependencies[target].add(source)
+        if not feedback and nodes[source]['kind']!='SBR' and nodes[target]['kind']!='RET':
+            dependencies[target].add(source)
     # Stable ID tie ordering is a software policy, not a native execution-order claim.
     followers={ident:[] for ident in dependencies};degree={ident:len(deps) for ident,deps in dependencies.items()}
     for ident,deps in dependencies.items():
@@ -310,12 +330,23 @@ class FunctionBlocks:
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
+        drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
+        sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
         for node in graph['nodes']:
             kind=node['kind']
+            ident=node['id']
             if aoi_stack and (kind in TRANSFERS or kind == 'JSR'):
                 raise ModelError('JSR/SBR/RET within an AOI is unsupported')
             if kind in TRANSFERS:
                 self.engine.calls.validate_operands(Op(kind,node['parameters']),scope,kind='FBD')
+                types[ident] = {}
+                for ref in node['parameters']:
+                    if kind=='SBR' and (ident,ref) in sources:
+                        types[ident][ref] = self.transfer_operand(ref,scope).dtype
+                    elif kind=='RET' and (ident,ref) in drivers:
+                        operand = self.transfer_operand(ref,scope,writable=True)
+                        types[ident][ref] = operand.dtype
+                        writers.append(operand)
                 continue
             if kind=='Function':
                 functions[node['id']]=node['type']
@@ -348,7 +379,18 @@ class FunctionBlocks:
             elif kind=='JSR':
                 key,_,_=self.engine.calls.call_spec(jump(node),scope)
                 callees.append(key)
-                types[node['id']]={'EnableIn':'BOOL'}
+                pins = {'EnableIn':'BOOL'} if (ident,'EnableIn') in drivers else {}
+                for parameter in node['inputs']:
+                    if parameter!='EnableIn' and (ident,parameter) in drivers:
+                        operand = self.transfer_operand(parameter,scope,writable=True)
+                        pins[parameter] = operand.dtype
+                        writers.append(operand)
+                for parameter in node['returns']:
+                    if (ident,parameter) in sources:
+                        if parameter.casefold() in {pin.casefold() for pin in pins}:
+                            raise ModelError('FBD JSR input and output pin names must be distinct')
+                        pins[parameter] = self.transfer_operand(parameter,scope,writable=True).dtype
+                types[ident]=pins
             else:
                 value=self.operand(ref,scope,writable=kind=='ORef')
                 if value.dtype not in SCALARS or value.dims:
@@ -364,7 +406,6 @@ class FunctionBlocks:
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in readers + records + writers + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
-        drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         signatures = {}
         for ident in graph['order']:
             name = functions.get(ident)
@@ -385,6 +426,14 @@ class FunctionBlocks:
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         return callees
+
+    def transfer_operand(self, ref, scope, *, writable=False):
+        if not static_reference(self.memory, ref, scope, follow_aliases=True):
+            raise ModelError('FBD wired parameters require fixed tag addresses: ' + ref)
+        operand = self.operand(ref, scope, writable=writable)
+        if operand.dtype not in SCALARS or operand.dims:
+            raise ModelError('FBD wired parameters require scalar BOOL, DINT, REAL, LINT or LREAL')
+        return operand
 
     def operand(self, ref, scope, *, writable=False):
         value = self.engine.calls.operand(ref, scope, writable=writable)
@@ -411,18 +460,56 @@ class FunctionBlocks:
         self.engine.budget-=1
         if self.engine.budget<0:raise ModelError('FBD instruction/wire budget exceeded')
 
+    def transfer_inputs(self, wires, values, scope):
+        samples={}
+        for wire in wires:
+            ref=wire['target_pin']
+            self.charge()
+            value=values[(wire['source'],wire['source_pin'])]
+            if value is None:raise ModelError('FBD parameter input is unknown: '+ref)
+            self.memory.write(ref,value,scope)
+            samples[ref]=pin_sample(self.memory.resolve(ref,scope)[2],value)
+        return samples
+
+    def execute_call(self, node, wires, output_pins, values, scope, depth):
+        # Decide enable before copying any parameter wires into their tags.
+        samples={}
+        enable=next((wire for wire in wires if wire['target_pin']=='EnableIn'),None)
+        enabled=True
+        if enable is not None:
+            self.charge()
+            enabled=values[(enable['source'],enable['source_pin'])]
+            if type(enabled) is not bool:raise ModelError('FBD JSR EnableIn is unknown or not BOOL')
+            samples['EnableIn']=pin_sample('BOOL',enabled)
+        if enabled:
+            samples.update(self.transfer_inputs((wire for wire in wires if wire is not enable),values,scope))
+            self.engine.calls.call(jump(node),scope,depth)
+        samples.update(self.transfer_outputs(node,output_pins,values,scope))
+        return enabled,samples
+
+    def transfer_outputs(self, node, pins, values, scope):
+        samples={}
+        for ref in pins:
+            value=self.raw(ref,scope)
+            dtype=self.memory.resolve(ref,scope)[2]
+            values[(node['id'],ref)]=value
+            samples[ref]=pin_sample(dtype,value)
+        return samples
+
     def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
         transfers=graph.get('transfers',{})
-        if 'SBR' in transfers:
-            node=nodes[transfers['SBR']]
-            self.charge()
-            self.engine.calls.receive(Op('SBR',node['parameters']),scope)
-            self.visit(routine,node,context,True)
         inputs={ident:[] for ident in nodes};outputs={ident:set() for ident in nodes};prior={}
         for wire in graph['wires']:
             inputs[wire['target']].append(wire)
             outputs[wire['source']].add(wire['source_pin'])
+        if 'SBR' in transfers:
+            node=nodes[transfers['SBR']]
+            self.charge()
+            self.engine.calls.receive(Op('SBR',node['parameters']),scope)
+            pin_samples=self.transfer_outputs(node, outputs[node['id']], values, scope)
+            self.visit(routine,node,context,True,pin_samples or None)
+        for wire in graph['wires']:
             if wire.get('feedback'):
                 source,pin=wire['source'],wire['source_pin']
                 if (source,pin) not in prior:
@@ -441,12 +528,7 @@ class FunctionBlocks:
             self.charge()
             pin_samples=None
             if kind=='JSR':
-                enabled=True
-                if inputs[ident]:
-                    wire=inputs[ident][0];self.charge()
-                    enabled=values[(wire['source'],wire['source_pin'])]
-                    if type(enabled) is not bool:raise ModelError('FBD JSR EnableIn is unknown or not BOOL')
-                if enabled:self.engine.calls.call(jump(node),scope,depth)
+                enabled,pin_samples=self.execute_call(node,inputs[ident],outputs[ident],values,scope,depth)
             elif kind=='Function':
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
@@ -459,7 +541,7 @@ class FunctionBlocks:
                 values[(ident,output)]=result
                 samples[output]=result
                 pin_samples = {
-                    pin: {'type': dtype, 'value': str(samples[pin]) if dtype == 'LINT' else samples[pin]}
+                    pin: pin_sample(dtype,samples[pin])
                     for pin, dtype in (input_types | {output: result_type}).items()
                 }
                 enabled=True
@@ -494,14 +576,15 @@ class FunctionBlocks:
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()
+            pin_samples=self.transfer_inputs(inputs[node['id']],values,scope)
             self.engine.calls.returned(Op('RET',node['parameters']),scope)
-            self.visit(routine,node,context,True)
+            self.visit(routine,node,context,True,pin_samples or None)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
 
     def visit(self,routine,node,context,enabled,pin_samples=None):
         entry=dict(routine=routine.key,context=context,number=str(node['id']),language='FBD',
             power=enabled,events=[],detail=node['type'],task=self.engine._executing_task,release_ms=self.engine.time_ms)
-        if pin_samples is not None:entry['pin_samples']=pin_samples
+        if pin_samples:entry['pin_samples']=pin_samples
         self.engine.trace.append(entry)
 
 
@@ -509,7 +592,7 @@ def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
-                calls='Typed same-program JSR, optional BOOL EnableIn, FBD SBR before source sampling and RET after output references are written',
+                calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic and comparisons, and LINT/LREAL in qualified advanced functions',
@@ -518,4 +601,4 @@ def description():
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
-                           'Other blocks/functions, wired FBD SBR/RET, AOI postscan, native transfer/edit integration and complete lifecycle/status/fault parity'])
+                           'Other blocks/function forms, additional wired parameter types, AOI postscan, native transfer/edit integration and complete lifecycle/status/fault parity'])

@@ -149,6 +149,26 @@ supported literals where readable. The unwired boundary form uses `In` for
 names listed in the Import/Export manual when only one list is populated.
 [Rockwell JSR, SBR and RET reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
 
+### Wired subroutine parameters
+
+Open **Examples → FBD wired subroutine lab** and step once. The caller's
+JSR sends 7 into the subroutine, where SBR feeds `MUL_F`. RET sends
+21 back to the JSR output wire and `Published`. Clear `ExecuteCall` to
+hold the result while changing `RawValue`. Re-enable the call to see
+the new result. Select a transfer node in the Logic Monitor to see its
+last wired values.
+
+Use the configured parameter name as the wire endpoint. Wires can drive JSR
+input tags and RET source tags, and can read JSR return tags and SBR input
+tags. Each wired parameter uses a fixed BOOL, DINT, REAL, LINT or LREAL
+address and a matching wire type. Named connectors can carry the values
+across sheets. An enabled JSR copies its wired inputs before the call and
+publishes the resulting output values afterward. A disabled JSR keeps the
+saved return values available. SBR outputs are available at routine entry,
+and RET receives its wired values after graph execution. Prescan skips the
+data transfers. Native import of wired endpoints remains unverified.
+[Rockwell FBD subroutine example](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
+
 ## Tagless function lab
 
 Open **Examples → FBD function lab** and step once. The first sheet divides
@@ -330,7 +350,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, wired FBD transfer nodes, AOI postscan, decorations beyond descriptions, packed
+other blocks/functions, additional wired parameter types, AOI postscan, decorations beyond descriptions, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 

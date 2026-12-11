@@ -672,9 +672,10 @@
           bind(group, id, name + '. Select transfer details.');
           const inputs = node.kind === 'SBR' ? node.parameters : node.inputs || [];
           const returns = node.kind === 'RET' ? node.parameters : node.returns || [];
+          const wired = new Set([...p.incoming, ...p.outgoing]);
           const fields = [
-            ...inputs.map((ref, index) => ({label: 'Input ' + (index + 1), ref})),
-            ...returns.map((ref, index) => ({label: 'Return ' + (index + 1), ref})),
+            ...inputs.map((ref, index) => ({label: 'Input ' + (index + 1), ref, pin: wired.has(ref) ? ref : null})),
+            ...returns.map((ref, index) => ({label: 'Return ' + (index + 1), ref, pin: wired.has(ref) ? ref : null})),
           ];
           doc.instructions.set(id, {group, node: {...node, opcode: node.kind, operands: [node.operand]}, fields, monitors: []});
           continue;

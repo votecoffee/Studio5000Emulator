@@ -179,11 +179,111 @@ class FunctionBlockCallTests(unittest.TestCase):
         for edit, expected in (
             (duplicate, 'Only one FBD RET'),
             (ambiguous, 'Ambiguous FBD SBR'),
-            (wire_boundary, 'routine boundaries'),
+            (wire_boundary, 'Invalid FBD destination pin'),
             (main_ret, 'RET in a main routine'),
         ):
             with self.subTest(edit=edit.__name__):
                 self.assertIn(expected, ' '.join(self.engine(edit).blockers))
+
+    def test_wired_call_samples_inputs_and_retains_output_while_disabled(self):
+        engine = self.engine(sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        self.assertEqual(engine.trace, [])
+        memory = engine.memory
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 0)
+        for raw, enabled, result in ((7, True, 21), (8, False, 21), (9, True, 27)):
+            with self.subTest(raw=raw):
+                memory.write('RawValue', raw)
+                memory.write('ExecuteCall', enabled)
+                engine.step()
+                self.assertEqual(memory.read('Published'), result)
+                visits = {visit['detail']: visit for visit in engine.trace}
+                jsr = visits['JSR']['pin_samples']
+                self.assertEqual(jsr['CallResult'], {'type': 'DINT', 'value': result})
+                if enabled:
+                    self.assertEqual(visits['SBR']['pin_samples']['Sample']['value'], raw)
+                    self.assertEqual(visits['RET']['pin_samples']['Scaled']['value'], result)
+                else:
+                    self.assertNotIn('SBR', visits)
+                    self.assertNotIn('CallValue', jsr)
+                    self.assertEqual(memory.read('Program:MainProgram.CallValue'), 7)
+
+    def test_transfer_pins_connect_across_sheets(self):
+        def layout(root):
+            graph = root.find('.//Routine[@Name="ScaleSample"]/FBDContent')
+            sheet = graph.find('Sheet')
+            late = E.SubElement(graph, 'Sheet', Number='2')
+            sbr = sheet.find('SBR')
+            sheet.remove(sbr)
+            late.append(sbr)
+            E.SubElement(late, 'OCon', ID='7', Name='Received')
+            E.SubElement(late, 'Wire', FromID='1', FromParam='sample', ToID='7')
+            E.SubElement(sheet, 'ICon', ID='1', Name='received')
+            del sheet.find('Wire[@FromID="1"]').attrib['FromParam']
+        engine = self.engine(layout, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Published'), 21)
+
+    def test_disabled_wired_input_is_not_read_and_late_fault_rolls_back_transfers(self):
+        def omitted(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Omitted', TagType='Base', DataType='DINT', Dimensions='2')
+            data = E.SubElement(tag, 'Data', Format='Decorated')
+            array = E.SubElement(data, 'Array', DataType='DINT', Dimensions='2')
+            E.SubElement(array, 'Element', Index='[0]', Value='0')
+            root.find('.//IRef[@Operand="RawValue"]').set('Operand', 'Omitted[1]')
+        engine = self.engine(omitted, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('ExecuteCall', False)
+        engine.step()
+        self.assertEqual(engine.memory.read('Published'), 0)
+        engine.memory.write('ExecuteCall', True)
+        with self.assertRaisesRegex(ModelError, 'parameter input is unknown'):
+            engine.step()
+        engine.memory.write('Omitted[1]', 2147483647)
+        with self.assertRaisesRegex(ModelError, 'DINT overflow'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        for name in ('CallValue', 'CallResult', 'Sample', 'Scaled'):
+            self.assertEqual(engine.memory.read(f'Program:MainProgram.{name}'), 0)
+        self.assertEqual(engine.calls.stack, [])
+
+    def test_wired_calls_require_valid_pin_directions_types_and_nonoverlap(self):
+        for message, edit in (
+                ('Invalid FBD source pin', lambda r: r.find('.//Wire[@FromParam="Sample"]').set('FromParam', 'None')),
+                ('matching scalar types', lambda r: r.find('.//IRef[@Operand="RawValue"]').set('Operand', '1.0')),
+                ('routine boundaries', lambda r: r.find('.//Wire[@FromParam="Sample"]').set('ToID', '1')),
+                ('overlap', lambda r: r.find('.//ORef').set('Operand', 'CallValue')),
+        ):
+            with self.subTest(message=message):
+                engine = self.engine(edit, sample='FBDWiredCallLab')
+                self.assertIn(message, str(engine.blockers))
+                self.assertEqual(engine.prescan_count, 0)
+
+    def test_wired_jsr_uses_common_transfer_with_st_callee(self):
+        def structured(root):
+            routine = root.find('.//Routine[@Name="ScaleSample"]')
+            routine.set('Type', 'ST')
+            routine.remove(routine.find('FBDContent'))
+            content = E.SubElement(routine, 'STContent')
+            for index, text in enumerate(('SBR(Sample);', 'Scaled := Sample * 3;', 'RET(Scaled);')):
+                E.SubElement(content, 'Line', Number=str(index)).text = text
+        engine = self.engine(structured, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Published'), 21)
+
+    def test_wired_ret_can_use_an_operand_named_enablein(self):
+        def return_name(root):
+            tag = root.find('.//Tag[@Name="Scaled"]')
+            tag.set('Name', 'EnableIn')
+            root.find('.//RET').set('Ret', 'EnableIn')
+            root.find('.//Wire[@ToParam="Scaled"]').set('ToParam', 'EnableIn')
+        engine = self.engine(return_name, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Published'), 21)
 
     def test_call_target_parameter_pin_and_recursion_errors(self):
         for attribute, value, expected in (

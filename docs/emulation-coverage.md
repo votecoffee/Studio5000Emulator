@@ -247,10 +247,10 @@ numerical/status/fault/lifecycle parity remain open.
   evaluation rules; current expressions evaluate operands eagerly.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
-  JSR supports typed transfers among ladder, ST and FBD, including unwired FBD SBR/RET.
+  JSR supports typed transfers among ladder, ST and FBD, including [wired FBD JSR/SBR/RET parameters](function-blocks.md#wired-subroutine-parameters).
   Calls into SFC support typed copies through [SbrRet](sequential-function-charts.md#parameters-on-a-called-chart).
   Complete remaining feedback endpoints, native execution order, retained state, sample
-  periods, wired transfer nodes, additional instruction/function/AOI forms and native transfer/edit support.
+  periods, additional wired parameter types and instruction/function/AOI forms, and native transfer/edit support.
 - [ ] **L04 — SFC execution:** [Sequential, selection and nested simultaneous charts](sequential-function-charts.md)
   execute steps, Boolean and routine-backed transitions, all 11 action qualifiers, [direct ST calls and JSR from actions](sequential-function-charts.md#direct-instructions-in-actions), tag and expression presets, step time-limit alarms, CurrentActive and UntilFalse, Programmatic Reset, bounded Automatic Reset and Don't Scan, SFP pause/resume, SFR reset, and independent Stops within top-level parallel groups. Complete
   other calls from actions, nested terminal groups, reset targets within simultaneous paths and the timer freeze option,

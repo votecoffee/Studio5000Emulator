@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+[Wired FBD subroutine parameters](function-blocks.md#wired-subroutine-parameters)
+connect JSR, SBR, and RET to typed graph signals while reusing the JSR copy engine.
+
 [Parameterized SFC subroutines](sequential-function-charts.md#parameters-on-a-called-chart)
 share the JSR value-transfer contract with ladder, ST and FBD. Inputs are copied
 before chart execution and return values after it, with last-scan monitoring.

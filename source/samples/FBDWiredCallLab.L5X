@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="FBDWiredCallLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="FBDWiredCallLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <Tags>
+      <Tag Name="RawValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="7" /></Data></Tag>
+      <Tag Name="ExecuteCall" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1" /></Data></Tag>
+      <Tag Name="Published" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags>
+          <Tag Name="CallValue" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+          <Tag Name="CallResult" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+          <Tag Name="Sample" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+          <Tag Name="Scaled" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
+        </Tags>
+        <Routines>
+          <Routine Name="MainRoutine" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Wire the input to JSR and publish the returned value.</Description>
+                <IRef ID="1" X="25" Y="30" Operand="RawValue" />
+                <IRef ID="2" X="25" Y="145" Operand="ExecuteCall" />
+                <JSR ID="10" X="285" Y="30" Routine="ScaleSample" In="CallValue" Ret="CallResult" />
+                <ORef ID="20" X="545" Y="30" Operand="Published" />
+                <Wire FromID="1" ToID="10" ToParam="CallValue" />
+                <Wire FromID="2" ToID="10" ToParam="EnableIn" />
+                <Wire FromID="10" FromParam="CallResult" ToID="20" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+          <Routine Name="ScaleSample" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Wire the received sample through multiplication to the return parameter.</Description>
+                <SBR ID="1" X="25" Y="30" In="Sample" />
+                <IRef ID="2" X="25" Y="145" Operand="3" />
+                <Function ID="10" X="285" Y="30" Type="MUL_F" />
+                <RET ID="20" X="545" Y="30" Ret="Scaled" />
+                <Wire FromID="1" FromParam="Sample" ToID="10" ToParam="SourceA" />
+                <Wire FromID="2" ToID="10" ToParam="SourceB" />
+                <Wire FromID="10" FromParam="Dest" ToID="20" ToParam="Scaled" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

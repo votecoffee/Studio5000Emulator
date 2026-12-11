@@ -696,6 +696,7 @@ $('stored-timed-sfc-demo').onclick=()=>loadDemo('SFCStoredTimedLab');
 $('multisheet-fbd-demo').onclick=()=>loadDemo('FBDMultiSheetLab');
 $('feedback-fbd-demo').onclick=()=>loadDemo('FBDFeedbackLab');
 $('fbd-call-demo').onclick=()=>loadDemo('FBDCallLab');
+$('fbd-wired-call-demo').onclick=()=>loadDemo('FBDWiredCallLab');
 $('fbd-aoi-demo').onclick=()=>loadDemo('FBDAOILab');
 $('fbd-function-demo').onclick=()=>loadDemo('FBDFunctionLab');
 $('fbd-logic-function-demo').onclick=()=>loadDemo('FBDLogicFunctionLab');
