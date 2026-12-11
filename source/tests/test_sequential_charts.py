@@ -12,6 +12,7 @@ PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
 STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
+STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
 
@@ -35,6 +36,108 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_stored_timers_distinguish_delays_after_leaving_and_expire_a_carried_limit(self):
+        engine = self.checked(sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        for index, (local, delayed, limit, scans) in enumerate((
+            (False, False, True, 1), (False, False, True, 2),
+            (False, True, True, 3), (False, True, False, 3),
+        )):
+            if index == 1:
+                memory.write('Advance', True)
+            engine.step(10)
+            observed = [memory.read(name) for name in ('LocalDelay.Q', 'CarriedDelay.Q',
+                                                       'CarriedLimit.A', 'CarryScans')]
+            self.assertEqual(observed, [local, delayed, limit, scans])
+        self.assertTrue(memory.read('CarryTimers.X'))
+        self.assertEqual(memory.read('LocalDelay.T'), 0)
+        self.assertEqual(memory.read('CarriedDelay.T'), 30)
+        self.assertEqual(memory.read('CarriedLimit.T'), 30)
+
+    def test_ds_reached_before_exit_stays_latched_until_reset(self):
+        engine = self.checked(sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        for _ in range(3):
+            engine.step(10)
+        self.assertTrue(memory.read('LocalDelay.Q'))
+        memory.write('Advance', True)
+        engine.step(10)
+        self.assertTrue(memory.read('LocalDelay.Q'))
+        self.assertTrue(memory.read('CarryTimers.X'))
+        memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('LocalDelay.Q'))
+        engine.step(10)
+        self.assertFalse(memory.read('LocalDelay.Q'))
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+
+    def test_reset_cancels_pending_sd_and_a_carried_limit_before_expiry(self):
+        engine = self.checked(sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        memory.write('CarriedDelay.PRE', 100)
+        memory.write('CarriedLimit.PRE', 100)
+        engine.step(10)
+        for request in ('Advance', 'ResetRequest'):
+            memory.write(request, True)
+            engine.step(10)
+        self.assertTrue(memory.read('CarriedLimit.A'))
+        engine.step(10)
+        self.assertFalse(memory.read('CarriedLimit.A'))
+        self.assertEqual(memory.read('CarryScans'), 3)
+        memory.write('CarriedDelay.PRE', 0)
+        engine.step(10)
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+        self.assertEqual(memory.read('CarryScans'), 3)
+
+    def test_stored_timers_start_and_expire_at_stop_and_resume_under_most_recent(self):
+        def go_to_stop(_, chart):
+            for identity in ('2', '3', '4', '5'):
+                chart.remove(chart.find(f"*[@ID='{identity}']"))
+                chart.remove(chart.find(f"DirectedLink[@FromID='{identity}']"))
+            chart.find("DirectedLink[@FromID='1']").set('ToID', '6')
+        engine = self.checked(go_to_stop, sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('Advance', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+        engine.enter_run()
+        self.assertEqual(memory.read('CarriedDelay.T'), 10)
+        engine.step(10)
+        self.assertTrue(memory.read('CarriedDelay.Q'))
+        self.assertTrue(memory.read('CarriedLimit.A'))
+        engine.step(10)
+        self.assertFalse(memory.read('CarriedLimit.A'))
+        self.assertTrue(memory.read('CarriedDelay.Q'))
+        memory.write('CarriedLimit.PRE', 200)
+        engine.enter_run()
+        self.assertTrue(memory.read('CarriedDelay.Q'))
+        engine.step(10)
+        self.assertFalse(memory.read('CarriedLimit.A'))
+        self.assertEqual(memory.read('CarryScans'), 3)
+
+    def test_stored_timer_activation_rolls_back_when_a_later_action_faults(self):
+        def fail(_, chart):
+            chart.find(".//Action[@Operand='CarriedLimit']/Body/STContent/Line").text = (
+                'IF CarriedDelay.Q THEN CarryScans := 1/(CarryScans-1); '
+                'ELSE CarryScans := CarryScans+1; END_IF;')
+        engine = self.checked(fail, sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        memory.write('CarriedDelay.PRE', 10)
+        engine.step(10)
+        memory.write('Advance', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertTrue(memory.read('ArmTimers.X'))
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+        self.assertEqual(memory.read('CarriedDelay.T'), 0)
+        memory.write('CarriedDelay.PRE', 40)
+        engine.step(10)
+        self.assertTrue(memory.read('CarryTimers.X'))
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+        self.assertEqual(memory.read('CarryScans'), 2)
 
     def test_delayed_and_limited_actions_switch_at_the_preset(self):
         engine = self.checked(sample=TIMED_SAMPLE)

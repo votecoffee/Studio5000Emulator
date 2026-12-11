@@ -695,8 +695,9 @@
         for (const action of node.actions || []) {
           const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
           const row = html('div', 'lv-sfc-action', label);
-          if (['S', 'P', 'P1', 'P0', 'D', 'L'].includes(action.qualifier)) {
-            if (action.qualifier === 'D' || action.qualifier === 'L') {
+          const timed = ['D', 'L', 'DS', 'SD', 'SL'].includes(action.qualifier);
+          if (timed || ['S', 'P', 'P1', 'P0'].includes(action.qualifier)) {
+            if (timed) {
               row.dataset.sfcTimed = action.operand;
               row.append(html('span', 'lv-sfc-action-time', ''));
             } else if (action.qualifier === 'S') row.dataset.sfcStored = action.operand;

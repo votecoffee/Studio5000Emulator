@@ -48,6 +48,14 @@ the ST action stops incrementing `LimitedScans`, and the Boolean
 `DelayedAction.Q` turns on. Set `Advance` to leave the step and clear
 the active action. The monitor shows elapsed time against each `PRE`.
 
+## Stored timed SFC lab
+
+Open **Examples → Stored timed SFC lab** and step once at 10 ms to arm
+three timed actions. Set `Advance` and step to **CarryTimers** before the
+20 ms delay. `LocalDelay` stays off, `CarriedDelay` turns on at 20 ms
+and `CarriedLimit` stops running at 30 ms. The ST counter `CarryScans`
+holds at 3. Set `ResetRequest` and step twice to clear the stored action.
+
 ## Executable profile
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
@@ -97,6 +105,13 @@ holds the last action timer sample after departure or an `L` expiry.
 Run entry restarts the timer. The current profile uses a tag preset.
 [Rockwell action qualifier reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/add-actions-for-each-step/assign-a-qualifier-to-an-action.html)
 
+Stored timed actions arm on the first continuing invocation. `DS` must reach
+its delay while its step is still running before it latches. `SD` can finish
+waiting after the step exits, and `SL` can keep running after exit until its
+limit. A matching `R` resets an active action or cancels a pending delay.
+Retention also applies at Stop and on a MostRecent restart. InitialStep restart
+clears the stored timers. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=28)
+
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
@@ -110,7 +125,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Custom selection priority, nested parallel branches, stored-time qualifiers, preset expressions, calls from
+Custom selection priority, nested parallel branches, preset expressions, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
