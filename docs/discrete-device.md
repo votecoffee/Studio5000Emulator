@@ -29,4 +29,25 @@ gates the FBD instance independently of the ST call.
 The model uses whole simulated milliseconds for timing. Disabled FBD calls
 hold state and outputs, and scan rollback restores device history. Native
 startup and mode-transition precedence, timing precision, nonfinite behavior,
-packed layout and D3SD remain open.
+and packed layout remain open.
+
+## Three-state device
+
+D3SD uses a DISCRETE_3STATE record and shares D2SD feedback timing,
+fault retention and control arbitration. Program, Operator and Hand
+can each request one of three states. No request holds the command.
+Conflicting requests set diagnostics, and the active control path holds
+its last command. A requested Override accepts DINT states 0 through 2.
+An out-of-range OverrideState raises OverrideStateInv and holds the command.
+[Rockwell D3SD reference](https://www.rockwellautomation.com/en-tr/docs/studio-5000-logix-designer/38-02/contents-ditamap/instruction-set/process-control-instructions/d3sd.html)
+
+Each commanded state selects a three-bit output pattern. The one-hot command
+status identifies that state independently of the output pattern. State
+confirmation compares all four feedback bits with the selected pattern.
+Program, Operator and Hand conflicts have separate BOOL status aliases.
+
+Open **Three-state device lab** in Examples. Step at the initial state to
+see output 0 active. Set Request2 true and step to see outputs 0 and 2 active.
+Set Feedback0 false and Feedback2 and Feedback3 true to confirm state 2.
+Both the ST and FBD routines use those inputs with independent simulated
+history. GraphEnable gates the FBD instance.

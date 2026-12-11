@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
 
-from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
+from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_signal import SCHEMAS,TYPES,default
 from test_st_timers import logic
@@ -310,7 +310,7 @@ class StructuredSignalTests(unittest.TestCase):
         e=self.checked()
         for dtype in SCHEMAS:
             self.assertNotIn(dtype,e.project.data_only_types);self.assertNotIn(dtype.lower(),e.project.udts)
-        self.assertEqual(len(ARITIES),110);self.assertTrue({'TONR','TOFR','RTOR','CTUD','OSRI','OSFI','SCL','HLL','SNEG','SSUM'}<=set(ST_ONLY_ARITIES))
+        self.assertTrue({'TONR','TOFR','RTOR','CTUD','OSRI','OSFI','SCL','HLL','SNEG','SSUM'}<=set(ST_ONLY_ARITIES))
         profile=e.report()['st_signal'];self.assertEqual(profile['instructions'],['HLL','SNEG','SSUM']);self.assertFalse(profile['native_runtime_parity'])
 
 

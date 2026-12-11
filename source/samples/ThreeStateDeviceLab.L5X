@@ -1,0 +1,354 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="ThreeStateDeviceLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="ThreeStateDeviceLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="Request1" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Permit1" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="Feedback0" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="Feedback1" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="UseProgramControl" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="STOutput1" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STConfirmed2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput1" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphConfirmed2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="DeviceState" TagType="Base" DataType="DISCRETE_3STATE">
+        <Data Format="Decorated">
+          <Structure DataType="DISCRETE_3STATE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="State0Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="State1Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlarmLatch" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlmUnLatch" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideOnInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideOnFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideState" DataType="DINT" Value="0" />
+            <DataValueMember Name="FB0State0" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB0State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State1" DataType="BOOL" Value="1" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper0Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper1Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device0State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device1State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ModeAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="FaultTime" DataType="REAL" Value="0.25" />
+            <DataValueMember Name="Prog0Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Prog1Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Prog2Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper2Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="State2Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device2State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command0Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command1Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command2Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB0State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB3State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0State0" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out0State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out1State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out1State1" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out1State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State2" DataType="BOOL" Value="1" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="DISCRETE_3STATE">
+        <Data Format="Decorated">
+          <Structure DataType="DISCRETE_3STATE">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="State0Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="State1Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlarmLatch" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlmUnLatch" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideOnInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideOnFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OverrideState" DataType="DINT" Value="0" />
+            <DataValueMember Name="FB0State0" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB0State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State1" DataType="BOOL" Value="1" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper0Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper1Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device0State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device1State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FaultAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ModeAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="FaultTime" DataType="REAL" Value="0.25" />
+            <DataValueMember Name="Prog0Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Prog1Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Prog2Command" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFB2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Oper2Req" DataType="BOOL" Value="0" />
+            <DataValueMember Name="State2Perm" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Device2State" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command0Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command1Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Command2Status" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB0State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB1State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB2State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="FB3State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="FB3State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0State0" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out0State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out0State2" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out1State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out1State1" DataType="BOOL" Value="1" />
+            <DataValueMember Name="Out1State2" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State1" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out2State2" DataType="BOOL" Value="1" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="Request0" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Request2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Permit2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="Feedback2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Feedback3" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STOutput0" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STOutput2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput0" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput2" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags />
+        <Routines>
+          <Routine Name="MainRoutine" Type="ST">
+            <STContent>
+              <Line Number="0">DeviceState.Prog0Command := Request0;</Line>
+              <Line Number="1">DeviceState.Prog1Command := Request1;</Line>
+              <Line Number="2">DeviceState.Prog2Command := Request2;</Line>
+              <Line Number="3">DeviceState.State1Perm := Permit1;</Line>
+              <Line Number="4">DeviceState.State2Perm := Permit2;</Line>
+              <Line Number="5">DeviceState.FB0 := Feedback0;</Line>
+              <Line Number="6">DeviceState.FB1 := Feedback1;</Line>
+              <Line Number="7">DeviceState.FB2 := Feedback2;</Line>
+              <Line Number="8">DeviceState.FB3 := Feedback3;</Line>
+              <Line Number="9">DeviceState.ProgProgReq := UseProgramControl;</Line>
+              <Line Number="10">D3SD(DeviceState);</Line>
+              <Line Number="11">STOutput0 := DeviceState.Out0;</Line>
+              <Line Number="12">STOutput1 := DeviceState.Out1;</Line>
+              <Line Number="13">STOutput2 := DeviceState.Out2;</Line>
+              <Line Number="14">STConfirmed2 := DeviceState.Device2State;</Line>
+              <Line Number="15">STAlarm := DeviceState.FaultAlarm;</Line>
+              <Line Number="16">JSR(GraphDevice,0);</Line>
+              <Line Number="17">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphDevice" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare configurable three-state outputs and simulated feedback in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="58" Operand="Request0" />
+                <IRef ID="2" X="20" Y="116" Operand="Request1" />
+                <IRef ID="3" X="20" Y="174" Operand="Request2" />
+                <IRef ID="4" X="20" Y="232" Operand="Permit1" />
+                <IRef ID="5" X="20" Y="290" Operand="Permit2" />
+                <IRef ID="6" X="20" Y="348" Operand="Feedback0" />
+                <IRef ID="7" X="20" Y="406" Operand="Feedback1" />
+                <IRef ID="8" X="20" Y="464" Operand="Feedback2" />
+                <IRef ID="9" X="20" Y="522" Operand="Feedback3" />
+                <IRef ID="10" X="20" Y="580" Operand="UseProgramControl" />
+                <IRef ID="11" X="20" Y="638" Operand="GraphEnable" />
+                <Block ID="100" X="360" Y="55" Type="D3SD" Operand="GraphState" VisiblePins="Prog0Command Prog1Command Prog2Command State1Perm State2Perm FB0 FB1 FB2 FB3 ProgProgReq EnableIn Out0 Out1 Out2 Device2State FaultAlarm EnableOut" />
+                <ORef ID="101" X="720" Y="70" Operand="GraphOutput0" />
+                <ORef ID="102" X="720" Y="140" Operand="GraphOutput1" />
+                <ORef ID="103" X="720" Y="210" Operand="GraphOutput2" />
+                <ORef ID="104" X="720" Y="280" Operand="GraphConfirmed2" />
+                <ORef ID="105" X="720" Y="350" Operand="GraphAlarm" />
+                <ORef ID="106" X="720" Y="420" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="Prog0Command" />
+                <Wire FromID="2" ToID="100" ToParam="Prog1Command" />
+                <Wire FromID="3" ToID="100" ToParam="Prog2Command" />
+                <Wire FromID="4" ToID="100" ToParam="State1Perm" />
+                <Wire FromID="5" ToID="100" ToParam="State2Perm" />
+                <Wire FromID="6" ToID="100" ToParam="FB0" />
+                <Wire FromID="7" ToID="100" ToParam="FB1" />
+                <Wire FromID="8" ToID="100" ToParam="FB2" />
+                <Wire FromID="9" ToID="100" ToParam="FB3" />
+                <Wire FromID="10" ToID="100" ToParam="ProgProgReq" />
+                <Wire FromID="11" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="Out0" ToID="101" />
+                <Wire FromID="100" FromParam="Out1" ToID="102" />
+                <Wire FromID="100" FromParam="Out2" ToID="103" />
+                <Wire FromID="100" FromParam="Device2State" ToID="104" />
+                <Wire FromID="100" FromParam="FaultAlarm" ToID="105" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="106" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

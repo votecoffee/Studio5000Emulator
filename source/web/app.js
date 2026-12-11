@@ -654,6 +654,7 @@ $('digital-demo').onclick=()=>loadDemo('DigitalLab');
 $('accumulator-demo').onclick=()=>loadDemo('AccumulatorLab');
 $('totalizer-demo').onclick=()=>loadDemo('TotalizerLab');
 $('discrete-device-demo').onclick=()=>loadDemo('DiscreteDeviceLab');
+$('three-state-demo').onclick=()=>loadDemo('ThreeStateDeviceLab');
 $('process-demo').onclick=()=>loadDemo('ProcessLab');
 $('curve-demo').onclick=()=>loadDemo('CurveDelayLab');
 $('regulator-demo').onclick=()=>loadDemo('RegulatorLab');
