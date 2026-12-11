@@ -57,9 +57,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Second-order controller model, partial | 1 | [ST/FBD SOC](second-order-controller.md), software lag and integral |
 | Split-range duty model, partial | 1 | [ST/FBD SRTP](split-range.md), independent heat and cool pulse durations and diagnostics |
 | Position pulse model, partial | 1 | [ST/FBD POSP](position-proportional.md), scaled feedback, cycle-based open/close and limits |
-| No dedicated model | 144 | No dedicated bounded named runtime model |
+| Ramp/soak model, partial | 1 | [ST/FBD RMPS](ramp-soak.md), array-backed profiles, feedback checks and mode handling |
+| No dedicated model | 143 | No dedicated bounded named runtime model |
 
-Thus **78 entries have dedicated bounded models**. Each entry retains its
+Thus **79 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -275,7 +276,7 @@ Every dedicated model status still requires the qualifications above.
 | 162 | `RAC_ITF_DVC_PWRVELOCITY_CMD*` | RAC interfaces | No dedicated model | Listed |
 | 163 | `RAC_ITF_DVC_PWRVELOCITY_SET*` | RAC interfaces | No dedicated model | Listed |
 | 164 | `RAC_ITF_DVC_PWRVELOCITY_STS*` | RAC interfaces | No dedicated model | Listed |
-| 165 | `RAMP_SOAK` | Process/filter/drive | No dedicated model | Listed |
+| 165 | `RAMP_SOAK` | Process/filter/drive | Ramp/soak model (partial) | Listed |
 | 166 | `RATE_LIMITER` | Process/filter/drive | RATE_LIMITER model (partial) | Listed |
 | 167 | `REAL` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
 | 168 | `REDUNDANT_INPUT` | Safety | No dedicated model | Listed |

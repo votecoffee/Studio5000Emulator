@@ -27,13 +27,13 @@ def default(dtype):
             else int(name in ('XY1Size','RTSTime')) for name,kind in SCHEMAS[dtype].items()}
 
 
-def array(memory,ref,scope,*,writable):
+def array(memory,ref,scope,*,writable,requirement='Process curves require'):
     if not re.fullmatch(r'[A-Za-z_][\w:]*(?:\.[A-Za-z_]\w*|\[\d+(?:,\d+)*\])*',ref):
-        raise ModelError('Process curves require static whole REAL array references')
+        raise ModelError(requirement+' static whole REAL array references')
     key,parts,dtype=(memory.check_writable if writable else memory.resolve)(ref,scope)
-    values=memory.at(key,parts)
+    values=memory.at(key,parts,mutable=writable)
     if dtype!='REAL' or not isinstance(values,list) or not 1<=len(values)<=MAX_SAMPLES or any(isinstance(v,(dict,list)) for v in values):
-        raise ModelError('Process curves require one-dimensional REAL arrays of 1..4096 elements')
+        raise ModelError(requirement+' one-dimensional REAL arrays of 1..4096 elements')
     return key,parts,values
 
 

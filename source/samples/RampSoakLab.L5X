@@ -1,0 +1,425 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="RampSoakLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="RampSoakLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="ProcessValue" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ProcessFault" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="SegmentCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="2" />
+        </Data>
+      </Tag>
+      <Tag Name="TimeBased" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="RepeatProfile" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CheckRampFeedback" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CheckSoakFeedback" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="RampTolerance" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="SoakTolerance" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="ProgramControl" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="RunProfile" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="HoldProfile" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Ramps" TagType="Base" DataType="REAL" ExternalAccess="Read/Write" Dimensions="2">
+        <Data Format="Decorated">
+          <Array DataType="REAL" Dimensions="2">
+            <Element Index="[0]">
+              <DataValue DataType="REAL" Value="0.125" />
+            </Element>
+            <Element Index="[1]">
+              <DataValue DataType="REAL" Value="0.125" />
+            </Element>
+          </Array>
+        </Data>
+      </Tag>
+      <Tag Name="Targets" TagType="Base" DataType="REAL" ExternalAccess="Read/Write" Dimensions="2">
+        <Data Format="Decorated">
+          <Array DataType="REAL" Dimensions="2">
+            <Element Index="[0]">
+              <DataValue DataType="REAL" Value="60" />
+            </Element>
+            <Element Index="[1]">
+              <DataValue DataType="REAL" Value="20" />
+            </Element>
+          </Array>
+        </Data>
+      </Tag>
+      <Tag Name="Soaks" TagType="Base" DataType="REAL" ExternalAccess="Read/Write" Dimensions="2">
+        <Data Format="Decorated">
+          <Array DataType="REAL" Dimensions="2">
+            <Element Index="[0]">
+              <DataValue DataType="REAL" Value="0.125" />
+            </Element>
+            <Element Index="[1]">
+              <DataValue DataType="REAL" Value="0.0625" />
+            </Element>
+          </Array>
+        </Data>
+      </Tag>
+      <Tag Name="STState" TagType="Base" DataType="RAMP_SOAK" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="RAMP_SOAK">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManHoldAftInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CyclicSingle" DataType="BOOL" Value="0" />
+            <DataValueMember Name="TimeRate" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarRamp" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarSoak" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHoldReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CurrentSeg" DataType="DINT" Value="0" />
+            <DataValueMember Name="SoakTimeLeft" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="GuarRampOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarSoakOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hold" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RampDeadband" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakDeadband" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OutProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OutOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakTimeProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakTimeOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="NumberOfSegs" DataType="DINT" Value="1" />
+            <DataValueMember Name="CurrentSegProg" DataType="DINT" Value="0" />
+            <DataValueMember Name="CurrentSegOper" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="STEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STOut" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCurrentSeg" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STSoakTimeLeft" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STGuarRampOn" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STGuarSoakOn" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STProgOper" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STManual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STHold" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="RAMP_SOAK" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="RAMP_SOAK">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManHoldAftInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CyclicSingle" DataType="BOOL" Value="0" />
+            <DataValueMember Name="TimeRate" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarRamp" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarSoak" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHoldReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CurrentSeg" DataType="DINT" Value="0" />
+            <DataValueMember Name="SoakTimeLeft" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="GuarRampOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GuarSoakOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hold" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RampDeadband" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakDeadband" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OutProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OutOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakTimeProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SoakTimeOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="NumberOfSegs" DataType="DINT" Value="1" />
+            <DataValueMember Name="CurrentSegProg" DataType="DINT" Value="0" />
+            <DataValueMember Name="CurrentSegOper" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOut" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCurrentSeg" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphSoakTimeLeft" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphGuarRampOn" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphGuarSoakOn" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphProgOper" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphManual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphHold" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Main" Disabled="false" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="Main" Type="ST">
+            <STContent>
+              <Line Number="0">STState.PV := ProcessValue;</Line>
+              <Line Number="1">STState.PVFault := ProcessFault;</Line>
+              <Line Number="2">STState.NumberOfSegs := SegmentCount;</Line>
+              <Line Number="3">STState.TimeRate := TimeBased;</Line>
+              <Line Number="4">STState.CyclicSingle := RepeatProfile;</Line>
+              <Line Number="5">STState.GuarRamp := CheckRampFeedback;</Line>
+              <Line Number="6">STState.GuarSoak := CheckSoakFeedback;</Line>
+              <Line Number="7">STState.RampDeadband := RampTolerance;</Line>
+              <Line Number="8">STState.SoakDeadband := SoakTolerance;</Line>
+              <Line Number="9">STState.ProgProgReq := ProgramControl;</Line>
+              <Line Number="10">STState.ProgAutoReq := RunProfile;</Line>
+              <Line Number="11">STState.ProgHoldReq := HoldProfile;</Line>
+              <Line Number="12">RMPS(STState,Ramps,Targets,Soaks);</Line>
+              <Line Number="13">STEnabled := STState.EnableOut;</Line>
+              <Line Number="14">STOut := STState.Out;</Line>
+              <Line Number="15">STCurrentSeg := STState.CurrentSeg;</Line>
+              <Line Number="16">STSoakTimeLeft := STState.SoakTimeLeft;</Line>
+              <Line Number="17">STGuarRampOn := STState.GuarRampOn;</Line>
+              <Line Number="18">STGuarSoakOn := STState.GuarSoakOn;</Line>
+              <Line Number="19">STProgOper := STState.ProgOper;</Line>
+              <Line Number="20">STAuto := STState.Auto;</Line>
+              <Line Number="21">STManual := STState.Manual;</Line>
+              <Line Number="22">STHold := STState.Hold;</Line>
+              <Line Number="23">STStatus := STState.Status;</Line>
+              <Line Number="24">JSR(GraphRamp,0);</Line>
+              <Line Number="25">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphRamp" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare a two-segment ramp/soak profile in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="40" Operand="ProcessValue" />
+                <IRef ID="2" X="20" Y="80" Operand="ProcessFault" />
+                <IRef ID="3" X="20" Y="120" Operand="SegmentCount" />
+                <IRef ID="4" X="20" Y="160" Operand="TimeBased" />
+                <IRef ID="5" X="20" Y="200" Operand="RepeatProfile" />
+                <IRef ID="6" X="20" Y="240" Operand="CheckRampFeedback" />
+                <IRef ID="7" X="20" Y="280" Operand="CheckSoakFeedback" />
+                <IRef ID="8" X="20" Y="320" Operand="RampTolerance" />
+                <IRef ID="9" X="20" Y="360" Operand="SoakTolerance" />
+                <IRef ID="10" X="20" Y="400" Operand="ProgramControl" />
+                <IRef ID="11" X="20" Y="440" Operand="RunProfile" />
+                <IRef ID="12" X="20" Y="480" Operand="HoldProfile" />
+                <IRef ID="13" X="20" Y="520" Operand="GraphEnable" />
+                <Block ID="100" X="350" Y="50" Type="RMPS" Operand="GraphState" VisiblePins="PV PVFault NumberOfSegs TimeRate CyclicSingle GuarRamp GuarSoak RampDeadband SoakDeadband ProgProgReq ProgAutoReq ProgHoldReq EnableIn EnableOut Out CurrentSeg SoakTimeLeft GuarRampOn GuarSoakOn ProgOper Auto Manual Hold Status">
+                  <Array Name="RampValue" Operand="Ramps" />
+                  <Array Name="SoakValue" Operand="Targets" />
+                  <Array Name="SoakTime" Operand="Soaks" />
+                </Block>
+                <ORef ID="101" X="710" Y="45" Operand="GraphEnabled" />
+                <ORef ID="102" X="710" Y="90" Operand="GraphOut" />
+                <ORef ID="103" X="710" Y="135" Operand="GraphCurrentSeg" />
+                <ORef ID="104" X="710" Y="180" Operand="GraphSoakTimeLeft" />
+                <ORef ID="105" X="710" Y="225" Operand="GraphGuarRampOn" />
+                <ORef ID="106" X="710" Y="270" Operand="GraphGuarSoakOn" />
+                <ORef ID="107" X="710" Y="315" Operand="GraphProgOper" />
+                <ORef ID="108" X="710" Y="360" Operand="GraphAuto" />
+                <ORef ID="109" X="710" Y="405" Operand="GraphManual" />
+                <ORef ID="110" X="710" Y="450" Operand="GraphHold" />
+                <ORef ID="111" X="710" Y="495" Operand="GraphStatus" />
+                <Wire FromID="1" ToID="100" ToParam="PV" />
+                <Wire FromID="2" ToID="100" ToParam="PVFault" />
+                <Wire FromID="3" ToID="100" ToParam="NumberOfSegs" />
+                <Wire FromID="4" ToID="100" ToParam="TimeRate" />
+                <Wire FromID="5" ToID="100" ToParam="CyclicSingle" />
+                <Wire FromID="6" ToID="100" ToParam="GuarRamp" />
+                <Wire FromID="7" ToID="100" ToParam="GuarSoak" />
+                <Wire FromID="8" ToID="100" ToParam="RampDeadband" />
+                <Wire FromID="9" ToID="100" ToParam="SoakDeadband" />
+                <Wire FromID="10" ToID="100" ToParam="ProgProgReq" />
+                <Wire FromID="11" ToID="100" ToParam="ProgAutoReq" />
+                <Wire FromID="12" ToID="100" ToParam="ProgHoldReq" />
+                <Wire FromID="13" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="101" />
+                <Wire FromID="100" FromParam="Out" ToID="102" />
+                <Wire FromID="100" FromParam="CurrentSeg" ToID="103" />
+                <Wire FromID="100" FromParam="SoakTimeLeft" ToID="104" />
+                <Wire FromID="100" FromParam="GuarRampOn" ToID="105" />
+                <Wire FromID="100" FromParam="GuarSoakOn" ToID="106" />
+                <Wire FromID="100" FromParam="ProgOper" ToID="107" />
+                <Wire FromID="100" FromParam="Auto" ToID="108" />
+                <Wire FromID="100" FromParam="Manual" ToID="109" />
+                <Wire FromID="100" FromParam="Hold" ToID="110" />
+                <Wire FromID="100" FromParam="Status" ToID="111" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>
