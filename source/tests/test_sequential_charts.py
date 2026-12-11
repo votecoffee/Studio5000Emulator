@@ -1629,6 +1629,54 @@ class SequentialChartTests(unittest.TestCase):
                 })
                 self.assertEqual(memory.read('PublishedCurve'), 50.0)
 
+    def test_automatic_reset_clears_only_ladder_pid_enable(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        self.assertFalse(memory.read('LadderRegulator.EN'))
+        engine.step(10)
+        record = deepcopy(memory.read('LadderRegulator'))
+        output = memory.read('PIDOutput')
+        self.assertTrue(memory.read('LadderRegulator.EN'))
+        self.assertTrue(memory.read('LadderRegulator.INI'))
+        self.assertEqual(output, 45.0)
+        key, parts, _ = memory.resolve('LadderRegulator')
+        history_key = ('RLL-PID', key, tuple(parts))
+        history = deepcopy(engine.last_timer[history_key])
+
+        key, parts, _ = memory.resolve('PIDInput')
+        memory.store(key, parts, None)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('LadderRegulator.EN'))
+        self.assertEqual(memory.read('LadderRegulator'), {**record, 'CTL': record['CTL'] & 0x7fffffff})
+        self.assertEqual(memory.read('PIDOutput'), output)
+        self.assertEqual(engine.last_timer[history_key], history)
+
+    def test_automatic_reset_skips_event_and_interrupt_instructions_in_st_and_ladder(self):
+        def use_text(controller, _):
+            ladder = controller.find(".//Routine[@Name='UpdateLadder']/RLLContent")
+            ladder.remove(ladder.find("Rung[@Number='35']"))
+            text = controller.find(".//Routine[@Name='UpdateText']/STContent")
+            ET.SubElement(text, 'Line', Number='10').text = (
+                'IF RunActionEvent THEN UID(); EVENT(ActionEventTask); UIE(); END_IF;')
+
+        for language, configure in (('ST', use_text), ('RLL', None)):
+            with self.subTest(language=language):
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                memory.write('RunActionEvent', True)
+                engine.step(10)
+                self.assertEqual(memory.read('ActionEvents'), 1)
+                memory.write('FinishRequest', True)
+                engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('ActionEvents'), 1)
+                event = next(task for task in engine.scheduler_description()['tasks']
+                             if task['name'] == 'ActionEventTask')
+                self.assertEqual(event['executions'], 1)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

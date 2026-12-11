@@ -37,7 +37,7 @@ LADDER_TIMERS = ('TON', 'TOF')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
-                         'GSV', 'SSV', 'SFP', 'SFR'})
+                         'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
@@ -151,11 +151,14 @@ def plan(engine, body, scope):
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
-                    if op.name in ('OTE', *LADDER_TIMERS) and op.name not in engine.project.aois:
+                    if op.name in ('OTE', 'PID', *LADDER_TIMERS) and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
                             raise ModelError(problem)
-                        reset(op.args[0], None if op.name == 'OTE' else op.name)
+                        if op.name == 'PID':
+                            reset(op.args[0] + '.EN')
+                        else:
+                            reset(op.args[0], None if op.name == 'OTE' else op.name)
                     else:
                         call(op, LADDER_NO_POSTSCAN)
         elif routine.kind == 'FBD':

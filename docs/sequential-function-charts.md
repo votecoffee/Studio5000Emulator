@@ -609,6 +609,18 @@ record's last input of 5 and the updated table, so `ExitCurve.Out` becomes
 remains 50.0. Structured Text uses the same interpolation during postscan
 and skips ordinary assignments.
 
+The ladder routine also runs `PID` against `LadderRegulator`. With
+the default input, the first 10 ms scan writes 45.0 to `PIDOutput`.
+Set `RunActionEvent` before that scan to dispatch `ActionEventTask` once
+through `UID`, `EVENT`, and `UIE`. Set `FinishRequest` for the next
+scan. Postscan clears `LadderRegulator.EN` at its fixed record address
+and retains the output, other record fields, and solver history.
+`ActionEvents` stays at one. Ladder and ST skip `UID`, `EVENT`, and
+`UIE` during postscan.
+[Rockwell PID execution](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/special-instructions/proportional-integral-derivative--pid-.html) ·
+[Rockwell EVENT execution](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/trigger-event-task--event-.html) ·
+[Rockwell UID/UIE execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/program-control-instructions/user-interrupt-disable--uid--user-interrupt-enable.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

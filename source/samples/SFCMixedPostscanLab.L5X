@@ -599,6 +599,60 @@
       <Tag Name="CurveInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="5.0"/></Data></Tag>
       <Tag Name="CurveEnabled" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="PublishedCurve" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="PIDInput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="20.0"/></Data></Tag>
+      <Tag Name="PIDOutput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="RunActionEvent" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ActionEvents" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderRegulator" TagType="Base" DataType="PID"><Data Format="Decorated"><Structure DataType="PID">
+        <DataValueMember Name="CTL" DataType="DINT" Value="0"/>
+        <DataValueMember Name="SP" DataType="REAL" Value="50"/>
+        <DataValueMember Name="KP" DataType="REAL" Value="1"/>
+        <DataValueMember Name="KI" DataType="REAL" Value="0.5"/>
+        <DataValueMember Name="KD" DataType="REAL" Value="0"/>
+        <DataValueMember Name="BIAS" DataType="REAL" Value="0"/>
+        <DataValueMember Name="MAXS" DataType="REAL" Value="100"/>
+        <DataValueMember Name="MINS" DataType="REAL" Value="0"/>
+        <DataValueMember Name="DB" DataType="REAL" Value="0"/>
+        <DataValueMember Name="SO" DataType="REAL" Value="0"/>
+        <DataValueMember Name="MAXO" DataType="REAL" Value="100"/>
+        <DataValueMember Name="MINO" DataType="REAL" Value="0"/>
+        <DataValueMember Name="UPD" DataType="REAL" Value="1"/>
+        <DataValueMember Name="PV" DataType="REAL" Value="0"/>
+        <DataValueMember Name="ERR" DataType="REAL" Value="0"/>
+        <DataValueMember Name="OUT" DataType="REAL" Value="0"/>
+        <DataValueMember Name="PVH" DataType="REAL" Value="80"/>
+        <DataValueMember Name="PVL" DataType="REAL" Value="10"/>
+        <DataValueMember Name="DVP" DataType="REAL" Value="30"/>
+        <DataValueMember Name="DVN" DataType="REAL" Value="-30"/>
+        <DataValueMember Name="PVDB" DataType="REAL" Value="2"/>
+        <DataValueMember Name="DVDB" DataType="REAL" Value="2"/>
+        <DataValueMember Name="MAXI" DataType="REAL" Value="100"/>
+        <DataValueMember Name="MINI" DataType="REAL" Value="0"/>
+        <DataValueMember Name="TIE" DataType="REAL" Value="0"/>
+        <DataValueMember Name="MAXCV" DataType="REAL" Value="100"/>
+        <DataValueMember Name="MINCV" DataType="REAL" Value="0"/>
+        <DataValueMember Name="MINTIE" DataType="REAL" Value="0"/>
+        <DataValueMember Name="MAXTIE" DataType="REAL" Value="100"/>
+        <ArrayMember Name="DATA" DataType="REAL" Dimensions="17" Radix="Float">
+          <Element Index="[0]" Value="0.0"/>
+          <Element Index="[1]" Value="0.0"/>
+          <Element Index="[2]" Value="0.0"/>
+          <Element Index="[3]" Value="0.0"/>
+          <Element Index="[4]" Value="0.0"/>
+          <Element Index="[5]" Value="0.0"/>
+          <Element Index="[6]" Value="0.0"/>
+          <Element Index="[7]" Value="0.0"/>
+          <Element Index="[8]" Value="0.0"/>
+          <Element Index="[9]" Value="0.0"/>
+          <Element Index="[10]" Value="0.0"/>
+          <Element Index="[11]" Value="0.0"/>
+          <Element Index="[12]" Value="0.0"/>
+          <Element Index="[13]" Value="0.0"/>
+          <Element Index="[14]" Value="0.0"/>
+          <Element Index="[15]" Value="0.0"/>
+          <Element Index="[16]" Value="0.0"/>
+        </ArrayMember>
+      </Structure></Data></Tag>
       <Tag Name="CurveX" TagType="Base" DataType="REAL" Dimensions="2"><Data Format="Decorated"><Array DataType="REAL" Dimensions="2">
         <Element Index="[0]"><DataValue DataType="REAL" Value="0.0"/></Element>
         <Element Index="[1]"><DataValue DataType="REAL" Value="10.0"/></Element>
@@ -953,6 +1007,8 @@
             <Rung Number="31" Type="N"><Text>DDT(ArraySource[0],DiagnosticReference[0],DiagnosticOffsets[0],DiagnosticControl,?,?,DiagnosticResult,?,?);</Text></Rung>
             <Rung Number="32" Type="N"><Text>SSV(Task,THIS,Watchdog,LadderWatchdogCommand)GSV(Task,THIS,Watchdog,LadderWatchdogReadback);</Text></Rung>
             <Rung Number="33" Type="N"><Text>XIC(HoldControlTarget)SFP(ControlTarget,1);</Text></Rung>
+            <Rung Number="34" Type="N"><Text>PID(LadderRegulator,PIDInput,0,PIDOutput,0,0,0);</Text></Rung>
+            <Rung Number="35" Type="N"><Text>XIC(RunActionEvent)UID()EVENT(ActionEventTask)UIE();</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>
@@ -968,10 +1024,22 @@
           </STContent></Routine>
         </Routines>
       </Program>
+      <Program Name="ActionEventProgram" MainRoutineName="CountActionEvent" Class="Standard">
+        <Tags/>
+        <Routines>
+          <Routine Name="CountActionEvent" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>ADD(ActionEvents,1,ActionEvents);</Text></Rung>
+          </RLLContent></Routine>
+        </Routines>
+      </Program>
     </Programs>
     <Tasks>
       <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
         <ScheduledPrograms><ScheduledProgram Name="MainProgram"/></ScheduledPrograms>
+      </Task>
+      <Task Name="ActionEventTask" Type="EVENT" Priority="1" Watchdog="500" DisableUpdateOutputs="true" InhibitTask="false" Class="Standard">
+        <EventInfo EventTrigger="EVENT Instruction Only" EnableTimeout="false"/>
+        <ScheduledPrograms><ScheduledProgram Name="ActionEventProgram"/></ScheduledPrograms>
       </Task>
     </Tasks>
   </Controller>
