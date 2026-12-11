@@ -35,10 +35,28 @@ The emulator accepts `Force="false"` on a saved L5X simultaneous
 divergence leg. A held lane keeps its place at the split with its step
 timer and actions inactive. Disabling forces starts it at its first step
 without rechecking the split condition. Enabling forces applies to future
-split entries. A chart reset discards held positions. Manual Step Through,
-live force editing, and native v35 acceptance remain open.
+split entries. A chart reset discards held positions. Live force editing
+and native v35 acceptance remain open.
 [Rockwell L5X leg Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=273) ·
 [Rockwell simultaneous path force behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=79)
+
+### Step Through
+
+In **Parallel SFC lab**, select the chart in the Logic Monitor and step
+once with `StartRequest` false. Choose the `StartRequest` transition,
+click **Queue Step Through**, and step again to start the split.
+With saved forces enabled, select **Held path · LeftDelay** and queue it
+to release that lane while keeping the saved force enabled.
+
+The simulator accepts one request per chart. It applies on the next
+invocation. A transition uses the override when reached in normal priority
+order, and a convergence still requires all its final steps to have run.
+If another branch wins, the request expires. A paused chart rejects new
+requests, and a reset clears pending ones. A failed scan rolls back the
+override along with the chart state. The browser can queue the request for
+a manual step or while the simulator is running.
+[Rockwell Step Through command](https://www.rockwellautomation.com/en-cz/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/step-through-command.html) ·
+[Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=78)
 
 ## Nested SFC lab
 

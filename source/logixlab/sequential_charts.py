@@ -480,6 +480,7 @@ class ChartPosition:
     resuming: bool = False
     reset_to: str | None = None
     reset_marker: str | None = None
+    step_through: str | None = None
 
     @property
     def paused(self):
@@ -675,6 +676,41 @@ class SequentialCharts:
         position = self.positions.get(routine.key)
         return tuple(step.active for step in position.steps if step.deferred) if position else ()
 
+    def step_through_targets(self, routine):
+        position = self.positions.get(routine.key)
+        if position is None or position.paused or position.reset_to is not None or not routine.diagram:
+            return ()
+        graph = routine.diagram
+        ready = {state.active for state in position.steps if state.started_ms is not None}
+        targets = []
+        for state in position.steps:
+            if state.deferred:
+                if self.forces_enabled:
+                    targets.append(state.active)
+                continue
+            targets.extend(graph['choices'].get(state.active, ()))
+            join = graph['joins'].get(state.active)
+            if join is not None and ready.issuperset(graph['convergences'][join]):
+                targets.append(join)
+        return tuple(dict.fromkeys(targets))
+
+    def request_step_through(self, routine, target):
+        if target not in self.step_through_targets(routine):
+            raise ModelError('Step Through requires an eligible transition or held path in an unpaused chart')
+        position = self.positions[routine.key]
+        if position.step_through is not None:
+            raise ModelError('A Step Through request is already queued for this chart')
+        self.engine.set_instruction_record(self.positions, routine.key, replace(position, step_through=target))
+
+    def pending_step_through(self, routine):
+        position = self.positions.get(routine.key)
+        return position.step_through if position else None
+
+    def _clear_step_through(self, routine):
+        position = self.positions[routine.key]
+        if position.step_through is not None:
+            self.engine.set_instruction_record(self.positions, routine.key, replace(position, step_through=None))
+
     def is_paused(self, routine):
         position = self.positions.get(routine.key)
         return position is not None and position.paused
@@ -784,7 +820,7 @@ class SequentialCharts:
         if previous and not restart_at_initial:
             position = replace(previous, steps=tuple(StepState(step.active, entered=step.entered, deferred=step.deferred)
                                                       for step in previous.steps),
-                               pulses=frozenset(), shared_active=frozenset())
+                               pulses=frozenset(), shared_active=frozenset(), step_through=None)
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
@@ -1000,8 +1036,12 @@ class SequentialCharts:
         self._charge()
         engine = self.engine
         transition = routine.diagram['nodes'][identity]
-        forced = self.forces_enabled and 'force' in transition
-        if forced:
+        step_through = self.positions[routine.key].step_through == identity
+        forced = step_through or (self.forces_enabled and 'force' in transition)
+        if step_through:
+            self._clear_step_through(routine)
+            advance = True
+        elif forced:
             advance = transition['force']
         elif 'call' in transition:
             advance = engine.calls.call(Op('JSR', transition['call']), scope, depth, transition=True)
@@ -1012,7 +1052,8 @@ class SequentialCharts:
         engine.trace.append({'routine': routine.key, 'context': context, 'number': identity,
                              'language': 'SFC', 'power': advance, 'events': [],
                              'task': engine._executing_task, 'release_ms': engine.time_ms,
-                             **({'forced': True} if forced else {})})
+                             **({'forced': True} if forced else {}),
+                             **({'step_through': True} if step_through else {})})
         if len(engine.trace) > 5000:
             del engine.trace[:-5000]
         return advance
@@ -1242,6 +1283,7 @@ class SequentialCharts:
             previous = self._reset_chart(routine, previous, scope, previous.reset_to, depth,
                                          context=context, reset_marker=previous.reset_marker)
         if previous.paused or previous.reset_to is not None:
+            self._clear_step_through(routine)
             return
         if previous.reset_marker is not None:
             self._write_reset_marker(routine, previous.reset_marker, False, scope)
@@ -1263,7 +1305,7 @@ class SequentialCharts:
         entered = []
         for state in states:
             if state.deferred:
-                if not self.forces_enabled:
+                if not self.forces_enabled or previous.step_through == state.active:
                     state, = self._activate(nodes, (state.active,), scope)
             elif not state.entered:
                 self._count_activation(nodes[state.active], scope)
@@ -1341,7 +1383,7 @@ class SequentialCharts:
         # Keep control requests issued by subroutines during this invocation.
         current = self.positions[routine.key]
         position = replace(current, steps=tuple(steps), stored=tuple(stored.items()), pulses=frozenset(pulses),
-                           shared_active=frozenset(shared_active))
+                           shared_active=frozenset(shared_active), step_through=None)
         if position != current:
             self.engine.set_instruction_record(self.positions, routine.key, position)
 
@@ -1351,6 +1393,7 @@ def description():
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'reused BOOL transition result tags within one chart',
                           'opt-in simulation of saved SFC transition and simultaneous path forces',
+                          'one-invocation Step Through for a reached transition or a held path',
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',

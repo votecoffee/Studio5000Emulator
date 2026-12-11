@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.163341` adds [SFC Step Through](sequential-function-charts.md#step-through).
+A one-time request can advance a reached transition or release a held path.
+
 Version `26.1211.162833` adds [saved forces on simultaneous SFC paths](sequential-function-charts.md#saved-simultaneous-path-forces).
 Held paths can start after the force is disabled, even if every path was held.
 

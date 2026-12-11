@@ -305,6 +305,8 @@ class Application:
                               **({'sfc_active': e.sequential_charts.active(r),
                                   'sfc_paused': e.sequential_charts.is_paused(r),
                                   'sfc_held_steps': e.sequential_charts.held_steps(r),
+                                  'sfc_step_through_targets': e.sequential_charts.step_through_targets(r),
+                                  'sfc_step_through_pending': e.sequential_charts.pending_step_through(r),
                                   'sfc_active_steps': e.sequential_charts.active_steps(r)} if r.kind == 'SFC' else {}),
                               "rungs": [{"number": x["number"], "text": x["text"], "comment": x["comment"],
                                          "nodes": serialize_nodes(x["nodes"])} for x in r.rungs]}
@@ -656,6 +658,17 @@ class Application:
                 if enabled and not (e.sequential_charts.transition_forces or e.sequential_charts.path_forces):
                     raise ModelError('No saved SFC forces in the execution scope')
                 e.sequential_charts.forces_enabled = enabled
+            elif action == 'sfc-step-through':
+                generation, key, target = (data.get(field) for field in ('project_generation', 'routine', 'target'))
+                if (type(generation) is not int or generation != self.generation
+                        or not isinstance(key, str) or not isinstance(target, str)):
+                    raise ModelError('Step Through requires the current project generation, routine and target')
+                routine = e.project.routines.get(key.lower())
+                if routine is None or routine.kind != 'SFC' or routine.key.lower() not in e.active or e.blockers:
+                    raise ModelError('Step Through requires a runnable chart in the current execution scope')
+                if self.scan_inhibited() or e.fault:
+                    raise ModelError('Step Through requires uninhibited, fault-free execution')
+                e.sequential_charts.request_step_through(routine, target)
             elif action == "configure":
                 engine = Engine(e.project, data.get("mode", "project"), data.get("routine", ""),defer_prescan=True,
                                 coordinated_clock=self.coordinated_clock,application_instance_id=self.instance_id,

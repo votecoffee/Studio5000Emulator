@@ -3881,6 +3881,85 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('RightPasses'), 1)
         self.assertEqual(charts.held_steps(routine), ())
 
+    def test_step_through_releases_only_the_target_held_path(self):
+        def configure(_, chart):
+            chart.find(".//Leg[@ID='12']").set('Force', 'false')
+
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        charts.forces_enabled = True
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(charts.step_through_targets(routine), ('2', '5'))
+        with self.assertRaisesRegex(ModelError, 'eligible transition'):
+            charts.request_step_through(routine, '7')
+        charts.request_step_through(routine, '2')
+        with self.assertRaisesRegex(ModelError, 'already queued'):
+            charts.request_step_through(routine, '5')
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('2',))
+        self.assertEqual(charts.held_steps(routine), ('5',))
+        self.assertTrue(charts.forces_enabled)
+        self.assertIsNone(charts.pending_step_through(routine))
+        self.assertEqual(memory.read('LeftDelay.T'), 0)
+        self.assertFalse(memory.read('RightReady.X'))
+
+    def test_step_through_is_consumed_on_first_visit_even_within_until_false(self):
+        def create_loop(controller, chart):
+            controller.set('SFCExecutionControl', 'UntilFalse')
+            chart.find("DirectedLink[@FromID='5']").set('ToID', '4')
+            chart.remove(chart.find("Stop[@ID='6']"))
+
+        engine = self.checked(create_loop, sample=UNTIL_FALSE_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = next(iter(engine.project.routines.values()))
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(charts.step_through_targets(routine), ('5',))
+        charts.request_step_through(routine, '5')
+        engine.step(10)
+        rows = [row for row in engine.trace if row['language'] == 'SFC' and row['number'] == '5']
+        self.assertEqual([(row['power'], row.get('step_through')) for row in rows],
+                         [(True, True), (False, None)])
+        self.assertIsNone(charts.pending_step_through(routine))
+        engine.step(10)
+        self.assertFalse(any(row.get('step_through') for row in engine.trace))
+
+    def test_step_through_expires_when_a_higher_priority_transition_wins(self):
+        engine = self.checked(sample=PRIORITY_SAMPLE)
+        charts = engine.sequential_charts
+        routine = engine.project.routines['mainprogram/prioritysequence']
+        for tag in ('AllowLeft', 'AllowCenter', 'AllowRight'):
+            engine.memory.write(tag, False)
+        engine.step(10)
+        charts.request_step_through(routine, '2')
+        engine.memory.write('AllowRight', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('RightSelected.X'))
+        self.assertIsNone(charts.pending_step_through(routine))
+        self.assertFalse(any(row.get('step_through') for row in engine.trace))
+
+    def test_step_through_rolls_back_with_chart_fault_and_can_retry(self):
+        def configure(_, chart):
+            line = chart.find(".//Action[@Operand='RightAction']//Line")
+            line.text = 'RightPasses := 1 / RightPasses;'
+
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        memory.write('StartRequest', True)
+        engine.step(10)
+        charts.request_step_through(routine, '3')
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('2', '5'))
+        self.assertEqual(charts.pending_step_through(routine), '3')
+        memory.write('RightPasses', 1)
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('4', '5'))
+        self.assertIsNone(charts.pending_step_through(routine))
+
     def test_chart_reset_clears_pending_paths(self):
         engine = self.checked(
             lambda _, chart: chart.find(".//Leg[@ID='11']").set('Force', 'false'),

@@ -73,6 +73,8 @@ and `GSV` reading both states. Set `PauseTimer` on the step or delayed action
 to hold its timer during the pause.
 **SFC priority lab** shows how saved transition forces affect branch selection
 when you enable **Simulate saved SFC forces**.
+Use **Queue Step Through** in the Logic Monitor to override an eligible
+transition or release one held path on the next chart scan.
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,
 and shows the pending reset target while paused.
 **SFC last-scan lab** shows continuing scans and runs the step's cleanup logic

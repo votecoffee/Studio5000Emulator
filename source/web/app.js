@@ -4,6 +4,7 @@ let state = null, selected = '', selectedContext = '', running = false, stepping
 let connectivityPoll = null;
 let moduleFormGeneration, modulePending = false;
 let sfcForcePending = false;
+let sfcStepThroughPending = false;
 const moduleStatusLabels = {4096:'Faulted',16384:'Running',24576:'Inhibited',28672:'Waiting'};
 const moduleInputLabels = {clear:'Cleared',running:'Running',faulted:'Faulted'};
 let locatorTimer = null, locatorRequest = null, locatorDeadline = 0;
@@ -244,6 +245,7 @@ function render() {
   const moduleFault = state?.controller?.module_major_fault;
   $('clear-module-fault').hidden = !moduleFault;
   if (!loaded) {
+    $('sfc-step-through').hidden = true;
     copiedDraftRung = null;
     if (draftReviewDialog.open) draftReviewDialog.close();
     return;
@@ -599,6 +601,7 @@ function draftControls(routine) {
 function renderLadder() {
   const routine = state.routines.find(r => r.key === selected);
   const draft = draftControls(routine);
+  renderStepThrough(routine);
   if (!routine) return;
   const aoi=routine.key.startsWith('AOI:') ? routine.key.split('/')[0].slice(4) : '';
   const contexts=Object.entries(state.aoi_instances || {}).filter(([name,v])=>v.definition===aoi).map(([name])=>name);
@@ -611,6 +614,42 @@ function renderLadder() {
   $('logic-comments-label').hidden=routine.kind!=='RLL';
   logicView.render({routine, state, context: aoi ? selectedContext : '', recognized, draft});
 }
+function renderStepThrough(routine) {
+  const targets = routine?.sfc_step_through_targets || [];
+  const pending = routine?.sfc_step_through_pending;
+  const control = $('sfc-step-through'), target = $('sfc-step-through-target');
+  control.hidden = !targets.length && !pending;
+  const selectedTarget = target.value;
+  const targetSet = JSON.stringify([state.project_generation, routine?.key, targets]);
+  if (target.dataset.source !== targetSet) {
+    target.dataset.source = targetSet;
+    target.replaceChildren();
+    for (const id of targets) {
+      const node = routine.diagram.nodes[id];
+      const label = node.kind === 'Transition' ? `${id} · ${node.condition}` : `Held path · ${node.operand}`;
+      target.add(new Option(label, id));
+    }
+    if (targets.includes(selectedTarget)) target.value = selectedTarget;
+  }
+  const disabled = sfcStepThroughPending || !!pending || !targets.length || state.blockers.length > 0 ||
+    !!state.fault || !!state.connectivity?.native_programming_lease?.scan_inhibited;
+  target.disabled = $('sfc-step-through-apply').disabled = disabled;
+  $('sfc-step-through-status').textContent = pending ? 'Queued for next chart scan' : '';
+}
+$('sfc-step-through-apply').onclick = async () => {
+  const target = $('sfc-step-through-target').value;
+  const routine = selected;
+  sfcStepThroughPending = true;
+  renderStepThrough(state.routines.find(row => row.key === routine));
+  try {
+    await accept(await api('sfc-step-through', {project_generation: state.project_generation, routine, target}));
+  } catch (e) {
+    error(e);
+  } finally {
+    sfcStepThroughPending = false;
+    renderStepThrough(state.routines.find(row => row.key === selected));
+  }
+};
 function renderCoverage() {
   if (!report) return;
   const priority=t=>t.priority===t.source_priority?String(t.priority):t.priority+' (source '+t.source_priority+')';
