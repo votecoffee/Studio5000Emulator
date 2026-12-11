@@ -1520,8 +1520,37 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(routine.diagram['choices']['0'], ['3', '1', '2'])
                 self.assertEqual(routine.diagram['user_priorities'], ['0'])
                 self.assertEqual(engine.sequential_charts.active(routine), selected)
-                self.assertEqual([item['number'] for item in engine.trace if item['language'] == 'SFC'],
-                                 transition_ids)
+                evaluations = [item for item in engine.trace if item['language'] == 'SFC']
+                self.assertEqual([item['number'] for item in evaluations], transition_ids)
+                self.assertEqual([item['power'] for item in evaluations],
+                                 [False] * (len(transition_ids) - 1) + [selected != '0'])
+                self.assertIs(engine.memory.read('TransitionResult'), selected != '0')
+
+    def test_shared_transition_results_remain_scoped_to_one_chart(self):
+        def duplicate_result(controller, chart):
+            routines = controller.find('.//Routines')
+            routines.find('Routine').set('Name', 'PriorityChart')
+            controller.find('.//Program').set('MainRoutineName', 'Driver')
+            driver = ET.SubElement(routines, 'Routine', Name='Driver', Type='ST')
+            body = ET.SubElement(driver, 'STContent')
+            ET.SubElement(body, 'Line', Number='0').text = 'JSR(PriorityChart,0);'
+            ET.SubElement(body, 'Line', Number='1').text = 'JSR(CheckAgain,0);'
+            independent = ET.SubElement(routines, 'Routine', Name='CheckAgain', Type='SFC')
+            other = ET.SubElement(independent, 'SFCContent')
+            tags = controller.find('Tags')
+            for original, replacement in (('Choose', 'OtherStep'), ('LeftSelected', 'OtherStop')):
+                tag = deepcopy(tags.find(f"Tag[@Name='{original}']"))
+                tag.set('Name', replacement)
+                tags.append(tag)
+            ET.SubElement(other, 'Step', ID='0', Operand='OtherStep', InitialStep='true')
+            transition = deepcopy(chart.find("Transition[@ID='1']"))
+            other.append(transition)
+            ET.SubElement(other, 'Stop', ID='2', Operand='OtherStop')
+            ET.SubElement(other, 'DirectedLink', FromID='0', ToID='1')
+            ET.SubElement(other, 'DirectedLink', FromID='1', ToID='2')
+
+        blockers = self.engine(duplicate_result, sample=PRIORITY_SAMPLE).blockers
+        self.assertIn('SFC backing tag TransitionResult is shared by multiple chart elements', ' '.join(blockers))
 
     def test_user_order_is_independent_of_drawing_coordinates_and_link_order(self):
         def omit_positions(_, chart):
@@ -1550,10 +1579,12 @@ class SequentialChartTests(unittest.TestCase):
 
         engine = self.checked(fault, sample=PRIORITY_SAMPLE)
         engine.memory.write('AllowRight', False)
+        engine.memory.write('TransitionResult', True)
         with self.assertRaisesRegex(ModelError, 'zero'):
             engine.step(10)
         self.assertTrue(engine.memory.read('Choose.X'))
         self.assertFalse(engine.memory.read('CenterSelected.X'))
+        self.assertTrue(engine.memory.read('TransitionResult'))
 
     def test_nested_parallel_converges_before_its_parent_and_keeps_sibling_running(self):
         def inner_first(_, chart):

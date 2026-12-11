@@ -498,7 +498,7 @@ class SequentialCharts:
                 or settings['restart'] not in ('InitialStep', 'MostRecent')):
             raise ModelError('SFC execution requires CurrentActive or UntilFalse with a supported last-scan mode and restart position')
         memory, structured = self.engine.memory, self.engine.structured
-        claims, shareable = set(), {}
+        claims, shareable = {}, {}
         callees = []
         postscan_outputs = {}
 
@@ -507,10 +507,13 @@ class SequentialCharts:
             identity = (key, tuple(parts))
             if actual != dtype or (not fields and isinstance(memory.at(key, parts, mutable=False), (list, dict))):
                 raise ModelError(f'SFC operand {name} requires scalar {dtype}')
+            # BOOL result tags are only used by transitions. Actions can share a tag
+            # when every occurrence uses the supported shared Boolean action form.
+            reusable_type = dtype if dtype == 'BOOL' or shared_id is not None else None
             if identity in self.backing_tags or (
-                    identity in claims and (shared_id is None or identity not in shareable)):
+                    identity in claims and (reusable_type is None or claims[identity] != reusable_type)):
                 raise ModelError(f'SFC backing tag {name} is shared by multiple chart elements')
-            claims.add(identity)
+            claims[identity] = reusable_type
             if shared_id is not None:
                 shareable.setdefault(identity, []).append((shared_id, name))
             for field, expected in fields.items():
@@ -1221,6 +1224,7 @@ class SequentialCharts:
 def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
+                          'reused BOOL transition result tags within one chart',
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',

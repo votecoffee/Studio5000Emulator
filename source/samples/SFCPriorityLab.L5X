@@ -5,6 +5,7 @@
       <Tag Name="AllowLeft" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="AllowCenter" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="AllowRight" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
+      <Tag Name="TransitionResult" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="Choose" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
@@ -31,9 +32,9 @@
               <Branch ID="30" Y="85" BranchType="Selection" BranchFlow="Diverge" Priority="UserDefined">
                 <Leg ID="33"/><Leg ID="31"/><Leg ID="32"/>
               </Branch>
-              <Transition ID="1" X="120" Y="130"><Condition><STContent><Line Number="0">AllowLeft;</Line></STContent></Condition></Transition>
-              <Transition ID="2" X="240" Y="130"><Condition><STContent><Line Number="0">AllowCenter;</Line></STContent></Condition></Transition>
-              <Transition ID="3" X="360" Y="130"><Condition><STContent><Line Number="0">AllowRight;</Line></STContent></Condition></Transition>
+              <Transition ID="1" X="120" Y="130" Operand="TransitionResult"><Condition><STContent><Line Number="0">AllowLeft;</Line></STContent></Condition></Transition>
+              <Transition ID="2" X="240" Y="130" Operand="TransitionResult"><Condition><STContent><Line Number="0">AllowCenter;</Line></STContent></Condition></Transition>
+              <Transition ID="3" X="360" Y="130" Operand="TransitionResult"><Condition><STContent><Line Number="0">AllowRight;</Line></STContent></Condition></Transition>
               <Stop ID="4" X="120" Y="210" Operand="LeftSelected"/>
               <Stop ID="5" X="240" Y="210" Operand="CenterSelected"/>
               <Stop ID="6" X="360" Y="210" Operand="RightSelected"/>

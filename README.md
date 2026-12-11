@@ -36,7 +36,8 @@ implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
 The current model has 115 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
-with sequences, default and user-defined selection priorities, nested simultaneous
+with sequences, default and user-defined selection priorities, shared BOOL
+transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
 **PLC language lab**

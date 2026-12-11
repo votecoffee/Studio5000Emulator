@@ -47,8 +47,13 @@ Set `Release` once both lanes are ready to let them rejoin.
 Open **Examples → SFC priority lab** and step once with all three inputs
 true. The chart stops at **RightSelected**, which is first in its saved
 priority list. Reload the lab, turn off `AllowRight`, and step to see
-**LeftSelected** win. The conditions are listed in their evaluation order
-in the Logic Monitor.
+**LeftSelected** win. The Logic Monitor lists conditions in evaluation order.
+
+All three transitions write their results to `TransitionResult`. Each
+evaluated transition publishes its own BOOL result. The tag keeps the last
+result written during the scan, and a transition skipped by priority leaves
+it alone. The Logic Monitor trace still records each evaluation separately.
+[Rockwell example with a reused transition tag](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=279)
 
 ## Stored SFC action lab
 
@@ -505,7 +510,8 @@ Program-to-Run clears these diagnostics with **Restart at Initial Step**.
 
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
-`X` on Stop, and an optional scalar BOOL transition tag. A failed scan rolls back
+`X` on Stop, and optional scalar BOOL result tags that transitions may share
+within the same chart. A failed scan rolls back
 the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
