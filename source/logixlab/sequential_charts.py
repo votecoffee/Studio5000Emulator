@@ -443,6 +443,8 @@ class StepState:
     done: bool = False
     deadlines: tuple[tuple[str, int], ...] = ()
     entered: bool = False
+    paused_ms: int = 0
+    action_pauses: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -463,10 +465,14 @@ class ChartPosition:
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
     shared_active: frozenset[str] = frozenset()
-    paused: bool = False
+    paused_at_ms: int | None = None
     resuming: bool = False
     reset_to: str | None = None
     reset_marker: str | None = None
+
+    @property
+    def paused(self):
+        return self.paused_at_ms is not None
 
 
 class SequentialCharts:
@@ -486,6 +492,7 @@ class SequentialCharts:
                             if schema is not None else set())
         self.reset_members = frozenset(kind for kind in ('Step', 'Stop') if 'reset' in fields[kind])
         self.count_members = frozenset(kind for kind, members in fields.items() if 'count' in members)
+        self.pause_timer_members = frozenset(kind for kind, members in fields.items() if 'pausetimer' in members)
         self.action_count = 'Action' in self.count_members
         members = fields['Step']
         self.step_max_time = 'tmax' in members
@@ -543,6 +550,8 @@ class SequentialCharts:
             step_fields['LS'] = 'BOOL'
         if self.step_scan_active:
             step_fields['SA'] = 'BOOL'
+        if 'Step' in self.pause_timer_members:
+            step_fields['PauseTimer'] = 'BOOL'
         if self.alarm_limits:
             step_fields['AlarmEn'] = 'BOOL'
             for direction in ALARM_DIRECTIONS:
@@ -560,7 +569,10 @@ class SequentialCharts:
                 for action in node['actions']:
                     if action.get('qualifier') == 'R':
                         continue
-                    fields = TIMED_ACTION_FIELDS if action.get('qualifier') in TIMED_QUALIFIERS else ACTION_FIELDS
+                    timed = action.get('qualifier') in TIMED_QUALIFIERS
+                    fields = TIMED_ACTION_FIELDS if timed else ACTION_FIELDS
+                    if timed and 'Action' in self.pause_timer_members:
+                        fields = {**fields, 'PauseTimer': 'BOOL'}
                     if self.action_count:
                         fields = {**fields, 'Count': 'DINT'}
                     body = routine.sfc_actions.get(action['id'])
@@ -672,9 +684,43 @@ class SequentialCharts:
     def set_pause(self, op, scope):
         routine, paused = self.pause_spec(op, scope)
         position = self._position(routine)
-        if position.paused != paused:
-            self.engine.set_instruction_record(self.positions, routine.key,
-                                               replace(position, paused=paused, resuming=not paused))
+        if position.paused == paused:
+            return
+        now = self.engine.time_ms
+        if not paused and now != position.paused_at_ms and self.pause_timer_members:
+            position = self._resume_timers(routine, scope, position, now - position.paused_at_ms)
+        self.engine.set_instruction_record(self.positions, routine.key,
+                                           replace(position, paused_at_ms=now if paused else None,
+                                                   resuming=not paused))
+
+    def _resume_timers(self, routine, scope, position, duration):
+        graph = routine.diagram
+        memory = self.engine.memory
+
+        def holds(node, kind):
+            return (kind in self.pause_timer_members
+                    and memory.read(node['operand'] + '.PauseTimer', scope) is True)
+
+        steps = []
+        for state in position.steps:
+            if state.started_ms is not None:
+                step = graph['nodes'][state.active]
+                action_pauses = dict(state.action_pauses)
+                for action in step['actions']:
+                    if action.get('qualifier') in STEP_TIMED_QUALIFIERS and holds(action, 'Action'):
+                        identity = action['id']
+                        action_pauses[identity] = action_pauses.get(identity, 0) + duration
+                step_pause = duration if holds(step, 'Step') else 0
+                state = replace(state, paused_ms=state.paused_ms + step_pause,
+                                action_pauses=tuple(action_pauses.items()))
+            steps.append(state)
+        stored = []
+        for identity, state in position.stored:
+            action = graph['stored_actions'][identity]
+            if action['qualifier'] in STORED_TIMED_QUALIFIERS and holds(action, 'Action'):
+                state = replace(state, started_ms=state.started_ms + duration)
+            stored.append((identity, state))
+        return replace(position, steps=tuple(steps), stored=tuple(stored))
 
     def reset_spec(self, op, scope):
         routine = self._control_target(op, scope)
@@ -806,7 +852,7 @@ class SequentialCharts:
                 node = routine.diagram['nodes'][state.active]
                 if node['kind'] == 'Step' and state.started_ms is not None:
                     self._record_step_max(node, scope)
-        restarted = ChartPosition((StepState(target),), paused=position.paused, resuming=position.resuming,
+        restarted = ChartPosition((StepState(target),), paused_at_ms=position.paused_at_ms, resuming=position.resuming,
                                   reset_to=reset_to, reset_marker=reset_marker)
         self.engine.set_instruction_record(self.positions, routine.key, restarted)
         self._publish_position(routine, restarted, scope, reset=True)
@@ -877,7 +923,7 @@ class SequentialCharts:
         engine, memory = self.engine, self.engine.memory
         first = state.started_ms is None
         started = engine.time_ms if first else state.started_ms
-        elapsed = self._elapsed(started)
+        elapsed = self._elapsed(started + state.paused_ms)
         name = step['operand']
         preset = self._preset(step, scope)
         done = state.done or elapsed >= preset
@@ -988,6 +1034,7 @@ class SequentialCharts:
         if self.step_scan_active and not last:
             self.engine.memory.write(step['operand'] + '.SA', not first, scope)
         deadlines = dict(state.deadlines)
+        action_pauses = dict(state.action_pauses)
         for action in step['actions']:
             qualifier = action.get('qualifier')
             if qualifier == 'R':
@@ -1021,8 +1068,9 @@ class SequentialCharts:
                 self._run_action(routine, action, scope, depth, context, pulses,
                                  first=first and not last, transient=True, pulse=True)
             elif qualifier in STEP_TIMED_QUALIFIERS:
+                elapsed = self._elapsed(state.started_ms + action_pauses.get(action['id'], 0))
                 self._scan_timed_action(routine, action, scope, depth, context, deadlines, pulses,
-                                        self._elapsed(state.started_ms), first=first, last=last)
+                                        elapsed, first=first, last=last)
         reached = tuple(deadlines.items())
         return replace(state, deadlines=reached) if reached != state.deadlines else state
 
@@ -1099,7 +1147,7 @@ class SequentialCharts:
         if self.step_max_time:
             self._record_step_max(step, scope)
         if 'Low' in self.alarm_limits:
-            self._check_time_alarm(step, scope, self._elapsed(state.started_ms), 'Low')
+            self._check_time_alarm(step, scope, self._elapsed(state.started_ms + state.paused_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
         if self.programmatic_reset:
             self._actions(routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active,
@@ -1281,6 +1329,7 @@ def description():
                           'continuing step SA status and last-scan LS status for Programmatic Reset and Don’t Scan',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts independent of the Run-entry restart position',
-                          'SFP pause and resume', 'SFR reset to an initial step, named step or Stop, with optional Reset members',
+                          'SFP pause and resume with optional step and action PauseTimer flags',
+                          'SFR reset to an initial step, named step or Stop, with optional Reset members',
                           'Stop for a whole chart or an independently ending simultaneous path, including nested splits'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

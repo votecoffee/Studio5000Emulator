@@ -277,6 +277,11 @@ selected and shows **Paused**, with elapsed time still at 0 ms. Clear
 `PauseRequest`, set `ResumeRequest` true, and step once. The timer samples
 30 ms and the delayed action starts. The next step reaches `Complete`.
 
+Reload the lab and set `TimingWindow.PauseTimer` and
+`DelayedAction.PauseTimer` before repeating the sequence. The first resumed
+scan now samples 10 ms on both timers. The delayed action waits until it
+reaches 30 ms of running time. Set just one flag to see the timers diverge.
+
 Use `SFP(Chart,1)` to pause an SFC routine in the same program and
 `SFP(Chart,0)` to resume. Ladder executes the instruction on a true rung.
 Structured Text executes it when reached. While paused, the chart holds
@@ -285,6 +290,13 @@ actions. When it resumes, default step and action timing includes elapsed
 simulation time during the pause. Resume preserves a chart already at Stop.
 [Rockwell SFP reference](https://www.rockwellautomation.com/en-ca/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html)
 [Rockwell SFC timer execution](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=50)
+
+An exported BOOL `PauseTimer` on an `SFC_STEP` or timed `SFC_ACTION`
+lets that timer exclude the paused interval. The emulator samples each
+flag when the routine resumes. This also applies to stored action timers
+that remain active or pending after the originating step exits.
+[Rockwell Step timer properties](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/connect-steps/step-properties---general.html) ·
+[Rockwell Action timer properties](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/add-actions-for-each-step/action-properties---general.html)
 
 Use `GSV(Routine,ComputedSequence,SFCPaused,ChartPaused)` to read the
 current pause state. `SFCResuming` reads 1 after an `SFP` resume and
@@ -826,7 +838,6 @@ transitions in priority order.
 
 General postscan for other instructions, mixed terminal and converging
 routes in one simultaneous lane, SFR targets within simultaneous paths,
-the option to freeze timers during a pause, packed layouts, and
-other scan modes are outside this initial profile. Native acceptance remains
+packed layouts, and other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)

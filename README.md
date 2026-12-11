@@ -67,7 +67,8 @@ shows an FBD caller passing values to a chart and receiving its count and comple
 **SFC transition call lab** uses [EOT from ladder and Structured Text](docs/sequential-function-charts.md#subroutine-calls-from-transitions)
 to decide when the chart advances.
 **SFC pause lab** shows ladder pausing a chart, Structured Text resuming it,
-and `GSV` reading both states.
+and `GSV` reading both states. Set `PauseTimer` on the step or delayed action
+to hold its timer during the pause.
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,
 and shows the pending reset target while paused.
 **SFC last-scan lab** shows continuing scans and runs the step's cleanup logic

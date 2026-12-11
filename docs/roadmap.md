@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.161439` supports [SFC timers that hold during a pause](sequential-function-charts.md#pause-and-resume-from-logic).
+Step timers and delayed, limited and stored action timers use their own
+`PauseTimer` flags.
+
 Version `26.1211.160541` adds [Programmatic Reset cleanup on SFR](sequential-function-charts.md#programmatic-last-scan).
 Active and stored actions finish through the same ST action executor used on
 ordinary transitions. The last-scan lab resets directly to a Stop.

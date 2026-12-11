@@ -2525,6 +2525,71 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertTrue(engine.memory.read('Complete.X'))
 
+    def test_sfp_freezes_step_and_action_timers_independently_on_resume(self):
+        for step_holds, action_holds in product((False, True), repeat=2):
+            with self.subTest(step_holds=step_holds, action_holds=action_holds):
+                engine = self.checked(sample=PAUSE_SAMPLE)
+                memory = engine.memory
+                memory.write('StepBaseMs', 100)
+                memory.write('TimingWindow.PauseTimer', step_holds)
+                memory.write('DelayedAction.PauseTimer', action_holds)
+                engine.step(10)
+                memory.write('PauseRequest', True)
+                engine.step(10)
+                engine.step(10)
+                self.assertEqual(memory.read('TimingWindow.T'), 0)
+                self.assertEqual(memory.read('DelayedAction.T'), 0)
+                memory.write('PauseRequest', False)
+                memory.write('ResumeRequest', True)
+                engine.step(10)
+                self.assertEqual(memory.read('TimingWindow.T'), 10 if step_holds else 30)
+                self.assertEqual(memory.read('DelayedAction.T'), 10 if action_holds else 30)
+                self.assertEqual(memory.read('DelayedAction.Q'), not action_holds)
+                memory.write('ResumeRequest', False)
+                engine.step(10)
+                self.assertEqual(memory.read('DelayedAction.T'), 20 if action_holds else 40)
+                engine.step(10)
+                self.assertTrue(memory.read('DelayedAction.Q'))
+
+    def test_sfp_freezes_carried_timers_after_their_origin_step_exits(self):
+        def edit(controller, _):
+            program = controller.find('.//Program')
+            program.set('MainRoutineName', 'Control')
+            routine = ET.SubElement(program.find('Routines'), 'Routine', Name='Control', Type='ST')
+            body = ET.SubElement(routine, 'STContent')
+            for i, line in enumerate((
+                'IF Finish THEN SFP(StoredTimers,1); END_IF;',
+                'IF ResetRequest THEN SFP(StoredTimers,0); ResetRequest := FALSE; END_IF;',
+                'JSR(StoredTimers,0);',
+            )):
+                ET.SubElement(body, 'Line', Number=str(i)).text = line
+            for action in controller.findall(".//Structure[@DataType='SFC_ACTION']"):
+                ET.SubElement(action, 'DataValueMember', Name='PauseTimer', DataType='BOOL', Value='1')
+
+        engine = self.checked(edit, sample=STORED_TIMED_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('Advance', True)
+        engine.step(10)
+        self.assertTrue(memory.read('CarryTimers.X'))
+        self.assertTrue(memory.read('CarriedLimit.Q'))
+        self.assertFalse(memory.read('CarriedDelay.Q'))
+        memory.write('Finish', True)
+        for _ in range(3):
+            engine.step(10)
+        self.assertEqual(memory.read('CarriedDelay.T'), 10)
+        memory.write('Finish', False)
+        memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertEqual(memory.read('CarriedDelay.T'), 20)
+        self.assertTrue(memory.read('CarriedDelay.Q'))
+        self.assertEqual(memory.read('CarriedLimit.T'), 20)
+        self.assertTrue(memory.read('CarriedLimit.Q'))
+        engine.step(10)
+        self.assertEqual(memory.read('CarriedLimit.T'), 30)
+        self.assertFalse(memory.read('CarriedLimit.Q'))
+        self.assertFalse(memory.read('LocalDelay.Q'))
+
     def test_pause_requested_by_an_action_callee_survives_chart_commit(self):
         def edit(controller, chart):
             action = chart.find('Step/Action')

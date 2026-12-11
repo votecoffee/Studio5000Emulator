@@ -18,16 +18,19 @@
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
         <DataValueMember Name="DN" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="DelayedAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
+        <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="SampleResume" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
