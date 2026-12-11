@@ -95,8 +95,8 @@ A reset references a stored action by its tag name in the same chart. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder JSR can call the chart without parameters.
 
-The profile uses **CurrentActive** execution with **Don't Scan** or
-**Programmatic Reset** last-scan behavior.
+The profile uses **CurrentActive** execution with **Don't Scan**,
+**Programmatic Reset** or bounded **Automatic Reset** last-scan behavior.
 Each invocation checks selection transitions until one is true. Default
 priorities use left-to-right transition positions. A selection divergence
 with `Priority="UserDefined"` uses the order of its serialized `Leg` entries
@@ -238,6 +238,27 @@ The emulator evaluates cleanup as ordinary logic. A fault in that logic
 rolls back the scan and chart transition.
 [Rockwell programmatic reset](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=39)
 
+### Automatic reset
+
+Choose **SFC automatic reset lab** and step once. The action sets
+`InlineCommand`, its ST subroutine sets `TextCommand`, and its ladder
+subroutine energizes `LadderCommand`. Set `FinishRequest` and step again.
+The chart reaches `Complete` and clears all three commands. `RetainedScans`
+stays at 1 and `ReturnedValue` keeps the last returned value.
+
+With `SFCLastScan="AutomaticReset"`, the emulator clears fixed destinations
+of `[:=]` assignments and `OTE` coils during postscan. It follows supported
+`JSR` calls from the action without passing inputs or returns during cleanup.
+Ordinary `:=` assignments retain their values. Cleanup runs when an active
+action shuts down on step exit, on time-limit expiry, on a stored-action
+reset, or when `SFR` resets the chart. A pulse runs normally and receives
+its cleanup on the next chart invocation.
+
+This profile supports ST assignment bodies and simple ladder routines with
+contacts, coils, and routine calls. It reports an execution blocker for
+postscan instructions and called routine types outside that profile.
+[Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -260,8 +281,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Automatic Reset and postscan, final action processing during a whole-chart
-`SFR` reset, other instruction calls in action bodies, step high and low limit alarms,
+General postscan for timers, AOIs, FBD and nested charts, Programmatic Reset
+final actions during a whole-chart `SFR` reset, other instruction calls in action bodies, step high and low limit alarms,
 SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains

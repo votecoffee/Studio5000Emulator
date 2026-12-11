@@ -542,13 +542,18 @@ class Structured:
         try:run(routine.statements)
         except ReturnRoutine:pass
 
+    def clear_nonretentive(self, target, scope):
+        dtype = self.memory.resolve(target, scope)[2]
+        if self.engine.project.string_capacity(dtype) is not None:
+            self.memory.write_string(target, '', scope)
+        else:
+            self.memory.write(target, False if dtype == 'BOOL' else 0, scope)
+
     def prescan(self,routine,scope,depth):
         for n in walk(routine.statements):
             self.tick()
             if n.kind=='assign' and n.reset:
-                dtype=self.memory.resolve(n.target,scope)[2]
-                if self.engine.project.string_capacity(dtype) is not None:self.memory.write_string(n.target,'',scope)
-                else:self.memory.write(n.target,False if dtype=='BOOL' else 0,scope)
+                self.clear_nonretentive(n.target, scope)
             elif n.kind=='call' and n.op.name in st_timers.INSTRUCTIONS:st_timers.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_counter.INSTRUCTIONS:st_counter.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.prescan(self.engine,n.op,scope)

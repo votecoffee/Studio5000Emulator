@@ -50,6 +50,8 @@ Text and running FBD and ladder routines in the same scan.
 **SFC pause lab** shows ladder pausing a chart and Structured Text resuming it.
 **SFC reset lab** restarts a stopped chart at a named or initial step.
 **SFC last-scan lab** runs a step's cleanup logic before the chart stops.
+**SFC automatic reset lab** clears non-retentive ST commands and a ladder coil
+when the action shuts down.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

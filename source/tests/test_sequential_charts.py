@@ -21,6 +21,7 @@ CALL_SAMPLE = SAMPLE.with_name('SFCCallLab.L5X')
 PAUSE_SAMPLE = SAMPLE.with_name('SFCPauseLab.L5X')
 RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
+AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -45,6 +46,96 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_automatic_postscan_clears_inline_and_called_outputs_without_parameter_transfers(self):
+        engine = self.checked(sample=AUTOMATIC_RESET_SAMPLE)
+        memory = engine.memory
+        outputs = ('InlineCommand', 'TextCommand', 'LadderCommand')
+        engine.step(10)
+        self.assertTrue(all(memory.read(tag) for tag in outputs))
+        self.assertTrue(memory.read('ReturnedValue'))
+        memory.write('Supply', False)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(any(memory.read(tag) for tag in outputs))
+        self.assertTrue(memory.read('RoutineInput'))
+        self.assertTrue(memory.read('ReturnedValue'))
+        self.assertEqual(memory.read('RetainedScans'), 1)
+
+    def test_automatic_reset_clears_time_limited_actions_at_expiry(self):
+        for qualifier in ('L', 'SL'):
+            with self.subTest(qualifier=qualifier):
+                def timed(_, chart):
+                    chart.find('.//Action').set('Qualifier', qualifier)
+                engine = self.checked(timed, sample=AUTOMATIC_RESET_SAMPLE)
+                engine.step(10)
+                self.assertTrue(engine.memory.read('InlineCommand'))
+                engine.step(10)
+                self.assertTrue(engine.memory.read('Work.X'))
+                self.assertFalse(engine.memory.read('InlineCommand'))
+                self.assertFalse(engine.memory.read('LadderCommand'))
+                self.assertEqual(engine.memory.read('RetainedScans'), 1)
+
+    def test_automatic_reset_cleans_a_falling_pulse_on_its_next_invocation(self):
+        def pulse(_, chart):
+            chart.find('.//Action').set('Qualifier', 'P0')
+        engine = self.checked(pulse, sample=AUTOMATIC_RESET_SAMPLE)
+        engine.memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertTrue(engine.memory.read('InlineCommand'))
+        engine.step(10)
+        self.assertFalse(engine.memory.read('InlineCommand'))
+        self.assertFalse(engine.memory.read('LadderCommand'))
+        self.assertEqual(engine.memory.read('RetainedScans'), 1)
+
+    def test_automatic_reset_postscans_the_active_stored_action_on_r(self):
+        def configure(controller, chart):
+            controller.set('SFCLastScan', 'AutomaticReset')
+            chart.find(".//Action[@ID='21']/Body/STContent/Line").text = 'StoredScans [:=] 12;'
+        engine = self.checked(configure, sample=STORED_SAMPLE)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('StoredScans'), 12)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        engine.memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('StoredScans'), 12)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('StoredScans'), 0)
+
+    def test_automatic_sfr_cleans_active_actions_even_when_chart_stays_paused(self):
+        def driver(controller, _):
+            program = controller.find('.//Program')
+            program.set('MainRoutineName', 'DriveReset')
+            routine = ET.SubElement(program.find('Routines'), 'Routine', Name='DriveReset', Type='RLL')
+            content = ET.SubElement(routine, 'RLLContent')
+            for i, text in enumerate((
+                'XIC(FinishRequest)SFP(AutomaticResetSequence,1);',
+                'XIC(FinishRequest)SFR(AutomaticResetSequence,0);',
+                'JSR(AutomaticResetSequence,0);',
+            )):
+                ET.SubElement(ET.SubElement(content, 'Rung', Number=str(i), Type='N'), 'Text').text = text
+        engine = self.checked(driver, sample=AUTOMATIC_RESET_SAMPLE)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('InlineCommand'))
+        engine.memory.write('FinishRequest', True)
+        engine.step(10)
+        chart = engine.project.routines['mainprogram/automaticresetsequence']
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+        self.assertTrue(engine.memory.read('Work.X'))
+        self.assertFalse(engine.memory.read('InlineCommand'))
+        self.assertFalse(engine.memory.read('LadderCommand'))
+        self.assertEqual(engine.memory.read('RetainedScans'), 1)
+
+    def test_uncertain_postscan_instructions_block_automatic_mode(self):
+        def unsupported(controller, _):
+            line = controller.find(".//Routine[@Name='UpdateOutputs']/STContent/Line[@Number='2']")
+            line.text = 'SFP(AutomaticResetSequence,1);'
+        blockers = self.engine(unsupported, sample=AUTOMATIC_RESET_SAMPLE).blockers
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for SFP is unsupported',
+                      ' '.join(blockers))
 
     def test_programmatic_final_action_sees_step_ls_and_action_flags_once(self):
         for finish_immediately in (False, True):
