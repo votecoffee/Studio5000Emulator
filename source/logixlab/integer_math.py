@@ -128,8 +128,7 @@ def execute_zero_divisor(engine, op, scope, result):
     else:
         if type(result) is int:
             dtype = memory.resolve(destination, scope)[2]
-            if can_narrow_dint_result(dtype, result):
-                result = bit_value(result, dtype)
+            result, _ = narrow_dint_result(dtype, result)
         memory.write(destination, result, scope, math_result=True)
     memory.record_overflow(True)
     return True
@@ -357,6 +356,14 @@ def bit_value(value, dtype):
 def can_narrow_dint_result(dtype, result):
     """Check whether a DINT-range result can use SINT or INT bit truncation."""
     return dtype in NARROW_RESULT_TYPES and -(1 << 31) <= result < (1 << 31)
+
+
+def narrow_dint_result(dtype, result):
+    """Return the ladder result and whether narrowing lost significant bits."""
+    if can_narrow_dint_result(dtype, result):
+        stored = bit_value(result, dtype)
+        return stored, stored != result
+    return result, False
 
 
 def record_carry(memory, name, values, dtype):

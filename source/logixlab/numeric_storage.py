@@ -4,7 +4,7 @@ import re
 from . import string_operations, time_values
 from .st_literals import scan as typed_integer
 from .integer_math import (CONTROLLERS, NARROW_RESULT_TYPES, WIDE_TYPES, bit_value,
-                           can_narrow_dint_result, signed_floating_exception)
+                           narrow_dint_result, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real, round_ratio_to_real
 
@@ -191,9 +191,8 @@ def convert(value, source, dest):
 
 def round_real_to_narrow_signed(value, dtype):
     """Round a binary32 value, then narrow its DINT-range integer result."""
-    rounded = round(value)
-    result = bit_value(rounded, dtype) if can_narrow_dint_result(dtype, rounded) else coerce(rounded, dtype)
-    return result, result != rounded
+    result, overflow = narrow_dint_result(dtype, round(value))
+    return coerce(result, dtype), overflow
 
 
 def write_real_math_result(memory, ref, value, scope):

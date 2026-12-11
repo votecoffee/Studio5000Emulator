@@ -1,10 +1,10 @@
 """Structural SIZE and REAL/LREAL truncation for the v35 5580 profile."""
 import math
 
-from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, dint_radix
+from .integer_math import CONTROLLERS, dint_radix, narrow_dint_result
 from .model import INT_BITS, ModelError, coerce, literal
 from .numeric_storage import convert, typed_literal, write_exceptional_result
-from .real_math import real
+from .real_math import real, truncate_floating_source
 
 NARROW = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 TRN_DESTINATIONS = frozenset((*INT_BITS, 'REAL', 'LREAL'))
@@ -107,17 +107,12 @@ def handle(engine, op, scope, *, execute=False):
         if type(value) is float and not math.isfinite(value):
             write_exceptional_result(memory, op.args[1], value, scope, instruction='TRN')
             return True
-        source_value = coerce(value, 'LREAL') if source_type == 'LREAL' else real(value)
-        result = math.trunc(source_value)
+        result = truncate_floating_source(value, source_type)
         key, parts, dtype = scalar(memory, op.args[1], scope, TRN_DESTINATIONS, destination=True)
-        if can_narrow_dint_result(dtype, result):
-            stored = bit_value(result, dtype)
-            overflow = stored != result
-            result = stored
-        else:
-            if result == 0 and dtype in ('REAL', 'LREAL'):
-                result = math.copysign(0.0, source_value)
-            result = coerce(result, dtype)
+        result, overflow = narrow_dint_result(dtype, result)
+        if result == 0 and dtype in ('REAL', 'LREAL'):
+            result = math.copysign(0.0, float(value))
+        result = coerce(result, dtype)
     memory.store(key, parts, result)
     if op.name == 'TRN':
         memory.record_math_result(result, overflow=overflow)

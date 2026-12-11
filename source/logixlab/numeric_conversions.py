@@ -1,6 +1,6 @@
 """Bounded 8/16/32/64-bit BCD conversions and INT/DINT byte order for v35 5580."""
 from .bit_transfer import unsigned
-from .integer_math import CONTROLLERS, bit_value, can_narrow_dint_result, dint_radix, pattern_width, read_source
+from .integer_math import CONTROLLERS, bit_value, dint_radix, narrow_dint_result, pattern_width, read_source
 from .model import INT_BITS, ModelError, UnknownValueError
 
 INSTRUCTIONS = frozenset(('FRD', 'TOD', 'SWPB'))
@@ -79,10 +79,7 @@ def execute(memory, op, power, scope):
         # v35 explicitly defines weighted hex nibbles, including A..F.
         result = from_bcd(value, width)
         dtype = scalar(memory, dest, scope)
-        if can_narrow_dint_result(dtype, result):
-            stored = bit_value(result, dtype)
-            overflow = stored != result
-            result = stored
+        result, overflow = narrow_dint_result(dtype, result)
     elif op.name == 'TOD':
         dtype = scalar(memory, dest, scope)
         maximum = BCD_MAXIMUM[dtype]

@@ -18,6 +18,12 @@ logarithms, trigonometry, and angle conversions. The expression parser
 maps ST aliases such as `ASIN` to the corresponding function. Numeric
 precision, integer roots, and domain handling follow the active profile.
 
+Ladder and FBD TRN share the conversion that applies source precision
+before truncating toward zero. Ladder TRN, FRD, and rounded math results
+share the SINT/INT narrowing rule for DINT-range results. The instruction
+still selects its destination, records status where applicable, and
+handles exceptional values. FBD TRN keeps its signed DINT result range.
+
 Ladder comparisons, FBD comparison blocks, and expressions share
 [the six relational operations](../source/logixlab/relations.py). Ladder and
 FBD also share the inclusive limit test, including reversed bounds. Each

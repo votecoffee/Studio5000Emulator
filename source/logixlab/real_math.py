@@ -34,6 +34,12 @@ def real(value):
         raise ModelError('Math value exceeds finite REAL range') from error
 
 
+def truncate_floating_source(value, source_type):
+    """Apply the source precision before discarding the fractional part."""
+    source = coerce(value, 'LREAL') if source_type == 'LREAL' else real(value)
+    return math.trunc(source)
+
+
 def round_ratio_to_real(numerator, denominator):
     """Round an integer ratio with a positive denominator to binary32 precision."""
     negative = numerator < 0

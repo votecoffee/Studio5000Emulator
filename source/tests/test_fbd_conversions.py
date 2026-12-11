@@ -96,13 +96,46 @@ class FBDConversionTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError,'TOD source outside'):self.step(e)
             self.assertEqual(self.snapshot(e),before)
 
-    def test_rll_and_fbd_bcd_share_calculations(self):
-        def ladder(root):
-            tags=root.find('./Controller/Tags');body=root.find('.//Routine[@Name="MainRoutine"]/RLLContent')
-            for i,(op,ref,name) in enumerate((('TOD','DecimalInput','LadderPacked'),('FRD','RawBCD','LadderDecoded')),3):
-                tag=E.SubElement(tags,'Tag',Name=name,TagType='Base',DataType='DINT');E.SubElement(E.SubElement(tag,'Data',Format='Decorated'),'DataValue',DataType='DINT',Value='0');E.SubElement(E.SubElement(body,'Rung',Number=str(i),Type='N'),'Text').text=op+'('+ref+','+name+');'
-        e=self.checked(ladder);self.settings(e,DecimalInput=99999999,RawBCD=-1);self.step(e)
-        self.assertEqual(e.memory.read('PackedBCD'),e.memory.read('LadderPacked'));self.assertEqual(e.memory.read('Decoded'),e.memory.read('LadderDecoded'))
+    def test_truncation_and_bcd_agree_across_languages(self):
+        def add_routines(root):
+            wire = self.sheet(root).find('Wire[@ToID="200"][@ToParam="Source"]')
+            wire.set('FromID', '1')
+            wire.set('FromParam', 'In')
+            tags = root.find('./Controller/Tags')
+            for name in ('LadderTruncated', 'ComputeTruncated', 'TextTruncated',
+                         'LadderPacked', 'ComputePacked', 'LadderDecoded', 'ComputeDecoded'):
+                tag = copy.deepcopy(tags.find('Tag[@Name="Truncated"]'))
+                tag.set('Name', name)
+                tags.append(tag)
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            body = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = (
+                'TRN(Value,LadderTruncated);',
+                'CPT(ComputeTruncated,TRN(Value));',
+                'TOD(DecimalInput,LadderPacked);',
+                'CPT(ComputePacked,TOD(DecimalInput));',
+                'FRD(RawBCD,LadderDecoded);',
+                'CPT(ComputeDecoded,FRD(RawBCD));',
+                'JSR(TruncateText,0);',
+            )
+            for number, text in enumerate(rungs, start=len(body)):
+                rung = E.SubElement(body, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='TruncateText'), ['TextTruncated := TRUNC(Value);'])
+
+        engine = self.checked(add_routines)
+        self.settings(engine, DecimalInput=99999999, RawBCD=-1)
+        for value, expected in ((3.9, 3), (-3.9, -3), (-0.9, 0), (16777217, 16777216),
+                                (2147483520, 2147483520), (-(1 << 31), -(1 << 31))):
+            with self.subTest(value=value):
+                self.settings(engine, Value=value)
+                self.step(engine)
+                for name in ('Truncated', 'LadderTruncated', 'ComputeTruncated', 'TextTruncated'):
+                    self.assertEqual(engine.memory.read(name), expected, name)
+        for name in ('PackedBCD', 'LadderPacked', 'ComputePacked'):
+            self.assertEqual(engine.memory.read(name), -1717986919, name)
+        for name in ('Decoded', 'LadderDecoded', 'ComputeDecoded'):
+            self.assertEqual(engine.memory.read(name), 166666665, name)
 
     def test_each_required_input_rejects_unknown_at_own_algorithm(self):
         for ident,op,tag,pin in ((100,'MOD','RemainderState','SourceA'),(100,'MOD','RemainderState','SourceB'),(200,'TRN','TruncateState','Source'),(300,'TOD','EncodeState','Source'),(400,'FRD','RoundtripState','Source'),(500,'FRD','DecodeState','Source')):
