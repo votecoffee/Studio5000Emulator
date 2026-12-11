@@ -52,5 +52,5 @@ def description():
                 lifecycle='No hidden state; prescan retains enables/Dest; disabled/skipped blocks retain Dest',
                 failures='Unknown/nonfinite required inputs fail the whole advance; no fabricated FALSE or TRUE',
                 native_runtime_parity=False,
-                remaining=['NaN/infinity behavior, tagless Functions, strings, integer/wide operands and packed layouts',
+                remaining=['NaN/infinity behavior, strings, integer/wide Block operands and packed layouts',
                            'Native lifecycle/nonfinite/fault/transfer qualification and later-version mnemonic aliases'])

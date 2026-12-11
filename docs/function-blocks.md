@@ -16,7 +16,8 @@ or a single table through its own named array operands. Moving statistics lab an
 Curve and delay lab compare the blocks with Structured Text. [Array binding syntax](st-moving-statistics.md#function-block-diagram)
 
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
-supports `IRef`, `ORef`, `Block`, `Wire`, `FeedbackWire`, and named `ICon` and `OCon` connectors.
+supports `IRef`, `ORef`, `Block`, `Function`, `AddOnInstruction`, `Wire`, `FeedbackWire`,
+and named `ICon` and `OCon` connectors.
 An FBD `JSR` can call another routine in the same Program. FBD subroutines
 receive parameters with `SBR` and return them with `RET`.
 SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
@@ -147,6 +148,30 @@ supported literals where readable. The unwired boundary form uses `In` for
 `SBR` and `Ret` for `RET`. The importer also accepts the reversed attribute
 names listed in the Import/Export manual when only one list is populated.
 [Rockwell JSR, SBR and RET reference](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
+
+## Tagless function lab
+
+Open **Examples → FBD function lab** and step once. The first sheet divides
+`RawCount` by `UnitsPerBatch` and publishes 3 complete batches. The second adds
+the calibration offset, giving 3.5, and compares it to the target of 4.0.
+Set `RawCount` to 19 and step again to turn `AtTarget` on. Select a function in
+the Logic Monitor to inspect its last input and output values.
+
+The executable v35 5580 profile supports 13 tagless L5X `Function` types.
+`ADD_F`, `SUB_F`, `MUL_F`, `DIV_F` and `MOD_F` use two input pins.
+`ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
+`LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. DINT-only arithmetic yields DINT,
+including division truncated toward zero. If either input is REAL, the
+calculation uses REAL precision and arithmetic yields REAL. Comparisons output
+BOOL. The other end of an outgoing wire must accept the inferred type.
+
+Functions execute when reached, with every pin wired and no backing tag or
+enable pin. Named connectors carry their outputs across sheets. Feedback remains
+limited to backed blocks. Unknown inputs, overflow and zero divisors roll back
+the advance in this profile. Wider operands, other function forms and native
+fault behavior remain open.
+[Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)
+[Rockwell L5X Function element example](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=245)
 
 ## Add-On Instruction lab
 

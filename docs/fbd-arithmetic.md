@@ -45,8 +45,9 @@ zero adds a later ladder fault; restore valid values before retrying.
 
 The graph inventory is 63 blocks: 23 names shared with existing ST-call entries,
 34 existing RLL names and six FBD-only forms. RLL remains 101 and
-ST calls 29. Tagless FBD Function forms, integer/wide math wires, other math
-operations and packed/native transfer layouts remain unsupported or unqualified.
+ST calls 29 in that checkpoint. The separate [tagless Function profile](function-blocks.md#tagless-function-lab)
+adds DINT and REAL arithmetic. Integer Block wires, wider arithmetic and
+packed/native transfer layouts remain open.
 No one-record RLL/ST call overloads are added by these FBD forms.
 [Advanced math](fbd-advanced-math.md) adds twelve forms over the same records,
 using shared ladder host functions with float32 values between blocks.

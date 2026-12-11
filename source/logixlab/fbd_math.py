@@ -66,5 +66,5 @@ def description():
                 failures='Unknown/nonfinite/domain/overflow and zero-divisor cases fail the whole advance transactionally',
                 zero_divisor='Native DIV/MOD result/minor-fault handling remains unsupported; no numeric substitute is produced',
                 native_runtime_parity=False,
-                remaining=['Tagless Function forms, remaining math operations, wider operands and packed layouts',
+                remaining=['Other math operations, wider Block operands and packed layouts',
                            'Native underflow/overflow/nonfinite/zero-divisor, math flags, fault and lifecycle qualification'])

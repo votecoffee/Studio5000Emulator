@@ -40,7 +40,9 @@ with sequences, default and user-defined selection priorities, nested simultaneo
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
 **PLC language lab**
-runs all four languages in one scheduled program. [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
+runs all four languages in one scheduled program. [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
+chains arithmetic and comparison functions across two sheets.
+[**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. **Nested SFC lab** shows an

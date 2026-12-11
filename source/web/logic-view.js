@@ -221,9 +221,9 @@
     }
     function operandDisplay(field, node, power) {
       if (current.draft) return {};
-      const sample = power?.operandSamples?.[field.argument];
+      const sample = field.pin ? trace(String(node.id))?.pin_samples?.[field.pin] : power?.operandSamples?.[field.argument];
       const unsampled = !!power?.loopTrace && field.argument > 0 && !sample;
-      const row = sample || (unsampled ? null : read(field.ref, node));
+      const row = sample || (field.pin || unsampled ? null : read(field.ref, node));
       return {sample, unsampled, row, binding: sample ? null : boundOperand(field, row)};
     }
     function trace(rung) {return lastTraces.get(rung);}
@@ -313,7 +313,7 @@
         const row = html('div', 'lv-operand'), reference = html('div');
         reference.append(html('code', '', field.ref));
         if (field.sample) {
-          const label = sampleLabel(field.argument, loop);
+          const label = field.pin ? 'Last scan' : sampleLabel(field.argument, loop);
           reference.append(html('span', 'lv-sample-address',
             field.sample.address ? label + ' · ' + field.sample.address : label));
         } else if (field.unsampled) reference.append(html('span', 'lv-sample-address', 'Not sampled'));
@@ -324,7 +324,7 @@
           !field.sourceOnly && !field.unsampled && field.row?.value == null ? ' unknown' : '';
         row.append(html('span', 'lv-field-label', field.label + (field.visible === false && !field.detailOnly ? ' (hidden)' : '')),
           reference, html('span', 'lv-current-value' + valueClass, display),
-          html('span', 'lv-field-type', [field.usage, field.sourceOnly ? 'Source text' : field.type || field.row?.type || 'Not available'].filter(Boolean).join(' · ')));
+          html('span', 'lv-field-type', [field.usage, field.sourceOnly ? 'Source text' : field.type || field.row?.type || (field.pin ? '' : 'Not available')].filter(Boolean).join(' · ')));
         table.append(row);
       }
       inspector.append(table);
@@ -655,6 +655,18 @@
           group.append(svg('title', {}, `${node.kind === 'ICon' ? 'Receives' : 'Sends'} ${node.name}`));
           continue;
         }
+        if (node.kind === 'Function') {
+          const value = svg('text', {x: p.width - 9, y: 20, class: 'lv-param-value'});
+          group.append(value);
+          bind(group, id, node.type + '. Select pin values.');
+          const fields = [
+            ...p.incoming.map(pin => ({label: pin, ref: pin, pin, usage: 'Input'})),
+            ...p.outgoing.map(pin => ({label: pin, ref: pin, pin, usage: 'Output'})),
+          ];
+          doc.instructions.set(id, {group, node: {...node, opcode: node.type, operands: []}, fields,
+            monitors: [{el: value, pin: 'Dest'}]});
+          continue;
+        }
         if (['JSR', 'SBR', 'RET'].includes(node.kind)) {
           const name = node.kind === 'JSR' ? 'JSR ' + node.operand : node.kind;
           bind(group, id, name + '. Select transfer details.');
@@ -856,7 +868,10 @@
         } else {
           for (const item of doc.instructions.values()) {
             const last = trace(String(item.node.id));item.group.classList.toggle('live', last?.power === true);
-            for (const field of item.monitors) {const row = read(field.ref, item.node);field.el.textContent = row && !row.aggregate ? valueText(row) : '';}
+            for (const field of item.monitors) {
+              const row = field.pin ? last?.pin_samples?.[field.pin] : read(field.ref, item.node);
+              field.el.textContent = row && !row.aggregate ? valueText(row) : '';
+            }
           }
           for (const [path, source] of doc.paths) path.classList.toggle('live', trace(String(source))?.power === true);
         }

@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+[Tagless FBD functions](function-blocks.md#tagless-function-lab) add arithmetic
+and comparisons with DINT/REAL promotion, typed graph connections and live pin
+traces. They share numeric and comparison operations with ladder and ST.
+
 [FBD Add-On Instructions](function-blocks.md#add-on-instruction-lab) use
 typed pins and named InOut bindings with the shared AOI runtime. Ladder, ST
 and FBD can call a Standard AOI with an FBD body. The lab nests an ST AOI in
