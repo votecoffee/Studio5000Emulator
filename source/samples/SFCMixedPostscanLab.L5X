@@ -613,6 +613,10 @@
       <Tag Name="ActionEvents" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="AlarmDemand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
       <Tag Name="AlarmPressure" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="85.0"/></Data></Tag>
+      <Tag Name="ActionLoopIndex" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="ActionLoopVisits" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="ActionLoopActive" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ActionReference" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="PublishedAlarmHigh" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ProcessAlarm" TagType="Base" DataType="ALARM"><Data Format="Decorated"><Structure DataType="ALARM">
         <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
@@ -1067,6 +1071,12 @@
             <Rung Number="36" Type="N"><Text>XIC(RunActionTransfer)MSG(TransferMessage)MOV(TransferInput,Local:2:O)IOT(Local:2:O);</Text></Rung>
             <Rung Number="37" Type="N"><Text>XIC(AlarmDemand)ALMD(ActionDigitalAlarm,0,0,0,0);</Text></Rung>
             <Rung Number="38" Type="N"><Text>XIC(AlarmDemand)ALMA(ActionAnalogAlarm,AlarmPressure,0,0,0);</Text></Rung>
+            <Rung Number="39" Type="N"><Text>FOR(ActionLoop,ActionLoopIndex,0,2,1);</Text></Rung>
+            <Rung Number="40" Type="N"><Text>DTR(BitMask,255,ActionReference);</Text></Rung>
+          </RLLContent></Routine>
+          <Routine Name="ActionLoop" Type="RLL"><RLLContent>
+            <Rung Number="0" Type="N"><Text>ADD(ActionLoopVisits,1,ActionLoopVisits)OTE(ActionLoopActive);</Text></Rung>
+            <Rung Number="1" Type="N"><Text>EQU(ActionLoopIndex,1)BRK();</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>

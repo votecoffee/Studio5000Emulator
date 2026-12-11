@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from . import (
-    array_sort, array_statistics, bit_logic, bit_transfer, control_operations,
+    array_sort, array_statistics, bit_logic, bit_transfer, comparisons, control_operations,
     fbd_aois, fbd_bitwise, fbd_blocks, fbd_boolean, fbd_compare, fbd_convert, fbd_math,
     file_arithmetic, file_bit_compare, file_search, function_blocks, real_math,
     scalar_math, sequencer_operations,
@@ -16,7 +16,6 @@ from . import (
 from .model import ModelError, Op, operand_problem, operations
 from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
 from .numeric_copy import static_reference
-from .relations import INSTRUCTION_RELATIONS
 from .structured import walk
 
 CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.INSTRUCTIONS
@@ -47,9 +46,9 @@ LADDER_NO_POSTSCAN = (
     | LADDER_CONVERSIONS | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
     | array_statistics.INSTRUCTIONS | file_arithmetic.INSTRUCTIONS | file_search.INSTRUCTIONS
     | file_bit_compare.INSTRUCTIONS
-    | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
-    | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
-       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'IOT', 'MSG'}
+    | comparisons.INSTRUCTIONS | SHARED_NO_POSTSCAN
+    | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT', 'BRK',
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'TRN', 'IOT', 'MSG', 'DTR', 'JMP', 'LBL', 'MCR'}
 )
 
 
@@ -115,18 +114,21 @@ def plan(engine, body, scope):
         def call(op, allowed):
             if op.name in engine.project.aois:
                 addon(op)
-            elif op.name == 'JSR':
+            elif op.name in ('JSR', 'FOR'):
                 if stack:
-                    raise ModelError('JSR within an AOI is unsupported')
-                key, _, _ = engine.calls.call_spec(op, scope)
+                    raise ModelError(f'{op.name} within an AOI is unsupported')
+                if op.name == 'FOR':
+                    key, _, _ = engine.calls.loop_spec(op, scope)
+                else:
+                    key, _, _ = engine.calls.call_spec(op, scope)
                 callee = engine.project.routines[key]
                 if callee.kind == 'SFC':
                     steps.append(PostscanChart(key))
                     return
                 if key in visiting:
-                    raise ModelError(f'Recursive JSR in SFC Automatic Reset at {key}')
+                    raise ModelError(f'Recursive JSR/FOR in SFC Automatic Reset at {key}')
                 if len(visiting) >= 32:
-                    raise ModelError('SFC Automatic Reset JSR nesting limit exceeded')
+                    raise ModelError('SFC Automatic Reset JSR/FOR nesting limit exceeded')
                 if key not in programs:
                     visiting.add(key)
                     programs[key] = PostscanRoutine(collect(callee, scope))

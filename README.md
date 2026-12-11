@@ -94,6 +94,7 @@ run only during normal action scans.
 A queued ladder message can finish after exit. Immediate-output captures
 come from normal action scans.
 Ladder alarms and the FBD process alarm retain their last alarm state on exit.
+Ladder loops postscan their target once, clearing nonretentive outputs.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)

@@ -653,6 +653,17 @@ same cleanup. The emulator's ST `FLL` extension skips the fill during
 postscan, preserving the destination values.
 [Rockwell ALM execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/alm.html)
 
+The ladder routine's `FOR` calls `ActionLoop` twice on the first scan,
+then `BRK` exits at index 1. On action exit, Automatic Reset postscans
+the target once, clearing `ActionLoopActive` while holding the index and
+visit count. Postscan visits ladder rungs in order, including nonretentive
+outputs inside jumped sections and MCR zones. It skips `DTR`, so
+`ActionReference` holds even if `BitMask` changes on exit. `ISINF` and
+`ISNAN` also skip their operand reads.
+[Rockwell FOR execution](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/for-break-instructions/for--for-.html) ·
+[Rockwell JMP and LBL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/jump-to-label--jmp--and-label--lbl-.html) ·
+[Rockwell DTR execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/special-instructions/data-transition--dtr-.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD

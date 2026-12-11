@@ -1806,6 +1806,81 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('Complete.X'))
         self.assertEqual(memory.read('TextSnapshot'), [3, 3, 3, 3])
 
+    def test_automatic_reset_postscans_ladder_for_target_once_without_iterating(self):
+        def add_cleanup(controller, _):
+            fixture = ET.parse(SAMPLE.with_name('SFCAOIPostscanLab.L5X')).find('Controller')
+            controller.insert(1, deepcopy(fixture.find('AddOnInstructionDefinitions')))
+            tags = controller.find('Tags')
+            for name in ('Batch', 'Cleanups', 'Published'):
+                tags.append(deepcopy(fixture.find(f"Tags/Tag[@Name='{name}']")))
+            body = controller.find(".//Routine[@Name='ActionLoop']/RLLContent")
+            body.find("Rung[@Number='0']/Text").text = (
+                'LabBatchState(Batch,ActionLoopIndex,Published,Cleanups)'
+                'ADD(ActionLoopVisits,1,ActionLoopVisits)OTE(ActionLoopActive);')
+
+        engine = self.checked(add_cleanup, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('ActionLoopVisits'), 2)
+        self.assertEqual(memory.read('ActionLoopIndex'), 1)
+        self.assertEqual(memory.read('Published'), 1)
+        self.assertTrue(memory.read('ActionLoopActive'))
+        self.assertEqual(memory.read('Cleanups'), 0)
+
+        memory.write('ActionLoopIndex', 42)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('ActionLoopActive'))
+        self.assertEqual(memory.read('ActionLoopVisits'), 2)
+        self.assertEqual(memory.read('ActionLoopIndex'), 42)
+        self.assertEqual(memory.read('Published'), 1)
+        self.assertEqual(memory.read('Cleanups'), 1)
+        self.assertTrue(memory.read('Batch.SawReset'))
+
+    def test_automatic_reset_skips_data_transition_and_nonfinite_predicates(self):
+        def add_checks(controller, _):
+            ladder = controller.find(".//Routine[@Name='UpdateLadder']/RLLContent")
+            for number, text in enumerate(('ISNAN(CurveInput)OTE(LabelReady);',
+                                           'ISINF(RegulatorInput)OTE(MathReady);'), 41):
+                ET.SubElement(ET.SubElement(ladder, 'Rung', Number=str(number), Type='N'), 'Text').text = text
+
+        engine = self.checked(add_checks, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('ActionReference', 99)
+        memory.write('BitMask', 9)
+        for name in ('CurveInput', 'RegulatorInput'):
+            key, parts, _ = memory.resolve(name)
+            memory.store(key, parts, None)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('LabelReady'))
+        self.assertFalse(memory.read('MathReady'))
+        self.assertEqual(memory.read('ActionReference'), 99)
+
+    def test_automatic_reset_clears_outputs_inside_jumped_and_mcr_rungs(self):
+        def add_control_flow(controller, _):
+            body = controller.find(".//Routine[@Name='ActionLoop']/RLLContent")
+            for number, text in enumerate(('XIC(AlarmDemand)JMP(AfterIndicators);',
+                                           'XIC(AlarmDemand)MCR();',
+                                           'OTE(LabelReady);',
+                                           'MCR();',
+                                           'LBL(AfterIndicators)NOP();'), 2):
+                ET.SubElement(ET.SubElement(body, 'Rung', Number=str(number), Type='N'), 'Text').text = text
+
+        engine = self.checked(add_control_flow, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        memory.write('LabelReady', True)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('LabelReady'))
+
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):
         for restart, child_stopped in product(('InitialStep', 'MostRecent'), (False, True)):
             with self.subTest(restart=restart, child_stopped=child_stopped):
