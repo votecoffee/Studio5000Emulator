@@ -4,7 +4,7 @@ from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
 from .real_math import real
 from .st_accumulate import MAX_REAL, _interval
-from .st_select import program_control
+from .process_control import clamp, select_mode
 
 INSTRUCTIONS = frozenset(('PIDE',))
 LEVELS = ('HH', 'H', 'L', 'LL')
@@ -83,28 +83,6 @@ def prescan(engine, op, scope):
     record.update(EnableIn=False, EnableOut=False)
 
 
-def clamp(value, low, high):
-    return min(high, max(low, value))
-
-
-def _mode(read, previous):
-    program = program_control(previous['program'] if previous else False, read('ProgProgReq'),
-                              read('ProgOperReq'), read('OperProgReq') and not read('OperOperReq'),
-                              read('OperOperReq'))
-    if read('ProgHandReq'):
-        return program, 'Hand'
-    if read('ProgOverrideReq'):
-        return program, 'Override'
-    prefix = 'Prog' if program else 'Oper'
-    for name in ('Manual', 'Auto', 'CasRat'):
-        if (name != 'CasRat' or read('AllowCasRat')) and read(prefix + name + 'Req'):
-            return program, name
-    old = previous['mode'] if previous else 'Manual'
-    if old in ('Hand', 'Override') or (old == 'CasRat' and not read('AllowCasRat')):
-        old = 'Manual'
-    return program, old
-
-
 def _velocity(error, proportional, derivative, previous, dt, dependent, gains):
     kp, ki, kd = gains
     delta_p = kp * (proportional - previous['p'])
@@ -168,7 +146,7 @@ def execute(engine, op, scope):
         flag(pin + 'Inv', not low <= value <= high)
         return clamp(value, low, high)
 
-    program, mode = _mode(read, previous)
+    program, mode = select_mode(read, previous)
     suffix = 'Prog' if program else 'Oper'
     pv = read('PV')
     pv_low, pv_high = read('PVEUMin'), read('PVEUMax')

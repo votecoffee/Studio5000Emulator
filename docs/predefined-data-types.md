@@ -60,9 +60,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Ramp/soak model, partial | 1 | [ST/FBD RMPS](ramp-soak.md), array-backed profiles, feedback checks and mode handling |
 | Process alarm model, partial | 1 | [ST/FBD ALM](process-alarm.md), logical level and rate-of-change indications |
 | Enhanced PID model, partial | 1 | [ST/FBD PIDE](enhanced-pid.md), velocity PID, mode requests, scaling and limits |
-| No dedicated model | 141 | No dedicated bounded named runtime model |
+| Internal model control, partial | 1 | [ST/FBD IMC](internal-model-control.md), first-order plant model, deadtime and CV limits |
+| No dedicated model | 140 | No dedicated bounded named runtime model |
 
-Thus **81 entries have dedicated bounded models**. Each entry retains its
+Thus **82 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -195,7 +196,7 @@ Every dedicated model status still requires the qualifications above.
 | 79 | `FUNCTION_GENERATOR` | Process/filter/drive | Curve/delay model (partial) | Listed |
 | 80 | `HL_LIMIT` | Process/filter/drive | HL_LIMIT model (partial) | Listed |
 | 81 | `HMIBC` | HMI button control | No dedicated model | Listed |
-| 82 | `IMC` | Process/filter/drive | No dedicated model | Listed |
+| 82 | `IMC` | Process/filter/drive | Internal model control (partial) | Listed |
 | 83 | `INT` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
 | 84 | `INTEGRATOR` | Process/filter/drive | Accumulation model (partial) | Listed |
 | 85 | `LDT` | Time/date | Time/date model (bounded) | Listed |

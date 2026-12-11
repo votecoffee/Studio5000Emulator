@@ -30,6 +30,8 @@ and Program/Operator control across ST and FBD.
 and rate sampling calculations with ladder ALMA.
 [PIDE](enhanced-pid.md) shares velocity-form regulation, timing and diagnostic
 calculation across ST and FBD.
+[IMC](internal-model-control.md) shares controller modes with PIDE and the
+first-order filter calculation with the existing signal blocks.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

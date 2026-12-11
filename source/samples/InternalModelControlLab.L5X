@@ -1,0 +1,610 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="InternalModelControlLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="InternalModelControlLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="ProcessValue" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="30" />
+        </Data>
+      </Tag>
+      <Tag Name="Setpoint" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="50" />
+        </Data>
+      </Tag>
+      <Tag Name="ProcessGain" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="ProcessTimeConstant" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ProcessDeadtime" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="ResponseSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.5" />
+        </Data>
+      </Tag>
+      <Tag Name="ManualOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="30" />
+        </Data>
+      </Tag>
+      <Tag Name="InitialOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="30" />
+        </Data>
+      </Tag>
+      <Tag Name="ProgramControl" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="Automatic" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="ManualRequest" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="InitializeOutput" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="RiseRateLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="FallRateLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STState" TagType="Base" DataType="IMC" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="IMC">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVEU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVInitializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVROCNegAlarm" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="E" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="EPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="InitPrimary" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Ratio" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RatioHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="RatioLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CasRat" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneDone" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneAborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStatus" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtunePVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVWindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVLimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVInitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneEUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneTimeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtunePVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status2" DataType="DINT" Value="0" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="UseRatio" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVInitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVManLimiting" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GainEUSpan" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVTracking" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVTrackReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AllowCasRat" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManualAfterInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCasRatReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCasRatReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStart" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneUseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneAbort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPCascade" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SPLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RatioProg" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioOper" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioHLimit" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioLLimit" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="CVInitValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVOverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVTrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CVLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelGain" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVTuneLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneTimeLimit" DataType="REAL" Value="60.0" />
+            <DataValueMember Name="CVStepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="Factor" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="ProcessType" DataType="DINT" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="NoiseLevel" DataType="DINT" Value="0" />
+            <DataValueMember Name="ResponseSpeed" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="STCV" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCVEU" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STDeltaCV" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCVInitializing" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STManual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCVHAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCVROCPosAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STCVROCNegAlarm" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STSP" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STE" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus1" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STStatus2" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="STEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="IMC" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="IMC">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVEU" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaCV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVInitializing" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVROCPosAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVROCNegAlarm" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SP" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="SPLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="E" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="EPercent" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="InitPrimary" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupHOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupLOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Ratio" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RatioHAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="RatioLAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOper" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CasRat" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Auto" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Manual" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Override" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Hand" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="StepSizeUsed" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="GainTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="TCTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DTTuned" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedS" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedM" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTCTunedF" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneOn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneDone" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneAborted" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStatus" DataType="DINT" Value="0" />
+            <DataValueMember Name="AtuneFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtunePVOutOfLimit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneModeInv" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVWindupFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStepSize0" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVLimitsFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVInitFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneEUSpanChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneCVChanged" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneTimeout" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtunePVNotSettled" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Status1" DataType="DINT" Value="0" />
+            <DataValueMember Name="Status2" DataType="DINT" Value="0" />
+            <DataValueMember Name="PVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="UseRatio" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVInitReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVManLimiting" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HandFBFault" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupHIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WindupLIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="GainEUSpan" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProcessGainSign" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PVTracking" DataType="BOOL" Value="0" />
+            <DataValueMember Name="CVTrackReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AllowCasRat" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ManualAfterInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgCasRatReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgOverrideReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgHandReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperProgReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperOperReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperCasRatReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperAutoReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="OperManualReq" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ProgValueReset" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ModelInit" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneStart" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneUseModel" DataType="BOOL" Value="0" />
+            <DataValueMember Name="AtuneAbort" DataType="BOOL" Value="0" />
+            <DataValueMember Name="PV" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="PVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPCascade" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="SPHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="SPLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RatioProg" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioOper" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioHLimit" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="RatioLLimit" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="CVInitValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVProg" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVOper" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVOverrideValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVTrackValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVEUMax" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CVEUMin" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVHLimit" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="CVLLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVROCPosLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="CVROCNegLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HandFB" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelGain" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="ModelDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RespTC" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="PVTuneLimit" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="AtuneTimeLimit" DataType="REAL" Value="60.0" />
+            <DataValueMember Name="CVStepSize" DataType="REAL" Value="10.0" />
+            <DataValueMember Name="Factor" DataType="REAL" Value="100.0" />
+            <DataValueMember Name="ProcessType" DataType="DINT" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="NoiseLevel" DataType="DINT" Value="0" />
+            <DataValueMember Name="ResponseSpeed" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="GraphCV" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCVEU" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphDeltaCV" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCVInitializing" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphAuto" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphManual" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCVHAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCVROCPosAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphCVROCNegAlarm" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphSP" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphE" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus1" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus2" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="Main" Disabled="false" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="Main" Type="ST">
+            <STContent>
+              <Line Number="0">STState.PV := ProcessValue;</Line>
+              <Line Number="1">STState.SPProg := Setpoint;</Line>
+              <Line Number="2">STState.ModelGain := ProcessGain;</Line>
+              <Line Number="3">STState.ModelTC := ProcessTimeConstant;</Line>
+              <Line Number="4">STState.ModelDT := ProcessDeadtime;</Line>
+              <Line Number="5">STState.RespTC := ResponseSeconds;</Line>
+              <Line Number="6">STState.CVProg := ManualOutput;</Line>
+              <Line Number="7">STState.CVInitValue := InitialOutput;</Line>
+              <Line Number="8">STState.ProgProgReq := ProgramControl;</Line>
+              <Line Number="9">STState.ProgAutoReq := Automatic;</Line>
+              <Line Number="10">STState.ProgManualReq := ManualRequest;</Line>
+              <Line Number="11">STState.CVInitReq := InitializeOutput;</Line>
+              <Line Number="12">STState.CVROCPosLimit := RiseRateLimit;</Line>
+              <Line Number="13">STState.CVROCNegLimit := FallRateLimit;</Line>
+              <Line Number="14">IMC(STState);</Line>
+              <Line Number="15">STCV := STState.CV;</Line>
+              <Line Number="16">STCVEU := STState.CVEU;</Line>
+              <Line Number="17">STDeltaCV := STState.DeltaCV;</Line>
+              <Line Number="18">STCVInitializing := STState.CVInitializing;</Line>
+              <Line Number="19">STAuto := STState.Auto;</Line>
+              <Line Number="20">STManual := STState.Manual;</Line>
+              <Line Number="21">STCVHAlarm := STState.CVHAlarm;</Line>
+              <Line Number="22">STCVROCPosAlarm := STState.CVROCPosAlarm;</Line>
+              <Line Number="23">STCVROCNegAlarm := STState.CVROCNegAlarm;</Line>
+              <Line Number="24">STSP := STState.SP;</Line>
+              <Line Number="25">STE := STState.E;</Line>
+              <Line Number="26">STStatus1 := STState.Status1;</Line>
+              <Line Number="27">STStatus2 := STState.Status2;</Line>
+              <Line Number="28">STEnabled := STState.EnableOut;</Line>
+              <Line Number="29">JSR(GraphIMC,0);</Line>
+              <Line Number="30">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphIMC" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare first-order internal model control in ST and FBD.</Description>
+                <IRef ID="1" X="20" Y="38" Operand="ProcessValue" />
+                <IRef ID="2" X="20" Y="76" Operand="Setpoint" />
+                <IRef ID="3" X="20" Y="114" Operand="ProcessGain" />
+                <IRef ID="4" X="20" Y="152" Operand="ProcessTimeConstant" />
+                <IRef ID="5" X="20" Y="190" Operand="ProcessDeadtime" />
+                <IRef ID="6" X="20" Y="228" Operand="ResponseSeconds" />
+                <IRef ID="7" X="20" Y="266" Operand="ManualOutput" />
+                <IRef ID="8" X="20" Y="304" Operand="InitialOutput" />
+                <IRef ID="9" X="20" Y="342" Operand="ProgramControl" />
+                <IRef ID="10" X="20" Y="380" Operand="Automatic" />
+                <IRef ID="11" X="20" Y="418" Operand="ManualRequest" />
+                <IRef ID="12" X="20" Y="456" Operand="InitializeOutput" />
+                <IRef ID="13" X="20" Y="494" Operand="RiseRateLimit" />
+                <IRef ID="14" X="20" Y="532" Operand="FallRateLimit" />
+                <IRef ID="15" X="20" Y="570" Operand="GraphEnable" />
+                <Block ID="100" X="350" Y="50" Type="IMC" Operand="GraphState" VisiblePins="PV SPProg ModelGain ModelTC ModelDT RespTC CVProg CVInitValue ProgProgReq ProgAutoReq ProgManualReq CVInitReq CVROCPosLimit CVROCNegLimit EnableIn CV CVEU DeltaCV CVInitializing Auto Manual CVHAlarm CVROCPosAlarm CVROCNegAlarm SP E Status1 Status2 EnableOut" />
+                <ORef ID="101" X="710" Y="42" Operand="GraphCV" />
+                <ORef ID="102" X="710" Y="84" Operand="GraphCVEU" />
+                <ORef ID="103" X="710" Y="126" Operand="GraphDeltaCV" />
+                <ORef ID="104" X="710" Y="168" Operand="GraphCVInitializing" />
+                <ORef ID="105" X="710" Y="210" Operand="GraphAuto" />
+                <ORef ID="106" X="710" Y="252" Operand="GraphManual" />
+                <ORef ID="107" X="710" Y="294" Operand="GraphCVHAlarm" />
+                <ORef ID="108" X="710" Y="336" Operand="GraphCVROCPosAlarm" />
+                <ORef ID="109" X="710" Y="378" Operand="GraphCVROCNegAlarm" />
+                <ORef ID="110" X="710" Y="420" Operand="GraphSP" />
+                <ORef ID="111" X="710" Y="462" Operand="GraphE" />
+                <ORef ID="112" X="710" Y="504" Operand="GraphStatus1" />
+                <ORef ID="113" X="710" Y="546" Operand="GraphStatus2" />
+                <ORef ID="114" X="710" Y="588" Operand="GraphEnabled" />
+                <Wire FromID="1" ToID="100" ToParam="PV" />
+                <Wire FromID="2" ToID="100" ToParam="SPProg" />
+                <Wire FromID="3" ToID="100" ToParam="ModelGain" />
+                <Wire FromID="4" ToID="100" ToParam="ModelTC" />
+                <Wire FromID="5" ToID="100" ToParam="ModelDT" />
+                <Wire FromID="6" ToID="100" ToParam="RespTC" />
+                <Wire FromID="7" ToID="100" ToParam="CVProg" />
+                <Wire FromID="8" ToID="100" ToParam="CVInitValue" />
+                <Wire FromID="9" ToID="100" ToParam="ProgProgReq" />
+                <Wire FromID="10" ToID="100" ToParam="ProgAutoReq" />
+                <Wire FromID="11" ToID="100" ToParam="ProgManualReq" />
+                <Wire FromID="12" ToID="100" ToParam="CVInitReq" />
+                <Wire FromID="13" ToID="100" ToParam="CVROCPosLimit" />
+                <Wire FromID="14" ToID="100" ToParam="CVROCNegLimit" />
+                <Wire FromID="15" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="CV" ToID="101" />
+                <Wire FromID="100" FromParam="CVEU" ToID="102" />
+                <Wire FromID="100" FromParam="DeltaCV" ToID="103" />
+                <Wire FromID="100" FromParam="CVInitializing" ToID="104" />
+                <Wire FromID="100" FromParam="Auto" ToID="105" />
+                <Wire FromID="100" FromParam="Manual" ToID="106" />
+                <Wire FromID="100" FromParam="CVHAlarm" ToID="107" />
+                <Wire FromID="100" FromParam="CVROCPosAlarm" ToID="108" />
+                <Wire FromID="100" FromParam="CVROCNegAlarm" ToID="109" />
+                <Wire FromID="100" FromParam="SP" ToID="110" />
+                <Wire FromID="100" FromParam="E" ToID="111" />
+                <Wire FromID="100" FromParam="Status1" ToID="112" />
+                <Wire FromID="100" FromParam="Status2" ToID="113" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="114" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>
