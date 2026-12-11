@@ -534,9 +534,22 @@ then set it and step again. The queue and stack each contain 42 at
 position 1, and `SequenceValue` is 20. Set `UnloadData` and
 `FinishRequest` on the same scan. The queue and stack stay loaded, the
 sequencer holds its position and output, and the `SequenceMatch` coil
-clears. Unsupported instructions still produce a validation error.
+clears.
 [Rockwell SQO execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/sequencer-instructions/sequencer-output--sqo-.html) ·
 [Rockwell FFL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array--file--shift-instructions/fifo-load--ffl-.html)
+
+On the first scan, ladder `AVE` and `STD` publish 20 and 10,
+`FAL` fills two entries of `FileMapped` and `FSC` finds the first
+value at or above `FileLimit`. Set `FinishRequest` before the second
+scan. `MapControl.POS` holds at 1, `FileMapped` holds `[20, 40, 0, 0]`,
+and the downstream `FileMatch` coil clears. Ladder `FBC` and `DDT`
+keep their results, cursors and reference data. Ladder and ST `SRT`
+keep the sorted arrays and sort controls without reading or sorting
+new values on exit. Unsupported instructions still produce a
+validation error.
+[Rockwell FAL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html) ·
+[Rockwell FSC execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-search-and-compare-fsc.html) ·
+[Rockwell SRT execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-sort-srt.html)
 
 #### Add-On Instruction postscan
 

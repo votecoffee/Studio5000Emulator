@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 
 from . import (
-    bit_logic, bit_transfer, control_operations, fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare,
-    fbd_convert, fbd_math, function_blocks, real_math, scalar_math, sequencer_operations,
+    array_sort, array_statistics, bit_logic, bit_transfer, control_operations,
+    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_convert, fbd_math,
+    file_arithmetic, file_bit_compare, file_search, function_blocks, real_math,
+    scalar_math, sequencer_operations,
     st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
     st_filter, st_moving, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
     string_conversions, string_operations,
@@ -27,12 +29,15 @@ FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_conver
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
+                      | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
     | bit_transfer.INSTRUCTIONS | scalar_math.INSTRUCTIONS | real_math.INSTRUCTIONS
     | LADDER_CONVERSIONS | control_operations.INSTRUCTIONS | sequencer_operations.INSTRUCTIONS
+    | array_statistics.INSTRUCTIONS | file_arithmetic.INSTRUCTIONS | file_search.INSTRUCTIONS
+    | file_bit_compare.INSTRUCTIONS
     | frozenset(INSTRUCTION_RELATIONS) | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT',
        'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'LIM', 'MEQ', 'TRN', 'FLL'}

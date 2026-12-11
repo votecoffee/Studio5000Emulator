@@ -1351,6 +1351,40 @@ class SequentialChartTests(unittest.TestCase):
         for name, value in (expected | controls).items():
             self.assertEqual(memory.read(name), value, name)
 
+    def test_automatic_reset_retains_file_results_and_partial_progress(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+
+        expected = {
+            'FileMean': 20.0, 'FileDeviation': 10.0, 'FileMapped': [20, 40, 0, 0],
+            'LadderSorted': [1, 2, 3, 4], 'TextSorted': [1, 2, 3, 4],
+            'DiagnosticReference': [10, 88], 'CompareOffsets': [1, 3], 'DiagnosticOffsets': [1, 3],
+        }
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+        self.assertEqual(memory.read('MapControl.POS'), 1)
+        self.assertTrue(memory.read('MapControl.EN'))
+        self.assertFalse(memory.read('MapControl.DN'))
+        self.assertEqual(memory.read('FindControl.POS'), 1)
+        self.assertTrue(memory.read('FindControl.FD'))
+        self.assertTrue(memory.read('FileMatch'))
+        names = ('MeanControl', 'DeviationControl', 'MapControl', 'FindControl', 'LadderSortControl',
+                 'TextSortControl', 'CompareControl', 'CompareResult', 'DiagnosticControl', 'DiagnosticResult')
+        controls = {name: memory.read(name).copy() for name in names}
+
+        memory.write('FileFactor', 9)
+        memory.write('ArraySource[0]', 5)
+        memory.write('TextSorted[0]', 99)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('FileMatch'))
+        expected['TextSorted'] = [99, 2, 3, 4]
+        for name, value in (expected | controls).items():
+            self.assertEqual(memory.read(name), value, name)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
