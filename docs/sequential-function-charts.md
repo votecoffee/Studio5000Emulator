@@ -304,10 +304,21 @@ simultaneous group with its own convergence. The inner group rejoins
 into its owning lane and any other lanes keep running. In CurrentActive,
 each outer convergence checks the position at the beginning of the invocation,
 so an inner join cannot complete an outer group in the same invocation.
-A lane may use selection branches, nested groups and loops. Every lane has
-a single entry and one final step wired to its group's convergence. Every
-step must have a route to that final step. Selection convergence cannot be
-used to enter a lane from outside it.
+A lane may use selection branches, nested groups and loops. Each lane in a
+group with a shared convergence has a single entry and one final step wired
+to that convergence. Every step must have a route to its lane's ending.
+Each lane keeps a single entry even when it contains a selection convergence.
+
+A top-level split can end in independent Stops. Each lane can choose among
+its own Stop elements. A stopped lane leaves its `SFC_STOP.X` set while
+sibling lanes keep scanning. Stored actions still run after all lanes stop.
+Use `SFR` to restart the chart and clear the Stop positions.
+[Rockwell Stop behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=46)
+
+Choose **SFC parallel stops lab**. Set `StartRequest` and step once. Set
+`FastDoneRequest` and step again. The monitor shows `FastComplete` as
+**Stopped** and `SlowPath` as **Active**. On the next scan `SlowScans`
+increments again. Set `SlowDoneRequest` and step to stop the remaining lane.
 
 Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
@@ -318,7 +329,7 @@ transitions in priority order.
 
 General postscan for timers, AOIs, FBD and nested charts, Programmatic Reset
 final actions during a whole-chart `SFR` reset, other instruction calls in action bodies,
-SFR targets within simultaneous paths, the native Reset status member,
+Terminal groups nested inside another lane, SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

@@ -56,6 +56,8 @@ when the action shuts down.
 at the next false condition.
 **SFC step alarm lab** flags a step that runs too long and one that ends
 before its minimum time.
+**SFC parallel stops lab** shows one path stopping while its sibling keeps
+scanning.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

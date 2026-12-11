@@ -24,6 +24,7 @@ LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
 AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
 UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
 ALARM_SAMPLE = SAMPLE.with_name('SFCStepAlarmLab.L5X')
+PARALLEL_STOPS_SAMPLE = SAMPLE.with_name('SFCParallelStopsLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -48,6 +49,120 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_parallel_stops_allow_sibling_actions_in_both_execution_modes(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def execution(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+                engine = self.checked(execution, sample=PARALLEL_STOPS_SAMPLE)
+                memory = engine.memory
+                routine = engine.project.routines['mainprogram/splitwork']
+                self.assertEqual(routine.diagram['parallel']['1']['transition'], None)
+                self.assertEqual(routine.diagram['convergences'], {})
+                memory.write('StartRequest', True)
+                memory.write('FastDoneRequest', True)
+                engine.step(10)
+                if mode == 'CurrentActive':
+                    self.assertEqual(engine.sequential_charts.active_steps(routine), ('2', '3'))
+                    engine.step(10)
+                self.assertEqual(engine.sequential_charts.active_steps(routine), ('6', '3'))
+                self.assertTrue(memory.read('FastComplete.X'))
+                self.assertFalse(memory.read('FastPath.X'))
+                self.assertTrue(memory.read('SlowPath.X'))
+                self.assertEqual(memory.read('SlowScans'), 1)
+                engine.step(10)
+                self.assertEqual(memory.read('SlowScans'), 2)
+                memory.write('SlowDoneRequest', True)
+                engine.step(10)
+                self.assertEqual(engine.sequential_charts.active_steps(routine), ('6', '7'))
+                engine.step(10)
+                self.assertEqual(memory.read('SlowScans'), 2)
+                self.assertTrue(memory.read('FastComplete.X'))
+                self.assertTrue(memory.read('SlowComplete.X'))
+
+    def test_sfr_restarts_a_terminal_group_and_clears_independent_stop_tags(self):
+        def driver(controller, _):
+            program = controller.find('.//Program')
+            program.set('MainRoutineName', 'DriveReset')
+            tags = controller.find('Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='ResetRequest', TagType='Base', DataType='BOOL')
+            ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'DataValue', DataType='BOOL', Value='0')
+            routine = ET.SubElement(program.find('Routines'), 'Routine', Name='DriveReset', Type='RLL')
+            content = ET.SubElement(routine, 'RLLContent')
+            for index, text in enumerate(('XIC(ResetRequest)SFR(SplitWork,0);', 'JSR(SplitWork,0);')):
+                ET.SubElement(ET.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = text
+        engine = self.checked(driver, sample=PARALLEL_STOPS_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('FastDoneRequest', True)
+        memory.write('SlowDoneRequest', True)
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('FastComplete.X'))
+        self.assertTrue(memory.read('SlowComplete.X'))
+        memory.write('StartRequest', False)
+        memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Waiting.X'))
+        self.assertFalse(memory.read('FastComplete.X'))
+        self.assertFalse(memory.read('SlowComplete.X'))
+        memory.write('ResetRequest', False)
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('FastPath.X'))
+        self.assertTrue(memory.read('SlowPath.X'))
+
+    def test_stored_action_continues_after_all_parallel_paths_stop(self):
+        def stored(_, chart):
+            chart.find(".//Action[@Operand='CountSlow']").set('Qualifier', 'S')
+        engine = self.checked(stored, sample=PARALLEL_STOPS_SAMPLE)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        memory.write('FastDoneRequest', True)
+        engine.step(10)
+        engine.step(10)
+        memory.write('SlowDoneRequest', True)
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('SlowComplete.X'))
+        self.assertTrue(memory.read('CountSlow.A'))
+        self.assertEqual(memory.read('SlowScans'), 3)
+
+    def test_terminal_parallel_lane_can_select_between_two_stops(self):
+        def add_selection(controller, chart):
+            tags = controller.find('Tags')
+            new_stop_tag = deepcopy(tags.find("Tag[@Name='FastComplete']"))
+            new_stop_tag.set('Name', 'FastAlternate')
+            tags.append(new_stop_tag)
+            chart.find("DirectedLink[@FromID='2']").set('ToID', '30')
+            branch = ET.SubElement(chart, 'Branch', ID='30', BranchType='Selection',
+                                   BranchFlow='Diverge', Priority='Default')
+            ET.SubElement(branch, 'Leg', ID='31')
+            ET.SubElement(branch, 'Leg', ID='32')
+            new_transition = ET.SubElement(chart, 'Transition', ID='8', X='200')
+            condition = ET.SubElement(new_transition, 'Condition')
+            ET.SubElement(ET.SubElement(condition, 'STContent'), 'Line', Number='0').text = 'TRUE;'
+            ET.SubElement(chart, 'Stop', ID='9', Operand='FastAlternate')
+            for start, target in (('31', '4'), ('32', '8'), ('8', '9')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+        for fast_done in (False, True):
+            with self.subTest(fast_done=fast_done):
+                engine = self.checked(add_selection, sample=PARALLEL_STOPS_SAMPLE)
+                engine.memory.write('StartRequest', True)
+                engine.memory.write('FastDoneRequest', fast_done)
+                engine.step(10)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('FastComplete.X'), fast_done)
+                self.assertEqual(engine.memory.read('FastAlternate.X'), not fast_done)
+                self.assertTrue(engine.memory.read('SlowPath.X'))
+
+    def test_terminal_parallel_paths_cannot_share_a_stop(self):
+        def share_stop(_, chart):
+            chart.remove(chart.find("Stop[@ID='7']"))
+            chart.find("DirectedLink[@FromID='5']").set('ToID', '6')
+        self.assertIn('disjoint steps and one entry',
+                      ' '.join(self.engine(share_stop, sample=PARALLEL_STOPS_SAMPLE).blockers))
 
     def test_step_time_alarms_latch_at_high_threshold_and_short_departure(self):
         engine = self.checked(sample=ALARM_SAMPLE)

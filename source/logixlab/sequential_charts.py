@@ -99,11 +99,11 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 if step in lane_entries:
                     lane_entries[step].add(predecessor)
                     continue
-                if nodes[step]['kind'] != 'Step' or step in owned:
+                if nodes[step]['kind'] not in ('Step', 'Stop') or step in owned:
                     raise ModelError('SFC simultaneous paths must have disjoint steps and one entry')
                 lane_entries[step] = {predecessor}
                 owned.add(step)
-                if step in end_legs:
+                if step in end_legs or nodes[step]['kind'] == 'Stop':
                     finals.append(step)
                     continue
                 for transition in reversed(choices[step]):
@@ -111,41 +111,53 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                     if transition in forks:
                         nested.add(transition)
                         exit_transition = compile_group(transition)['transition']
+                        if exit_transition is None:
+                            raise ModelError('SFC terminal simultaneous group cannot be nested in another lane')
                     following = targets[exit_transition]
                     upstream.setdefault(following, set()).add(step)
                     pending.append((exit_transition, following))
             if any(predecessors[step] != entries for step, entries in lane_entries.items()):
                 raise ModelError('SFC simultaneous paths must have disjoint steps and one entry')
-            if len(finals) != 1:
-                raise ModelError('SFC simultaneous lane requires exactly one ending at its convergence')
-            final = finals[0]
-            reachable = {final}
-            pending_steps = [final]
+            if not finals:
+                raise ModelError('SFC simultaneous lane requires a Stop or an ending at its convergence')
+            terminal = all(nodes[final]['kind'] == 'Stop' for final in finals)
+            if not terminal:
+                if len(finals) != 1:
+                    raise ModelError('SFC simultaneous lane requires exactly one ending at its convergence')
+                endings.append(end_legs[finals[0]])
+            final_steps = set(finals)
+            reachable = set(final_steps)
+            pending_steps = list(finals)
             while pending_steps:
                 prior = upstream.get(pending_steps.pop(), set()) - reachable
                 reachable.update(prior)
                 pending_steps.extend(prior)
             if reachable != lane_entries.keys():
-                raise ModelError('Every SFC simultaneous step must have a path to its lane convergence')
-            endings.append(end_legs[final])
-            lanes.append([step for step in lane_entries if step != final] + [final])
-        convergence = end_legs[lanes[0][-1]][0]
-        if (convergence in used_convergences
-                or set(endings) != {(convergence, leg) for leg in branches[convergence].legs}):
-            raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
-        used_convergences.add(convergence)
-        transition = successors[convergence]
-        if transition not in targets:
-            raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
+                target = 'a Stop' if terminal else 'its lane convergence'
+                raise ModelError(f'Every SFC simultaneous step must have a path to {target}')
+            lanes.append([step for step in lane_entries if step not in final_steps] + finals)
+        transition = None
+        if endings:
+            if len(endings) != len(lanes):
+                raise ModelError('SFC simultaneous paths must all stop independently or share a convergence')
+            convergence = endings[0][0]
+            if (convergence in used_convergences
+                    or set(endings) != {(convergence, leg) for leg in branches[convergence].legs}):
+                raise ModelError('SFC simultaneous paths must end at every leg of one matching convergence')
+            used_convergences.add(convergence)
+            transition = successors[convergence]
+            if transition not in targets:
+                raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
+            joins.update({lane[-1]: transition for lane in lanes})
         groups[trigger] = {'lanes': lanes, 'transition': transition}
-        joins.update({lane[-1]: transition for lane in lanes})
         visiting.remove(trigger)
         return groups[trigger]
 
     for trigger in forks:
         compile_group(trigger)
     for trigger, group in groups.items():
-        if trigger not in nested and targets[group['transition']] in owned:
+        if (group['transition'] is not None and trigger not in nested
+                and targets[group['transition']] in owned):
             raise ModelError('SFC simultaneous convergence requires a transition out of its paths')
     if any(branch.flow == 'ParallelConverge' and identity not in used_convergences
            for identity, branch in branches.items()):
@@ -246,7 +258,8 @@ def compile_links(nodes, branches, links, initial):
             pending.append(joins[identity])
     if len(ordered) != len(nodes):
         raise ModelError('SFC chart contains unreachable elements')
-    convergences = {group['transition']: [lane[-1] for lane in group['lanes']] for group in groups.values()}
+    convergences = {group['transition']: [lane[-1] for lane in group['lanes']]
+                    for group in groups.values() if group['transition'] is not None}
     diagram = {'initial': initial, 'nodes': ordered, 'order': list(ordered), 'links': paths,
                'choices': choices, 'parallel': groups, 'joins': joins, 'convergences': convergences}
     if user_priorities:
@@ -875,7 +888,7 @@ class SequentialCharts:
         states = previous.steps
         eligible = {state.active for state in states}
         blocked_joins = set()
-        while nodes[states[0].active]['kind'] != 'Stop':
+        while any(nodes[state.active]['kind'] != 'Stop' for state in states):
             states, eligible = self._advance(routine, states, eligible, scope, depth, context,
                                              stored, scanned, pulses, blocked_joins)
             current = self.positions[routine.key]
@@ -894,7 +907,8 @@ class SequentialCharts:
         nodes, links = graph['nodes'], graph['links']
         ready_steps = {state.active for state in states if state.started_ms is not None}
         steps = {state.active: (self._refresh_step(nodes[state.active], state, scope)
-                                if state.active in eligible else state) for state in states}
+                                if state.active in eligible and nodes[state.active]['kind'] == 'Step' else state)
+                 for state in states}
         departed = set()
         following = []
         activated = set()
@@ -916,7 +930,7 @@ class SequentialCharts:
                         following.extend(self._activate(nodes, (destination,), scope))
                         continue
                     blocked_joins.add(join)
-            if state.active not in eligible:
+            if state.active not in eligible or step['kind'] == 'Stop':
                 following.append(state)
                 continue
             chosen = next((identity for identity in graph['choices'].get(state.active, ())
@@ -956,5 +970,6 @@ def description():
                           'latched step high and low time alarms with tag or expression limits',
                           'programmatic last scans and step or action status during cleanup',
                           'automatic postscan of non-retentive ST assignments and ladder OTE',
-                          'SFP pause and resume', 'SFR reset to an initial or named step', 'Stop'],
+                          'SFP pause and resume', 'SFR reset to an initial or named step',
+                          'Stop for a whole chart or an independently ending simultaneous path'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}
