@@ -414,11 +414,21 @@ On the second FBD sheet, the lab's Boolean `BNOT` clears `EnableIn` and
 `BAND`, `BOR`, `BXOR` and the supported ST and FBD target bit moves
 `MVMT` and `BTDT`. FBD `AND`, `OR`, `XOR`, `NOT` and `MEQ` retain their full
 records. Changing `GateInput` or `BitMask` on the exit scan leaves the
-published values alone. Unsupported block types still produce a validation
-error.
+published values alone.
 [Rockwell FBD BNOT execution](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/move-logical-instructions/boolean-not--bnot-.html) ·
 [Rockwell FBD AND execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/move-logical-instructions/bitwise-and--and-.html) ·
 [Rockwell target bit move execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/move-logical-instructions/bit-field-distribute-with-target--btdt-.html) ·
+
+On the third FBD sheet, `BatchChoice` feeds `BatchMux`. Step twice to
+publish 7.0. Set `ChannelRequest` to 0 and step again to see the multiplexer
+hold its last result and report status 3. Set `FinishRequest` and step.
+In the v35 profile, `SEL` retains its full record. `MUX` and `ESEL`
+clear `EnableIn` and `EnableOut` and retain their results and diagnostics.
+ST `ESEL` calls share the same cleanup. No wires are evaluated on exit.
+Unsupported block types still produce a validation error.
+[Rockwell SEL execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/sel.html) ·
+[Rockwell MUX execution](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/select-limit-instructions/mux.html) ·
+[Rockwell ESEL execution](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/esel.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan

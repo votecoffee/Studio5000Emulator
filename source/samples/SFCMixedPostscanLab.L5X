@@ -40,6 +40,32 @@
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="ChooseAlternate" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="ChannelRequest" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="2"/></Data></Tag>
+      <Tag Name="PublishedChannel" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="BatchChoice" TagType="Base" DataType="SELECT"><Data Format="Decorated"><Structure DataType="SELECT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In1" DataType="REAL" Value="7.0"/>
+        <DataValueMember Name="In2" DataType="REAL" Value="11.0"/>
+        <DataValueMember Name="SelectorIn" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+      </Structure></Data></Tag>
+      <Tag Name="BatchMux" TagType="Base" DataType="MULTIPLEXER"><Data Format="Decorated"><Structure DataType="MULTIPLEXER">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In1" DataType="REAL" Value="3.0"/>
+        <DataValueMember Name="In2" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In3" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In4" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In5" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In6" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In7" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="In8" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Selector" DataType="DINT" Value="1"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -137,6 +163,17 @@
                 <Wire FromID="9" FromParam="Out" ToID="10"/>
                 <Wire FromID="11" ToID="12" ToParam="SourceB"/>
                 <Wire FromID="12" FromParam="Dest" ToID="13"/>
+              </Sheet>
+              <Sheet Number="3">
+                <IRef ID="20" X="25" Y="75" Operand="ChooseAlternate"/>
+                <Block ID="21" X="200" Y="30" Type="SEL" Operand="BatchChoice" VisiblePins="EnableIn In1 In2 SelectorIn EnableOut Out"/>
+                <IRef ID="22" X="200" Y="220" Operand="ChannelRequest"/>
+                <Block ID="23" X="415" Y="75" Type="MUX" Operand="BatchMux" VisiblePins="EnableIn In1 In2 Selector EnableOut Out Status"/>
+                <ORef ID="24" X="630" Y="110" Operand="PublishedChannel"/>
+                <Wire FromID="20" ToID="21" ToParam="SelectorIn"/>
+                <Wire FromID="21" FromParam="Out" ToID="23" ToParam="In2"/>
+                <Wire FromID="22" ToID="23" ToParam="Selector"/>
+                <Wire FromID="23" FromParam="Out" ToID="24"/>
               </Sheet>
             </FBDContent>
           </Routine>

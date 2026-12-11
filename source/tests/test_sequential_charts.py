@@ -789,18 +789,75 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertFalse(memory.read('BitMove.EnableOut'))
                 self.assertEqual(memory.read('BitMove.Dest'), 5)
 
+    def test_automatic_reset_preserves_sel_and_mux_outputs_and_diagnostics(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedChannel'), 7.0)
+        memory.write('ChannelRequest', 0)
+        engine.step(10)
+        choice = memory.read('BatchChoice').copy()
+        mux = memory.read('BatchMux').copy()
+        self.assertTrue(choice['EnableOut'])
+        self.assertTrue(mux['EnableOut'])
+        self.assertEqual(mux['Out'], 7.0)
+        self.assertEqual(mux['Status'], 3)
+
+        memory.write('ChooseAlternate', True)
+        memory.write('ChannelRequest', 1)
+        memory.write('PublishedChannel', 90.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('BatchChoice'), choice)
+        self.assertEqual(memory.read('BatchMux'), {**mux, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedChannel'), 90.0)
+
+    def test_automatic_reset_clears_esel_enables_in_st_and_fbd(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                def configure(controller, _):
+                    process_lab = ET.parse(SAMPLE.with_name('FBDProcessLab.L5X'))
+                    tag = deepcopy(process_lab.find(".//Tag[@Name='Selector']"))
+                    controller.find('Tags').append(tag)
+                    if language == 'ST':
+                        body = controller.find('.//Action/Body/STContent')
+                        ET.SubElement(body, 'Line', Number='1').text = 'ESEL(Selector);'
+                    else:
+                        sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='3']")
+                        ET.SubElement(sheet, 'Block', ID='25', Type='ESEL', Operand='Selector')
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                for member, value in (('ProgProgReq', True), ('SelectorMode', 0),
+                                      ('ProgSelector', 2), ('In2', 17.0)):
+                    memory.write('Selector.' + member, value)
+                engine.step(10)
+                self.assertTrue(memory.read('Selector.EnableOut'))
+                self.assertEqual(memory.read('Selector.Out'), 17.0)
+                self.assertEqual(memory.read('Selector.SelectedIn'), 2)
+
+                memory.write('Selector.OperOperReq', True)
+                memory.write('FinishRequest', True)
+                previous = memory.read('Selector').copy()
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('Selector'), {**previous, 'EnableIn': False, 'EnableOut': False})
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='16', Type='SEL', Operand='Choice')
-            selector = ET.parse(SAMPLE.with_name('SelectorLab.L5X'))
-            controller.find('Tags').append(deepcopy(selector.find(".//Tag[@Name='Choice']")))
+            ET.SubElement(sheet, 'Block', ID='16', Type='SCL', Operand='Scaler')
+            signal_lab = ET.parse(SAMPLE.with_name('FBDSignalLab.L5X'))
+            controller.find('Tags').append(deepcopy(signal_lab.find(".//Tag[@Name='Scaler']")))
 
         self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
         blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
                                sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD SEL is unsupported',
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD SCL is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):
