@@ -111,6 +111,7 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
             raise ModelError('SFC simultaneous paths require distinct first-step X positions')
         for leg in sorted(split.legs, key=lambda item: nodes[successors[item]]['x']):
             lane_entries, upstream, finals = {}, {}, []
+            terminal_forks = set()
             pending = [(leg, successors[leg])]
             while pending:
                 predecessor, step = pending.pop()
@@ -130,28 +131,32 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                         nested.add(transition)
                         exit_transition = compile_group(transition)['transition']
                         if exit_transition is None:
-                            raise ModelError('SFC terminal simultaneous group cannot be nested in another lane')
+                            # A terminal inner split ends this route in the owning lane.
+                            terminal_forks.add(step)
+                            continue
                     following = targets[exit_transition]
                     upstream.setdefault(following, set()).add(step)
                     pending.append((exit_transition, following))
             if any(predecessors[step] != entries for step, entries in lane_entries.items()):
                 raise ModelError('SFC simultaneous paths must have disjoint steps and one entry')
-            if not finals:
+            if not finals and not terminal_forks:
                 raise ModelError('SFC simultaneous lane requires a Stop or an ending at its convergence')
-            terminal = all(nodes[final]['kind'] == 'Stop' for final in finals)
-            if not terminal:
+            convergence_steps = [final for final in finals if final in end_legs]
+            if convergence_steps:
+                if terminal_forks:
+                    raise ModelError('SFC simultaneous lane cannot both fork to Stops and reach its convergence')
                 if len(finals) != 1:
                     raise ModelError('SFC simultaneous lane requires exactly one ending at its convergence')
-                endings.append(end_legs[finals[0]])
+                endings.append(end_legs[convergence_steps[0]])
             final_steps = set(finals)
-            reachable = set(final_steps)
-            pending_steps = list(finals)
+            reachable = final_steps | terminal_forks
+            pending_steps = list(reachable)
             while pending_steps:
                 prior = upstream.get(pending_steps.pop(), set()) - reachable
                 reachable.update(prior)
                 pending_steps.extend(prior)
             if reachable != lane_entries.keys():
-                target = 'a Stop' if terminal else 'its lane convergence'
+                target = 'its lane convergence' if convergence_steps else 'a Stop'
                 raise ModelError(f'Every SFC simultaneous step must have a path to {target}')
             lanes.append([step for step in lane_entries if step not in final_steps] + finals)
         transition = None
@@ -1063,5 +1068,5 @@ def description():
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts with Restart at Initial Step',
                           'SFP pause and resume', 'SFR reset to an initial or named step',
-                          'Stop for a whole chart or an independently ending simultaneous path'],
+                          'Stop for a whole chart or an independently ending simultaneous path, including nested splits'],
             'execution': 'CurrentActive or UntilFalse with supported DontScan, ProgrammaticReset and AutomaticReset profiles'}

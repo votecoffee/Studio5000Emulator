@@ -27,6 +27,7 @@ NESTED_RESET_SAMPLE = SAMPLE.with_name('SFCNestedResetLab.L5X')
 UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
 ALARM_SAMPLE = SAMPLE.with_name('SFCStepAlarmLab.L5X')
 PARALLEL_STOPS_SAMPLE = SAMPLE.with_name('SFCParallelStopsLab.L5X')
+NESTED_STOPS_SAMPLE = SAMPLE.with_name('SFCNestedStopsLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -82,6 +83,106 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(memory.read('SlowScans'), 2)
                 self.assertTrue(memory.read('FastComplete.X'))
                 self.assertTrue(memory.read('SlowComplete.X'))
+
+    def test_nested_stops_keep_inner_and_outer_siblings_running_until_reset(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+                engine = self.checked(configure, sample=NESTED_STOPS_SAMPLE)
+                memory = engine.memory
+                routine = engine.project.routines['mainprogram/nestedstops']
+                def active():
+                    return engine.sequential_charts.active_steps(routine)
+                memory.write('StartRequest', True)
+                engine.step(10)
+                if mode == 'CurrentActive':
+                    self.assertEqual(active(), ('2', '3'))
+                    engine.step(10)
+                self.assertEqual(active(), ('34', '35', '3'))
+                inspect, slow = memory.read('InspectScans'), memory.read('SlowScans')
+                memory.write('FastDoneRequest', True)
+                engine.step(10)
+                self.assertEqual(active(), ('6', '35', '3'))
+                self.assertTrue(memory.read('FastComplete.X'))
+                self.assertEqual(memory.read('InspectScans'), inspect + 1)
+                self.assertEqual(memory.read('SlowScans'), slow + 1)
+                memory.write('InspectDoneRequest', True)
+                engine.step(10)
+                self.assertEqual(active(), ('6', '38', '3'))
+                self.assertTrue(memory.read('InspectComplete.X'))
+                self.assertEqual(memory.read('InspectScans'), inspect + 1)
+                self.assertEqual(memory.read('SlowScans'), slow + 2)
+                memory.write('SlowDoneRequest', True)
+                engine.step(10)
+                self.assertEqual(active(), ('6', '38', '7'))
+                for name in ('FastComplete', 'InspectComplete', 'SlowComplete'):
+                    self.assertTrue(memory.read(name + '.X'))
+                memory.write('StartRequest', False)
+                memory.write('ResetRequest', True)
+                engine.step(10)
+                self.assertEqual(active(), ('0',))
+                for name in ('FastComplete', 'InspectComplete', 'SlowComplete'):
+                    self.assertFalse(memory.read(name + '.X'))
+
+    def test_nested_terminal_routes_cannot_share_a_stop_with_an_outer_sibling(self):
+        def share_stop(_, chart):
+            chart.remove(chart.find("Stop[@ID='7']"))
+            chart.find("DirectedLink[@FromID='5']").set('ToID', '38')
+        blockers = self.engine(share_stop, sample=NESTED_STOPS_SAMPLE).blockers
+        self.assertIn('disjoint steps and one entry', ' '.join(blockers))
+
+    def test_nested_terminal_route_can_compete_with_a_direct_stop(self):
+        def alternate(controller, chart):
+            tags = controller.find('Tags')
+            tag = deepcopy(tags.find("Tag[@Name='InspectComplete']"))
+            tag.set('Name', 'Skipped')
+            tags.append(tag)
+            chart.find("DirectedLink[@FromID='2']").set('ToID', '40')
+            branch = ET.SubElement(chart, 'Branch', ID='40', BranchType='Selection',
+                                   BranchFlow='Diverge', Priority='Default')
+            ET.SubElement(branch, 'Leg', ID='41')
+            ET.SubElement(branch, 'Leg', ID='42')
+            bypass = ET.SubElement(chart, 'Transition', ID='43', X='20')
+            condition = ET.SubElement(bypass, 'Condition')
+            ET.SubElement(ET.SubElement(condition, 'STContent'), 'Line', Number='0').text = 'FastDoneRequest;'
+            ET.SubElement(chart, 'Stop', ID='44', Operand='Skipped')
+            for start, target in (('41', '43'), ('42', '30'), ('43', '44')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+
+        engine = self.checked(alternate, sample=NESTED_STOPS_SAMPLE)
+        engine.memory.write('StartRequest', True)
+        engine.memory.write('FastDoneRequest', True)
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Skipped.X'))
+        self.assertFalse(engine.memory.read('FastPath.X'))
+        self.assertTrue(engine.memory.read('SlowPath.X'))
+
+    def test_nested_terminal_route_cannot_share_a_lane_with_an_outer_join(self):
+        def ambiguous(controller, chart):
+            tags = controller.find('Tags')
+            tag = deepcopy(tags.find("Tag[@Name='PrepareSplit']"))
+            tag.set('Name', 'JoinPath')
+            tags.append(tag)
+            chart.find("DirectedLink[@FromID='2']").set('ToID', '40')
+            choice = ET.SubElement(chart, 'Branch', ID='40', BranchType='Selection',
+                                   BranchFlow='Diverge', Priority='Default')
+            ET.SubElement(choice, 'Leg', ID='41')
+            ET.SubElement(choice, 'Leg', ID='42')
+            alternate = ET.SubElement(chart, 'Transition', ID='43', X='20')
+            condition = ET.SubElement(alternate, 'Condition')
+            ET.SubElement(ET.SubElement(condition, 'STContent'), 'Line', Number='0').text = 'FALSE;'
+            ET.SubElement(chart, 'Step', ID='44', Operand='JoinPath')
+            join = ET.SubElement(chart, 'Branch', ID='50', BranchType='Simultaneous',
+                                 BranchFlow='Converge', Priority='Default')
+            ET.SubElement(join, 'Leg', ID='51')
+            ET.SubElement(join, 'Leg', ID='52')
+            chart.find("DirectedLink[@FromID='3']").set('ToID', '52')
+            for start, target in (('41', '43'), ('42', '30'), ('43', '44'), ('44', '51'), ('50', '5')):
+                ET.SubElement(chart, 'DirectedLink', FromID=start, ToID=target)
+        blockers = self.engine(ambiguous, sample=NESTED_STOPS_SAMPLE).blockers
+        self.assertIn('cannot both fork to Stops and reach its convergence', ' '.join(blockers))
 
     def test_sfr_restarts_a_terminal_group_and_clears_independent_stop_tags(self):
         def driver(controller, _):
