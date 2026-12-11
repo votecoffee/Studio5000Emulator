@@ -964,18 +964,76 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(memory.read('RampState'), {**before, 'EnableIn': False, 'EnableOut': False})
                 self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_preserves_derivative_sample_and_output(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedSlope'), 0.0)
+        memory.write('RawSignal', 20.0)
+        engine.step(10)
+        slope = memory.read('SignalSlope').copy()
+        self.assertEqual(memory.read('PublishedSlope'), -2.0)
+        self.assertEqual(slope['In'], 5.0)
+        self.assertTrue(slope['EnableOut'])
+        key, parts, _ = memory.resolve('SignalSlope')
+        history_key = ('ST-DERIVATIVE', key, tuple(parts))
+        sample = engine.last_timer[history_key].copy()
+
+        memory.write('RawSignal', 100.0)
+        memory.write('PublishedSlope', 99.0)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('SignalSlope'), {**slope, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedSlope'), 99.0)
+        self.assertEqual(engine.last_timer[history_key], sample)
+
+    def test_automatic_reset_preserves_filter_history_in_st_and_fbd(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                def configure(controller, _):
+                    filter_lab = ET.parse(SAMPLE.with_name('FilterLab.L5X'))
+                    controller.find('Tags').append(deepcopy(filter_lab.find(".//Tag[@Name='FilterState']")))
+                    if language == 'ST':
+                        body = controller.find('.//Action/Body/STContent')
+                        ET.SubElement(body, 'Line', Number='1').text = 'LPF(FilterState);'
+                    else:
+                        sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='4']")
+                        ET.SubElement(sheet, 'Block', ID='40', Type='LPF', Operand='FilterState')
+
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                memory.write('FilterState.In', 8.0)
+                engine.step(10)
+                self.assertTrue(memory.read('FilterState.EnableOut'))
+                self.assertEqual(memory.read('FilterState.Out'), 4.0)
+                key, parts, _ = memory.resolve('FilterState')
+                history_key = ('ST-LOW-PASS', key, tuple(parts))
+                history = deepcopy(engine.last_timer[history_key])
+
+                memory.write('FilterState.Initialize', True)
+                memory.write('FinishRequest', True)
+                before = memory.read('FilterState').copy()
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                self.assertEqual(memory.read('FilterState'), {**before, 'EnableIn': False, 'EnableOut': False})
+                self.assertEqual(engine.last_timer[history_key], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
             sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet[@Number='2']")
-            ET.SubElement(sheet, 'Block', ID='16', Type='DERV', Operand='Slope')
-            process_lab = ET.parse(SAMPLE.with_name('FBDProcessLab.L5X'))
-            controller.find('Tags').append(deepcopy(process_lab.find(".//Tag[@Name='Slope']")))
+            ET.SubElement(sheet, 'Block', ID='16', Type='ALM', Operand='GraphState')
+            alarm_lab = ET.parse(SAMPLE.with_name('ProcessAlarmLab.L5X'))
+            controller.find('Tags').append(deepcopy(alarm_lab.find(".//Tag[@Name='GraphState']")))
 
         self.checked(lambda controller, _: configure(controller, 'DontScan'), sample=MIXED_POSTSCAN_SAMPLE)
         blockers = self.engine(lambda controller, _: configure(controller, 'AutomaticReset'),
                                sample=MIXED_POSTSCAN_SAMPLE).blockers
-        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD DERV is unsupported',
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD ALM is unsupported',
                       ' '.join(blockers))
 
     def test_automatic_reset_restarts_a_called_chart_without_parameter_transfers(self):

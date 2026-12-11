@@ -77,7 +77,7 @@ on action exit while retaining results from ladder move and math instructions.
 [**SFC mixed postscan lab**](docs/sequential-function-charts.md#automatic-reset)
 shows Automatic Reset clearing timer and Boolean gate enable flags while
 retaining FBD math, comparison, selector, and signal-conditioning results,
-including the rate limiter output.
+including rate limiter and derivative outputs.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)

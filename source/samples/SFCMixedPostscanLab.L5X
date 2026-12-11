@@ -110,6 +110,21 @@
         <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0"/>
         <DataValueMember Name="Status" DataType="DINT" Value="0"/>
       </Structure></Data></Tag>
+      <Tag Name="PublishedSlope" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
+      <Tag Name="SignalSlope" TagType="Base" DataType="DERIVATIVE"><Data Format="Decorated"><Structure DataType="DERIVATIVE">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="In" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Gain" DataType="REAL" Value="1.0"/>
+        <DataValueMember Name="ByPass" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="TimingMode" DataType="DINT" Value="1"/>
+        <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.5"/>
+        <DataValueMember Name="RTSTime" DataType="DINT" Value="1"/>
+        <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="Status" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="LadderOn" TagType="Base" DataType="TIMER"><Data Format="Decorated"><Structure DataType="TIMER">
         <DataValueMember Name="PRE" DataType="DINT" Value="50"/>
         <DataValueMember Name="ACC" DataType="DINT" Value="0"/>
@@ -225,12 +240,16 @@
                 <Block ID="32" X="425" Y="60" Type="HLL" Operand="LimitSignal" VisiblePins="EnableIn In HighLimit LowLimit EnableOut Out HighAlarm Status"/>
                 <ORef ID="33" X="625" Y="25" Operand="PublishedSignal"/>
                 <Block ID="35" X="625" Y="150" Type="RLIM" Operand="SignalRamp" VisiblePins="EnableIn In IncRate DecRate EnableOut Out DeltaT Status"/>
-                <ORef ID="36" X="825" Y="200" Operand="PublishedRamp"/>
+                <ORef ID="36" X="825" Y="90" Operand="PublishedRamp"/>
+                <Block ID="38" X="825" Y="170" Type="DERV" Operand="SignalSlope" VisiblePins="EnableIn In Gain EnableOut Out DeltaT Status"/>
+                <ORef ID="39" X="1035" Y="200" Operand="PublishedSlope"/>
                 <Wire FromID="30" ToID="31" ToParam="In"/>
                 <Wire FromID="31" FromParam="Out" ToID="32" ToParam="In"/>
                 <Wire FromID="32" FromParam="Out" ToID="33"/>
                 <Wire FromID="32" FromParam="Out" ToID="35" ToParam="In"/>
                 <Wire FromID="35" FromParam="Out" ToID="36"/>
+                <Wire FromID="35" FromParam="Out" ToID="38" ToParam="In"/>
+                <Wire FromID="38" FromParam="Out" ToID="39"/>
               </Sheet>
             </FBDContent>
           </Routine>

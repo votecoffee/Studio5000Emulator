@@ -444,9 +444,19 @@ default input, then set `RawSignal` to 20 and step again. The rate limiter
 moves from 6.0 to 5.0. Set `FinishRequest` and step to clear its enable
 bits while holding the last output and timing sample. `SCRV` also keeps
 its last output, rate and ramp state. Both instructions use the same cleanup
-in ST and FBD. Unsupported block types still produce a validation error.
+in ST and FBD.
 [Rockwell RLIM execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/select-limit-instructions/rlim.html) ·
 [Rockwell SCRV execution](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/drives-instructions/s-curve--scrv-.html) ·
+
+The rate limiter also feeds `DERV`. When the ramp falls from 6.0 to 5.0
+over the configured half-second interval, the derivative publishes -2.0.
+On action exit, postscan clears `DERV` enable bits and holds the previous
+sample and output without running the wiring. `LPF`, `HPF`, `NTCH`,
+`LDL2` and `LDLG` use the same cleanup and keep their filter history.
+These rules apply in both ST and FBD. Unsupported block types still
+produce a validation error.
+[Rockwell DERV execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/filter-instructions/derivative--derv-.html) ·
+[Rockwell LPF execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/filter-instructions/low-pass-filter--lpf-.html) ·
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 #### Add-On Instruction postscan

@@ -72,7 +72,8 @@ and ST/FBD target bit moves clear their enable bits. Bitwise logic blocks
 retain their records. FBD SEL retains its record, while MUX and ST/FBD ESEL
 clear their enable bits and retain their results. SCL, HLL, SNEG, SSUM and
 PMUL share that cleanup in ST and FBD. RLIM and SCRV also clear their enable
-bits and retain their ramp history when the action ends.
+bits and retain their ramp history when the action ends. DERV and the filter
+blocks LPF, HPF, NTCH, LDL2 and LDLG use the same ST and FBD cleanup.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)
