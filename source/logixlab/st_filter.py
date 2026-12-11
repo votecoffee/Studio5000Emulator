@@ -94,7 +94,7 @@ def execute(engine,op,scope):
 
 
 def description():
-    return dict(profile='v35-5580-ST-LPF-bilinear-software',language='ST',instructions=['LPF'],record=dict(FIELDS),
+    return dict(profile='v35-5580-ST-LPF-bilinear-software',language='ST',languages=['ST','FBD'],instructions=['LPF'],record=dict(FIELDS),
                 status_aliases={name:'Status.'+str(bit) for name,bit in STATUS_ALIASES.items()},
                 solver='Explicit software approximation: bilinear first/second-order sections without prewarping; not verified native coefficients',
                 orders='1: one pole; 2: Butterworth biquad; 3: one pole followed by damping-one biquad',
@@ -105,4 +105,4 @@ def description():
                 lifecycle='Run clears history; first call and order changes seed from In; skipped calls retain state; rollback/replacement preserve histories',
                 native_runtime_parity=False,
                 remaining=['Native discrete recurrence, coefficients, precision and transitions','Real time sampling/module timestamps and RTS diagnostics',
-                           'FBD graphs, packed layouts, other profiles and HPF/NTCH','Native nonfinite, overflow/status/fault, first-scan and postscan behavior'])
+                           'Packed layouts, other profiles and HPF/NTCH','Native nonfinite, overflow/status/fault, first-scan and postscan behavior'])

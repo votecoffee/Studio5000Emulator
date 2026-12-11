@@ -5,7 +5,7 @@ The v35 ControlLogix 5580 software profile executes a limited FBD graph containi
 [timer/counter/one-shot blocks](fbd-stateful.md). Choose **FBD selector lab** for
 manual/automatic selection or **FBD signal lab** for a scale/limit/negate/sum chain.
 [Boolean logic/memory](fbd-boolean.md), [rate limiting/extrema](fbd-rate-capture.md)
-and [accumulation/integration](fbd-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) bring the inventory to 63 blocks. Other FBD instructions and complete native
+and [accumulation/integration](fbd-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and [LPF](st-low-pass-filter.md) bring the inventory to 64 blocks. Other FBD instructions and complete native
 graph semantics remain unfinished.
 
 ## Supported graph
@@ -171,7 +171,7 @@ BlockEnable gates all four blocks; ExecuteGraph skips the routine; FaultDivisor
 zero demonstrates whole-advance rollback. Restore it to 1 to retry.
 
 These four adapters add FBD forms to existing models; the 222-type inventory
-now contains 55 bounded models. There are 63 FBD blocks: 23 names shared with
+now contains 55 bounded models. There are 64 FBD blocks: 24 names shared with
 existing ST calls, 34 common RLL names and six FBD-only forms.
 ST-call dispatch entries are 29 and RLL is 102 (including the separate ladder PID P/PI subset).
 Native startup/output-write/disabled/postscan behavior, intermediate precision

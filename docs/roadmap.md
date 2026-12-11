@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+[FBD LPF](st-low-pass-filter.md) runs the existing ST filter model through
+typed block pins. Filter lab compares the two routines on the same input.
+
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
 can transfer matching unsigned integers, finite LREAL values, and time or
 date values at their stored precision. Complete UDT transfers also support

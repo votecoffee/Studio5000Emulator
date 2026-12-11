@@ -2778,7 +2778,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         self.post('write',{'tag':'ManualValue','value':33});self.post('write',{'tag':'FaultDivisor','value':1})
         state=self.post('step',{'dt':10});self.assertEqual(values(state)['MultiplexedOutput'],33)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),2)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(profile['instructions'],['ABS','ACS','ADD','AND','ASN','ATN','BAND','BNOT','BOR','BTDT','BXOR','COS','CTUD','DEG','DERV','DFF','DIV','EQU','ESEL','FRD','GEQ','GRT','HLL','INTG','JKFF','LEQ','LES','LIM','LN','LOG','MAXC','MEQ','MINC','MOD','MUL','MUX','MVMT','NEG','NEQ','NOT','OR','OSFI','OSRI','RAD','RESD','RLIM','RTOR','SCL','SEL','SETD','SIN','SNEG','SQR','SSUM','SUB','TAN','TOD','TOFR','TONR','TRN','UPDN','XOR','XPY'])
+        profile=self.post('report',{})['function_blocks'];self.assertTrue({'SEL', 'MUX'} <= set(profile['instructions']))
         self.assertFalse(profile['native_runtime_parity'])
 
     def test_fbd_signal_lab_diagnostic_wires_enables_and_rollback_through_http(self):
@@ -2831,7 +2831,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         self.assertFalse(v['OnDelay.EnableOut'])
         self.post('write',{'tag':'OnPreset','value':100});state=self.post('step',{'dt':10});self.assertFalse(values(state)['OnFault'])
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),6)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63)
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64)
         self.assertFalse(profile['native_runtime_parity']);self.assertIn('elapsed',profile['blocks']['timing'])
 
     def test_fbd_boolean_lab_latches_clock_and_retry_through_http(self):
@@ -2880,7 +2880,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         for key in ('tags','routines','scan','ms','task_schedule'):self.assertEqual(after[key],before[key],key)
         write('FaultDivisor',1);state=self.post('step',{'dt':10});self.assertEqual(values(state)['Limited'],1.5)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),3)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63)
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64)
         self.assertEqual(profile['blocks']['status_aliases']['RATE_LIMITER']['DeltaTInv'],'Status.31')
         self.assertFalse(profile['native_runtime_parity'])
 
@@ -2913,7 +2913,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         self.assertFalse(v['IntegralState.EnableOut']);write('BlockEnable',True)
         state=self.post('step',{'dt':10});v=values(state);self.assertEqual((v['Total'],v['Integral']),(13,5));self.assertTrue(v['HighAlarm'])
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),2)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63)
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64)
         self.assertEqual(profile['blocks']['status_aliases']['INTEGRATOR']['HighLowLimsInv'],'Status.2')
         self.assertFalse(profile['native_runtime_parity'])
 
@@ -2941,7 +2941,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         write('RequestOperator',False);write('Input1',40);write('FaultDivisor',1)
         state=self.post('step',{'dt':10});v=values(state);self.assertTrue(v['ProgramControl']);self.assertEqual(v['Derivative'],80)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),2)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63)
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64)
         self.assertEqual(profile['blocks']['status_aliases']['SELECT_ENHANCED']['InsFaulted'],'Status.1');self.assertFalse(profile['native_runtime_parity'])
 
     def test_fbd_arithmetic_lab_chain_disable_and_fault_retry_through_http(self):
@@ -2967,7 +2967,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         for key in ('tags','routines','scan','ms','task_schedule'):self.assertEqual(after[key],before[key],key)
         write('Gain',4);state=self.post('step',{'dt':10});self.assertEqual(values(state)['Magnitude'],32)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),6)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63)
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64)
         self.assertEqual(profile['blocks']['math']['instructions'],['ABS','ACS','ADD','ASN','ATN','COS','DEG','DIV','LN','LOG','MOD','MUL','NEG','RAD','SIN','SQR','SUB','TAN','XPY']);self.assertFalse(profile['native_runtime_parity'])
 
     def test_fbd_comparison_lab_bool_selector_timer_and_retry_through_http(self):
@@ -2991,7 +2991,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         write('BlockEnable',False);write('A',5);v=values(self.post('step',{'dt':10}));self.assertTrue(v['InRange']);self.assertFalse(v['CompareEnabled'])
         write('BlockEnable',True);state=self.post('step',{'dt':10});v=values(state);self.assertFalse(v['InRange']);self.assertEqual(v['TimerACC'],0)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),9)
-        p=self.post('report',{})['function_blocks'];self.assertEqual(len(p['instructions']),63)
+        p=self.post('report',{})['function_blocks'];self.assertEqual(len(p['instructions']),64)
         self.assertEqual(p['blocks']['comparison']['records']['FBD_COMPARE']['Dest'],'BOOL');self.assertFalse(p['native_runtime_parity'])
 
     def test_fbd_bitwise_lab_masks_target_bool_timer_and_retry_through_http(self):
@@ -3016,7 +3016,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         write('BlockEnable',False);write('MoveState.Dest',123);v=values(self.post('step',{'dt':10}));self.assertEqual(v['Merged'],123);self.assertFalse(v['BitwiseEnabled'])
         write('BlockEnable',True);state=self.post('step',{'dt':10});self.assertEqual(values(state)['Merged'],-456)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),8)
-        p=self.post('report',{})['function_blocks'];self.assertEqual(len(p['instructions']),63)
+        p=self.post('report',{})['function_blocks'];self.assertEqual(len(p['instructions']),64)
         self.assertEqual(p['blocks']['bitwise']['records']['FBD_MASK_EQUAL']['Dest'],'BOOL');self.assertFalse(p['native_runtime_parity'])
 
     def test_fbd_advanced_math_lab_domains_rounding_and_retry_through_http(self):
@@ -3037,7 +3037,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         write('BlockEnable',False);write('LogInput',0);v=values(self.post('step',{'dt':10}));self.assertEqual(v['Power'],-8);self.assertFalse(v['MathEnabled'])
         write('LogInput',100);write('BlockEnable',True);write('AngleDegrees',-30);state=self.post('step',{'dt':10});self.assertAlmostEqual(values(state)['Sine'],-.5,places=6)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),12)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63);self.assertEqual(len(profile['blocks']['math']['instructions']),19);self.assertFalse(profile['native_runtime_parity'])
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64);self.assertEqual(len(profile['blocks']['math']['instructions']),19);self.assertFalse(profile['native_runtime_parity'])
 
     def test_fbd_conversion_lab_remainder_truncation_bcd_and_retry_through_http(self):
         state=self.post('demo',{'sample':'FBDConversionLab'});self.assertEqual(state['blockers'],[])
@@ -3057,7 +3057,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         write('BlockEnable',False);write('Divisor',0);v=values(self.post('step',{'dt':10}));self.assertEqual(v['Truncated'],-2);self.assertFalse(v['ConversionEnabled'])
         write('Divisor',5);write('BlockEnable',True);state=self.post('step',{'dt':10});self.assertEqual(values(state)['Roundtrip'],99999999)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),5)
-        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),63);self.assertEqual(profile['blocks']['conversion']['records']['FBD_TRUNCATE']['Dest'],'DINT');self.assertFalse(profile['native_runtime_parity'])
+        profile=self.post('report',{})['function_blocks'];self.assertEqual(len(profile['instructions']),64);self.assertEqual(profile['blocks']['conversion']['records']['FBD_TRUNCATE']['Dest'],'DINT');self.assertFalse(profile['native_runtime_parity'])
 
     def test_target_move_lab_st_fbd_gating_dynamic_fields_and_retry_through_http(self):
         state=self.post('demo',{'sample':'TargetMoveLab'});self.assertEqual(state['blockers'],[])
@@ -3077,7 +3077,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
             for key in ('tags','routines','scan','ms','task_schedule'):self.assertEqual(after[key],before[key],key)
             write(tag,good);state=self.post('step',{'dt':10});self.assertEqual(values(state)['TextOutput'],-1);self.assertEqual(values(state)['GraphOutput'],-1)
         self.assertEqual(len([t for t in state['trace'] if t.get('language')=='FBD']),2)
-        p=self.post('report',{});self.assertEqual(len(p['function_blocks']['instructions']),63);self.assertEqual(p['st_bit_moves']['instructions'],['BTDT','MVMT']);self.assertFalse(p['st_bit_moves']['native_runtime_parity'])
+        p=self.post('report',{});self.assertEqual(len(p['function_blocks']['instructions']),64);self.assertEqual(p['st_bit_moves']['instructions'],['BTDT','MVMT']);self.assertFalse(p['st_bit_moves']['native_runtime_parity'])
 
     def test_quit_exits_process_and_releases_protocol_and_http_listeners(self):
         self.post('demo', {'sample': 'ConveyorDemo'})

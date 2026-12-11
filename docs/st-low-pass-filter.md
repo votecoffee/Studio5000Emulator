@@ -1,4 +1,4 @@
-# Structured Text low-pass filter software model
+# ST and FBD low-pass filter software model
 
 App `26.1030.140207` adds a bounded v35 ControlLogix 5580 ST LPF model using a
 logical FILTER_LOW_PASS record. **Its bilinear recurrence is an explicit software
@@ -10,6 +10,20 @@ Choose **Filter lab**, or launch with `--sample FilterLab`. Input, Cutoff,
 FilterOrder, InitializeFilter, TimingMode, SampleTime and CallFilter control the
 example. Filtered, ElapsedSeconds and the diagnostic flags show the results.
 FaultDivisor provides a later arithmetic error for rollback checks.
+
+Set `CallGraph` to run the FBD comparison on the same inputs. With the
+default 0.125 s sample interval and cutoff of 16 rad/s, start at Input 0
+and step once. Set Input to 10 and step twice. Filtered and GraphFiltered
+each update to 5 and then 10. GraphEnable gates the block independently
+of CallFilter. A disabled block clears the enable pair and retains its
+filtered value, diagnostics, and section history.
+
+The FBD block uses the same FILTER_LOW_PASS record as ST. Out, DeltaT,
+Status, EnableOut, and the BOOL Status aliases are available as output
+pins. Both call sites use the resolved tag for history. Connected EnableIn
+gates FBD execution. The ST call and an unwired FBD enable execute when
+reached. The FBD schema and enable rules agree with installed v35 help
+topic 14785 and the [Rockwell LPF reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/filter-instructions/low-pass-filter--lpf-.html).
 
 ```text
 LPF(FilterState);
@@ -102,7 +116,7 @@ state too. Native invalid-value propagation, automatic recovery, EnableOut
 overflow behavior and controller minor/major fault classification are unfinished.
 
 LPF remains a partial software model. Native recurrence/coefficient/precision/
-transition equivalence, real-time sampling, FBD graphs, packed layouts, other
+transition equivalence, real-time sampling, packed layouts, other
 controller profiles, HPF/NTCH and full lifecycle/status/fault handling remain
 open. Studio transfer and online-edit acceptance are separate.
 

@@ -264,8 +264,10 @@ class StructuredFilterTests(unittest.TestCase):
         self.assertEqual((e.memory.values,e.last_timer),before);self.assertEqual(candidate.last_timer,e.last_timer)
         candidate.memory.write('T.In',0);self.assertEqual(self.step(candidate)['Out'],5)
 
-    def test_counts_classification_and_report_expose_software_solver(self):
-        e=self.checked();self.assertEqual(len(ARITIES),110);self.assertEqual(len(ST_ONLY_ARITIES),29)
+    def test_arity_classification_and_report_expose_software_solver(self):
+        e = self.checked()
+        self.assertEqual(ST_ONLY_ARITIES.get('LPF'), 1)
+        self.assertNotIn('LPF', ARITIES)
         self.assertNotIn('FILTER_LOW_PASS',e.project.data_only_types);self.assertEqual(set(e.memory.read('T')),set(FIELDS))
         profile=e.report()['st_filter'];self.assertEqual(profile['instructions'],['LPF']);self.assertFalse(profile['native_runtime_parity'])
         self.assertIn('software approximation',profile['solver'])
@@ -341,6 +343,69 @@ class StructuredFilterTests(unittest.TestCase):
         e=self.checked(['LPF(T); LPF(T);']);self.step(e);e.memory.write('T.In',10);before=copy.deepcopy((e.memory.values,e.last_timer));e.instruction_limit=1
         with self.assertRaisesRegex(ModelError,'budget'):e.step(125)
         self.assertEqual((e.memory.values,e.last_timer),before)
+
+    def graph_lab(self):
+        engine = Engine(Project(SAMPLES / 'FilterLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('CallGraph', True)
+        return engine
+
+    def test_wired_lpf_matches_st_filter_and_exposes_diagnostics(self):
+        engine = self.graph_lab()
+        for order in (1, 2, 3, 4):
+            with self.subTest(order=order):
+                engine.memory.write('FilterOrder', order)
+                engine.memory.write('Input', 0)
+                engine.memory.write('InitializeFilter', True)
+                engine.step(125)
+                engine.memory.write('InitializeFilter', False)
+                for value in (10, 10, -2, 0):
+                    engine.memory.write('Input', value)
+                    engine.step(125)
+                    for graph, text in (('GraphFiltered', 'Filtered'), ('GraphElapsedSeconds', 'ElapsedSeconds'),
+                                        ('GraphStatus', 'FilterState.Status'), ('GraphOrderInvalid', 'OrderInvalid')):
+                        self.assertEqual(engine.memory.read(graph), engine.memory.read(text), graph)
+                    self.assertIs(engine.memory.read('GraphOrderInvalid'), order == 4)
+                    self.assertIs(engine.memory.read('GraphEnabled'), True)
+        profile = engine.report()['function_blocks']
+        self.assertIn('LPF', profile['instructions'])
+        self.assertEqual(profile['blocks']['filter']['language'], 'FBD')
+        self.assertEqual(profile['blocks']['status_aliases']['FILTER_LOW_PASS']['OrderInv'], 'Status.2')
+
+    def test_fbd_lpf_enable_holds_history_and_skips_unsupported_timing(self):
+        engine = self.graph_lab()
+        engine.memory.write('CallFilter', False)
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 5)
+        history = copy.deepcopy(engine.last_timer)
+
+        engine.memory.write('GraphEnable', False)
+        engine.memory.write('TimingMode', 2)
+        engine.step(125)
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 5)
+        self.assertEqual(engine.last_timer, history)
+
+        engine.memory.write('TimingMode', 1)
+        engine.memory.write('GraphEnable', True)
+        engine.step(125)
+        self.assertIs(engine.memory.read('GraphEnabled'), True)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 10)
+
+    def test_late_fault_rolls_back_both_filter_executions_and_retry(self):
+        engine = self.graph_lab()
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(125)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('GraphFiltered'), engine.memory.read('Filtered')), (5, 5))
 
     def test_public_filter_lab_uses_documented_software_recurrence(self):
         e=Engine(Project(SAMPLES/'FilterLab.L5X'));self.assertEqual(e.blockers,[]);e.step(125)

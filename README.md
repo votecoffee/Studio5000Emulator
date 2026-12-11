@@ -1346,10 +1346,10 @@ window changes, initialization and fault recovery.
 with retained extrema, reset baselines and transactional history. Choose
 **Capture lab** to try extrema, held resets, skipped calls and fault recovery.
 
-[Structured Text LPF software filtering](docs/st-low-pass-filter.md) adds three
-filter orders with periodic/oversample timing, diagnostics and rollback. Its
-bilinear recurrence is a documented software approximation; native numerical
-parity remains unverified. Choose **Filter lab** to try step responses.
+[ST and FBD LPF software filtering](docs/st-low-pass-filter.md) supports three
+filter orders with periodic and oversample timing, diagnostics, and rollback.
+Choose **Filter lab** and set `CallGraph` to compare the two routines on a
+step input. The bilinear solver is a software approximation.
 
 [Structured Text Boolean memory](docs/st-digital-memory.md) adds DFF/JKFF clocked
 state and reset-/set-dominant latches with complements and transactional history.
