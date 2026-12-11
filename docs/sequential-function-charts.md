@@ -64,6 +64,14 @@ and `HoldStatus.Q` stays on while the ST action keeps incrementing
 run its resets. Both stored actions go inactive and `StoredScans` holds at 3.
 Set `FinishRequest` after the resets have run to finish the chart.
 
+The Logic Monitor displays each action's configured `IndicatorTag`
+using the current tag snapshot. In this lab, `HoldStatus` shows the
+program-local string `HoldMessage`, and `CountStored` shows the controller
+tag `StoredScans`. Use **Values** to show or hide the indicators. An
+unavailable value appears as `?`. Imported `InitialStep` and `IsBoolean`
+flags accept `Yes` and `No` as well as `true` and `false`.
+[Rockwell action indicator tags](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/add-actions-for-each-step/action-properties---general.html)
+
 ## Pulse SFC action lab
 
 Open **Examples → Pulse SFC action lab**. The first step increments

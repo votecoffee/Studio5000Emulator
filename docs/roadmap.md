@@ -82,6 +82,8 @@ follow activation and pulse boundaries for non-stored, stored and timed actions.
 is available to ladder and Structured Text through the Routine object's GSV attributes.
 [SFC Step flags](sequential-function-charts.md#programmatic-last-scan) expose continuing scans
 through SA and last scans through LS on Programmatic Reset and Don't Scan departures.
+[SFC action indicators](sequential-function-charts.md#stored-sfc-action-lab)
+show configured program or controller tags in Logic Monitor.
 [Named SFC resets](sequential-function-charts.md#reset-to-a-step-or-stop)
 select a step or Stop and expose the pending target through decorated Reset members.
 

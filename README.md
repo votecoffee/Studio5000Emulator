@@ -55,7 +55,8 @@ updates a shared tag through `InOut`. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. **Nested SFC lab** shows an
 inner split and rejoin while the outer sibling lane continues. **Parallel choice
 SFC lab** shows a lane retrying while its sibling runs. **Stored SFC action lab** shows
-actions continuing across steps until a reset. **Stored timed SFC lab** shows
+actions continuing across steps until a reset and displays live action indicator tags.
+**Stored timed SFC lab** shows
 delays and time limits crossing step boundaries. The Logic Monitor shows how
 many times each action activated. **SFC preset expression lab**
 shows step and action timers recalculating their presets from live tags.

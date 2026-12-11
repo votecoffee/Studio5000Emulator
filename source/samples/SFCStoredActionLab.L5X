@@ -41,17 +41,20 @@
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="StoredSequence" Class="Standard" Disabled="false">
+        <Tags>
+          <Tag Name="HoldMessage" TagType="Base" DataType="STRING"><Data Format="String" Length="5"><![CDATA['READY']]></Data></Tag>
+        </Tags>
         <Routines>
           <Routine Name="StoredSequence" Type="SFC">
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
-              <Step ID="0" Operand="StoreSignal" InitialStep="true">
-                <Action ID="20" Operand="HoldStatus" Qualifier="S" IsBoolean="true"/>
-                <Action ID="21" Operand="CountStored" Qualifier="S" IsBoolean="false"><Body><STContent>
+              <Step ID="0" Operand="StoreSignal" InitialStep="Yes">
+                <Action ID="20" Operand="HoldStatus" Qualifier="S" IsBoolean="Yes" IndicatorTag="HoldMessage"/>
+                <Action ID="21" Operand="CountStored" Qualifier="S" IsBoolean="No" IndicatorTag="StoredScans"><Body><STContent>
                   <Line Number="0"><![CDATA[StoredScans := StoredScans + 1;]]></Line>
                 </STContent></Body></Action>
               </Step>
               <Transition ID="1"><Condition><STContent><Line Number="0">StartRequest;</Line></STContent></Condition></Transition>
-              <Step ID="2" Operand="Processing"/>
+              <Step ID="2" Operand="Processing" InitialStep="No"/>
               <Transition ID="3"><Condition><STContent><Line Number="0">ResetRequest;</Line></STContent></Condition></Transition>
               <Step ID="4" Operand="ResetSignal">
                 <Action ID="22" Operand="HoldStatus" Qualifier="R" IsBoolean="true"/>

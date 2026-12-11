@@ -770,6 +770,13 @@
             else row.dataset.sfcPulse = action.operand;
             row.append(html('span', 'lv-sfc-action-state', ''));
           }
+          if (action.indicator) {
+            const indicator = html('div', 'lv-sfc-indicator');
+            const value = html('span', 'lv-value');
+            value.dataset.sfcIndicator = action.indicator;
+            indicator.append(html('code', '', action.indicator), ' = ', value);
+            row.append(indicator);
+          }
           item.append(row);
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
@@ -855,6 +862,10 @@
           const count = read(counter.dataset.sfcActionCount + '.Count')?.value;
           counter.hidden = !Number.isInteger(count);
           counter.textContent = counter.hidden ? '' : 'Count ' + count;
+        }
+        for (const indicator of canvas.querySelectorAll('[data-sfc-indicator]')) {
+          const row = snapshot.read(indicator.dataset.sfcIndicator);
+          indicator.textContent = valueText(row?.aggregate ? null : row);
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
           const id = element.dataset.sfcId;

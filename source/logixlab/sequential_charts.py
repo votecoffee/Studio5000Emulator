@@ -41,9 +41,13 @@ def st_source(content):
     return '\n'.join(lines)
 
 
+def enabled_attribute(element, attribute):
+    return element.get(attribute, '').strip().casefold() in ('true', 'yes', '1')
+
+
 def uses_expression(element, setting):
-    return any(element.get(attribute, '').lower() in ('true', 'yes', '1')
-               for attribute in (setting + 'UsesExpr', setting + 'UsesExpression'))
+    return any(enabled_attribute(element, setting + suffix)
+               for suffix in ('UsesExpr', 'UsesExpression'))
 
 
 def timing_expression(element, setting):
@@ -348,7 +352,7 @@ def parse(source, routine):
         if 'Force' in element.attrib:
             raise ModelError('SFC forces are outside the sequential chart profile')
         if kind == 'Step':
-            if element.get('InitialStep', 'false').lower() == 'true':
+            if enabled_attribute(element, 'InitialStep'):
                 if initial is not None:
                     raise ModelError('SFC requires exactly one initial step')
                 initial = identity
@@ -376,7 +380,7 @@ def parse(source, routine):
                 preset = timing_expression(action, 'Preset')
                 if preset is not None and qualifier not in TIMED_QUALIFIERS:
                     raise ModelError('SFC action preset expressions require a timed action qualifier')
-                boolean = action.get('IsBoolean', 'false').lower() == 'true'
+                boolean = enabled_attribute(action, 'IsBoolean')
                 body = action.find('Body')
                 if qualifier == 'R':
                     if body is not None and st_source(body.find('STContent')).strip():
@@ -391,6 +395,9 @@ def parse(source, routine):
                     statements = Parser(text).parse()
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
                 entry = {'id': action_id, 'operand': operand(action), 'source': text}
+                indicator = action.get('IndicatorTag', '').strip()
+                if indicator:
+                    entry['indicator'] = indicator
                 if preset is not None:
                     entry['preset'] = preset
                 if qualifier != 'N':

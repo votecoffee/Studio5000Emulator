@@ -1999,6 +1999,20 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('LeftAction.A'))
         self.assertFalse(memory.read('RightAction.A'))
 
+    def test_stored_action_indicator_tags_survive_import_and_use_existing_tag_values(self):
+        engine = self.checked(sample=STORED_SAMPLE)
+        routine = engine.project.routines['mainprogram/storedsequence']
+        step = routine.diagram['nodes'][routine.diagram['initial']]
+        self.assertEqual(step['operand'], 'StoreSignal')
+        self.assertEqual([action['indicator'] for action in step['actions']], ['HoldMessage', 'StoredScans'])
+        self.assertNotIn('20', routine.sfc_actions)
+        self.assertIn('21', routine.sfc_actions)
+        engine.step(10)
+        rows = {row['name']: row['value'] for row in engine.memory.leaves()}
+        self.assertEqual(rows['Program:MainProgram.HoldMessage'], 'READY')
+        self.assertEqual(rows['StoredScans'], 1)
+        self.assertTrue(rows['HoldStatus.Q'])
+
     def test_stored_actions_survive_the_origin_step_and_reset_without_rewriting_body_results(self):
         engine = self.checked(sample=STORED_SAMPLE)
         memory = engine.memory
