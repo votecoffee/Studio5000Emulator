@@ -339,13 +339,13 @@ class StructuredCurveTests(unittest.TestCase):
 
 
 
-class FBDDeadtimeTests(unittest.TestCase):
+class FBDCurveDelayTests(unittest.TestCase):
     def lab(self, mutate=None):
         fixture = SAMPLES / 'CurveDelayLab.L5X'
         if mutate is None:
             return Engine(Project(fixture))
         project = E.parse(fixture)
-        mutate(project.find('.//Routine[@Name="GraphDelay"]/FBDContent/Sheet/Block'))
+        mutate(project.find('.//Routine[@Name="GraphDelay"]/FBDContent/Sheet'))
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'deadtime-fbd.L5X'
             project.write(path, encoding='utf-8', xml_declaration=True)
@@ -388,7 +388,7 @@ class FBDDeadtimeTests(unittest.TestCase):
         self.assertIs(engine.memory.read('GraphDelayEnabled'), True)
 
     def test_shared_st_storage_and_late_fault_restore_state_and_buffer(self):
-        shared = self.lab(lambda block: block.find('Array').set('Operand', 'DelayBuffer'))
+        shared = self.lab(lambda sheet: sheet.find('Block[@Type="DEDT"]/Array').set('Operand', 'DelayBuffer'))
         self.assertEqual(shared.blockers, [])
         before = copy.deepcopy((shared.memory.values, shared.last_timer))
         with self.assertRaisesRegex(ModelError, 'cannot share overlapping storage'):
@@ -406,6 +406,74 @@ class FBDDeadtimeTests(unittest.TestCase):
         engine.memory.write('FaultDivisor', 1)
         engine.step(250)
         self.assertEqual(engine.memory.read('GraphDelayBuffer')[:2], [50, 0])
+
+
+
+    def test_fgen_uses_named_arrays_when_reordered_and_feeds_the_delay_wire(self):
+        def reverse_bindings(sheet):
+            block = sheet.find('Block[@Type="FGEN"]')
+            block[:] = list(reversed(block[:]))
+
+        engine = self.lab(reverse_bindings)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('DelaySeconds', 0)
+        engine.step(10)
+        for selected, value, expected in ((False, 5, 50), (True, 5, 150), (True, 15, 300), (False, 25, 50)):
+            engine.memory.write('SelectSecond', selected)
+            engine.memory.write('Input', value)
+            engine.step(10)
+            self.assertEqual(engine.memory.read('CurveOutput'), expected)
+            self.assertEqual(engine.memory.read('GraphCurveOutput'), expected)
+            self.assertEqual(engine.memory.read('GraphDelayedOutput'), expected)
+        self.assertEqual(engine.memory.read('Y1'), [0, 100, 50])
+        self.assertEqual(engine.memory.read('Y2'), [100, 200, 400])
+
+    def test_missing_optional_table_sets_status_and_disabled_curve_holds_its_output(self):
+        def remove_optional_pair(sheet):
+            block = sheet.find('Block[@Type="FGEN"]')
+            for binding in block.findall('Array'):
+                if binding.get('Name') in ('X2', 'Y2'):
+                    block.remove(binding)
+
+        engine = self.lab(remove_optional_pair)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('DelaySeconds', 0)
+        engine.memory.write('Input', 5)
+        engine.step(10)
+        engine.memory.write('SelectSecond', True)
+        engine.step(10)
+        self.assertIs(engine.memory.read('GraphCurveState.XY2SizeInv'), True)
+        self.assertEqual(engine.memory.read('GraphCurveState.Status'), 5)
+        self.assertEqual(engine.memory.read('GraphCurveOutput'), 50)
+        engine.memory.write('SelectSecond', False)
+        engine.memory.write('GraphCurveEnable', False)
+        engine.memory.write('Input', 10)
+        engine.step(10)
+        self.assertIs(engine.memory.read('GraphCurveState.EnableOut'), False)
+        self.assertEqual(engine.memory.read('GraphDelayedOutput'), 50)
+        engine.memory.write('GraphCurveEnable', True)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('GraphDelayedOutput'), 100)
+        self.assertEqual(engine.memory.read('GraphCurveState.Status'), 0)
+
+    def test_fgen_partial_bindings_and_implicit_array_dependencies_are_rejected(self):
+        def remove_y2(sheet):
+            block = sheet.find('Block[@Type="FGEN"]')
+            block.remove(block.find('Array[@Name="Y2"]'))
+
+        def overlap_storage(sheet):
+            sheet.find('Block[@Type="FGEN"]/Array[@Name="X1"]').set('Operand', 'GraphDelayBuffer')
+
+        def write_to_table(sheet):
+            sheet.find('ORef[@Operand="GraphCurveOutput"]').set('Operand', 'X1[0]')
+
+        for mutate, expected in (
+            (remove_y2, 'requires the complete optional array group'),
+            (overlap_storage, 'implicit backing-tag reads'),
+            (write_to_table, 'FBD ORef overlap'),
+        ):
+            with self.subTest(mutate=mutate.__name__):
+                self.assertIn(expected, str(self.lab(mutate).blockers))
 
 
 if __name__=='__main__':unittest.main()

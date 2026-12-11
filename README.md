@@ -1370,8 +1370,8 @@ Program/Operator requests, bypass, timing and fault recovery. [FBD process signa
 add the same ESEL/DERV models to graphs, with an **FBD process lab**.
 
 [Curves and transport delay](docs/st-curves-delay.md) supports FGEN piecewise
-conversion in Structured Text and DEDT sampled delay in ST and FBD. Choose
-**Curve and delay lab** to compare the two delay outputs and inspect their buffers.
+conversion and DEDT sampled delay in Structured Text and FBD. Choose **Curve
+and delay lab** to switch curve tables and compare the two chains.
 
 [ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
 with gain shaping, holds and output limits. Choose **Regulator lab** and enable

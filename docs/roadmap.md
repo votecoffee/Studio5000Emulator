@@ -15,7 +15,8 @@ and damping inputs.
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named
 storage and weight arrays from the L5X Block. [FBD DEDT](st-curves-delay.md#fbd-deadtime)
-uses the same binding for a writable buffer and shares the ST delay model.
+binds a writable buffer and shares the ST delay model. [FBD FGEN](st-curves-delay.md#fbd-function-generator)
+uses named read-only table bindings and the same interpolation code as ST.
 
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
 can transfer matching unsigned integers, finite LREAL values, and time or

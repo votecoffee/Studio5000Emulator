@@ -5,15 +5,15 @@ The v35 ControlLogix 5580 software profile executes a limited FBD graph containi
 [timer/counter/one-shot blocks](fbd-stateful.md). Choose **FBD selector lab** for
 manual/automatic selection or **FBD signal lab** for a scale/limit/negate/sum chain.
 [Boolean logic/memory](fbd-boolean.md), [rate limiting/extrema](fbd-rate-capture.md)
-and [accumulation/integration](fbd-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [sampled delay](st-curves-delay.md#fbd-deadtime) bring the inventory to 71 blocks. Other FBD instructions and complete native
+and [accumulation/integration](fbd-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [curves and delay](st-curves-delay.md#fbd-function-generator) bring the inventory to 72 blocks. Other FBD instructions and complete native
 graph semantics remain unfinished.
 
 ## Supported graph
 
 MAVE, MSTD and DEDT use named array bindings on the Block element. A required
-StorageArray holds samples. MAVE can also use an optional WeightArray.
-Moving statistics lab and Curve and delay lab compare the blocks with
-Structured Text on the same input and separate buffers. [Array binding syntax](st-moving-statistics.md#function-block-diagram)
+StorageArray holds samples. MAVE can also use an optional WeightArray. FGEN binds two X/Y tables
+or a single table through its own named array operands. Moving statistics lab and
+Curve and delay lab compare the blocks with Structured Text. [Array binding syntax](st-moving-statistics.md#function-block-diagram)
 
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
 supports `IRef`, `ORef`, `Block`, `Wire`, `FeedbackWire`, and named `ICon` and `OCon` connectors.
@@ -176,7 +176,7 @@ BlockEnable gates all four blocks; ExecuteGraph skips the routine; FaultDivisor
 zero demonstrates whole-advance rollback. Restore it to 1 to retry.
 
 These four adapters add FBD forms to existing models; the 222-type inventory
-now contains 69 bounded models. There are 71 FBD blocks: 31 names shared with
+now contains 69 bounded models. There are 72 FBD blocks: 32 names shared with
 existing ST calls, 34 common RLL names and six FBD-only forms.
 ST-only dispatch has 32 entries. The full [instruction inventory](emulation-instructions.md) lists the ladder and ST totals.
 Native startup/output-write/disabled/postscan behavior, intermediate precision

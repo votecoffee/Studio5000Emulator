@@ -166,7 +166,8 @@ def parse_sheet(sheet):
 
 
 def block_arrays(element, instruction):
-    params = fbd_blocks.ARRAY_OPERANDS.get(instruction, ())
+    required, optional = fbd_blocks.ARRAY_OPERANDS.get(instruction, ((), ()))
+    params = required + optional
     bindings = {}
     for child in element:
         if child.tag != 'Array' or set(child.attrib) != {'Name', 'Operand'} or len(child):
@@ -178,8 +179,11 @@ def block_arrays(element, instruction):
         if name not in params or name in bindings or not operand:
             raise ModelError('Invalid or duplicate FBD '+instruction+' array binding: '+name)
         bindings[name] = operand
-    if params and params[0] not in bindings:
-        raise ModelError('FBD '+instruction+' requires '+params[0])
+    missing = [param for param in required if param not in bindings]
+    if missing:
+        raise ModelError('FBD '+instruction+' requires '+', '.join(missing))
+    if any(param in bindings for param in optional) and not all(param in bindings for param in optional):
+        raise ModelError('FBD '+instruction+' requires the complete optional array group: '+', '.join(optional))
     return bindings
 
 
@@ -279,14 +283,14 @@ class FunctionBlocks:
             if kind=='Block':
                 fbd_blocks.validate(self.engine,node,scope)
                 arrays = node.get('arrays', {})
-                backing_refs = (ref, arrays['StorageArray']) if arrays else (ref,)
+                backing_refs = (ref, arrays['StorageArray']) if 'StorageArray' in arrays else (ref,)
                 for backing_ref in backing_refs:
                     value=self.engine.calls.operand(backing_ref,scope,writable=True)
                     if any(overlaps(value,other) for other in records):
                         raise ModelError('Overlapping FBD backing records or storage arrays remain unsupported')
                     records.append(value)
-                if 'WeightArray' in arrays:
-                    readers.append(self.engine.calls.operand(arrays['WeightArray'],scope))
+                readers.extend(self.engine.calls.operand(operand,scope)
+                               for param,operand in arrays.items() if param != 'StorageArray')
                 dtype=fbd_blocks.TYPES[node['type']]
                 types[node['id']]=fbd_blocks.PINS[dtype]
             elif kind=='JSR':

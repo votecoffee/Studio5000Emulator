@@ -140,7 +140,7 @@
     },
     "curve_delay_model": {
       "label": "Curve/delay model (partial)",
-      "remaining": "Bounded ST FGEN selected piecewise curves and ST/FBD DEDT sampled transport delay; native startup/conditional diagnostics/precision/resize/recovery, RTS, FBD FGEN, packed layouts and lifecycle/status/fault parity remain unfinished.",
+      "remaining": "Bounded ST/FBD FGEN selected piecewise curves and DEDT sampled transport delay; native startup/conditional diagnostics/precision/resize/recovery, RTS, packed layouts and lifecycle/status/fault parity remain unfinished.",
       "source": "source/logixlab/st_curves.py"
     },
     "pid_software_model": {

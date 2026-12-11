@@ -6,18 +6,18 @@ TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,
        **dict.fromkeys(st_timers.INSTRUCTIONS,'FBD_TIMER'),'CTUD':'FBD_COUNTER',
        **dict.fromkeys(st_oneshot.INSTRUCTIONS,'FBD_ONESHOT'),**st_digital.TYPES,**fbd_boolean.TYPES,
        'RLIM':'RATE_LIMITER',**st_capture.TYPES,**st_accumulate.TYPES,
-       'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,'PI':'PROP_INT','DEDT':'DEADTIME',**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
+       'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,'PI':'PROP_INT',**st_curves.TYPES,**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
 SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,
          'FBD_TIMER':st_timers.FIELDS,'FBD_COUNTER':st_counter.FIELDS,'FBD_ONESHOT':st_oneshot.FIELDS,**st_digital.SCHEMAS,**fbd_boolean.SCHEMAS,
          'RATE_LIMITER':st_rate.FIELDS,**dict.fromkeys(st_capture.TYPES.values(),st_capture.FIELDS),
          **st_accumulate.SCHEMAS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
-         **st_filter.SCHEMAS,'PROP_INT':st_pi.FIELDS,'DEADTIME':st_curves.SCHEMAS['DEADTIME'],**st_moving.SCHEMAS,**fbd_math.SCHEMAS,**fbd_compare.SCHEMAS,**fbd_bitwise.SCHEMAS,**fbd_convert.SCHEMAS,**st_bit_moves.SCHEMAS}
+         **st_filter.SCHEMAS,'PROP_INT':st_pi.FIELDS,**st_curves.SCHEMAS,**st_moving.SCHEMAS,**fbd_math.SCHEMAS,**fbd_compare.SCHEMAS,**fbd_bitwise.SCHEMAS,**fbd_convert.SCHEMAS,**st_bit_moves.SCHEMAS}
 ALIASES={
     'SELECT_ENHANCED':st_select.STATUS_ALIASES,'DERIVATIVE':st_derivative.STATUS_ALIASES,
     'INTEGRATOR':st_accumulate.STATUS_ALIASES,
     **st_filter.RECORD_STATUS_ALIASES,'PROP_INT':st_pi.STATUS_ALIASES,
     **dict.fromkeys(st_moving.SCHEMAS, st_moving.STATUS_ALIASES),
-    'DEADTIME':st_curves.STATUS_ALIASES['DEADTIME'],
+    **st_curves.STATUS_ALIASES,
     'RATE_LIMITER':st_rate.STATUS_ALIASES,
     'FBD_TIMER':{'InstructFault':0,'PresetInv':1},
     'MULTIPLEXER':{'InstructFault':0,'SelectorInv':1},
@@ -28,6 +28,7 @@ OUTPUTS={**fbd_select.OUTPUTS,**dict.fromkeys(st_bit_moves.SCHEMAS,('EnableOut',
     'DERIVATIVE':('EnableOut','Out','DeltaT','Status'),
     **dict.fromkeys(st_filter.SCHEMAS, ('EnableOut','Out','DeltaT','Status')),
     'PROP_INT':('EnableOut','Out','HighAlarm','LowAlarm','DeltaT','Status'),
+    'FUNCTION_GENERATOR': ('EnableOut', 'Out', 'Status'),
     'DEADTIME': ('EnableOut', 'Out', 'DeltaT', 'Status'),
     'MOVING_AVERAGE': ('EnableOut', 'Out', 'Status'),
     'MOVING_STD_DEV': ('EnableOut', 'Out', 'Average', 'Status'),
@@ -53,7 +54,7 @@ ADAPTERS={'SCL':st_scale,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
           **dict.fromkeys(st_oneshot.INSTRUCTIONS,st_oneshot),
           **dict.fromkeys(st_digital.INSTRUCTIONS,st_digital),**dict.fromkeys(fbd_boolean.INSTRUCTIONS,fbd_boolean),
           'RLIM':st_rate,**dict.fromkeys(st_capture.INSTRUCTIONS,st_capture),
-          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,'DEDT':st_curves,**dict.fromkeys(st_moving.INSTRUCTIONS,st_moving),**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
+          **dict.fromkeys(st_accumulate.INSTRUCTIONS,st_accumulate),'ESEL':st_select,'DERV':st_derivative,**dict.fromkeys(st_filter.INSTRUCTIONS,st_filter),'PI':st_pi,**dict.fromkeys(st_curves.INSTRUCTIONS,st_curves),**dict.fromkeys(st_moving.INSTRUCTIONS,st_moving),**dict.fromkeys(fbd_math.INSTRUCTIONS,fbd_math),**dict.fromkeys(fbd_compare.INSTRUCTIONS,fbd_compare),**dict.fromkeys(fbd_bitwise.INSTRUCTIONS,fbd_bitwise),**dict.fromkeys(fbd_convert.INSTRUCTIONS,fbd_convert),**dict.fromkeys(st_bit_moves.INSTRUCTIONS,st_bit_moves)}
 
 
 def adapter(name):return ADAPTERS[name]
@@ -62,15 +63,21 @@ def adapter(name):return ADAPTERS[name]
 def selector_description():return fbd_select.description()
 
 
-# Order here defines the shared instruction call's positional operands.
-ARRAY_OPERANDS = {'MAVE': ('StorageArray', 'WeightArray'), 'MSTD': ('StorageArray',), 'DEDT': ('StorageArray',)}
+# Required and optional groups form the shared instruction call's positional operands.
+ARRAY_OPERANDS = {
+    'MAVE': (('StorageArray',), ('WeightArray',)),
+    'MSTD': (('StorageArray',), ()),
+    'DEDT': (('StorageArray',), ()),
+    'FGEN': (('X1', 'Y1'), ('X2', 'Y2')),
+}
 
 
 def block_op(node):
     name = node['type']
     bindings = node.get('arrays', {})
     args = [node['operand']]
-    args.extend(bindings[param] for param in ARRAY_OPERANDS.get(name, ()) if param in bindings)
+    for group in ARRAY_OPERANDS.get(name, ()):
+        args.extend(bindings[param] for param in group if param in bindings)
     return Op(name, args)
 
 
@@ -103,7 +110,7 @@ def execute(engine,node,scope,*,wired_enable):
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,outputs=OUTPUTS,
                 status_aliases={kind:{name:'Status.'+str(bit) for name,bit in fields.items()} for kind,fields in ALIASES.items()},
-                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, moving statistics, sampled delay, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2 and PI share existing ST profiles',
+                shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, moving statistics, curve interpolation, sampled delay, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2 and PI share existing ST profiles',
                 enable='Connected EnableIn gates each block; disabled outputs/alarms/status retain; unwired enable is true',
                 prescan='Math/comparison/conversion and AND/OR/XOR/NOT/MEQ blocks retain enables/Dest; MVMT/BTDT and other qualified blocks clear enables; do not copy wires or publish references',
                 unknowns='Unknown input values propagate on wires; required reads and published outputs must be known',
@@ -121,6 +128,7 @@ def description():
                 regulator=st_pi.description() | {'language': 'FBD'},
                 moving_statistics=st_moving.description() | {'language': 'FBD'},
                 deadtime='DEDT shares ST timing, health, gain and bias, delay history and writable StorageArray',
+                function_generator='FGEN shares ST interpolation, table selection, diagnostics and read-only X/Y array bindings',
                 bit_moves=st_bit_moves.description(),
                 conversion=fbd_convert.description(),
                 bitwise=fbd_bitwise.description(),

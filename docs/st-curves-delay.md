@@ -8,8 +8,7 @@ a configurable process delay.
 Logical schemas and algorithms were checked against installed Studio v35 help
 and Rockwell's [process control and drives reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf).
 Native startup, precision, timing transitions and interacting diagnostics remain
-unqualified. FBD FGEN, packed layouts and other controller profiles remain
-unfinished. The public sample is synthetic.
+unqualified. Packed layouts and other controller profiles remain unfinished. The public sample is synthetic.
 
 ## Records and arrays
 
@@ -96,6 +95,28 @@ TimingModeInv=.27, RTSMissed=.28, RTSTimeInv=.29, RTSTimeStampInv=.30 and
 DeltaTInv=.31. TimingModeInv does not shadow the DINT TimingMode member.
 Diagnostics are recomputed each reached call.
 
+## FBD function generator
+
+Bind the first table with required X1 and Y1 array children. An optional second
+table uses both X2 and Y2. The arrays are read-only operands and their order
+in the L5X file is immaterial. Select false uses the first table. Select true
+uses the second table. If the second table is absent and the block is enabled,
+selecting it holds Out and sets XY2SizeInv and InstructFault. Output values
+and diagnostics use scalar wires. [Rockwell L5X array names](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=234)
+
+```xml
+<Block Type="FGEN" ID="90" X="330" Y="65" Operand="GraphCurveState" VisiblePins="In Out">
+  <Array Name="X1" Operand="InputPoints" />
+  <Array Name="Y1" Operand="OutputPoints" />
+</Block>
+```
+
+In the lab, set Input to 5 and step. CurveOutput and GraphCurveOutput both
+read 50. Enable SelectSecond and step again to see both read 150.
+GraphCurveEnable gates the FBD generator independently of the delay block.
+When the generator is disabled, the delay can continue to sample its held
+output. [Rockwell FGEN reference](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/process-control-instructions/fgen.html)
+
 ## FBD deadtime
 
 DEDT uses the same DEADTIME record and delay history in both languages.
@@ -111,7 +132,7 @@ the next enabled call advances one sample at the configured interval.
 </Block>
 ```
 
-The lab feeds the curve output into both DEDT calls with separate buffers.
+Each DEDT call receives its language’s FGEN output and has a separate buffer.
 With the default 0.5 s delay and 0.25 s sample interval, step once at Input 0
 to initialize. Set Input to 5 and step three more times. DelayedOutput and
 GraphDelayedOutput each read 0, 0, then 50. GraphDelayEnable gates the FBD

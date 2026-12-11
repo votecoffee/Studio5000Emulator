@@ -129,7 +129,7 @@ def execute(engine,op,scope):
 
 
 def description():
-    return dict(profile='v35-5580-ST-curves-delay',language='ST',instructions=sorted(INSTRUCTIONS),records=SCHEMAS,
+    return dict(profile='v35-5580-ST-curves-delay',language='ST',languages=['ST','FBD'],instructions=sorted(INSTRUCTIONS),records=SCHEMAS,
                 status_aliases={dtype:{name:'Status.'+str(bit) for name,bit in fields.items()} for dtype,fields in STATUS_ALIASES.items()},
                 arrays='Static 1D REAL arrays of 1..4096 elements; FGEN tables read-only, DEDT storage writable; active prefixes only',
                 fgen='3 or 5 operands; selected table only, strictly increasing active X, linear interpolation, endpoint clamp and single-point constant',
@@ -143,4 +143,4 @@ def description():
                 lifecycle='Run clears delay history; prescan clears enables; skipped calls retain; values/storage/history/scheduler roll back together',
                 native_runtime_parity=False,
                 remaining=['Native selected-table diagnostics/read/precision and deadtime startup/resize/recovery/timing/status qualification',
-                           'RTS/module timestamps, the FGEN FBD form, packed layouts, other profiles and complete native nonfinite/fault/lifecycle parity'])
+                           'RTS/module timestamps, packed layouts, other profiles and complete native nonfinite/fault/lifecycle parity'])
