@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **114 built-in ladder entries**,
-**64 Structured Text instruction calls** and **76 FBD blocks**. Core ladder,
+**65 Structured Text instruction calls** and **77 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -32,14 +32,15 @@ MINIMUM_CAPTURE. [ST and FBD LPF/HPF/NTCH/LDL2/LDLG](st-low-pass-filter.md) use 
 FILTER_HIGH_PASS, FILTER_NOTCH, LEAD_LAG_SEC_ORDER and LEAD_LAG software models. [ST Boolean memory](st-digital-memory.md) adds DFF/JKFF/RESD/SETD and
 four logical records. [ST/FBD UPDN, INTG and TOT](st-accumulation.md) model per-call totals,
 timed integration and time-scaled totalization. [ST/FBD D2SD and D3SD](discrete-device.md)
-add logical two- and three-state devices with permissives, feedback and alarms. [ST/FBD ESEL/DERV](st-process-signals.md) add enhanced selection and derivative
+add logical two- and three-state devices with permissives, feedback and alarms.
+[ST/FBD PMUL](pulse-multiplier.md) scales absolute counts or relative changes with rollover and carry. [ST/FBD ESEL/DERV](st-process-signals.md) add enhanced selection and derivative
 records. [FGEN and DEDT in ST/FBD](st-curves-delay.md) add piecewise curves and sampled delay.
 [ST and FBD PI](st-pi-regulation.md) share a PROP_INT software regulator.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
-operations with logical records. These 36 additional calls are excluded from the RLL dispatch count.
+operations with logical records. These 37 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 76 blocks include 36 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 77 blocks include 37 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -70,7 +71,7 @@ with its existing integer, REAL and LREAL destination types.
 | Bit Instructions | `ONS`, `OSF`, `OSR`, `OTE`, `OTL`, `OTU`, `XIC`, `XIO`, `XRP`, `XRN` | — | — (ST/FBD OSRI/OSFI listed above) |
 | Compare Instructions | `CMP`, `EQU`, `GEQ`, `GRT`, [`ISINF` and `ISNAN`](numeric-comparisons.md#nan-and-infinity), `LEQ`, `LES`, `LIM`, `MEQ`, `NEQ` | — | — |
 | Compute/Math Instructions | `ABS`, `ADD`, `CPT`, `DIV`, `MOD`, `MUL`, `NEG`, `SQR`, `SUB` | `SQRT` | — |
-| Drives Instructions | — | — | `HMIBC`, `PMUL`, `SCRV`, `SOC` (ST-only PI and ST/FBD INTG/UPDN listed above) |
+| Drives Instructions | — | — | `HMIBC`, `SCRV`, `SOC` (ST/FBD PI, INTG/UPDN and PMUL listed above) |
 | Drive Safety Instructions | — | — | `SBC`, `SDI`, `SFX`, `SLP`, `SLS`, `SOS`, `SS1`, `SS2` |
 | Equipment Phase Instructions | — | — | `PATT`, `PCLF`, `PCMD`, `PDET`, `PFL`, `POVR`, `PPD`, `PRNP`, `PSC`, `PXRQ` |
 | Equipment Sequence Instructions | — | — | `SASI`, `SATT`, `SCLF`, `SCMD`, `SDET`, `SOVR` |

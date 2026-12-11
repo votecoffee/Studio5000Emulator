@@ -52,9 +52,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
 | Discrete device models, partial | 2 | [ST/FBD D2SD and D3SD](discrete-device.md), two- and three-state commands and feedback |
-| No dedicated model | 149 | No dedicated bounded named runtime model |
+| Pulse multiplier model, partial | 1 | [ST/FBD PMUL](pulse-multiplier.md), signed rollover and fractional carry |
+| No dedicated model | 148 | No dedicated bounded named runtime model |
 
-Thus **73 entries have dedicated bounded models**. Each entry retains its
+Thus **74 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -257,7 +258,7 @@ Every dedicated model status still requires the qualifications above.
 | 149 | `P_VALVE_DISCRETE*` | PlantPAx/bus | No dedicated model | Listed |
 | 150 | `P_VALVE_STATISTICS*` | PlantPAx/bus | No dedicated model | Listed |
 | 151 | `P_VARIABLE_SPEED_DRIVE*` | PlantPAx/bus | No dedicated model | Listed |
-| 152 | `PULSE_MULTIPLIER` | Process/filter/drive | No dedicated model | Listed |
+| 152 | `PULSE_MULTIPLIER` | Process/filter/drive | Pulse multiplier model (partial) | Listed |
 | 153 | `RAC_CODE_DESCRIPTION*` | RAC interfaces | No dedicated model | Listed |
 | 154 | `RAC_EVENT*` | RAC interfaces | No dedicated model | Listed |
 | 155 | `RAC_ITF_DVC_PWRDISCRETE_CMD*` | RAC interfaces | No dedicated model | Listed |

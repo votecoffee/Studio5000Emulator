@@ -183,8 +183,8 @@ class FunctionBlockTests(unittest.TestCase):
             self.assertEqual(default(dtype)['EnableIn'],True)
             for member,kind in SCHEMAS[dtype].items():self.assertEqual(e.memory.resolve(name+'.'+member)[2],kind)
         e.memory.write('ChannelChoice.SelectorInv',True);self.assertEqual(e.memory.read('ChannelChoice.Status'),2)
-        report=e.report()['function_blocks'];self.assertEqual(report['instructions'],['ABS','ACS','ADD','AND','ASN','ATN','BAND','BNOT','BOR','BTDT','BXOR','COS','CTUD','D2SD','D3SD','DEDT','DEG','DERV','DFF','DIV','EQU','ESEL','FGEN','FRD','GEQ','GRT','HLL','HPF','INTG','JKFF','LDL2','LDLG','LEQ','LES','LIM','LN','LOG','LPF','MAVE','MAXC','MEQ','MINC','MOD','MSTD','MUL','MUX','MVMT','NEG','NEQ','NOT','NTCH','OR','OSFI','OSRI','PI','RAD','RESD','RLIM','RTOR','SCL','SEL','SETD','SIN','SNEG','SQR','SSUM','SUB','TAN','TOD','TOFR','TONR','TOT','TRN','UPDN','XOR','XPY']);self.assertFalse(report['native_runtime_parity'])
-        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,36))
+        report=e.report()['function_blocks'];self.assertEqual(report['instructions'],['ABS','ACS','ADD','AND','ASN','ATN','BAND','BNOT','BOR','BTDT','BXOR','COS','CTUD','D2SD','D3SD','DEDT','DEG','DERV','DFF','DIV','EQU','ESEL','FGEN','FRD','GEQ','GRT','HLL','HPF','INTG','JKFF','LDL2','LDLG','LEQ','LES','LIM','LN','LOG','LPF','MAVE','MAXC','MEQ','MINC','MOD','MSTD','MUL','MUX','MVMT','NEG','NEQ','NOT','NTCH','OR','OSFI','OSRI','PI','PMUL','RAD','RESD','RLIM','RTOR','SCL','SEL','SETD','SIN','SNEG','SQR','SSUM','SUB','TAN','TOD','TOFR','TONR','TOT','TRN','UPDN','XOR','XPY']);self.assertFalse(report['native_runtime_parity'])
+        self.assertEqual((len(ARITIES),len(ST_ONLY_ARITIES)),(114,37))
 
     def test_profiles_and_st_ladder_forms_remain_blocked(self):
         for version,cpu in (('34','1756-L85E'),('35','1756-L73')):

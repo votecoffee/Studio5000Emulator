@@ -1367,6 +1367,8 @@ integration, initialization, holds and BOOL diagnostics. **Totalizer lab** compa
 ST and FBD TOT with time scaling, start, stop, reset and target flags.
 [Discrete device lab and Three-state device lab](docs/discrete-device.md) compare
 D2SD and D3SD in ST and FBD with command permissives and simulated feedback.
+[Pulse multiplier lab](docs/pulse-multiplier.md) compares PMUL rollover and
+fractional pulse carry in both languages.
 
 [Structured Text process signals](docs/st-process-signals.md) adds ESEL healthy-input
 selection and DERV rate of change. Choose **Process lab** to try selection modes,

@@ -311,7 +311,109 @@ class StructuredSignalTests(unittest.TestCase):
         for dtype in SCHEMAS:
             self.assertNotIn(dtype,e.project.data_only_types);self.assertNotIn(dtype.lower(),e.project.udts)
         self.assertTrue({'TONR','TOFR','RTOR','CTUD','OSRI','OSFI','SCL','HLL','SNEG','SSUM'}<=set(ST_ONLY_ARITIES))
-        profile=e.report()['st_signal'];self.assertEqual(profile['instructions'],['HLL','SNEG','SSUM']);self.assertFalse(profile['native_runtime_parity'])
+        profile=e.report()['st_signal'];self.assertEqual(profile['instructions'],['HLL','PMUL','SNEG','SSUM']);self.assertFalse(profile['native_runtime_parity'])
+
+
+
+
+class PulseMultiplierTests(unittest.TestCase):
+    def lab(self):
+        e = Engine(Project(SAMPLES / 'PulseMultiplierLab.L5X'))
+        self.assertEqual(e.blockers, [])
+        return e
+
+    def test_signed_rollover_and_fractional_carry_match_in_st_and_fbd(self):
+        e = self.lab()
+        for position, expected in ((2047, 0), (-2048, 1), (2047, -1)):
+            e.memory.write('Position', position)
+            e.step(10)
+            self.assertEqual((e.memory.read('Scaled'), e.memory.read('GraphScaled')), (expected, expected))
+        e.memory.write('ScaleFactor', 25000)
+        for position, expected in ((-2048, 0), (-2047, 0), (-2046, 0), (-2045, 1),
+                                   (-2046, 0), (-2047, 0), (-2048, 0), (2047, -1)):
+            e.memory.write('Position', position)
+            e.step(10)
+            self.assertEqual((e.memory.read('Scaled'), e.memory.read('GraphScaled')), (expected, expected))
+
+    def test_initialize_release_width_diagnostic_and_absolute_mode(self):
+        e = self.lab()
+        e.memory.write('InitializePulse', True)
+        e.memory.write('InitialPosition', 7)
+        e.step()
+        e.memory.write('InitializePulse', False)
+        e.memory.write('Position', 9)
+        e.memory.write('PositionBits', 1)
+        e.step()
+        self.assertEqual(e.memory.read('GraphScaled'), 0)
+        self.assertIs(e.memory.read('GraphWordSizeInvalid'), True)
+        e.memory.write('PositionBits', 12)
+        e.step()
+        self.assertEqual(e.memory.read('GraphScaled'), 2)
+        e.memory.write('Relative', False)
+        e.memory.write('PositionBits', 1)
+        e.memory.write('ScaleFactor', 2_000_000)
+        e.step()
+        self.assertEqual((e.memory.read('GraphScaled'), e.memory.read('GraphStatus')), (90, 17))
+        self.assertEqual(e.memory.read('GraphState.Multiplier'), 2_000_000)
+
+    def test_absolute_remainder_and_float32_precision_status(self):
+        e = self.lab()
+        e.memory.write('Relative', False)
+        e.memory.write('Position', -1)
+        e.memory.write('ScaleFactor', 25000)
+        for expected in (0, 0, 0, -1):
+            e.step()
+            self.assertEqual(e.memory.read('GraphScaled'), expected)
+        e.memory.write('Position', 16_777_217)
+        e.memory.write('ScaleFactor', 100_000)
+        e.step()
+        self.assertEqual(e.memory.read('GraphScaled'), 16_777_216)
+        self.assertIs(e.memory.read('GraphState.LostPrecision'), True)
+        self.assertEqual(e.memory.resolve('GraphState.LostPrecision')[2], 'BOOL')
+
+    def test_disabled_graph_holds_and_later_fault_rolls_back_history(self):
+        e = self.lab()
+        e.step()
+        e.memory.write('Position', 2048)
+        e.memory.write('GraphEnable', False)
+        e.step()
+        self.assertEqual((e.memory.read('Scaled'), e.memory.read('GraphScaled')), (1, 0))
+        self.assertIs(e.memory.read('GraphEnabled'), False)
+        e.memory.write('GraphEnable', True)
+        e.memory.write('Position', 2049)
+        e.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((e.memory.values, e.last_timer, e.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            e.step()
+        self.assertEqual((e.memory.values, e.last_timer, e.time_ms), before)
+        e.memory.write('FaultDivisor', 1)
+        e.step()
+        self.assertEqual((e.memory.read('Scaled'), e.memory.read('GraphScaled')), (1, 2))
+
+    def test_overflow_sets_status_when_output_is_unwired(self):
+        root = E.parse(SAMPLES / 'PulseMultiplierLab.L5X').getroot()
+        main = root.find('.//Routine[@Name="MainRoutine"]/STContent')
+        for line in list(main):
+            if (line.text or '').startswith('Scaled :='):
+                main.remove(line)
+        for number, line in enumerate(main):
+            line.set('Number', str(number))
+        sheet = root.find('.//Routine[@Name="GraphPulse"]/FBDContent/Sheet')
+        for node in list(sheet):
+            if node.get('Operand') == 'GraphScaled' or node.get('ToID') == '101':
+                sheet.remove(node)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'pulse-overflow.L5X'
+            E.ElementTree(root).write(path,encoding='utf-8')
+            e = Engine(Project(path))
+            self.assertEqual(e.blockers, [])
+            e.memory.write('Relative', False)
+            e.memory.write('Position', 2_147_483_647)
+            e.memory.write('ScaleFactor', 1_000_000)
+            e.step()
+            for record_name in ('PulseState','GraphState'):
+                self.assertIsNone(e.memory.read(record_name)['Out'])
+                self.assertIs(e.memory.read(record_name+'.OutOverflow'), True)
 
 
 if __name__=='__main__':unittest.main()
