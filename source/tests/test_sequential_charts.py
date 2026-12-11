@@ -19,6 +19,7 @@ TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
 PRESET_SAMPLE = SAMPLE.with_name('SFCComputedPresetLab.L5X')
 CALL_SAMPLE = SAMPLE.with_name('SFCCallLab.L5X')
 PAUSE_SAMPLE = SAMPLE.with_name('SFCPauseLab.L5X')
+RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -43,6 +44,117 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_sfr_restarts_after_stop_and_clears_retained_action_state(self):
+        engine = self.checked(sample=RESET_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('StoredSignal.Q'))
+        self.assertEqual(memory.read('DelayedAction.T'), 10)
+        memory.write('AdvanceRequest', True)
+        engine.step(10)
+        memory.write('AdvanceRequest', False)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertTrue(memory.read('StoredSignal.Q'))
+        memory.write('FinishRequest', False)
+        memory.write('ResetInspection', True)
+        engine.step(10)
+        self.assertFalse(memory.read('Complete.X'))
+        self.assertTrue(memory.read('Inspect.FS'))
+        self.assertFalse(memory.read('StoredSignal.Q'))
+        self.assertEqual(memory.read('DelayedAction.T'), 0)
+        self.assertEqual(memory.read('DelayedAction.PRE'), 30)
+        self.assertEqual(memory.read('TimingWindow.T'), 0)
+        memory.write('ResetInspection', False)
+        memory.write('ResetInitial', True)
+        engine.step(10)
+        self.assertTrue(memory.read('TimingWindow.FS'))
+        self.assertFalse(memory.read('Inspect.X'))
+        self.assertTrue(memory.read('StoredSignal.Q'))
+
+    def test_sfr_changes_a_paused_chart_position_and_sfp_starts_the_new_step(self):
+        engine = self.checked(sample=RESET_SAMPLE)
+        memory = engine.memory
+        chart = engine.project.routines['mainprogram/computedsequence']
+        engine.step(10)
+        memory.write('PauseRequest', True)
+        memory.write('ResetInspection', True)
+        engine.step(10)
+        self.assertTrue(engine.sequential_charts.is_paused(chart))
+        self.assertTrue(memory.read('Inspect.X'))
+        self.assertFalse(memory.read('Inspect.FS'))
+        self.assertFalse(memory.read('StoredSignal.Q'))
+        memory.write('PauseRequest', False)
+        memory.write('ResetInspection', False)
+        memory.write('ResumeRequest', True)
+        engine.step(10)
+        self.assertFalse(engine.sequential_charts.is_paused(chart))
+        self.assertTrue(memory.read('Inspect.FS'))
+        self.assertEqual(memory.read('Inspect.T'), 0)
+
+    def test_sfr_from_an_action_callee_is_consumed_on_the_next_chart_invocation(self):
+        def edit(controller, chart):
+            control = controller.find(".//Routine[@Name='Control']/RLLContent")
+            control.remove(control.find("./Rung[@Number='3']"))
+            action = chart.find(".//Action[@Operand='StoredSignal']")
+            action.set('IsBoolean', 'false')
+            body = ET.SubElement(ET.SubElement(action, 'Body'), 'STContent')
+            ET.SubElement(body, 'Line', Number='0').text = 'JSR(ResetNamedStep,0);'
+
+        engine = self.checked(edit, sample=RESET_SAMPLE)
+        engine.memory.write('ResetInspection', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('TimingWindow.X'))
+        engine.memory.write('ResetInspection', False)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Inspect.FS'))
+        self.assertFalse(engine.memory.read('StoredSignal.A'))
+
+    def test_sfr_and_cleared_outputs_roll_back_if_a_later_rung_faults(self):
+        def edit(controller, _):
+            control = controller.find(".//Routine[@Name='Control']/RLLContent")
+            rung = ET.SubElement(control, 'Rung', Number='5', Type='N')
+            ET.SubElement(rung, 'Text').text = 'JSR(FailLater,0);'
+            routines = controller.find('.//Routines')
+            fail = ET.SubElement(routines, 'Routine', Name='FailLater', Type='ST')
+            ET.SubElement(ET.SubElement(fail, 'STContent'), 'Line', Number='0').text = 'Scratch := 10 / StepExtraMs;'
+            tags = controller.find('Tags')
+            scratch = ET.SubElement(tags, 'Tag', Name='Scratch', TagType='Base', DataType='DINT')
+            ET.SubElement(ET.SubElement(scratch, 'Data', Format='Decorated'), 'DataValue', DataType='DINT', Value='0')
+
+        engine = self.checked(edit, sample=RESET_SAMPLE)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('StoredSignal.Q'))
+        engine.memory.write('ResetInspection', True)
+        engine.memory.write('StepExtraMs', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertTrue(engine.memory.read('TimingWindow.X'))
+        self.assertTrue(engine.memory.read('StoredSignal.Q'))
+        self.assertFalse(engine.memory.read('Inspect.X'))
+        engine.memory.write('StepExtraMs', 10)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Inspect.X'))
+        self.assertFalse(engine.memory.read('StoredSignal.Q'))
+
+    def test_sfr_requires_a_step_in_its_target_and_outside_simultaneous_paths(self):
+        def invalid_step(controller, _):
+            controller.find(".//Routine[@Name='ResetNamedStep']/STContent/Line").text = 'SFR(ComputedSequence,Complete);'
+        self.assertIn('backing tag of a step', ' '.join(self.engine(invalid_step, sample=RESET_SAMPLE).blockers))
+
+        def parallel_step(controller, chart):
+            main = controller.find('.//Program')
+            target = main.get('MainRoutineName')
+            main.set('MainRoutineName', 'ResetDriver')
+            routine = ET.SubElement(main.find('Routines'), 'Routine', Name='ResetDriver', Type='RLL')
+            rung = ET.SubElement(ET.SubElement(routine, 'RLLContent'), 'Rung', Number='0', Type='N')
+            ET.SubElement(rung, 'Text').text = f'SFR({target},LeftDelay);'
+        self.assertIn('outside simultaneous paths',
+                      ' '.join(self.engine(parallel_step, sample=PARALLEL_SAMPLE).blockers))
 
     def test_ladder_pauses_chart_and_st_resumes_with_elapsed_time(self):
         engine = self.checked(sample=PAUSE_SAMPLE)

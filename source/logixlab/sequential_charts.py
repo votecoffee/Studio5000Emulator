@@ -395,6 +395,7 @@ class ChartPosition:
     stored: tuple[tuple[str, StoredActionState], ...] = ()
     pulses: frozenset[str] = frozenset()
     paused: bool = False
+    reset_to: str | None = None
 
 
 class SequentialCharts:
@@ -483,27 +484,53 @@ class SequentialCharts:
         position = self.positions.get(routine.key)
         return position is not None and position.paused
 
-    def pause_spec(self, op, scope):
+    def _control_target(self, op, scope):
         project = self.engine.project
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
-            raise ModelError('SFP requires the v35 ControlLogix 5580 profile')
+            raise ModelError(f'{op.name} requires the v35 ControlLogix 5580 profile')
         if scope.startswith('AOI:') or scope in self.engine.memory.frames:
-            raise ModelError('SFP within an AOI is unsupported')
-        name, state = op.args
-        routine = project.routines.get(f'{scope}/{name}'.casefold())
+            raise ModelError(f'{op.name} within an AOI is unsupported')
+        routine = project.routines.get(f'{scope}/{op.args[0]}'.casefold())
         if routine is None or routine.kind != 'SFC' or routine.problems or not routine.diagram:
-            raise ModelError('SFP requires a readable SFC routine in the current program')
+            raise ModelError(f'{op.name} requires a readable SFC routine in the current program')
+        return routine
+
+    def pause_spec(self, op, scope):
+        routine = self._control_target(op, scope)
+        state = op.args[1]
         if state not in ('0', '1'):
             raise ModelError('SFP target state must be the immediate 0 or 1')
         return routine, state == '1'
 
     def set_pause(self, op, scope):
         routine, paused = self.pause_spec(op, scope)
-        position = self.positions.get(routine.key)
-        if position is None:
-            position = ChartPosition((StepState(routine.diagram['initial']),))
+        position = self._position(routine)
         if position.paused != paused:
             self.engine.set_instruction_record(self.positions, routine.key, replace(position, paused=paused))
+
+    def reset_spec(self, op, scope):
+        routine = self._control_target(op, scope)
+        graph = routine.diagram
+        target = op.args[1].casefold()
+        if target == '0':
+            return routine, graph['initial']
+        for identity, node in graph['nodes'].items():
+            if node['kind'] == 'Step' and node['operand'].casefold() == target:
+                if any(identity in lane for group in graph['parallel'].values() for lane in group['lanes']):
+                    raise ModelError('SFR target step must be outside simultaneous paths')
+                return routine, identity
+        raise ModelError('SFR target must be 0 or a backing tag of a step in the target chart')
+
+    def request_reset(self, op, scope):
+        routine, target = self.reset_spec(op, scope)
+        position = replace(self._position(routine), reset_to=target)
+        self.engine.set_instruction_record(self.positions, routine.key, position)
+
+    def _position(self, routine):
+        position = self.positions.get(routine.key)
+        if position is None:
+            return ChartPosition((StepState(routine.diagram['initial']),))
+        return position
 
     def prescan(self, routine, scope):
         initial = routine.diagram['initial']
@@ -514,21 +541,30 @@ class SequentialCharts:
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
+        self._publish_position(routine, position, scope)
+
+    def _publish_position(self, routine, position, scope, *, reset=False):
         active = {step.active for step in position.steps}
         stored = dict(position.stored)
+        memory = self.engine.memory
         for identity, node in routine.diagram['nodes'].items():
             name = node['operand']
             if node['kind'] in ('Step', 'Stop'):
-                self.engine.memory.write(name + '.X', identity in active, scope)
+                memory.write(name + '.X', identity in active, scope)
             if node['kind'] == 'Step':
-                self.engine.memory.write(name + '.FS', False, scope)
+                memory.write(name + '.FS', False, scope)
+                if reset:
+                    memory.write(name + '.T', 0, scope)
+                    memory.write(name + '.DN', False, scope)
                 for action in node['actions']:
                     state = stored.get(action['id'])
                     if action.get('qualifier') != 'R':
                         self._action_status(action['operand'], scope, state is not None and state.active)
                     if action.get('qualifier') in TIMED_QUALIFIERS:
                         elapsed = self._elapsed(state.started_ms) if state is not None else 0
-                        self.engine.memory.write(action['operand'] + '.T', elapsed, scope)
+                        memory.write(action['operand'] + '.T', elapsed, scope)
+            elif reset and node['kind'] == 'Transition' and name:
+                memory.write(name, False, scope)
 
     def _action_status(self, operand, scope, active, *, final=False):
         self.engine.memory.write(operand + '.A', active, scope)
@@ -699,6 +735,10 @@ class SequentialCharts:
         if routine.key not in self.positions:
             self.prescan(routine, scope)
         previous = self.positions[routine.key]
+        if previous.reset_to is not None:
+            previous = ChartPosition((StepState(previous.reset_to),), paused=previous.paused)
+            self.engine.set_instruction_record(self.positions, routine.key, previous)
+            self._publish_position(routine, previous, scope, reset=True)
         if previous.paused:
             return
         graph = routine.diagram
@@ -748,7 +788,7 @@ class SequentialCharts:
         self._save_invocation(routine, following, stored, pulses)
 
     def _save_invocation(self, routine, steps, stored, pulses):
-        # A subroutine reached by the chart can request a pause for its next invocation.
+        # Keep control requests issued by subroutines during this invocation.
         current = self.positions[routine.key]
         position = replace(current, steps=tuple(steps), stored=tuple(stored.items()), pulses=frozenset(pulses))
         if position != current:
@@ -765,5 +805,5 @@ def description():
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions',
-                          'SFP pause and resume', 'Stop'],
+                          'SFP pause and resume', 'SFR reset to an initial or named step', 'Stop'],
             'execution': 'CurrentActive with DontScan; at most one transition per active path'}

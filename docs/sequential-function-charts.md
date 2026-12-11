@@ -196,6 +196,25 @@ simulation time during the pause. Resume preserves a chart already at Stop.
 [Rockwell SFP reference](https://www.rockwellautomation.com/en-ca/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/program-control-instructions/pause-sfc--sfp-.html)
 [Rockwell SFC timer execution](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=50)
 
+### Reset to a step from logic
+
+Choose **SFC reset lab** and open `ComputedSequence`. Step once to latch
+`StoredSignal`. Turn on `AdvanceRequest` and step to `Inspect`, then turn
+on `FinishRequest` and step to `Complete`. The stored action is still
+active at Stop. Clear the two transition requests and turn on
+`ResetInspection`. The next scan resets the chart to `Inspect` and clears
+the stored action. Clear `ResetInspection` and turn on `ResetInitial` to
+restart at `TimingWindow`.
+
+Use `SFR(Chart,0)` to select the initial step or provide a step's backing tag
+to select a named step outside simultaneous paths. Ladder queues the reset
+on a true rung and ST queues it when reached. At its next invocation the
+chart clears its stored and pulse actions, resets elapsed timers, preserves
+presets and selects the new step. An existing pause stays in effect until
+`SFP(Chart,0)` resumes execution. A reset from within a called action routine
+takes effect on the next invocation of that chart.
+[Rockwell SFR reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/reset-sfc--sfr-.html)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -218,7 +237,8 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Other instruction calls in action bodies, step high and low limit alarms, SFR chart reset,
+Other instruction calls in action bodies, step high and low limit alarms,
+SFR targets within simultaneous paths, the native Reset status member,
 the option to freeze timers during a pause, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

@@ -621,6 +621,7 @@ class Engine:
         if n=='MSG':ladder_message.validate(self,op,scope,kind);return
         if n=='EVENT':event_tasks.target(self,op,scope);return
         if n=='SFP':self.sequential_charts.pause_spec(op,scope);return
+        if n=='SFR':self.sequential_charts.reset_spec(op,scope);return
         if n in ('UID','UIE'):event_tasks.interrupt_target(self,op,scope);return
         if n=='GSV':system_values.validate(self,op,scope,kind=kind);return
         if n in control_operations.INSTRUCTIONS:control_operations.validate(self.memory,op,scope);return
@@ -1427,6 +1428,9 @@ class Engine:
         if n=='EVENT':return event_tasks.execute(self,op,p,scope)
         if n=='SFP':
             if p:self.sequential_charts.set_pause(op,scope)
+            return p
+        if n=='SFR':
+            if p:self.sequential_charts.request_reset(op,scope)
             return p
         if n in ('UID','UIE'):return event_tasks.execute_interrupt(self,op,p,scope)
         if n=='GSV':
