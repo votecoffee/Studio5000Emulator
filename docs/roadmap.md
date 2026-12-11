@@ -60,8 +60,9 @@ modes for two coupled process variables and up to three outputs.
 [SFC transitions](sequential-function-charts.md#subroutine-calls-from-transitions)
 can call existing ladder or ST routines with JSR and obtain their BOOL result
 through EOT. [ST actions](sequential-function-charts.md#direct-instructions-in-actions)
-reuse the ST instruction runtime. Automatic Reset clears qualified timer,
-counter and one-shot enable bits on action exit.
+reuse the ST instruction runtime. [Automatic Reset](sequential-function-charts.md#automatic-reset)
+traverses qualified ST, ladder and FBD subroutines on action exit, clearing
+non-retentive ladder timers and ST/FBD timer, counter and one-shot enable bits.
 
 [Moving statistics](st-moving-statistics.md#function-block-diagram) uses
 the same MAVE and MSTD calculations in ST and FBD. FBD now resolves named

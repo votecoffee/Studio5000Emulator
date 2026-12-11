@@ -652,9 +652,12 @@ class SequentialCharts:
                     self._postscan_action(routine, action['operand'], scope)
 
     def _postscan_action(self, routine, operand, scope):
-        for target in self.postscan_outputs.get((routine.key, operand), ()):
+        for target, timer in self.postscan_outputs.get((routine.key, operand), ()):
             self._charge()
-            self.engine.structured.clear_nonretentive(target, scope)
+            if timer is None:
+                self.engine.structured.clear_nonretentive(target, scope)
+            else:
+                self.engine._reset_ladder_timer(timer, target, scope)
 
     def _postscan_step(self, routine, step, state, scope):
         if state.started_ms is None:

@@ -689,6 +689,7 @@ $('sfc-reset-demo').onclick=()=>loadDemo('SFCResetLab');
 $('sfc-last-scan-demo').onclick=()=>loadDemo('SFCLastScanLab');
 $('sfc-automatic-reset-demo').onclick=()=>loadDemo('SFCAutomaticResetLab');
 $('sfc-action-instructions-demo').onclick=()=>loadDemo('SFCActionInstructionsLab');
+$('sfc-mixed-postscan-demo').onclick=()=>loadDemo('SFCMixedPostscanLab');
 $('sfc-until-false-demo').onclick=()=>loadDemo('SFCUntilFalseLab');
 $('sfc-step-alarms-demo').onclick=()=>loadDemo('SFCStepAlarmLab');
 $('sfc-parallel-stops-demo').onclick=()=>loadDemo('SFCParallelStopsLab');

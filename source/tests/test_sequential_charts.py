@@ -22,6 +22,7 @@ PAUSE_SAMPLE = SAMPLE.with_name('SFCPauseLab.L5X')
 RESET_SAMPLE = SAMPLE.with_name('SFCResetLab.L5X')
 LAST_SCAN_SAMPLE = SAMPLE.with_name('SFCLastScanLab.L5X')
 AUTOMATIC_RESET_SAMPLE = SAMPLE.with_name('SFCAutomaticResetLab.L5X')
+MIXED_POSTSCAN_SAMPLE = SAMPLE.with_name('SFCMixedPostscanLab.L5X')
 UNTIL_FALSE_SAMPLE = SAMPLE.with_name('SFCUntilFalseLab.L5X')
 ALARM_SAMPLE = SAMPLE.with_name('SFCStepAlarmLab.L5X')
 PARALLEL_STOPS_SAMPLE = SAMPLE.with_name('SFCParallelStopsLab.L5X')
@@ -347,6 +348,40 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('RoutineInput'))
         self.assertTrue(memory.read('ReturnedValue'))
         self.assertEqual(memory.read('RetainedScans'), 1)
+
+    def test_automatic_reset_follows_fbd_calls_to_ladder_timers(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        self.assertEqual(memory.read('LadderOn.ACC'), 10)
+        self.assertTrue(memory.read('LadderOff.DN'))
+        retentive = memory.read('LadderRetentive').copy()
+        block = memory.read('BlockTimer').copy()
+        self.assertEqual(retentive['ACC'], 10)
+        self.assertEqual(block['ACC'], 10)
+        self.assertTrue(block['EnableIn'])
+        self.assertTrue(block['EnableOut'])
+        self.assertEqual(memory.read('PublishedElapsed'), 10)
+
+        memory.write('TimerDemand', False)
+        memory.write('LadderOff.PRE', 80)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('LadderOn'), dict(PRE=50, ACC=0, EN=False, TT=False, DN=False))
+        self.assertEqual(memory.read('LadderOff'), dict(PRE=80, ACC=80, EN=False, TT=False, DN=False))
+        self.assertEqual(memory.read('LadderRetentive'), retentive)
+        self.assertEqual(memory.read('BlockTimer'), {**block, 'EnableIn': False, 'EnableOut': False})
+        self.assertEqual(memory.read('PublishedElapsed'), 10)
+
+    def test_automatic_reset_reports_an_unqualified_fbd_block(self):
+        def unqualified(controller, _):
+            sheet = controller.find(".//Routine[@Name='UpdateBlock']//Sheet")
+            ET.SubElement(sheet, 'Block', ID='9', Type='ADD', Operand='Unqualified')
+        blockers = self.engine(unqualified, sample=MIXED_POSTSCAN_SAMPLE).blockers
+        self.assertIn('SFC action WorkAction: SFC Automatic Reset postscan for FBD ADD is unsupported',
+                      ' '.join(blockers))
 
     def test_automatic_reset_clears_time_limited_actions_at_expiry(self):
         for qualifier in ('L', 'SL'):

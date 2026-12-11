@@ -68,6 +68,8 @@ to decide when the chart advances.
 **SFC last-scan lab** runs a step's cleanup logic before the chart stops.
 **SFC automatic reset lab** clears non-retentive ST commands and a ladder coil
 when the action shuts down.
+[**SFC mixed postscan lab**](docs/sequential-function-charts.md#automatic-reset)
+shows how Automatic Reset handles ladder and FBD timers in called routines.
 **SFC action instruction lab** runs a timer, counter and one-shot directly in an
 ST action and shows their enable status clearing at step exit.
 **SFC until-false lab** crosses two true transitions in one scan and waits

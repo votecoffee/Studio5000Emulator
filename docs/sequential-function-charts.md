@@ -313,16 +313,25 @@ The chart reaches `Complete` and clears all three commands. `RetainedScans`
 stays at 1 and `ReturnedValue` keeps the last returned value.
 
 With `SFCLastScan="AutomaticReset"`, the emulator clears fixed destinations
-of `[:=]` assignments, `OTE` coils, and the listed timer, counter and one-shot enables during postscan. It follows supported
-`JSR` calls from the action without passing inputs or returns during cleanup.
+of `[:=]` assignments and `OTE` coils during postscan. It follows supported
+`JSR` calls into ST, ladder and FBD routines without passing inputs or returns during cleanup.
 Ordinary `:=` assignments retain their values. Cleanup runs when an active
 action shuts down on step exit, on time-limit expiry, on a stored-action
 reset, or when `SFR` resets the chart. A pulse runs normally and receives
 its cleanup on the next chart invocation.
 
-This profile supports ST assignment bodies, the six listed ST instructions,
-and simple ladder routines with contacts, coils, and routine calls. It reports an execution blocker for
-postscan instructions and called routine types outside that profile.
+Choose **SFC mixed postscan lab** and step twice at 10 ms. Then set
+`FinishRequest` and step once to stop the chart. Its action calls an FBD
+routine that runs a ladder subroutine. Ladder `TON` and `TOF` clear
+`EN`, `TT` and `DN`. `TON.ACC` clears to zero and `TOF.ACC` takes the
+current `PRE`. Ladder `RTO`, `CTU` and `CTD` keep their state during action cleanup.
+
+ST and FBD `TONR`, `TOFR`, `RTOR`, `CTUD`, `OSRI` and `OSFI` clear
+`EnableIn` and `EnableOut` and keep their other fields. FBD wires and
+tagless functions are skipped during cleanup. In the lab, `PublishedElapsed`
+keeps the FBD output last written during a normal action scan. The emulator
+reports a blocker for instructions or routine types outside the qualified
+postscan profile, including AOIs.
 [Rockwell automatic reset and postscan](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=41)
 
 ### Execute until a false transition

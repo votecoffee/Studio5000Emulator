@@ -807,20 +807,23 @@ class Engine:
         self._store_record_fields(key, parts, obj, updates)
         return power
 
+    def _reset_ladder_timer(self, name, ref, scope):
+        key, parts, record = self._counter_record(ref, scope, 'TIMER')
+        updates = dict(EN=False, TT=False)
+        if name != 'RTO':
+            updates.update(DN=False, ACC=record['PRE'] if name == 'TOF' else 0)
+        self._store_record_fields(key, parts, record, updates)
+
     def _prescan_timer_counter(self, name, ref, scope):
-        is_timer = name in ('TON', 'TOF', 'RTO')
         try:
-            key, parts, record = self._counter_record(ref, scope, 'TIMER' if is_timer else 'COUNTER')
+            if name in ('TON', 'TOF', 'RTO'):
+                self._reset_ladder_timer(name, ref, scope)
+            else:
+                key, parts, record = self._counter_record(ref, scope, 'COUNTER')
+                self._store_record_fields(key, parts, record, {'CU' if name == 'CTU' else 'CD': True})
         except (ArrayBoundsError, UnknownValueError):
             # An unavailable record address prevents prescan member writes.
             return
-        if is_timer:
-            updates = dict(EN=False, TT=False)
-            if name != 'RTO':
-                updates.update(DN=False, ACC=record['PRE'] if name == 'TOF' else 0)
-        else:
-            updates = {'CU' if name == 'CTU' else 'CD': True}
-        self._store_record_fields(key, parts, record, updates)
 
     def _prescan(self):
         dormant = self._program_activation.keys() & self._disabled_programs
