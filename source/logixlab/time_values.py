@@ -4,6 +4,7 @@ from datetime import datetime
 from functools import lru_cache
 from math import gcd
 
+from .bitwise import BOOLEAN_BINARY
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 
 PREFIXES = {'T32': 'TIME32', 'T': 'TIME', 'LT': 'LTIME', 'DT': 'DT', 'LDT': 'LDT'}
@@ -345,7 +346,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
         if condition and value in RELATIONS:
             if left!=right or left=='bool' and value not in ('=','<>'):raise ModelError('Temporal comparison families and operand categories must match')
             return 'bool'
-        if condition and value in ('&&','||','^^','AND','OR','XOR') and left==right=='bool':return 'bool'
+        if condition and value in BOOLEAN_BINARY and left==right=='bool':return 'bool'
         if value=='+':
             if left==right=='duration':return 'duration'
             if (left,right) in (('date','duration'),('duration','date')):return 'date'
@@ -508,9 +509,7 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
                 return 0
             raise
         if value in RELATIONS:return RELATIONS[value](left,right)
-        if value in ('&&','AND'):return left and right
-        if value in ('||','OR'):return left or right
-        if value in ('^^','XOR'):return left!=right
+        if value in BOOLEAN_BINARY:return BOOLEAN_BINARY[value](left,right)
         return bounded(left+right if value=='+' else left-right,category)
     try:
         result = visit(tree)

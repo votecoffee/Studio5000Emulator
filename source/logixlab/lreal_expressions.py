@@ -1,6 +1,7 @@
 """Scoped binary64 and selected binary32 expressions for ladder and ST."""
 import math
 from .arithmetic import binary
+from .bitwise import BOOLEAN_BINARY
 
 from .expressions import FUNCTIONS
 from .integer_math import CONTROLLERS, WIDE_TYPES
@@ -13,7 +14,6 @@ MATH = frozenset(FUNCTIONS) - {'SQRT', 'TRUNC'}
 # Match narrow ladder math selection; SQR retains the exact integer-root path.
 IMPLICIT_REAL = frozenset(FUNCTIONS) - {'ABS', 'SQR', 'TRN', 'TRUNC'}
 ARITHMETIC = frozenset(('+', '-', '*', '/', 'MOD', '**'))
-LOGICAL = frozenset(('&&', '||', '^^', 'AND', 'OR', 'XOR'))
 
 
 def available(project):
@@ -114,7 +114,7 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
             if left != right or left == 'bool' and value not in ('=', '<>'):
                 raise ModelError(f'{precision} {consumer} comparison operand types must match')
             return 'bool'
-        if condition and value in LOGICAL and left == right == 'bool':
+        if condition and value in BOOLEAN_BINARY and left == right == 'bool':
             return 'bool'
         if value not in ARITHMETIC or left != 'number' or right != 'number':
             raise ModelError(precision+' expressions require numeric arithmetic or Boolean composition')
@@ -184,8 +184,8 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
             return RELATIONS[value](visit(node[2], relation_operand=allow_nonfinite_relations),
                                     visit(node[3], relation_operand=allow_nonfinite_relations))
         x, y = visit(node[2]), visit(node[3])
-        if value in LOGICAL:
-            return (x and y) if value in ('&&', 'AND') else (x or y) if value in ('||', 'OR') else x != y
+        if value in BOOLEAN_BINARY:
+            return BOOLEAN_BINARY[value](x,y)
         if value in ('/', 'MOD') and not y:
             raise ModelError(precision+' expression divide by zero')
         if value == '**' and abs(y) > 1024:

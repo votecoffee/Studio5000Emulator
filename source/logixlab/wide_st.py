@@ -1,5 +1,6 @@
 """Shared exact wide-integer expressions for bounded ST and ladder consumers."""
 from .arithmetic import SYMBOLS, binary
+from .bitwise import BITWISE_BINARY, BOOLEAN_BINARY
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
@@ -103,7 +104,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if consumer=='CMP' and value in ('&&','||','^^'):
             if left!=right or left!='bool':raise ModelError('Wide CMP logical operators require BOOL expressions')
             return 'bool'
-        if value in ('AND','OR','XOR') and left==right=='bool':return 'bool'
+        if value in BITWISE_BINARY and left==right=='bool':return 'bool'
         if left!='number' or right!='number':raise ModelError('Wide ST arithmetic requires numeric operands')
         if mixed:
             if value not in ('+','-','*','/','MOD','**'):raise ModelError('Mixed numeric bitwise expressions remain unqualified')
@@ -150,8 +151,8 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
             left, right = integer_expression_sources(memory, value, node[2:], scope, visit, dtype)
         else:
             left, right = visit(node[2]), visit(node[3])
-        if value in ('AND','OR','XOR','&&','||','^^') and type(left) is type(right) is bool:
-            return left and right if value in ('AND','&&') else left or right if value in ('OR','||') else left!=right
+        if value in BOOLEAN_BINARY and type(left) is type(right) is bool:
+            return BOOLEAN_BINARY[value](left,right)
         if value in SYMBOLS:result = binary(value, left, right, integer=True)
         elif value=='**':
             bits=INT_BITS[dtype]
@@ -159,9 +160,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
                 raise ModelError(f'Wide integer expression exponent must be in 0..{bits-1}')
             from .real_math import integer_power_result
             result=integer_power_result(left,right,dtype)
-        elif value=='AND':result=bit_value(left&right,dtype)
-        elif value=='OR':result=bit_value(left|right,dtype)
-        elif value=='XOR':result=bit_value(left^right,dtype)
+        elif value in BITWISE_BINARY:result=bit_value(BITWISE_BINARY[value](left,right),dtype)
         else:raise ModelError('Unsupported wide ST operator '+value)
         return number(result)
     return visit(expression.tree)

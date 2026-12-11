@@ -17,6 +17,11 @@ Ladder comparisons, FBD comparison blocks, and expressions share
 FBD also share the inclusive limit test, including reversed bounds. Each
 caller still checks operand types and handles unavailable values and enables.
 
+Ladder, FBD and expressions use the same
+[binary logic](../source/logixlab/bitwise.py) for `AND`, `OR` and `XOR`. The
+operation receives resolved operands. Each caller controls width, eager reads,
+unknown-value rules and whether the result is stored as a BOOL or an integer.
+
 `CPT`, `CMP` and Structured Text share the bounded expression parser.
 The syntax and precedence profile belongs to the consuming language or
 instruction. SFC transitions and embedded actions use the Structured Text

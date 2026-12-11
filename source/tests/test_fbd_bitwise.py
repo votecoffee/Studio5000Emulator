@@ -48,6 +48,51 @@ class FBDBitwiseTests(unittest.TestCase):
         self.assertIs(type(e.memory.read('Matches')),bool)
         for tag in ('AndValue','OrValue','XorValue','Inverted','Merged'):self.assertIs(type(e.memory.read(tag)),int)
 
+    def test_ladder_cpt_cmp_and_st_match_fbd_bit_patterns(self):
+        operations = ('AND', 'OR', 'XOR', 'NOT')
+        outputs = ('AndValue', 'OrValue', 'XorValue', 'Inverted')
+
+        def add_routines(root):
+            tags = root.find('./Controller/Tags')
+            routines = root.find('.//Program[@Name="MainProgram"]/Routines')
+            ladder = routines.find('Routine[@Name="MainRoutine"]/RLLContent')
+            rungs = []
+            statements = []
+            for op in operations:
+                for prefix in ('Ladder', 'Compute', 'Text'):
+                    tag = copy.deepcopy(tags.find('Tag[@Name="AndValue"]'))
+                    tag.set('Name', prefix + op)
+                    tags.append(tag)
+                if op == 'NOT':
+                    # The FBD example wires XOR Dest to NOT Source.
+                    rungs.extend(('NOT(LadderXOR,LadderNOT);', 'CPT(ComputeNOT,NOT ComputeXOR);'))
+                    statements.append('TextNOT := NOT TextXOR;')
+                else:
+                    rungs.extend((f'{op}(A,B,Ladder{op});', f'CPT(Compute{op},A {op} B);'))
+                    statements.append(f'Text{op} := A {op} B;')
+            tag = copy.deepcopy(tags.find('Tag[@Name="Matches"]'))
+            tag.set('Name', 'MaskExpressionMatches')
+            tags.append(tag)
+            rungs.extend(('CMP((A AND B) = AndValue)OTE(MaskExpressionMatches);', 'JSR(BitText,0);'))
+            for number, text in enumerate(rungs, start=len(ladder)):
+                rung = E.SubElement(ladder, 'Rung', Number=str(number), Type='N')
+                E.SubElement(rung, 'Text').text = text
+            logic(E.SubElement(routines, 'Routine', Name='BitText'), statements)
+
+        engine = self.checked(add_routines)
+        for a, b, expected in (
+            (0b110, 0b101, (4, 7, 3, -4)),
+            (-1, 5, (5, -1, -6, 5)),
+            (-(1 << 31), (1 << 31) - 1, (0, -1, -1, 0)),
+        ):
+            with self.subTest(a=a, b=b):
+                self.settings(engine, A=a, B=b)
+                self.step(engine)
+                self.assertEqual(tuple(engine.memory.read(name) for name in outputs), expected)
+                for prefix in ('Ladder', 'Compute', 'Text'):
+                    self.assertEqual(tuple(engine.memory.read(prefix + op) for op in operations), expected, prefix)
+                self.assertIs(engine.memory.read('MaskExpressionMatches'), True)
+
     def test_every_bit_and_signed_boundaries(self):
         e=self.checked()
         for bit in range(32):

@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
+from .bitwise import BITWISE_BINARY
 from .relations import INSTRUCTION_RELATIONS, within_limits
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
 from .identity import controller_status_word
@@ -1538,9 +1539,8 @@ class Engine:
                     else:
                         if not isinstance(x, int) or not isinstance(y, int): raise ModelError("MOD supports integers only")
                         value = binary(n, x, y, integer=True)
-                elif n in ("AND", "OR", "XOR"):
-                    operation = {"AND": operator.and_, "OR": operator.or_, "XOR": operator.xor}[n]
-                    value = operation(x, y)
+                elif n in BITWISE_BINARY:
+                    value = BITWISE_BINARY[n](x, y)
                     dtype = self.memory.resolve(a[2], scope)[2]
                     bits = {"SINT": 8, "INT": 16, "DINT": 32}.get(dtype)
                     if bits:

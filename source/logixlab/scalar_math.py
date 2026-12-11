@@ -1,10 +1,10 @@
 """Lazy scalar ladder arithmetic, bitwise rules and floating remainder."""
 import math
-import operator
 
 from . import time_values
 from .bit_transfer import operand, unsigned
 from .arithmetic import binary, floating_remainder as floating_remainder
+from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, WIDE_TYPES, bit_value, bitwise_immediate_widths, profile, typed_profile, typed_integer, radix_profile, pattern, integer_bounds, dint_radix, read_source, execute_zero_divisor
 from .integer_math import (CARRY_INSTRUCTIONS, NARROW_RESULT_TYPES, SIGNED_UNARY_INSTRUCTIONS,
                            SIGNED_WRAP_TYPES, record_carry, signed_floating_exception)
@@ -255,8 +255,7 @@ def execute_bitwise(engine, op, scope):
         sensitive = known if op.name == 'AND' else ~known
         if sensitive & variable:
             raise error
-    value = ~values[0] if op.name == 'NOT' else {
-        'AND': operator.and_, 'OR': operator.or_, 'XOR': operator.xor}[op.name](*values)
+    value = ~values[0] if op.name == 'NOT' else BITWISE_BINARY[op.name](*values)
     result_type = dtype
     if dtype in BITWISE_FLOATS:
         result_type = 'LINT' if dtype == 'LREAL' or 64 in widths else 'DINT'

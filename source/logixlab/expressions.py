@@ -2,6 +2,7 @@
 import math
 from functools import lru_cache
 from .arithmetic import SYMBOLS, binary
+from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
 from .model import ModelError, UnknownValueError, coerce, literal
@@ -281,9 +282,7 @@ class Expression:
             if value=='**' and abs(y)>1024: raise ModelError('Expression exponent outside modeled range')
             if value in SYMBOLS: result = binary(value, x, y, integer=not real)
             elif value=='**':result=x**y if real else integer_power(x,y)
-            elif value=='AND': result=x&y
-            elif value=='OR': result=x|y
-            elif value=='XOR': result=x^y
+            elif value in BITWISE_BINARY: result=BITWISE_BINARY[value](x,y)
             else: raise ModelError(f'Unsupported expression operator {value}')
             if isinstance(result,complex):raise ModelError('Complex expression result')
             return number(result)

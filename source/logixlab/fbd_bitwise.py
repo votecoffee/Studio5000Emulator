@@ -1,8 +1,9 @@
 """DINT bitwise/masked Block forms; native flags and packed layouts unqualified."""
-from .integer_math import CONTROLLERS
+from .bitwise import BITWISE_BINARY
+from .integer_math import CONTROLLERS, bit_value
 from .model import ModelError
 
-TYPES={**dict.fromkeys(('AND','OR','XOR'),'FBD_LOGICAL'),'NOT':'FBD_CONVERT',
+TYPES={**dict.fromkeys(BITWISE_BINARY,'FBD_LOGICAL'),'NOT':'FBD_CONVERT',
        'MEQ':'FBD_MASK_EQUAL','MVMT':'FBD_MASKED_MOVE'}
 SCHEMAS={
     'FBD_LOGICAL':{'EnableIn':'BOOL','SourceA':'DINT','SourceB':'DINT','EnableOut':'BOOL','Dest':'DINT'},
@@ -41,15 +42,14 @@ def execute(engine,op,scope):
         if type(value) is not int or not -(1<<31)<=value<(1<<31):
             raise ModelError('FBD '+op.name+' '+name+' is unknown or not a signed DINT')
         return value & 0xffffffff
-    if op.name in ('AND','OR','XOR'):
-        a,b=read('SourceA'),read('SourceB')
-        result=a&b if op.name=='AND' else a|b if op.name=='OR' else a^b
-    elif op.name=='NOT':result=read('Source')^0xffffffff
+    if op.name in BITWISE_BINARY:
+        result=BITWISE_BINARY[op.name](read('SourceA'),read('SourceB'))
+    elif op.name=='NOT':result=~read('Source')
     else:
         source,mask=read('Source'),read('Mask')
         if op.name=='MEQ':result=(source&mask)==(read('Compare')&mask)
         else:result=(source&mask)|(read('Target')&(~mask&0xffffffff))
-    if type(result) is int and result>=1<<31:result-=1<<32
+    if type(result) is int:result=bit_value(result,'DINT')
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 
 

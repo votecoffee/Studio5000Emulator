@@ -37,7 +37,7 @@ connectivity work.
 The current model has 114 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
 with sequences, default and user-defined selection priorities, nested simultaneous
-paths, and stored, pulse and timed actions. Arithmetic and comparisons use
+paths, and stored, pulse and timed actions. Arithmetic, comparisons and binary logic use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
 **PLC language lab**
 runs all four languages in one scheduled program. **Parallel SFC lab** shows

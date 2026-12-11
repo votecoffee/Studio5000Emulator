@@ -5,9 +5,9 @@ and MOD truncate DINT-range results in SINT and INT. ABS and NEG retain the
 signed minimum on overflow. Qualified DIV and MOD by zero complete.
 """
 import math
-import operator
 
 from .arithmetic import binary, quotient as quotient
+from .bitwise import BITWISE_BINARY
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .relations import INSTRUCTION_RELATIONS as COMPARISONS, within_limits
 
@@ -411,8 +411,8 @@ def execute(engine, op, scope, dtype, *, radix=False):
         b = values[1]
         if b == 0 and name in ('DIV', 'MOD'):
             return execute_zero_divisor(engine, op, scope, a if name == 'DIV' else 0)
-        if name in ('AND', 'OR', 'XOR'):
-            result = bit_value({'AND': operator.and_, 'OR': operator.or_, 'XOR': operator.xor}[name](a, b), dtype)
+        if name in BITWISE_BINARY:
+            result = bit_value(BITWISE_BINARY[name](a, b), dtype)
         else:
             result = binary(name, a, b, integer=True)
     write_integer_result(memory, op, scope, dtype, values, result)

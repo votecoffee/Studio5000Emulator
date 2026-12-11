@@ -1,5 +1,6 @@
 """Typed ST expression subset with ST's own operator precedence."""
 from .arithmetic import SYMBOLS, binary
+from .bitwise import BITWISE_BINARY
 from .expressions import Expression
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
@@ -53,9 +54,9 @@ class STExpression(Expression):
             if value in RELATIONS:
                 if left!=right or left=='bool' and value not in ('=','<>'):raise ModelError('ST comparison operand types must match')
                 return 'bool'
-            if value in ('AND','OR','XOR') and left==right=='bool':return 'bool'
+            if value in BITWISE_BINARY and left==right=='bool':return 'bool'
             if left!='number' or right!='number':raise ModelError('ST arithmetic requires numeric operands')
-            bitwise|=value in ('AND','OR','XOR');return 'number'
+            bitwise|=value in BITWISE_BINARY;return 'number'
         result=infer(self.tree)
         if bitwise and (real or any(t!='DINT' for t in numeric_refs.values())):
             raise ModelError('Numeric ST bitwise expressions currently require DINT operands')
@@ -87,17 +88,13 @@ class STExpression(Expression):
                 return number(x if value=='+' else -x if value=='-' else ~x)
             x,y=visit(node[2]),visit(node[3])
             if value in RELATIONS:return RELATIONS[value](x,y)
-            if value in ('AND','OR','XOR') and isinstance(x,bool) and isinstance(y,bool):
-                return x and y if value=='AND' else x or y if value=='OR' else x!=y
             if value in ('/','MOD') and not y:raise ModelError('ST divide by zero')
             if value=='**' and (abs(y)>1024 or not real and (not isinstance(y,int) or not 0<=y<=31)):
                 raise ModelError('ST exponent outside modeled range')
             if value in SYMBOLS:z = binary(value, x, y, integer=not real)
             elif value=='**':z=x**y
-            elif value=='AND':z=x&y
-            elif value=='OR':z=x|y
-            elif value=='XOR':z=x^y
+            elif value in BITWISE_BINARY:z=BITWISE_BINARY[value](x,y)
             else:raise ModelError('Unsupported ST operator '+value)
             if isinstance(z,complex):raise ModelError('Complex ST result')
-            return number(z)
+            return z if isinstance(z,bool) else number(z)
         return visit(self.tree)

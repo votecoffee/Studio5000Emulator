@@ -1,13 +1,12 @@
 """Typed CMP expressions using the same bounded parser as CPT."""
 import math
 from .arithmetic import SYMBOLS, binary
+from .bitwise import BITWISE_BINARY, SYMBOLIC_BOOLEAN
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 from .expressions import Expression, FUNCTIONS, BCD_FUNCTIONS, index_function
 from .model import ModelError, UnknownValueError, coerce
 from . import comparisons, string_operations, time_values
 from .relations import EXPRESSION_RELATIONS as RELATIONS
-
-LOGICAL={'&&','^^','||'}
 
 
 class Condition(Expression):
@@ -91,10 +90,10 @@ class Condition(Expression):
                 if left!=right or (left=='bool' and value not in ('=','<>')):
                     raise ModelError('CMP comparison operand types must match')
                 return 'bool'
-            if value in LOGICAL:
+            if value in SYMBOLIC_BOOLEAN:
                 if left!='bool' or right!='bool':raise ModelError('CMP logical operators require BOOL expressions')
                 return 'bool'
-            if value in ('AND','OR','XOR') and left==right=='bool':return 'bool'
+            if value in BITWISE_BINARY and left==right=='bool':return 'bool'
             if left!='number' or right!='number':raise ModelError('CMP arithmetic requires numeric operands')
             return 'number'
         if infer(self.tree)!='bool':raise ModelError('CMP requires a BOOL result or comparison')
@@ -174,14 +173,12 @@ class Condition(Expression):
                 x, y = integer_expression_sources(memory, value, node[2:], scope, visit, 'DINT')
             else:
                 x, y = visit(node[2]), visit(node[3])
-            if value in LOGICAL:return (x and y) if value=='&&' else (x or y) if value=='||' else x!=y
+            if value in SYMBOLIC_BOOLEAN:return SYMBOLIC_BOOLEAN[value](x,y)
             if value in ('/','MOD') and not y:raise ModelError('CMP divide by zero')
             if value=='**' and abs(y)>1024:raise ModelError('CMP exponent outside modeled range')
             if value in SYMBOLS:result = binary(value, x, y, integer=not real)
             elif value=='**':result=x**y if real else integer_power(x,y)
-            elif value=='AND':result=x&y
-            elif value=='OR':result=x|y
-            elif value=='XOR':result=x^y
+            elif value in BITWISE_BINARY:result=BITWISE_BINARY[value](x,y)
             else:raise ModelError('Unsupported CMP operator '+value)
             if isinstance(result,complex):raise ModelError('Complex CMP result')
             return result if isinstance(result,bool) else number(result)

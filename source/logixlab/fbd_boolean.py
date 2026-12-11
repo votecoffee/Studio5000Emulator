@@ -1,4 +1,5 @@
 """Logical BOOL-only FBD blocks; native layouts and lifecycle unqualified."""
+from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS
 from .model import ModelError
 
@@ -42,7 +43,14 @@ def execute(engine,op,scope):
         value=obj[member]
         if type(value) is not bool:raise ModelError(op.name+' '+member+' is unknown or not BOOL')
         values.append(value)
-    result=all(values) if op.name=='BAND' else any(values) if op.name=='BOR' else not values[0] if op.name=='BNOT' else values[0]!=values[1]
+    if op.name == 'BAND':
+        result = all(values)
+    elif op.name == 'BOR':
+        result = any(values)
+    elif op.name == 'BNOT':
+        result = not values[0]
+    else:
+        result = BITWISE_BINARY['XOR'](*values)
     obj.update(EnableIn=True,EnableOut=True,Out=result)
 
 
