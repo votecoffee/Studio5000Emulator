@@ -693,7 +693,13 @@
         item.append(heading);
         if (node.condition) item.append(html('code', 'lv-sfc-condition', node.condition));
         for (const action of node.actions || []) {
-          item.append(html('div', 'lv-sfc-action', action.operand));
+          const label = action.qualifier ? action.qualifier + ' · ' + action.operand : action.operand;
+          const row = html('div', 'lv-sfc-action', label);
+          if (action.qualifier === 'S') {
+            row.dataset.sfcStored = action.operand;
+            row.append(html('span', 'lv-sfc-action-state', ''));
+          }
+          item.append(row);
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
         const join = graph.joins?.[id];
@@ -738,6 +744,11 @@
     function update() {
       if (current.routine.kind === 'SFC') {
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
+        for (const action of canvas.querySelectorAll('[data-sfc-stored]')) {
+          const active = read(action.dataset.sfcStored + '.A')?.value === true;
+          action.classList.toggle('lv-sfc-action-active', active);
+          action.querySelector('.lv-sfc-action-state').textContent = active ? 'Active' : '';
+        }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {
           const active = activeSteps.has(element.dataset.sfcId);
           element.classList.toggle('lv-sfc-active', active);

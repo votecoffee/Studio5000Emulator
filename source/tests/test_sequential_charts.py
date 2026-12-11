@@ -9,6 +9,7 @@ from logixlab.runtime import Engine
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'LanguageLab.L5X'
 PARALLEL_SAMPLE = SAMPLE.with_name('ParallelSFCLab.L5X')
+STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 CHART = 'mainprogram/cycle'
 
 
@@ -32,6 +33,102 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_stored_actions_survive_the_origin_step_and_reset_without_rewriting_body_results(self):
+        engine = self.checked(sample=STORED_SAMPLE)
+        memory = engine.memory
+        engine.step()
+        self.assertTrue(memory.read('HoldStatus.Q'))
+        self.assertEqual(memory.read('StoredScans'), 1)
+        memory.write('StartRequest', True)
+        engine.step()
+        self.assertFalse(memory.read('StoreSignal.X'))
+        self.assertTrue(memory.read('Processing.X'))
+        self.assertTrue(memory.read('CountStored.A'))
+        self.assertEqual(memory.read('StoredScans'), 2)
+        memory.write('ResetRequest', True)
+        engine.step()
+        self.assertTrue(memory.read('ResetSignal.X'))
+        self.assertEqual(memory.read('StoredScans'), 3)
+        engine.step()
+        self.assertFalse(memory.read('HoldStatus.Q'))
+        self.assertFalse(memory.read('CountStored.A'))
+        self.assertEqual(memory.read('StoredScans'), 3)
+
+    def test_stored_actions_keep_running_at_stop_if_the_reset_step_is_skipped(self):
+        engine = self.checked(sample=STORED_SAMPLE)
+        engine.step()
+        for request in ('StartRequest', 'ResetRequest', 'FinishRequest'):
+            engine.memory.write(request, True)
+            engine.step()
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertEqual(engine.memory.read('StoredScans'), 4)
+        engine.step()
+        self.assertTrue(engine.memory.read('HoldStatus.Q'))
+        self.assertEqual(engine.memory.read('StoredScans'), 5)
+
+    def test_stored_actions_restart_with_the_retained_chart_position(self):
+        for restart in ('InitialStep', 'MostRecent'):
+            with self.subTest(restart=restart):
+                engine = self.checked(lambda controller, _: controller.set('SFCRestartPosition', restart),
+                                      sample=STORED_SAMPLE)
+                engine.step()
+                engine.memory.write('StartRequest', True)
+                engine.step()
+                engine.enter_run()
+                retained = restart == 'MostRecent'
+                self.assertEqual(engine.memory.read('HoldStatus.Q'), retained)
+                self.assertEqual(engine.memory.read('Processing.X'), retained)
+                engine.step()
+                self.assertEqual(engine.memory.read('StoredScans'), 3 if retained else 2)
+
+    def test_failed_stored_action_rolls_back_latch_and_action_status(self):
+        def bad_body(_, chart):
+            chart.find(".//Action[@Operand='CountStored']/Body/STContent/Line").text = 'StoredScans := 1/StoredScans;'
+        engine = self.checked(bad_body, sample=STORED_SAMPLE)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertFalse(engine.memory.read('HoldStatus.Q'))
+        self.assertFalse(engine.memory.read('CountStored.A'))
+        self.assertEqual(engine.sequential_charts.positions['MainProgram/StoredSequence'].stored, ())
+        engine.memory.write('StartRequest', True)
+        engine.step()
+        self.assertTrue(engine.memory.read('Processing.X'))
+        self.assertFalse(engine.memory.read('CountStored.A'))
+
+    def test_reset_from_another_parallel_lane_stops_action_while_its_owning_step_stays_active(self):
+        def reset_in_parallel(_, chart):
+            left_ready = chart.find("Step[@Operand='LeftReady']")
+            left_action = left_ready.find('Action')
+            left_ready.remove(left_action)
+            left_action.set('Qualifier', 'Stored')
+            chart.find("Step[@Operand='LeftDelay']").append(left_action)
+            reset = chart.find("Step[@Operand='RightReady']/Action")
+            reset.attrib.update(Qualifier='Reset', Operand='leftAction')
+            reset.find('Body/STContent/Line').text = ''
+        engine = self.checked(reset_in_parallel, sample=PARALLEL_SAMPLE)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('LeftDelay.X'))
+        self.assertFalse(engine.memory.read('LeftAction.Q'))
+        self.assertEqual(engine.memory.read('LeftPasses'), 1)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('LeftDelay.X'))
+        self.assertEqual(engine.memory.read('LeftPasses'), 1)
+
+    def test_stored_action_reset_rejects_unknown_target_and_executable_body(self):
+        def wrong_target(_, chart):
+            chart.find(".//Action[@ID='22']").set('Operand', 'Missing')
+
+        def executable_body(_, chart):
+            action = chart.find(".//Action[@ID='23']")
+            content = ET.SubElement(ET.SubElement(action, 'Body'), 'STContent')
+            ET.SubElement(content, 'Line', Number='0').text = 'StoredScans := 99;'
+        for edit, expected in ((wrong_target, 'requires a matching Stored action'),
+                               (executable_body, 'cannot contain executable ST')):
+            with self.subTest(edit=edit.__name__):
+                self.assertIn(expected, ' '.join(self.engine(edit, sample=STORED_SAMPLE).blockers))
 
     def test_all_four_languages_run_through_the_scheduled_program(self):
         engine = self.checked()

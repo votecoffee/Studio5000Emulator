@@ -23,6 +23,15 @@ advance to **LeftReady** while `RightPasses` keeps increasing. Set `Release` to
 let the paths rejoin and reach **Complete**. Setting `Release` early still lets
 both final steps run before they leave.
 
+## Stored SFC action lab
+
+Open **Examples → Stored SFC action lab** and step once to start the stored
+actions. Set `StartRequest` and step again. The chart enters **Processing**,
+and `HoldStatus.Q` stays on while the ST action keeps incrementing
+`StoredScans`. Set `ResetRequest` and step twice to reach **ResetSignal** and
+run its resets. Both stored actions go inactive and `StoredScans` holds at 3.
+Set `FinishRequest` after the resets have run to finish the chart.
+
 ## Executable profile
 
 The Standard v35 ControlLogix 5580 profile reads saved L5X `SFCContent` and uses
@@ -30,7 +39,8 @@ its directed links. A connected chart has one initial step. It supports
 sequences, default-priority selection branches, simultaneous paths with a
 shared convergence, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions. Steps can contain
-non-stored Boolean actions and non-stored actions with ST statement bodies.
+non-stored and stored Boolean actions and actions with ST statement bodies.
+A reset references a stored action by its tag name in the same chart.
 A ladder JSR can call the chart without parameters.
 
 The profile uses **CurrentActive** execution and **DontScan** last-scan behavior.
@@ -42,6 +52,16 @@ invocation. A Stop holds the chart. Run entry honors InitialStep or the position
 retained in this simulator session under MostRecent. Fresh imports start from
 the chart's initial step.
 
+A stored action latches the first time its step's actions execute. It runs once
+per reached chart invocation after that, including at Stop, until a reached
+reset clears it. A reset suppresses a stored body that has yet to run in that
+invocation. Actions on active steps run in their chart order, then any remaining
+stored actions run in latch order. Under DontScan, an outgoing step can be
+skipped when its transition is already true. A reset clears the action's A and
+Q bits without changing the values previously written by its body. MostRecent
+retains the latches on Run entry. InitialStep clears them.
+[Rockwell guidance for storing and resetting actions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=43)
+
 Simultaneous paths run through independent sequences with per-step timing.
 The chart checks the shared transition only after the final step of every
 path has run. If that transition is false, the final steps keep running.
@@ -52,9 +72,10 @@ Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the imported or edited `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and an optional scalar BOOL transition tag. A failed scan rolls back
 the position and tag writes along with other scan changes. The Logic Monitor
-shows active steps or Stop and lists selection transitions in priority order.
+shows active steps or Stop, highlights active stored actions and lists selection
+transitions in priority order.
 
-Custom selection priority, nested parallel branches, additional action qualifiers, calls from
+Custom selection priority, nested parallel branches, timed and pulse qualifiers, calls from
 action bodies, step alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·

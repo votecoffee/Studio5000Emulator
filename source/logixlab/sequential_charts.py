@@ -8,6 +8,7 @@ from .structured import Parser, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
 ACTION_FIELDS = {'A': 'BOOL', 'Q': 'BOOL'}
+ACTION_QUALIFIERS = {'N': 'N', 'NonStored': 'N', 'S': 'S', 'Stored': 'S', 'R': 'R', 'Reset': 'R'}
 MAX_NODES = 1024
 REFERENCE = re.compile(r'[A-Za-z_]\w*(?:\[\d+(?:,\s*\d+)*\]|\.[A-Za-z_]\w*)*')
 
@@ -230,18 +231,29 @@ def parse(source, routine):
                 if action_id in used_ids or len(used_ids) >= MAX_NODES:
                     raise ModelError('Duplicate SFC action ID or chart size limit exceeded')
                 used_ids.add(action_id)
-                if action.get('Qualifier') not in ('NonStored', 'N'):
-                    raise ModelError('SFC actions require the NonStored (N) qualifier')
+                qualifier = ACTION_QUALIFIERS.get(action.get('Qualifier'))
+                if qualifier is None:
+                    raise ModelError('SFC actions require a NonStored (N), Stored (S) or Reset (R) qualifier')
                 boolean = action.get('IsBoolean', 'false').lower() == 'true'
-                text = '' if boolean else st_source(action.find('Body/STContent'))
-                if boolean and action.find('Body') is not None:
-                    raise ModelError('SFC Boolean actions cannot contain an ST body')
-                if not boolean:
+                body = action.find('Body')
+                if qualifier == 'R':
+                    if body is not None and st_source(body.find('STContent')).strip():
+                        raise ModelError('SFC Reset action cannot contain executable ST')
+                    text = ''
+                elif boolean:
+                    if body is not None:
+                        raise ModelError('SFC Boolean actions cannot contain an ST body')
+                    text = ''
+                else:
+                    text = st_source(action.find('Body/STContent'))
                     statements = Parser(text).parse()
                     if any(statement.kind == 'call' for statement in walk(statements)):
                         raise ModelError('SFC action bodies currently support ST statements without calls')
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
-                node['actions'].append({'id': action_id, 'operand': operand(action), 'source': text})
+                entry = {'id': action_id, 'operand': operand(action), 'source': text}
+                if qualifier != 'N':
+                    entry['qualifier'] = qualifier
+                node['actions'].append(entry)
         elif kind == 'Transition':
             condition = st_source(element.find('Condition/STContent')).strip()
             node['condition'] = condition.removesuffix(';').rstrip()
@@ -250,6 +262,17 @@ def parse(source, routine):
     if initial is None:
         raise ModelError('SFC requires exactly one initial step')
     diagram = compile_links(nodes, branches, links, initial)
+    action_nodes = [action for node in nodes.values() for action in node.get('actions', ())]
+    stored = {action['id']: action for action in action_nodes if action.get('qualifier') == 'S'}
+    targets = {action['operand'].casefold(): identity for identity, action in stored.items()}
+    for action in action_nodes:
+        if action.get('qualifier') == 'R':
+            target = targets.get(action['operand'].casefold())
+            if target is None:
+                raise ModelError(f"SFC Reset action {action['operand']} requires a matching Stored action in this chart")
+            action['target'] = target
+    if stored:
+        diagram['stored_actions'] = stored
     routine.sfc_actions = actions
     return diagram
 
@@ -265,6 +288,7 @@ class StepState:
 class ChartPosition:
     steps: tuple[StepState, ...]
     parallel: str | None = None
+    stored: tuple[str, ...] = ()
 
 
 class SequentialCharts:
@@ -300,6 +324,8 @@ class SequentialCharts:
             if node['kind'] == 'Step':
                 check(node['operand'], 'SFC_STEP', STEP_FIELDS)
                 for action in node['actions']:
+                    if action.get('qualifier') == 'R':
+                        continue
                     check(action['operand'], 'SFC_ACTION', ACTION_FIELDS)
                     body = routine.sfc_actions.get(action['id'])
                     if body is not None:
@@ -325,11 +351,13 @@ class SequentialCharts:
         initial = routine.diagram['initial']
         previous = self.positions.get(routine.key)
         if previous and self.engine.project.sfc_settings['restart'] == 'MostRecent':
-            position = ChartPosition(tuple(StepState(step.active) for step in previous.steps), previous.parallel)
+            position = ChartPosition(tuple(StepState(step.active) for step in previous.steps),
+                                     previous.parallel, previous.stored)
         else:
             position = ChartPosition((StepState(initial),))
         self.engine.set_instruction_record(self.positions, routine.key, position)
         active = {step.active for step in position.steps}
+        stored = set(position.stored)
         for identity, node in routine.diagram['nodes'].items():
             name = node['operand']
             if node['kind'] in ('Step', 'Stop'):
@@ -337,7 +365,8 @@ class SequentialCharts:
             if node['kind'] == 'Step':
                 self.engine.memory.write(name + '.FS', False, scope)
                 for action in node['actions']:
-                    self._action_status(action, scope, False)
+                    if action.get('qualifier') != 'R':
+                        self._action_status(action, scope, action['id'] in stored)
 
     def _action_status(self, action, scope, active):
         for field in ACTION_FIELDS:
@@ -357,11 +386,14 @@ class SequentialCharts:
             memory.write(name + '.' + field, value, scope)
         return StepState(state.active, started, done)
 
-    def _transition_fires(self, routine, identity, scope, context):
-        engine = self.engine
-        engine.budget -= 1
-        if engine.budget < 0:
+    def _charge(self):
+        self.engine.budget -= 1
+        if self.engine.budget < 0:
             raise ModelError('SFC instruction budget exceeded')
+
+    def _transition_fires(self, routine, identity, scope, context):
+        self._charge()
+        engine = self.engine
         transition = routine.diagram['nodes'][identity]
         advance = engine.structured.boolean(transition['condition'], scope)
         if transition['operand']:
@@ -373,26 +405,53 @@ class SequentialCharts:
             del engine.trace[:-5000]
         return advance
 
-    def _actions(self, routine, step, scope, depth, context, *, continuing, first=False):
+    def _run_action(self, routine, action, scope, depth, context, *, first=False):
         engine, memory = self.engine, self.engine.memory
+        if action.get('qualifier') == 'S':
+            self._charge()
+        self._action_status(action, scope, True)
+        body = routine.sfc_actions.get(action['id'])
+        if body is not None:
+            previous_first_scan = memory.first_scan
+            memory.first_scan = first
+            try:
+                engine.structured.execute(body, scope, depth, context)
+            finally:
+                memory.first_scan = previous_first_scan
+
+    def _actions(self, routine, step, scope, depth, context, stored, *, first):
         for action in step['actions']:
-            self._action_status(action, scope, continuing)
-            body = routine.sfc_actions.get(action['id'])
-            if continuing and body is not None:
-                previous_first_scan = memory.first_scan
-                memory.first_scan = first
-                try:
-                    engine.structured.execute(body, scope, depth, context)
-                finally:
-                    memory.first_scan = previous_first_scan
+            qualifier = action.get('qualifier')
+            if qualifier == 'R':
+                self._charge()
+                target = action['target']
+                stored.pop(target, None)
+                self._action_status(routine.diagram['stored_actions'][target], scope, False)
+            elif qualifier == 'S':
+                identity = action['id']
+                starting = first and identity not in stored
+                if starting:
+                    stored[identity] = True
+                if stored.get(identity):
+                    self._run_action(routine, action, scope, depth, context, first=starting)
+                    stored[identity] = False
+            else:
+                self._run_action(routine, action, scope, depth, context, first=first)
+
+    def _remaining_actions(self, routine, scope, depth, context, stored):
+        for identity, pending in stored.items():
+            if pending:
+                self._run_action(routine, routine.diagram['stored_actions'][identity], scope, depth, context)
 
     def _activate(self, nodes, identities, scope):
         for identity in identities:
             self.engine.memory.write(nodes[identity]['operand'] + '.X', True, scope)
         return tuple(StepState(identity) for identity in identities)
 
-    def _leave(self, routine, step, scope, depth, context):
-        self._actions(routine, step, scope, depth, context, continuing=False)
+    def _leave(self, step, scope):
+        for action in step['actions']:
+            if 'qualifier' not in action:
+                self._action_status(action, scope, False)
         for field in ('X', 'FS'):
             self.engine.memory.write(step['operand'] + '.' + field, False, scope)
 
@@ -402,7 +461,10 @@ class SequentialCharts:
         previous = self.positions[routine.key]
         graph = routine.diagram
         nodes, links = graph['nodes'], graph['links']
+        # Keys are latched actions; values mark those still due in this invocation.
+        stored = dict.fromkeys(previous.stored, True)
         if nodes[previous.steps[0].active]['kind'] == 'Stop':
+            self._remaining_actions(routine, scope, depth, context, stored)
             return
         steps = tuple(self._refresh_step(nodes[state.active], state, scope) for state in previous.steps)
 
@@ -412,9 +474,9 @@ class SequentialCharts:
                               for state, lane in zip(previous.steps, group['lanes'], strict=True))
         if ready and self._transition_fires(routine, group['transition'], scope, context):
             for state in steps:
-                self._leave(routine, nodes[state.active], scope, depth, context)
+                self._leave(nodes[state.active], scope)
             following = self._activate(nodes, (links[group['transition']],), scope)
-            position = ChartPosition(following)
+            parallel = None
         else:
             following = []
             for old, state in zip(previous.steps, steps, strict=True):
@@ -422,18 +484,19 @@ class SequentialCharts:
                 chosen = next((identity for identity in graph['choices'].get(state.active, ())
                                if self._transition_fires(routine, identity, scope, context)), None)
                 if chosen is None:
-                    self._actions(routine, step, scope, depth, context, continuing=True,
+                    self._actions(routine, step, scope, depth, context, stored,
                                   first=old.started_ms is None)
                     following.append(state)
                     continue
-                self._leave(routine, step, scope, depth, context)
+                self._leave(step, scope)
                 if chosen in graph['parallel']:
                     parallel = chosen
                     starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
                     following.extend(self._activate(nodes, starts, scope))
                 else:
                     following.extend(self._activate(nodes, (links[chosen],), scope))
-            position = ChartPosition(tuple(following), parallel)
+        self._remaining_actions(routine, scope, depth, context, stored)
+        position = ChartPosition(tuple(following), parallel, tuple(stored))
         if position != previous:
             self.engine.set_instruction_record(self.positions, routine.key, position)
 
@@ -443,5 +506,5 @@ def description():
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
                           'default-priority selection diverge and converge',
                           'simultaneous sequential paths with a shared convergence',
-                          'non-stored ST and Boolean actions', 'Stop'],
+                          'non-stored and stored ST and Boolean actions', 'reset of a stored action', 'Stop'],
             'execution': 'CurrentActive with DontScan; at most one transition per active path'}
