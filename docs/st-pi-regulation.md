@@ -1,16 +1,30 @@
-# Structured Text PI regulation
+# ST and FBD PI regulation
 
 `PI(State)` runs with a logical PROP_INT record in the bounded v35 ControlLogix
 5580 L81E–L85E software profile. Choose **Regulator lab**, or launch with
 `--sample RegulatorLab`, for a controller driving a simple first-order process.
 Disable SimulatePlant to supply Feedback from an external device simulator.
 
+Enable `CallGraph` to compare the FBD block and ST routine on the same
+error signal. With SimulatePlant false, set Setpoint to 4, Feedback to 0,
+HighLimit to 20, and SampleTime to 0.25 seconds. The existing default
+ProportionalGain of 2 and IntegralFrequency of 1 produce ControlOutput
+and GraphOutput of 0, 9, and 11 on the first three scans. GraphEnable
+gates the FBD block, with GraphEnabled reporting its enable output.
+
+FBD uses the same PROP_INT record and solver as ST. The graph can wire
+Out, DeltaT, the high and low alarms, Status, EnableOut, and the BOOL
+Status aliases. Connected EnableIn gates the block. Disabled calls clear
+the enable pair and hold the regulator output, status, and history. The
+FBD record and enable behavior follow installed v35 help topic 14783
+and the [Rockwell PI reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf#page=327).
+
 Schemas and equations were checked against installed Studio v35 PI help and
 Rockwell's [process control and drives reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf).
 This is a software profile. Native coefficients, shaping equations, parameter
 thresholds, intermediate rounding and interacting-condition behavior remain
-unqualified. The separate PID/PIDE families, FBD graphs and packed native
-PROP_INT layout remain unfinished.
+unqualified. The separate PID/PIDE families and packed native PROP_INT
+layout remain unfinished.
 
 ## Logical record
 

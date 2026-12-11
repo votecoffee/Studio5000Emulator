@@ -270,6 +270,74 @@ class StructuredPITests(unittest.TestCase):
         self.assertEqual((e.memory.values,e.last_timer),before);self.assertEqual(candidate.last_timer,e.last_timer)
         self.assertEqual(self.step(candidate)['Out'],11)
 
+    def graph_lab(self):
+        engine = Engine(Project(SAMPLES / 'RegulatorLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        for name, value in {'CallGraph': True, 'SimulatePlant': False, 'Setpoint': 4,
+                            'HighLimit': 20, 'SampleTime': 0.25}.items():
+            engine.memory.write(name, value)
+        return engine
+
+    def test_fbd_pi_matches_st_integration_and_initialization(self):
+        engine = self.graph_lab()
+        for expected in (0, 9, 11):
+            engine.step(125)
+            self.assertEqual(engine.memory.read('GraphOutput'), expected)
+            self.assertEqual(engine.memory.read('ControlOutput'), expected)
+            self.assertEqual(engine.memory.read('GraphElapsedSeconds'), 0.25)
+        engine.memory.write('HoldHigh', True)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('GraphOutput'), engine.memory.read('ControlOutput')), (11, 11))
+        engine.memory.write('InitializeRegulator', True)
+        engine.memory.write('InitialOutput', 30)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('GraphOutput'), engine.memory.read('ControlOutput')), (20, 20))
+        self.assertIs(engine.memory.read('GraphHighAlarm'), True)
+        self.assertIs(engine.memory.read('GraphLowAlarm'), False)
+
+    def test_fbd_pi_wires_limit_diagnostics_and_disabled_call_retains_state(self):
+        engine = self.graph_lab()
+        engine.memory.write('HighLimit', 2)
+        engine.memory.write('LowLimit', 3)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphOutput'), 3)
+        self.assertEqual(engine.memory.read('GraphStatus'), 9)
+        for name in ('GraphLimitsInvalid', 'GraphHighAlarm', 'GraphLowAlarm', 'GraphEnabled'):
+            self.assertIs(engine.memory.read(name), True, name)
+
+        history = copy.deepcopy(engine.last_timer)
+        engine.memory.write('CallLogic', False)
+        engine.memory.write('GraphEnable', False)
+        engine.memory.write('GraphState.TimingMode', 2)
+        engine.memory.write('LowLimit', 7)
+        engine.step(125)
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+        self.assertEqual(engine.memory.read('GraphOutput'), 3)
+        self.assertEqual(engine.memory.read('GraphStatus'), 9)
+        self.assertEqual(engine.last_timer, history)
+
+        engine.memory.write('GraphState.TimingMode', 1)
+        engine.memory.write('GraphEnable', True)
+        engine.step(125)
+        self.assertIs(engine.memory.read('GraphEnabled'), True)
+        self.assertEqual(engine.memory.read('GraphOutput'), 7)
+        profile = engine.report()['function_blocks']
+        self.assertIn('PI', profile['instructions'])
+        self.assertEqual(profile['blocks']['regulator']['language'], 'FBD')
+        self.assertEqual(profile['blocks']['status_aliases']['PROP_INT']['HighLowLimsInv'], 'Status.3')
+
+    def test_later_fault_rolls_back_both_regulators_and_retry_integrates_once(self):
+        engine = self.graph_lab()
+        engine.step(125)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(125)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms, engine.trace), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('GraphOutput'), engine.memory.read('ControlOutput')), (9, 9))
+
     def test_public_regulator_lab_step_response_converges_and_plant_fault_rolls_back(self):
         e=Engine(Project(SAMPLES/'RegulatorLab.L5X'));self.assertEqual(e.blockers,[]);e.step(125)
         e.step(125);self.assertEqual((e.memory.read('ControlOutput'),e.memory.read('Feedback')),(10,1.25))

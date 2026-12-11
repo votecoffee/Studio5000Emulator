@@ -139,6 +139,85 @@
           </Structure>
         </Data>
       </Tag>
+      <Tag Name="CallGraph" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOutput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphElapsedSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphHighAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphLowAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphLimitsInvalid" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="PROP_INT" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="PROP_INT">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="InitialValue" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Kp" DataType="REAL" Value="1.1754943508222875e-38" />
+            <DataValueMember Name="Wld" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighLimit" DataType="REAL" Value="3.4028234663852886e+38" />
+            <DataValueMember Name="LowLimit" DataType="REAL" Value="-3.4028234663852886e+38" />
+            <DataValueMember Name="HoldHigh" DataType="BOOL" Value="0" />
+            <DataValueMember Name="HoldLow" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ShapeKpPlus" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="ShapeKpMinus" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="KpInRange" DataType="REAL" Value="3.4028234663852886e+38" />
+            <DataValueMember Name="ShapeWldPlus" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="ShapeWldMinus" DataType="REAL" Value="1.0" />
+            <DataValueMember Name="WldInRange" DataType="REAL" Value="3.4028234663852886e+38" />
+            <DataValueMember Name="NonLinearMode" DataType="BOOL" Value="0" />
+            <DataValueMember Name="ParabolicLinear" DataType="BOOL" Value="0" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="HighAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LowAlarm" DataType="BOOL" Value="0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="MainRoutine" Disabled="false" Class="Standard">
@@ -146,19 +225,65 @@
         <Routines>
           <Routine Name="MainRoutine" Type="ST">
             <STContent>
-              <Line Number="0">IF CallLogic THEN</Line>
-              <Line Number="1">Error:=Setpoint-Feedback; PIState.In:=Error;</Line>
-              <Line Number="2">PIState.Kp:=ProportionalGain; PIState.Wld:=IntegralFrequency;</Line>
-              <Line Number="3">PIState.HighLimit:=HighLimit; PIState.LowLimit:=LowLimit;</Line>
-              <Line Number="4">PIState.Initialize:=InitializeRegulator; PIState.InitialValue:=InitialOutput;</Line>
-              <Line Number="5">PIState.HoldHigh:=HoldHigh; PIState.HoldLow:=HoldLow;</Line>
-              <Line Number="6">PIState.TimingMode:=1; PIState.OversampleDT:=SampleTime;</Line>
-              <Line Number="7">PI(PIState); ControlOutput:=PIState.Out;</Line>
-              <Line Number="8">IF SimulatePlant AND PIState.DeltaT&gt;0 THEN Feedback:=Feedback+(ControlOutput*PlantGain-Feedback)*PIState.DeltaT/PlantTimeConstant; END_IF;</Line>
-              <Line Number="9">CallCount:=CallCount+1;</Line>
-              <Line Number="10">END_IF;</Line>
-              <Line Number="11">GuardResult:=1/FaultDivisor;</Line>
+              <Line Number="0">IF CallLogic OR CallGraph THEN Error:=Setpoint-Feedback; END_IF;</Line>
+              <Line Number="1">IF CallGraph THEN JSR(GraphRegulate,0); END_IF;</Line>
+              <Line Number="2">IF CallLogic THEN</Line>
+              <Line Number="3">PIState.In:=Error;</Line>
+              <Line Number="4">PIState.Kp:=ProportionalGain; PIState.Wld:=IntegralFrequency;</Line>
+              <Line Number="5">PIState.HighLimit:=HighLimit; PIState.LowLimit:=LowLimit;</Line>
+              <Line Number="6">PIState.Initialize:=InitializeRegulator; PIState.InitialValue:=InitialOutput;</Line>
+              <Line Number="7">PIState.HoldHigh:=HoldHigh; PIState.HoldLow:=HoldLow;</Line>
+              <Line Number="8">PIState.TimingMode:=1; PIState.OversampleDT:=SampleTime;</Line>
+              <Line Number="9">PI(PIState); ControlOutput:=PIState.Out;</Line>
+              <Line Number="10">IF SimulatePlant AND PIState.DeltaT&gt;0 THEN Feedback:=Feedback+(ControlOutput*PlantGain-Feedback)*PIState.DeltaT/PlantTimeConstant; END_IF;</Line>
+              <Line Number="11">CallCount:=CallCount+1;</Line>
+              <Line Number="12">END_IF;</Line>
+              <Line Number="13">GuardResult:=1/FaultDivisor;</Line>
             </STContent>
+          </Routine>
+          <Routine Name="GraphRegulate" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare the FBD regulator with the Structured Text regulator on the same process error.</Description>
+                <IRef ID="1" X="20" Y="40" Operand="Error" />
+                <IRef ID="2" X="20" Y="116" Operand="ProportionalGain" />
+                <IRef ID="3" X="20" Y="192" Operand="IntegralFrequency" />
+                <IRef ID="4" X="20" Y="268" Operand="HighLimit" />
+                <IRef ID="5" X="20" Y="344" Operand="LowLimit" />
+                <IRef ID="6" X="20" Y="420" Operand="InitializeRegulator" />
+                <IRef ID="7" X="20" Y="496" Operand="InitialOutput" />
+                <IRef ID="8" X="20" Y="572" Operand="HoldHigh" />
+                <IRef ID="9" X="20" Y="648" Operand="HoldLow" />
+                <IRef ID="10" X="20" Y="724" Operand="SampleTime" />
+                <IRef ID="11" X="20" Y="800" Operand="GraphEnable" />
+                <Block ID="100" X="420" Y="40" Type="PI" Operand="GraphState" VisiblePins="In Kp Wld HighLimit LowLimit Initialize InitialValue HoldHigh HoldLow OversampleDT EnableIn Out DeltaT Status HighAlarm LowAlarm HighLowLimsInv EnableOut" />
+                <ORef ID="101" X="770" Y="40" Operand="GraphOutput" />
+                <ORef ID="102" X="770" Y="116" Operand="GraphElapsedSeconds" />
+                <ORef ID="103" X="770" Y="192" Operand="GraphStatus" />
+                <ORef ID="104" X="770" Y="268" Operand="GraphHighAlarm" />
+                <ORef ID="105" X="770" Y="344" Operand="GraphLowAlarm" />
+                <ORef ID="106" X="770" Y="420" Operand="GraphLimitsInvalid" />
+                <ORef ID="107" X="770" Y="496" Operand="GraphEnabled" />
+                <Wire FromID="1" FromParam="In" ToID="100" ToParam="In" />
+                <Wire FromID="2" FromParam="In" ToID="100" ToParam="Kp" />
+                <Wire FromID="3" FromParam="In" ToID="100" ToParam="Wld" />
+                <Wire FromID="4" FromParam="In" ToID="100" ToParam="HighLimit" />
+                <Wire FromID="5" FromParam="In" ToID="100" ToParam="LowLimit" />
+                <Wire FromID="6" FromParam="In" ToID="100" ToParam="Initialize" />
+                <Wire FromID="7" FromParam="In" ToID="100" ToParam="InitialValue" />
+                <Wire FromID="8" FromParam="In" ToID="100" ToParam="HoldHigh" />
+                <Wire FromID="9" FromParam="In" ToID="100" ToParam="HoldLow" />
+                <Wire FromID="10" FromParam="In" ToID="100" ToParam="OversampleDT" />
+                <Wire FromID="11" FromParam="In" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="100" FromParam="Out" ToID="101" ToParam="Out" />
+                <Wire FromID="100" FromParam="DeltaT" ToID="102" ToParam="Out" />
+                <Wire FromID="100" FromParam="Status" ToID="103" ToParam="Out" />
+                <Wire FromID="100" FromParam="HighAlarm" ToID="104" ToParam="Out" />
+                <Wire FromID="100" FromParam="LowAlarm" ToID="105" ToParam="Out" />
+                <Wire FromID="100" FromParam="HighLowLimsInv" ToID="106" ToParam="Out" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="107" ToParam="Out" />
+              </Sheet>
+            </FBDContent>
           </Routine>
         </Routines>
       </Program>

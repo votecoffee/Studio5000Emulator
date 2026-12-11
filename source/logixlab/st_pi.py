@@ -109,7 +109,7 @@ def execute(engine,op,scope):
 
 
 def description():
-    return dict(profile='v35-5580-ST-PI-software',language='ST',instructions=['PI'],record=dict(FIELDS),
+    return dict(profile='v35-5580-ST-PI-software',language='ST',languages=['ST','FBD'],instructions=['PI'],record=dict(FIELDS),
                 status_aliases={name:'Status.'+str(bit) for name,bit in STATUS_ALIASES.items()},
                 linear='PTerm=Kp*In; ITerm=previous ITerm+Kp*Wld*(In+previous In)/2*DeltaT; Out=PTerm+ITerm',
                 shaping='Linear or parabolic error-based shaping; displayed factors 0.5/0.333 for P and ratio/ratio squared for I',
@@ -122,5 +122,5 @@ def description():
                 arithmetic='Float32 public values and stored history; host-double intermediate coefficients/products; nonlinear display-equation choices not native qualified',
                 native_runtime_parity=False,
                 remaining=['Native discrete coefficients, shaping constants/extension, gain thresholds, rounding and interacting-condition qualification',
-                           'RTS/module timestamps, FBD graphs, packed layouts, other profiles and full native status/fault/lifecycle parity',
+                           'RTS/module timestamps, packed layouts, other profiles and full native status/fault/lifecycle parity',
                            'Separate PID/PIDE execution families'])

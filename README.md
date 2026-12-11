@@ -1370,9 +1370,9 @@ add the same ESEL/DERV models to graphs, with an **FBD process lab**.
 conversion and DEDT transport delay. Choose **Curve and delay lab** to try table
 switching, buffer timing/resizing, health recovery and transactional faults.
 
-[Structured Text PI regulation](docs/st-pi-regulation.md) adds a bounded software
-regulator with gain shaping, holds and output limits. Choose **Regulator lab**
-for a closed-loop step response or externally supplied process feedback.
+[ST and FBD PI regulation](docs/st-pi-regulation.md) shares a software regulator
+with gain shaping, holds and output limits. Choose **Regulator lab** and enable
+`CallGraph` to compare the two outputs on the same process error.
 
 [Ladder PID](docs/ladder-pid.md) adds bounded P/PI/PID calculations, scaling,
 limits, alarms and software manual tracking. PID journals changes to record
