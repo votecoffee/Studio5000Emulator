@@ -56,7 +56,7 @@
                 <Line Number="0"><![CDATA[StartRequest;]]></Line>
               </STContent></Condition></Transition>
               <Branch ID="10" Y="124" BranchType="Simultaneous" BranchFlow="Diverge">
-                <Leg ID="11"/><Leg ID="12"/>
+                <Leg ID="11" Force="false"/><Leg ID="12"/>
               </Branch>
               <Step ID="2" X="120" Y="160" Operand="LeftDelay"/>
               <Transition ID="3" X="120" Y="210"><Condition><STContent>

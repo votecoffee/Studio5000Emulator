@@ -277,7 +277,7 @@ class Application:
                 "source_sha256": e.project.sha256,
                 "processor": e.project.processor, "scan": e.scan_count, "ms": e.time_ms,
                 "mode": e.mode, "selected": e.selected, "blockers": e.blockers,
-                'sfc_forces': {'installed': e.sequential_charts.transition_forces,
+                'sfc_forces': {'installed': e.sequential_charts.transition_forces + e.sequential_charts.path_forces,
                                'enabled': e.sequential_charts.forces_enabled},
                 "module_simulation": gsv_configuration.simulated_module_connections(e),
                 'entry_routines':e.entries,
@@ -304,6 +304,7 @@ class Application:
                               'lines':r.lines,'diagram':r.diagram,
                               **({'sfc_active': e.sequential_charts.active(r),
                                   'sfc_paused': e.sequential_charts.is_paused(r),
+                                  'sfc_held_steps': e.sequential_charts.held_steps(r),
                                   'sfc_active_steps': e.sequential_charts.active_steps(r)} if r.kind == 'SFC' else {}),
                               "rungs": [{"number": x["number"], "text": x["text"], "comment": x["comment"],
                                          "nodes": serialize_nodes(x["nodes"])} for x in r.rungs]}
@@ -652,8 +653,8 @@ class Application:
                     raise ModelError('SFC forces require the current project generation and a Boolean enable state')
                 if self.scan_inhibited():
                     raise ModelError('Release the native programming preparation before changing simulation forces')
-                if enabled and not e.sequential_charts.transition_forces:
-                    raise ModelError('No saved transition forces in the execution scope')
+                if enabled and not (e.sequential_charts.transition_forces or e.sequential_charts.path_forces):
+                    raise ModelError('No saved SFC forces in the execution scope')
                 e.sequential_charts.forces_enabled = enabled
             elif action == "configure":
                 engine = Engine(e.project, data.get("mode", "project"), data.get("routine", ""),defer_prescan=True,

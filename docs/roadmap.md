@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.162833` adds [saved forces on simultaneous SFC paths](sequential-function-charts.md#saved-simultaneous-path-forces).
+Held paths can start after the force is disabled, even if every path was held.
+
 Version `26.1211.162308` adds [opt-in simulation of saved SFC transition forces](sequential-function-charts.md#saved-transition-forces).
 TRUE and FALSE overrides respect transition priority and simultaneous
 convergence readiness.

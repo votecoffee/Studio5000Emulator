@@ -793,7 +793,8 @@
           for (const transitionId of transitions) {
             const transition = graph.nodes[transitionId];
             const fork = graph.parallel?.[transitionId];
-            const targets = fork ? fork.lanes.map(lane => graph.nodes[lane[0]].operand).join(' + ') :
+            const targets = fork ? fork.lanes.map(([start]) => graph.nodes[start].operand +
+              (fork.forced_starts?.includes(start) ? ' (saved force FALSE)' : '')).join(' + ') :
               graph.nodes[graph.links[transitionId]].operand;
             const option = html('li', 'lv-sfc-choice');
             if (join) option.append(html('span', '', 'Join when '));
@@ -832,6 +833,7 @@
     function update() {
       if (current.routine.kind === 'SFC') {
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
+        const heldSteps = new Set(current.routine.sfc_held_steps || []);
         for (const timer of canvas.querySelectorAll('[data-sfc-step-timer]')) {
           timer.textContent = sfcTimerText(timer.dataset.sfcStepTimer);
         }
@@ -881,7 +883,8 @@
           element.classList.toggle('lv-sfc-active', active);
           element.classList.toggle('lv-sfc-paused', Boolean(paused));
           element.querySelector('.lv-sfc-status').textContent = resetTarget ? 'Reset target' :
-            active ? (stopped ? 'Stopped' : paused ? 'Paused' : 'Active') : '';
+            active ? (stopped ? 'Stopped' : paused ? 'Paused' : 'Active') :
+            heldSteps.has(id) ? 'Held by force' : '';
         }
       }
       lastTraces = new Map();

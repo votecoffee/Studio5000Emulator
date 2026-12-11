@@ -27,6 +27,7 @@ class Branch:
     flow: str
     legs: tuple[str, ...]
     priority: str
+    forced_legs: tuple[str, ...] = ()
 
 
 def st_source(content):
@@ -178,6 +179,8 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
             joins.update(dict.fromkeys(endings, transition))
             convergences[transition] = endings
         groups[trigger] = {'lanes': lanes, 'transition': transition}
+        if split.forced_legs:
+            groups[trigger]['forced_starts'] = [successors[leg] for leg in split.forced_legs]
         visiting.remove(trigger)
         return groups[trigger]
 
@@ -330,19 +333,23 @@ def parse(source, routine):
                 raise ModelError(f'SFC Branch priority {priority!r} is unsupported')
             if priority == 'UserDefined' and (branch_type != 'Selection' or flow != 'Diverge'):
                 raise ModelError('SFC user-defined priority requires a divergent selection branch')
-            legs = []
+            legs, forced_legs = [], []
             for leg in element:
-                if leg.tag != 'Leg' or 'Force' in leg.attrib:
-                    raise ModelError('SFC branches require unforced Leg elements')
+                if leg.tag != 'Leg':
+                    raise ModelError('SFC branches require Leg elements')
                 leg_id = element_id(leg)
                 if leg_id in used_ids or len(used_ids) >= MAX_NODES:
                     raise ModelError('Duplicate SFC leg ID or chart size limit exceeded')
                 used_ids.add(leg_id)
                 legs.append(leg_id)
+                if 'Force' in leg.attrib:
+                    if branch_type != 'Simultaneous' or flow != 'Diverge' or leg.get('Force') != 'false':
+                        raise ModelError('SFC path forces require Force="false" on a simultaneous divergence leg')
+                    forced_legs.append(leg_id)
             if len(legs) < 2:
                 raise ModelError('SFC branches require at least two legs')
             branches[identity] = Branch(('Parallel' if branch_type == 'Simultaneous' else '') + flow,
-                                        tuple(legs), priority)
+                                        tuple(legs), priority, tuple(forced_legs))
             continue
         name = operand(element, optional=kind == 'Transition')
         x = element.get('X', '')
@@ -448,6 +455,7 @@ class StepState:
     entered: bool = False
     paused_ms: int = 0
     action_pauses: tuple[tuple[str, int], ...] = ()
+    deferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -483,6 +491,7 @@ class SequentialCharts:
         self.engine = engine
         self.positions = {}
         self.transition_forces = 0
+        self.path_forces = 0
         self.forces_enabled = False
         self.backing_tags = set()
         self.shared_actions = {}
@@ -605,6 +614,7 @@ class SequentialCharts:
         self.backing_tags.update(claims)
         self.postscan_outputs.update(postscan_outputs)
         self.transition_forces += sum('force' in node for node in routine.diagram['nodes'].values())
+        self.path_forces += sum(len(group.get('forced_starts', ())) for group in routine.diagram['parallel'].values())
         shared_actions = {}
         for occurrences in shareable.values():
             if len(occurrences) > 1:
@@ -659,7 +669,11 @@ class SequentialCharts:
 
     def active_steps(self, routine):
         position = self.positions.get(routine.key)
-        return tuple(step.active for step in position.steps) if position else ()
+        return tuple(step.active for step in position.steps if not step.deferred) if position else ()
+
+    def held_steps(self, routine):
+        position = self.positions.get(routine.key)
+        return tuple(step.active for step in position.steps if step.deferred) if position else ()
 
     def is_paused(self, routine):
         position = self.positions.get(routine.key)
@@ -768,7 +782,7 @@ class SequentialCharts:
         previous = self.positions.get(routine.key)
         restart_at_initial = self.engine.project.sfc_settings['restart'] == 'InitialStep'
         if previous and not restart_at_initial:
-            position = replace(previous, steps=tuple(StepState(step.active, entered=step.entered)
+            position = replace(previous, steps=tuple(StepState(step.active, entered=step.entered, deferred=step.deferred)
                                                       for step in previous.steps),
                                pulses=frozenset(), shared_active=frozenset())
         else:
@@ -872,7 +886,7 @@ class SequentialCharts:
             self._reset_chart(routine, position, scope, routine.diagram['initial'], depth)
 
     def _publish_position(self, routine, position, scope, *, reset=False):
-        active = {step.active for step in position.steps}
+        active = {step.active for step in position.steps if not step.deferred}
         stored = dict(position.stored)
         memory = self.engine.memory
         for identity, node in routine.diagram['nodes'].items():
@@ -1135,11 +1149,15 @@ class SequentialCharts:
                 self._scan_stored_action(routine, routine.diagram['stored_actions'][identity],
                                          scope, depth, context, stored, pulses)
 
-    def _activate(self, nodes, identities, scope):
+    def _activate(self, nodes, identities, scope, *, deferred=()):
+        states = []
         for identity in identities:
-            self.engine.memory.write(nodes[identity]['operand'] + '.X', True, scope)
-            self._count_activation(nodes[identity], scope)
-        return tuple(StepState(identity, entered=True) for identity in identities)
+            held = identity in deferred
+            if not held:
+                self.engine.memory.write(nodes[identity]['operand'] + '.X', True, scope)
+                self._count_activation(nodes[identity], scope)
+            states.append(StepState(identity, entered=not held, deferred=held))
+        return tuple(states)
 
     def _mark_step_last_scan(self, step, scope):
         memory = self.engine.memory
@@ -1242,14 +1260,19 @@ class SequentialCharts:
         stored = dict(previous.stored)
         scanned = set()
         states = previous.steps
-        if any(not state.entered for state in states):
-            for state in states:
-                if not state.entered:
-                    self._count_activation(nodes[state.active], scope)
-            states = tuple(state if state.entered else replace(state, entered=True) for state in states)
-        eligible = {state.active for state in states}
+        entered = []
+        for state in states:
+            if state.deferred:
+                if not self.forces_enabled:
+                    state, = self._activate(nodes, (state.active,), scope)
+            elif not state.entered:
+                self._count_activation(nodes[state.active], scope)
+                state = replace(state, entered=True)
+            entered.append(state)
+        states = tuple(entered)
+        eligible = {state.active for state in states if not state.deferred}
         blocked_joins = set()
-        while any(nodes[state.active]['kind'] != 'Stop' for state in states):
+        while any(not state.deferred and nodes[state.active]['kind'] != 'Stop' for state in states):
             states, eligible = self._advance(routine, states, eligible, scope, depth, context,
                                              stored, scanned, pulses, shared_active, blocked_joins)
             current = self.positions[routine.key]
@@ -1276,6 +1299,9 @@ class SequentialCharts:
         activated = set()
         for state in steps.values():
             if state.active in departed:
+                continue
+            if state.deferred:
+                following.append(state)
                 continue
             step = nodes[state.active]
             join = graph['joins'].get(state.active)
@@ -1304,12 +1330,11 @@ class SequentialCharts:
                 continue
             self._leave(routine, step, state, scope, depth, context, stored, scanned, pulses,
                         shared_active, first=state.active not in ready_steps)
-            if chosen in graph['parallel']:
-                starts = tuple(lane[0] for lane in graph['parallel'][chosen]['lanes'])
-            else:
-                starts = (links[chosen],)
-            activated.update(starts)
-            following.extend(self._activate(nodes, starts, scope))
+            fork = graph['parallel'].get(chosen)
+            starts = tuple(lane[0] for lane in fork['lanes']) if fork else (links[chosen],)
+            deferred = fork.get('forced_starts', ()) if fork and self.forces_enabled else ()
+            activated.update(identity for identity in starts if identity not in deferred)
+            following.extend(self._activate(nodes, starts, scope, deferred=deferred))
         return tuple(following), activated
 
     def _save_invocation(self, routine, steps, stored, pulses, shared_active):
@@ -1325,7 +1350,7 @@ def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
                           'reused BOOL transition result tags within one chart',
-                          'opt-in simulation of saved SFC transition forces',
+                          'opt-in simulation of saved SFC transition and simultaneous path forces',
                           'typed SbrRet parameter copies at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',

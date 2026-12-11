@@ -3823,6 +3823,91 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.sequential_charts.active_steps(routine), ('8',))
 
+    def test_saved_path_force_leaves_sibling_running_and_releases_on_disable(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, chart):
+                    controller.set('SFCExecutionControl', mode)
+                    chart.find("Transition[@ID='7']").set('Force', 'true')
+
+                engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+                charts, memory = engine.sequential_charts, engine.memory
+                routine = engine.project.routines['mainprogram/parallel']
+                self.assertEqual(charts.path_forces, 1)
+                charts.forces_enabled = True
+                memory.write('StartRequest', True)
+                for _ in range(4):
+                    engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('5',))
+                self.assertEqual(charts.held_steps(routine), ('2',))
+                self.assertFalse(memory.read('LeftDelay.X'))
+                self.assertEqual(memory.read('LeftDelay.T'), 0)
+                self.assertGreater(memory.read('RightPasses'), 0)
+                self.assertFalse(memory.read('Complete.X'))
+                self.assertFalse(any(entry['number'] == '7' for entry in engine.trace))
+
+                engine.enter_run()
+                self.assertEqual(charts.held_steps(routine), ('2',))
+                charts.forces_enabled = False
+                memory.write('Release', True)
+                engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('2', '5'))
+                self.assertEqual(charts.held_steps(routine), ())
+                self.assertEqual(memory.read('LeftDelay.T'), 0)
+                charts.forces_enabled = True
+                for _ in range(5):
+                    engine.step(10)
+                self.assertTrue(memory.read('Complete.X'))
+
+    def test_all_paths_held_resume_without_rechecking_the_fork(self):
+        def configure(_, chart):
+            chart.find(".//Leg[@ID='12']").set('Force', 'false')
+
+        engine = self.checked(configure, sample=PARALLEL_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/parallel']
+        charts.forces_enabled = True
+        memory.write('StartRequest', True)
+        engine.step(10)
+        memory.write('StartRequest', False)
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ())
+        self.assertEqual(charts.held_steps(routine), ('2', '5'))
+        self.assertFalse(memory.read('Waiting.X'))
+        self.assertEqual(memory.read('RightPasses'), 0)
+        charts.forces_enabled = False
+        engine.step(10)
+        self.assertEqual(charts.active_steps(routine), ('2', '5'))
+        self.assertEqual(memory.read('RightPasses'), 1)
+        self.assertEqual(charts.held_steps(routine), ())
+
+    def test_chart_reset_clears_pending_paths(self):
+        engine = self.checked(
+            lambda _, chart: chart.find(".//Leg[@ID='11']").set('Force', 'false'),
+            sample=NESTED_STOPS_SAMPLE)
+        charts, memory = engine.sequential_charts, engine.memory
+        routine = engine.project.routines['mainprogram/nestedstops']
+        charts.forces_enabled = True
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(charts.held_steps(routine), ('2',))
+        memory.write('StartRequest', False)
+        memory.write('ResetRequest', True)
+        engine.step(10)
+        self.assertEqual(charts.held_steps(routine), ())
+        self.assertTrue(memory.read('Waiting.X'))
+        self.assertFalse(memory.read('SlowPath.X'))
+
+    def test_invalid_path_force_values_and_placements_are_rejected(self):
+        for sample, leg_id, value in ((PARALLEL_SAMPLE, '11', 'true'),
+                                      (PARALLEL_SAMPLE, '21', 'false'),
+                                      (PRIORITY_SAMPLE, '31', 'false')):
+            with self.subTest(sample=sample.name, leg=leg_id, value=value):
+                engine = self.engine(
+                    lambda _, chart: chart.find(f".//Leg[@ID='{leg_id}']").set('Force', value),
+                    sample=sample)
+                self.assertIn('simultaneous divergence leg', ' '.join(engine.blockers))
+
     def test_parallel_scan_rolls_back_earlier_path_when_later_action_faults(self):
         def fault(_, chart):
             chart.find(".//Action[@Operand='RightAction']//Line").text = 'RightPasses := 1 / RightPasses;'

@@ -23,6 +23,23 @@ advance to **LeftReady** while `RightPasses` keeps increasing. Set `Release` to
 let the paths rejoin and reach **Complete**. Setting `Release` early still lets
 both final steps run before they leave.
 
+### Saved simultaneous path forces
+
+Reload **Parallel SFC lab** and enable **Simulate saved SFC forces**.
+Set `StartRequest` and `Release`, then step. **LeftDelay** shows
+**Held by force** while **RightReady** runs. Clear the checkbox to start
+the held lane on the next chart scan. Both lanes still have to reach their
+final steps before the shared transition can fire.
+
+The emulator accepts `Force="false"` on a saved L5X simultaneous
+divergence leg. A held lane keeps its place at the split with its step
+timer and actions inactive. Disabling forces starts it at its first step
+without rechecking the split condition. Enabling forces applies to future
+split entries. A chart reset discards held positions. Manual Step Through,
+live force editing, and native v35 acceptance remain open.
+[Rockwell L5X leg Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=273) ·
+[Rockwell simultaneous path force behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=79)
+
 ## Nested SFC lab
 
 Open **Examples → Nested SFC lab**. Set `StartRequest` and step once to
@@ -74,7 +91,8 @@ or JSR result. It writes the effective result to the backing tag and
 marks the trace entry as forced. Transition priority and simultaneous
 convergence readiness still apply. The toggle starts unchecked on import,
 Reset, or a change of execution scope. It affects the current simulation
-only. Live force editing and simultaneous path forces are open.
+only. See [saved simultaneous path forces](#saved-simultaneous-path-forces)
+for the same toggle on a branch.
 [Rockwell L5X transition Force attribute](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=269) ·
 [Rockwell Force TRUE command](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/force-true-command.html)
 
