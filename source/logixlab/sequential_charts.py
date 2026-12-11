@@ -342,8 +342,9 @@ def parse(source, routine):
                 else:
                     text = st_source(action.find('Body/STContent'))
                     statements = Parser(text).parse()
-                    if any(statement.kind == 'call' for statement in walk(statements)):
-                        raise ModelError('SFC action bodies currently support ST statements without calls')
+                    for statement in walk(statements):
+                        if statement.kind == 'call' and statement.op.name != 'JSR':
+                            raise ModelError(f'SFC action instruction {statement.op.name} is unsupported')
                     actions[action_id] = Routine(routine.program, routine.name, 'ST', statements=statements)
                 entry = {'id': action_id, 'operand': operand(action), 'source': text}
                 if preset is not None:
@@ -411,6 +412,7 @@ class SequentialCharts:
             raise ModelError('SFC execution requires CurrentActive and DontScan with a supported restart position')
         memory, structured = self.engine.memory, self.engine.structured
         claims = {}
+        callees = []
 
         def check(name, dtype, fields):
             key, parts, actual = memory.check_writable(name, scope)
@@ -437,6 +439,15 @@ class SequentialCharts:
                     body = routine.sfc_actions.get(action['id'])
                     if body is not None:
                         structured.validate(body, scope)
+                        for statement in walk(body.statements):
+                            if statement.kind == 'call':
+                                try:
+                                    key, _, _ = self.engine.calls.call_spec(statement.op, scope)
+                                except ModelError as error:
+                                    raise ModelError(
+                                        f"SFC action {action['operand']}, ST line {statement.line + 1}: {error}"
+                                    ) from error
+                                callees.append(key)
             elif node['kind'] == 'Stop':
                 check(node['operand'], 'SFC_STOP', {'X': 'BOOL'})
             else:
@@ -445,6 +456,7 @@ class SequentialCharts:
                 if structured.type(node['condition'], scope) != 'bool':
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
+        return callees
 
     def _validate_preset(self, node, scope):
         if 'preset' not in node:
@@ -716,7 +728,8 @@ def description():
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
-                          'non-stored and stored ST and Boolean actions', 'reset of a stored action',
+                          'non-stored and stored ST and Boolean actions', 'JSR from ST actions',
+                          'reset of a stored action',
                           'rising, falling and both-edge pulse actions',
                           'time-delayed and time-limited actions with tag presets',
                           'stored timing with DS, SD and SL', 'step and action preset expressions', 'Stop'],

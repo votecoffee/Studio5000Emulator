@@ -163,6 +163,22 @@ in milliseconds and writes it to `PRE`. An evaluation failure rolls back
 the entire scan.
 [Rockwell SFC timing expressions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=63)
 
+### Subroutine calls from actions
+
+Choose **SFC subroutine call lab** and step once. The `Calculate` action
+passes `RawValue` and `Gain` to the `ComputeScale` Structured Text routine.
+Its FBD callee passes the result through, and its ladder callee increments
+`CompletedCalls`. The action receives 21 in `ScaledValue` on the first
+scan. Set `Finish` to true before the next scan to exit the step and reach
+`Complete`.
+
+An ST action can use `JSR` with the same argument counts, type checks and
+by-value transfers as a standalone ST routine. Calls use the enclosing
+program's scope and run when the action qualifier executes its body.
+Called routines participate in reachability checks and prescan. Cycles
+are rejected at load and a fault in a call rolls back the scan.
+[Rockwell SFC action reference](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/sfc-instructions/action.html)
+
 ### Simultaneous paths and monitor
 
 Simultaneous paths run through independent sequences with per-step timing.
@@ -185,7 +201,7 @@ the position and tag writes along with other scan changes. The Logic Monitor
 shows active steps or Stop, highlights active stored and pulse actions and lists selection
 transitions in priority order.
 
-Calls from action bodies, step high and low limit alarms, pause/reset instructions, packed layouts, and
+Other instruction calls in action bodies, step high and low limit alarms, pause/reset instructions, packed layouts, and
 other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)

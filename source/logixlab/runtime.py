@@ -521,8 +521,10 @@ class Engine:
                 else:
                     for callee in callees:visit(callee)
             if r.kind=='SFC' and r.diagram:
-                try:self.sequential_charts.validate(r,r.program)
+                try:callees=self.sequential_charts.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))
+                else:
+                    for callee in callees:visit(callee)
             if r.kind=='ST':
                 try:self.structured.validate(r,r.program)
                 except ModelError as e:self.blockers.append(r.key+': '+str(e))

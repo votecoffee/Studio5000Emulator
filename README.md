@@ -45,6 +45,8 @@ SFC lab** shows a lane retrying while its sibling runs. **Stored SFC action lab*
 actions continuing across steps until a reset. **Stored timed SFC lab** shows
 delays and time limits crossing step boundaries. **SFC preset expression lab**
 shows step and action timers recalculating their presets from live tags.
+**SFC subroutine call lab** shows an action passing parameters to Structured
+Text and running FBD and ladder routines in the same scan.
 [Run the language labs](docs/sequential-function-charts.md).
 See the [comprehensive capability checklist](docs/emulation-coverage.md),
 [instruction inventory](docs/emulation-instructions.md),

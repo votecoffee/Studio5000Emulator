@@ -17,6 +17,7 @@ STORED_SAMPLE = SAMPLE.with_name('SFCStoredActionLab.L5X')
 PULSE_SAMPLE = SAMPLE.with_name('SFCPulseActionLab.L5X')
 TIMED_SAMPLE = SAMPLE.with_name('SFCTimedActionLab.L5X')
 PRESET_SAMPLE = SAMPLE.with_name('SFCComputedPresetLab.L5X')
+CALL_SAMPLE = SAMPLE.with_name('SFCCallLab.L5X')
 STORED_TIMED_SAMPLE = SAMPLE.with_name('SFCStoredTimedLab.L5X')
 CHART = 'mainprogram/cycle'
 
@@ -41,6 +42,67 @@ class SequentialChartTests(unittest.TestCase):
 
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
+
+    def test_action_calls_st_with_typed_transfers_and_runs_nested_fbd_and_ladder(self):
+        engine = self.checked(sample=CALL_SAMPLE)
+        self.assertEqual(engine.active, {'mainprogram/mainroutine', 'mainprogram/computescale',
+                                         'mainprogram/publishvalue', 'mainprogram/countcalls'})
+        engine.step(10)
+        self.assertEqual(engine.memory.read('ScaledValue'), 21)
+        self.assertEqual(engine.memory.read('CompletedCalls'), 1)
+        engine.memory.write('RawValue', 8)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('ScaledValue'), 24)
+        self.assertEqual(engine.memory.read('CompletedCalls'), 2)
+        engine.memory.write('Finish', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+        self.assertEqual(engine.memory.read('CompletedCalls'), 2)
+
+    def test_action_calls_fbd_and_ladder_directly(self):
+        def direct(_, chart):
+            content = chart.find('Step/Action/Body/STContent')
+            content[0].text = 'JSR(PublishValue,1,RawValue,ScaledValue);'
+            ET.SubElement(content, 'Line', Number='1').text = 'JSR(CountCalls,0);'
+        engine = self.checked(direct, sample=CALL_SAMPLE)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('ScaledValue'), 7)
+        self.assertEqual(engine.memory.read('CompletedCalls'), 1)
+
+    def test_action_callee_validation_checks_targets_signatures_and_recursion(self):
+        for call, problem in (
+            ('JSR(NoSuchRoutine,0);', 'nosuchroutine is missing'),
+            ('JSR(ComputeScale,1,RawValue,ScaledValue);', 'counts must match'),
+            ('JSR(ComputeScale,2,Finish,Gain,ScaledValue);', 'data types and array dimensions must match'),
+        ):
+            with self.subTest(call=call):
+                def change(_, chart):
+                    chart.find('Step/Action/Body/STContent/Line').text = call
+                blockers = ' '.join(self.engine(change, sample=CALL_SAMPLE).blockers)
+                self.assertIn('SFC action Calculate, ST line 1', blockers)
+                self.assertIn(problem, blockers)
+
+        def recursive(controller, _):
+            controller.find(".//Routine[@Name='ComputeScale']/STContent/Line[@Number='2']").text = (
+                'JSR(ComputeScale,2,RawValue,Gain,ScaledValue);')
+        self.assertIn('Recursive JSR/FOR cycle at mainprogram/computescale',
+                      self.engine(recursive, sample=CALL_SAMPLE).blockers)
+
+    def test_action_callee_fault_rolls_back_nested_writes_and_recovers(self):
+        def fault(controller, _):
+            controller.find(".//Routine[@Name='ComputeScale']/STContent/Line[@Number='4']").text = (
+                'Product := Product / RawValue; RET(Product);')
+        engine = self.checked(fault, sample=CALL_SAMPLE)
+        engine.memory.write('RawValue', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('CompletedCalls'), 0)
+        self.assertFalse(engine.memory.read('Calculate.A'))
+        engine.memory.write('RawValue', 7)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('CompletedCalls'), 1)
+        self.assertEqual(engine.memory.read('ScaledValue'), 3)
 
     def test_preset_expressions_publish_pre_and_use_live_inputs(self):
         engine = self.checked(sample=PRESET_SAMPLE)

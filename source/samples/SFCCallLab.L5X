@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="SFCCallLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="SFCCallLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11" SFCExecutionControl="CurrentActive" SFCRestartPosition="InitialStep" SFCLastScan="DontScan">
+    <Tags>
+      <Tag Name="Finish" TagType="Base" DataType="BOOL">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="RawValue" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="7" /></Data>
+      </Tag>
+      <Tag Name="Gain" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="3" /></Data>
+      </Tag>
+      <Tag Name="ScaledValue" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="CompletedCalls" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="Work" TagType="Base" DataType="SFC_STEP">
+        <Data Format="Decorated"><Structure DataType="SFC_STEP">
+          <DataValueMember Name="X" DataType="BOOL" Value="0" />
+          <DataValueMember Name="FS" DataType="BOOL" Value="0" />
+          <DataValueMember Name="T" DataType="DINT" Value="0" />
+          <DataValueMember Name="PRE" DataType="DINT" Value="0" />
+          <DataValueMember Name="DN" DataType="BOOL" Value="0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="Calculate" TagType="Base" DataType="SFC_ACTION">
+        <Data Format="Decorated"><Structure DataType="SFC_ACTION">
+          <DataValueMember Name="A" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Q" DataType="BOOL" Value="0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="Complete" TagType="Base" DataType="SFC_STOP">
+        <Data Format="Decorated"><Structure DataType="SFC_STOP">
+          <DataValueMember Name="X" DataType="BOOL" Value="0" />
+        </Structure></Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags>
+          <Tag Name="Sample" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="Factor" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="Product" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="DiagramInput" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+          <Tag Name="DiagramOutput" TagType="Base" DataType="DINT">
+            <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+          </Tag>
+        </Tags>
+        <Routines>
+          <Routine Name="MainRoutine" Type="SFC">
+            <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
+              <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true">
+                <Action ID="10" Operand="Calculate" Qualifier="N" IsBoolean="false">
+                  <Body><STContent>
+                    <Line Number="0"><![CDATA[JSR(ComputeScale,2,RawValue,Gain,ScaledValue);]]></Line>
+                  </STContent></Body>
+                </Action>
+              </Step>
+              <Transition ID="1" X="120" Y="140"><Condition><STContent>
+                <Line Number="0">Finish;</Line>
+              </STContent></Condition></Transition>
+              <Stop ID="2" X="120" Y="220" Operand="Complete" />
+              <DirectedLink FromID="0" ToID="1" />
+              <DirectedLink FromID="1" ToID="2" />
+            </SFCContent>
+          </Routine>
+          <Routine Name="ComputeScale" Type="ST">
+            <STContent>
+              <Line Number="0"><![CDATA[SBR(Sample, Factor);]]></Line>
+              <Line Number="1"><![CDATA[Product := Sample * Factor;]]></Line>
+              <Line Number="2"><![CDATA[JSR(PublishValue,1,Product,Product);]]></Line>
+              <Line Number="3"><![CDATA[JSR(CountCalls,0);]]></Line>
+              <Line Number="4"><![CDATA[RET(Product);]]></Line>
+            </STContent>
+          </Routine>
+          <Routine Name="PublishValue" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Receive the computed value and return the diagram output</Description>
+                <IRef ID="11" X="24" Y="120" Operand="DiagramInput" />
+                <ORef ID="12" X="300" Y="120" Operand="DiagramOutput" />
+                <SBR ID="20" X="24" Y="24" In="DiagramInput" />
+                <RET ID="1" X="300" Y="220" Ret="DiagramOutput" />
+                <Wire FromID="11" FromParam="In" ToID="12" ToParam="Out" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+          <Routine Name="CountCalls" Type="RLL">
+            <RLLContent>
+              <Rung Number="0" Type="N"><Text>ADD(CompletedCalls,1,CompletedCalls);</Text></Rung>
+            </RLLContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="Continuous" Priority="10" Watchdog="500" DisableUpdateOutputs="false" InhibitTask="false" Class="Standard">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>
