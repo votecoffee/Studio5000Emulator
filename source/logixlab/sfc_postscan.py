@@ -34,6 +34,7 @@ FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
+LADDER_ALARMS = ('ALMD', 'ALMA')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
@@ -151,12 +152,14 @@ def plan(engine, body, scope):
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
-                    if op.name in ('OTE', 'PID', *LADDER_TIMERS) and op.name not in engine.project.aois:
+                    if op.name in ('OTE', 'PID', *LADDER_TIMERS, *LADDER_ALARMS) and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
                             raise ModelError(problem)
                         if op.name == 'PID':
                             reset(op.args[0] + '.EN')
+                        elif op.name in LADDER_ALARMS:
+                            reset_enables(op.args[0])
                         else:
                             reset(op.args[0], None if op.name == 'OTE' else op.name)
                     else:

@@ -1714,6 +1714,48 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertEqual(engine._messages, {})
                 self.assertEqual(engine.immediate_outputs, capture)
 
+    def test_automatic_reset_preserves_ladder_alarm_state_and_operator_requests(self):
+        def use_aoi(controller, _):
+            fixture = ET.parse(SAMPLE.with_name('AOIAlarmLab.L5X')).find('Controller')
+            controller.insert(1, deepcopy(fixture.find('AddOnInstructionDefinitions')))
+            tags = controller.find('Tags')
+            for name in ('Monitor', 'AckAll'):
+                tags.append(deepcopy(fixture.find(f"Tags/Tag[@Name='{name}']")))
+            ladder = controller.find(".//Routine[@Name='UpdateLadder']/RLLContent")
+            ladder.remove(ladder.find("Rung[@Number='38']"))
+            ladder.find("Rung[@Number='37']/Text").text = (
+                'LabAlarmMonitor(Monitor,ActionDigitalAlarm,ActionAnalogAlarm,AlarmDemand,AlarmPressure,AckAll);')
+
+        cases = (
+            ('ActionDigitalAlarm', 'ALMD', 'InAlarmUnack', 'OperAck'),
+            ('ActionAnalogAlarm', 'ALMA', 'HInAlarmUnack', 'OperAckAll'),
+        )
+        for configure in (None, use_aoi):
+            with self.subTest(add_on=configure is not None):
+                engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+                memory = engine.memory
+                engine.step(10)
+                records, histories = {}, {}
+                for name, instruction, alarm, request in cases:
+                    self.assertTrue(memory.read(f'{name}.EnableIn'))
+                    self.assertTrue(memory.read(f'{name}.EnableOut'))
+                    self.assertTrue(memory.read(f'{name}.{alarm}'))
+                    memory.write(f'{name}.{request}', True)
+                    records[name] = deepcopy(memory.read(name))
+                    key, _, _ = memory.resolve(name)
+                    histories[instruction, key] = deepcopy(engine.last_timer[instruction, key])
+
+                memory.write('AlarmDemand', False)
+                memory.write('AlarmPressure', 50.0)
+                memory.write('FinishRequest', True)
+                engine.step(10)
+
+                self.assertTrue(memory.read('Complete.X'))
+                for name, record in records.items():
+                    self.assertEqual(memory.read(name), {**record, 'EnableIn': False, 'EnableOut': False})
+                for identity, history in histories.items():
+                    self.assertEqual(engine.last_timer[identity], history)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

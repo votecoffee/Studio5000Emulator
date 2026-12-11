@@ -611,6 +611,14 @@
       <Tag Name="PIDOutput" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0"/></Data></Tag>
       <Tag Name="RunActionEvent" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="ActionEvents" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="AlarmDemand" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="1"/></Data></Tag>
+      <Tag Name="AlarmPressure" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="85.0"/></Data></Tag>
+      <Tag Name="ActionDigitalAlarm" TagType="Base" DataType="ALARM_DIGITAL" ExternalAccess="Read/Write">
+        <Data Format="Alarm"><AlarmDigitalParameters Condition="true" AckRequired="true" MinDurationPRE="0"/></Data>
+      </Tag>
+      <Tag Name="ActionAnalogAlarm" TagType="Base" DataType="ALARM_ANALOG" ExternalAccess="Read/Write">
+        <Data Format="Alarm"><AlarmAnalogParameters HHLimit="90" HLimit="80" LLimit="20" LLLimit="10" MinDurationPRE="0"/></Data>
+      </Tag>
       <Tag Name="RunActionTransfer" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="TransferInput" TagType="Base" DataType="DINT" ExternalAccess="Read/Write"><Data Format="Decorated"><DataValue DataType="DINT" Value="17"/></Data></Tag>
       <Tag Name="TransferReply" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
@@ -1025,6 +1033,8 @@
             <Rung Number="34" Type="N"><Text>PID(LadderRegulator,PIDInput,0,PIDOutput,0,0,0);</Text></Rung>
             <Rung Number="35" Type="N"><Text>XIC(RunActionEvent)UID()EVENT(ActionEventTask)UIE();</Text></Rung>
             <Rung Number="36" Type="N"><Text>XIC(RunActionTransfer)MSG(TransferMessage)MOV(TransferInput,Local:2:O)IOT(Local:2:O);</Text></Rung>
+            <Rung Number="37" Type="N"><Text>XIC(AlarmDemand)ALMD(ActionDigitalAlarm,0,0,0,0);</Text></Rung>
+            <Rung Number="38" Type="N"><Text>XIC(AlarmDemand)ALMA(ActionAnalogAlarm,AlarmPressure,0,0,0);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>

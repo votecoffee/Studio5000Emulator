@@ -631,6 +631,17 @@ at one. Task-end output processing follows the task settings independently.
 [Rockwell MSG execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/message--msg-.html) ·
 [Rockwell IOT execution](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/input-output-instructions/immediate-output--iot-.html)
 
+The ladder routine also runs digital `ALMD` and analog `ALMA`.
+With the default inputs, one 10 ms scan activates the digital alarm
+and the analog high alarm. Clear `AlarmDemand`, set `AlarmPressure` to
+50, and set `FinishRequest` before the next scan. The emulator maps the
+ladder postscan rung-clear behavior to `EnableIn` and `EnableOut` on
+each record. Alarm indicators, timestamps, pending acknowledge requests
+and internal history hold. Ladder AOIs use the same cleanup on their
+bound alarm tags.
+[Rockwell ALMD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/alarm-instructions/digital-alarm---almd.html) ·
+[Rockwell ALMA execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/alarm-instructions/analog-alarm---alma.html)
+
 #### Add-On Instruction postscan
 
 Choose **SFC AOI postscan lab** and step once. The chart calls an FBD
