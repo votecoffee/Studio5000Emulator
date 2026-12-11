@@ -1179,6 +1179,37 @@ class SequentialChartTests(unittest.TestCase):
                     self.assertEqual(memory.read(record), {**before, 'EnableIn': False, 'EnableOut': False})
                     self.assertEqual(engine.last_timer[history_key], history)
 
+    def test_automatic_reset_retains_conversion_results_across_languages(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        memory.write('RawSignal', 42.75)
+        engine.step(10)
+
+        expected = {
+            'LadderPacked': 0x123, 'LadderDecoded': 123, 'LadderTruncated': 42,
+            'LadderSwapped': 0x7B000000, 'TextSwapped': 0x7B000000,
+        }
+        for name, value in expected.items():
+            self.assertEqual(memory.read(name), value, name)
+        records = {name: memory.read(name).copy()
+                   for name in ('PackDecimal', 'DecodeDecimal', 'TruncateSignal')}
+        for name, value in zip(records, (0x123, 123, 42)):
+            self.assertTrue(records[name]['EnableIn'], name)
+            self.assertTrue(records[name]['EnableOut'], name)
+            self.assertEqual(records[name]['Dest'], value, name)
+        self.assertEqual(memory.read('PublishedDecimal'), 123)
+
+        memory.write('DecimalInput', -1)
+        memory.write('RawSignal', -5.5)
+        memory.write('PublishedDecimal', 999)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        for name, value in (expected | records).items():
+            self.assertEqual(memory.read(name), value, name)
+        self.assertEqual(memory.read('PublishedDecimal'), 999)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)

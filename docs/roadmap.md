@@ -77,6 +77,8 @@ blocks LPF, HPF, NTCH, LDL2 and LDLG use the same ST and FBD cleanup.
 MAVE, MSTD, MAXC, MINC and DEDT also clear their enable bits and retain
 their results, samples and history. DFF, JKFF, RESD, SETD, UPDN, INTG
 and TOT use the same cleanup and retain their Boolean or accumulated state.
+FRD, TOD and TRN in ladder and FBD, and SWPB in ladder and ST, run during
+the action and preserve their results during postscan.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

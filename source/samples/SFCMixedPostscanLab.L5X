@@ -204,6 +204,31 @@
         <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Out" DataType="REAL" Value="0.0"/>
       </Structure></Data></Tag>
+      <Tag Name="DecimalInput" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="123"/></Data></Tag>
+      <Tag Name="PublishedDecimal" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderPacked" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderDecoded" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderTruncated" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="LadderSwapped" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="TextSwapped" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="PackDecimal" TagType="Base" DataType="FBD_CONVERT"><Data Format="Decorated"><Structure DataType="FBD_CONVERT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="Source" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="DecodeDecimal" TagType="Base" DataType="FBD_CONVERT"><Data Format="Decorated"><Structure DataType="FBD_CONVERT">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="Source" DataType="DINT" Value="0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
+      <Tag Name="TruncateSignal" TagType="Base" DataType="FBD_TRUNCATE"><Data Format="Decorated"><Structure DataType="FBD_TRUNCATE">
+        <DataValueMember Name="EnableIn" DataType="BOOL" Value="1"/>
+        <DataValueMember Name="Source" DataType="REAL" Value="0.0"/>
+        <DataValueMember Name="EnableOut" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Dest" DataType="DINT" Value="0"/>
+      </Structure></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -221,7 +246,7 @@
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
               <Step ID="0" X="120" Y="40" Operand="Work" InitialStep="true">
                 <Action ID="10" Operand="WorkAction" Qualifier="N" IsBoolean="false">
-                  <Body><STContent><Line Number="0">JSR(UpdateBlock,0);</Line></STContent></Body>
+                  <Body><STContent><Line Number="0">JSR(UpdateBlock,0); SWPB(DecimalInput,REVERSE,TextSwapped);</Line></STContent></Body>
                 </Action>
               </Step>
               <Transition ID="1" X="120" Y="140"><Condition><STContent><Line Number="0">FinishRequest;</Line></STContent></Condition></Transition>
@@ -309,12 +334,27 @@
                 <Wire FromID="60" ToID="61" ToParam="Clock"/>
                 <Wire FromID="61" FromParam="Q" ToID="62"/>
               </Sheet>
+              <Sheet Number="7">
+                <Description>Pack and decode a decimal value and truncate the raw signal.</Description>
+                <IRef ID="70" X="25" Y="65" Operand="DecimalInput"/>
+                <Block ID="71" X="205" Y="30" Type="TOD" Operand="PackDecimal" VisiblePins="EnableIn Source EnableOut Dest"/>
+                <Block ID="72" X="415" Y="30" Type="FRD" Operand="DecodeDecimal" VisiblePins="EnableIn Source EnableOut Dest"/>
+                <ORef ID="73" X="625" Y="65" Operand="PublishedDecimal"/>
+                <IRef ID="74" X="25" Y="215" Operand="RawSignal"/>
+                <Block ID="75" X="205" Y="180" Type="TRN" Operand="TruncateSignal" VisiblePins="EnableIn Source EnableOut Dest"/>
+                <Wire FromID="70" ToID="71" ToParam="Source"/>
+                <Wire FromID="71" FromParam="Dest" ToID="72" ToParam="Source"/>
+                <Wire FromID="72" FromParam="Dest" ToID="73"/>
+                <Wire FromID="74" ToID="75" ToParam="Source"/>
+              </Sheet>
             </FBDContent>
           </Routine>
           <Routine Name="UpdateLadder" Type="RLL"><RLLContent>
             <Rung Number="0" Type="N"><Text>XIC(TimerDemand)CMP(BitMask / BlockDivisor &gt; 0)TON(LadderOn,?,?);</Text></Rung>
             <Rung Number="1" Type="N"><Text>XIC(TimerDemand)TOF(LadderOff,?,?);</Text></Rung>
             <Rung Number="2" Type="N"><Text>XIC(TimerDemand)RTO(LadderRetentive,?,?);</Text></Rung>
+            <Rung Number="3" Type="N"><Text>TOD(DecimalInput,LadderPacked)FRD(LadderPacked,LadderDecoded);</Text></Rung>
+            <Rung Number="4" Type="N"><Text>TRN(RawSignal,LadderTruncated)SWPB(DecimalInput,REVERSE,LadderSwapped);</Text></Rung>
           </RLLContent></Routine>
         </Routines>
       </Program>

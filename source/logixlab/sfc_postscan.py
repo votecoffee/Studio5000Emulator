@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 
 from . import (
-    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_math, function_blocks,
+    fbd_aois, fbd_bitwise, fbd_boolean, fbd_compare, fbd_convert, fbd_math, function_blocks,
     st_accumulate, st_bit_moves, st_capture, st_counter, st_derivative, st_digital,
     st_filter, st_moving, st_oneshot, st_rate, st_scale, st_select, st_signal, st_timers,
 )
 from .model import ModelError, Op, operand_problem, operations
+from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
 from .numeric_copy import static_reference
 from .relations import INSTRUCTION_RELATIONS
 from .structured import walk
@@ -20,7 +21,7 @@ CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.I
                  | st_accumulate.INSTRUCTIONS | {'DEDT'})
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 # The v35 SEL table specifies no postscan action, unlike MUX.
-FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS
+FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
 LADDER_TIMERS = ('TON', 'TOF')
 
@@ -110,7 +111,7 @@ def plan(engine, body, scope):
                             raise ModelError(problem)
                         reset_enables(op.args[0])
                     else:
-                        call(op, ('SBR', 'RET', 'TND', 'EOT'))
+                        call(op, ('SBR', 'RET', 'TND', 'EOT', 'SWPB'))
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
@@ -123,7 +124,8 @@ def plan(engine, body, scope):
                         call(op, ('XIC', 'XIO', 'AFI', 'NOP', 'OTL', 'OTU', 'RTO', 'CTU', 'CTD',
                                   'SBR', 'RET', 'TND', 'EOT',
                                   'MOV', 'CLR', 'ADD', 'SUB', 'MUL', 'DIV', 'CPT', 'RES',
-                                  *INSTRUCTION_RELATIONS, 'CMP', 'LIM', 'MEQ'))
+                                  *INSTRUCTION_RELATIONS, 'CMP', 'LIM', 'MEQ',
+                                  *LADDER_CONVERSIONS, 'TRN'))
         elif routine.kind == 'FBD':
             nodes = {node['id']: node for node in routine.diagram.get('nodes', ())}
             for ident in routine.diagram.get('order', ()):

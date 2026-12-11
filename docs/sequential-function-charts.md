@@ -473,10 +473,20 @@ accumulated 6 in `SignalTotal.Out`. Set `FinishRequest` and step. Both
 instructions clear their enable bits and keep those values. In the v35
 profile, `JKFF`, `RESD`, `SETD`, `INTG` and `TOT` use the same
 cleanup in ST and FBD. No clock edge, reset request, or accumulation is
-processed during cleanup. Unsupported block types still produce a
-validation error.
+processed during cleanup.
 [Rockwell DFF execution](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/logical-and-move-instructions/d-flip-flop--dff-.html) ·
 [Rockwell UPDN execution](https://www.rockwellautomation.com/en-au/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/drives-instructions/up-down-accumulator--updn-.html)
+
+On the seventh FBD sheet, `TOD` packs the default `DecimalInput` of
+123 and `FRD` decodes it back to 123. `TRN` truncates `RawSignal` to a
+DINT. On action exit all three blocks retain their full records, including
+enable bits. Ladder `TOD`, `FRD`, and `TRN` and ladder and ST `SWPB`
+also keep their destinations. Try setting `DecimalInput` to -1 on the
+same scan as `FinishRequest`. The chart stops with the last conversion
+results because postscan reads no conversion inputs or wires.
+Unsupported block types still produce a validation error.
+[Rockwell FRD execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/math-conversion-instructions/convert-to-integer--bcd-to-.html) ·
+[Rockwell SWPB execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/move-logical-instructions/swap-byte--swpb-.html)
 
 #### Add-On Instruction postscan
 
