@@ -7,8 +7,9 @@ expanding detailed operands, edge cases and native conformance.
 [FBD LPF](st-low-pass-filter.md) and [FBD PI](st-pi-regulation.md) run the
 existing ST solvers through typed block pins. Filter lab and Regulator
 lab compare their FBD and ST routines on the same inputs.
-[HPF](st-low-pass-filter.md#high-pass-filter) extends the same timing and
-bilinear solver to high-pass filtering in ST and FBD.
+[HPF](st-low-pass-filter.md#high-pass-filter) and [NTCH](st-low-pass-filter.md#notch-filter)
+reuse the timing and bilinear solver for high-pass and notch filtering in ST
+and FBD. Both languages use the same notch frequency, Q factor and order inputs.
 
 [Ladder MSG data-table endpoints](ladder-message.md#supported-configuration-and-timing)
 can transfer matching unsigned integers, finite LREAL values, and time or

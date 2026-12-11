@@ -55,7 +55,32 @@ and oversample at 0.125 seconds with WLead set to 16 rad/s. Step once at
 Input 0, then set Input to 10 and step twice. Filtered and GraphFiltered
 report 5 and then 0. GraphEnable controls the FBD call.
 
-## Solver and initialization
+## Notch filter
+
+`NTCH(State)` in ST and the FBD NTCH block use FILTER_NOTCH. WNotch is the
+center frequency in rad/s. QFactor controls damping and is limited internally
+to 0.5 through 100. Order is REAL and accepts 2 or 4. Other orders use 2.
+For positive DeltaT, the model clamps WNotch to a lower bound of
+0.0000001 / DeltaT for order 2 or 0.001 / DeltaT for order 4, with an upper
+bound of 0.7 pi / DeltaT for either order. The input values are retained.
+WNotchInv, QFactorInv and OrderInv are BOOL aliases at Status.1, .2 and .3.
+InstructFault is Status.0. [Rockwell NTCH reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm006_-en-p.pdf#page=392)
+
+The software model applies the shared bilinear transform to
+`(s² + w²) / (s² + s*w/Q + w²)`, using one section for order 2 and two
+identical cascaded sections for order 4. Without prewarping, the notch is
+at `2 atan(w*DeltaT/2)` radians per sample. The first call, Initialize and
+effective order changes seed from the current input and set Out to In.
+QFactor and WNotch changes within the same order retain section history.
+
+Open **Notch filter lab** in Examples. At 0.125 seconds per sample with a
+WNotch of 16 rad/s and Quality (QFactor) of 0.5, a four-sample oscillation
+lands at the modeled notch. Set Input to 0 and step once, then set and step
+each successive value of 10, 0, -10, 0, 10. Filtered and GraphFiltered
+match on each sample. Order 2 gives 0, 5, 0, 0, 0, 0. Reset the lab and
+choose order 4 before repeating the sequence to see 0, 2.5, 0, 2.5, 0, 0.
+
+## LPF solver and initialization
 
 WLag is in radians/second. The model starts from these continuous transfer
 functions, with cutoff w:
@@ -101,7 +126,7 @@ refreshes the simulated timestamp. In, Initialize, Order, WLag and TimingMode
 must be known; OversampleDT is read only in mode 1. Unused RTS fields may remain
 unknown. ST calls force both enable bits true; saved EnableIn does not gate them.
 
-Exact REAL order values 1, 2 and 3 select those solvers. Other finite values use
+For LPF and HPF, exact REAL order values 1, 2 and 3 select those solvers. Other finite values use
 order 1 with Status.0/.2. With positive DeltaT, the effective cutoff is clamped
 between the order-specific lower bound and the upper bound:
 
@@ -135,9 +160,9 @@ outputs/status, sections, clocks and scheduling. Failed prescan restores prior
 state too. Native invalid-value propagation, automatic recovery, EnableOut
 overflow behavior and controller minor/major fault classification are unfinished.
 
-LPF remains a partial software model. Native recurrence/coefficient/precision/
+These filters remain partial software models. Native recurrence/coefficient/precision/
 transition equivalence, real-time sampling, packed layouts, other
-controller profiles, NTCH and full lifecycle/status/fault handling remain
+controller profiles and full lifecycle/status/fault handling remain
 open. Studio transfer and online-edit acceptance are separate.
 
 Continuous forms, parameter bounds and timing were checked against installed

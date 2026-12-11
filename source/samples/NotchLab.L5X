@@ -1,0 +1,243 @@
+<?xml version='1.0' encoding='utf-8'?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="NotchLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="NotchLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="Input" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="Cutoff" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="16.0" />
+        </Data>
+      </Tag>
+      <Tag Name="FilterOrder" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="2.0" />
+        </Data>
+      </Tag>
+      <Tag Name="Quality" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="0.5" />
+        </Data>
+      </Tag>
+      <Tag Name="InitializeFilter" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="TimingMode" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Radix="Decimal" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="SampleTime" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="0.125" />
+        </Data>
+      </Tag>
+      <Tag Name="CallFilter" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="FaultDivisor" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Radix="Decimal" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GuardResult" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="CallCount" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="Filtered" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="ElapsedSeconds" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Radix="Float" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="InstructionFault" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="FrequencyLimited" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="OrderInvalid" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="TimeInvalid" TagType="Base" DataType="BOOL" Constant="false" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Radix="Decimal" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="FilterState" TagType="Base" DataType="FILTER_NOTCH">
+        <Data Format="Decorated">
+          <Structure DataType="FILTER_NOTCH">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WNotch" DataType="REAL" Value="16.0" />
+            <DataValueMember Name="Order" DataType="REAL" Value="2.0" />
+            <DataValueMember Name="QFactor" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.125" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="CallGraph" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnable" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="1" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphFiltered" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphElapsedSeconds" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="REAL" Value="0.0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="DINT" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphOrderInvalid" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphEnabled" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <DataValue DataType="BOOL" Value="0" />
+        </Data>
+      </Tag>
+      <Tag Name="GraphState" TagType="Base" DataType="FILTER_NOTCH">
+        <Data Format="Decorated">
+          <Structure DataType="FILTER_NOTCH">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+            <DataValueMember Name="In" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Initialize" DataType="BOOL" Value="0" />
+            <DataValueMember Name="WNotch" DataType="REAL" Value="16.0" />
+            <DataValueMember Name="Order" DataType="REAL" Value="2.0" />
+            <DataValueMember Name="QFactor" DataType="REAL" Value="0.5" />
+            <DataValueMember Name="TimingMode" DataType="DINT" Value="1" />
+            <DataValueMember Name="OversampleDT" DataType="REAL" Value="0.125" />
+            <DataValueMember Name="RTSTime" DataType="DINT" Value="1" />
+            <DataValueMember Name="RTSTimeStamp" DataType="DINT" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Out" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="DeltaT" DataType="REAL" Value="0.0" />
+            <DataValueMember Name="Status" DataType="DINT" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard" Disabled="false">
+        <Tags />
+        <Routines>
+          <Routine Name="MainRoutine" Type="ST">
+            <STContent>
+              <Line Number="0">IF CallFilter THEN</Line>
+              <Line Number="1">FilterState.In := Input;</Line>
+              <Line Number="2">FilterState.WNotch := Cutoff;</Line>
+              <Line Number="3">FilterState.Order := FilterOrder;</Line>
+              <Line Number="4">FilterState.QFactor := Quality;</Line>
+              <Line Number="5">FilterState.Initialize := InitializeFilter;</Line>
+              <Line Number="6">FilterState.TimingMode := TimingMode;</Line>
+              <Line Number="7">FilterState.OversampleDT := SampleTime;</Line>
+              <Line Number="8">NTCH(FilterState);</Line>
+              <Line Number="9">CallCount := CallCount + 1;</Line>
+              <Line Number="10">END_IF;</Line>
+              <Line Number="11">Filtered := FilterState.Out;</Line>
+              <Line Number="12">ElapsedSeconds := FilterState.DeltaT;</Line>
+              <Line Number="13">InstructionFault := FilterState.InstructFault;</Line>
+              <Line Number="14">FrequencyLimited := FilterState.WNotchInv;</Line>
+              <Line Number="15">OrderInvalid := FilterState.OrderInv;</Line>
+              <Line Number="16">TimeInvalid := FilterState.TimingModeInv OR FilterState.DeltaTInv;</Line>
+              <Line Number="17">IF CallGraph THEN</Line>
+              <Line Number="18">    JSR(GraphFilter,0);</Line>
+              <Line Number="19">END_IF;</Line>
+              <Line Number="20">GuardResult := 1 / FaultDivisor;</Line>
+            </STContent>
+          </Routine>
+          <Routine Name="GraphFilter" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <Description>Compare the FBD and Structured Text notch filters on the same input.</Description>
+                <IRef ID="1" X="20" Y="40" Operand="Input" />
+                <IRef ID="2" X="20" Y="116" Operand="Cutoff" />
+                <IRef ID="3" X="20" Y="192" Operand="FilterOrder" />
+                <IRef ID="4" X="20" Y="268" Operand="InitializeFilter" />
+                <IRef ID="5" X="20" Y="344" Operand="TimingMode" />
+                <IRef ID="6" X="20" Y="420" Operand="SampleTime" />
+                <IRef ID="7" X="20" Y="496" Operand="GraphEnable" />
+                <IRef ID="8" X="20" Y="572" Operand="Quality" />
+                <Block ID="100" X="400" Y="40" Type="NTCH" Operand="GraphState" VisiblePins="In WNotch QFactor Order Initialize TimingMode OversampleDT EnableIn Out DeltaT Status OrderInv EnableOut" />
+                <ORef ID="101" X="750" Y="40" Operand="GraphFiltered" />
+                <ORef ID="102" X="750" Y="116" Operand="GraphElapsedSeconds" />
+                <ORef ID="103" X="750" Y="192" Operand="GraphStatus" />
+                <ORef ID="104" X="750" Y="268" Operand="GraphOrderInvalid" />
+                <ORef ID="105" X="750" Y="344" Operand="GraphEnabled" />
+                <Wire FromID="1" FromParam="In" ToID="100" ToParam="In" />
+                <Wire FromID="2" FromParam="In" ToID="100" ToParam="WNotch" />
+                <Wire FromID="3" FromParam="In" ToID="100" ToParam="Order" />
+                <Wire FromID="4" FromParam="In" ToID="100" ToParam="Initialize" />
+                <Wire FromID="5" FromParam="In" ToID="100" ToParam="TimingMode" />
+                <Wire FromID="6" FromParam="In" ToID="100" ToParam="OversampleDT" />
+                <Wire FromID="7" FromParam="In" ToID="100" ToParam="EnableIn" />
+                <Wire FromID="8" FromParam="In" ToID="100" ToParam="QFactor" />
+                <Wire FromID="100" FromParam="Out" ToID="101" ToParam="Out" />
+                <Wire FromID="100" FromParam="DeltaT" ToID="102" ToParam="Out" />
+                <Wire FromID="100" FromParam="Status" ToID="103" ToParam="Out" />
+                <Wire FromID="100" FromParam="OrderInv" ToID="104" ToParam="Out" />
+                <Wire FromID="100" FromParam="EnableOut" ToID="105" ToParam="Out" />
+              </Sheet>
+            </FBDContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms>
+          <ScheduledProgram Name="MainProgram" />
+        </ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

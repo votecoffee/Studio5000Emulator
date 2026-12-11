@@ -33,7 +33,7 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | RATE_LIMITER model, partial | 1 | [ST/FBD RLIM](st-rate-limiter.md), ramps/bypass and Periodic/oversample timing; RTS/general FBD/native parity remain unfinished |
 | Moving statistics models, partial | 2 | [ST MAVE/MSTD](st-moving-statistics.md), finite REAL queues and uniform/weighted averages/population deviation |
 | Capture models, partial | 2 | [ST/FBD MAXC/MINC](st-capture.md), retained finite REAL extrema and reset baselines |
-| LPF/HPF software models, partial | 2 | [ST/FBD filters](st-low-pass-filter.md), shared bilinear sections; native numerical recurrence remains unverified |
+| LPF/HPF/NTCH software models, partial | 3 | [ST/FBD filters](st-low-pass-filter.md), shared bilinear sections; native numerical recurrence remains unverified |
 | Boolean memory models, partial | 4 | [ST DFF/JKFF/RESD/SETD](st-digital-memory.md), sampled clocks, dominant latches, complements and history |
 | Accumulation models, partial | 2 | [ST/FBD UPDN/INTG](fbd-accumulation.md), finite REAL totals, timed integration, holds, limits and history |
 | Enhanced selection model, partial | 1 | [ST/FBD ESEL](fbd-process-signals.md), healthy/manual selection, control requests and diagnostics |
@@ -51,9 +51,9 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | ALARM_DIGITAL model, partial | 1 | [Ladder ALMD](ladder-alarm.md), Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
 | ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
-| No dedicated model | 155 | No dedicated bounded named runtime model |
+| No dedicated model | 154 | No dedicated bounded named runtime model |
 
-Thus **67 entries have dedicated bounded models**. Each entry retains its
+Thus **68 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -179,7 +179,7 @@ Every dedicated model status still requires the qualifications above.
 | 72 | `FBD_TRUNCATE` | FBD state/logic | FBD conversion model (bounded) | Listed |
 | 73 | `FILTER_HIGH_PASS` | Process/filter/drive | HPF software model (partial) | Listed |
 | 74 | `FILTER_LOW_PASS` | Process/filter/drive | LPF software model (partial) | Listed |
-| 75 | `FILTER_NOTCH` | Process/filter/drive | No dedicated model | Listed |
+| 75 | `FILTER_NOTCH` | Process/filter/drive | NTCH software model (partial) | Listed |
 | 76 | `FIVE_POS_MODE_SELECTOR` | Safety | No dedicated model | Listed |
 | 77 | `FLIP_FLOP_D` | FBD state/logic | Boolean memory model (partial) | Listed |
 | 78 | `FLIP_FLOP_JK` | FBD state/logic | Boolean memory model (partial) | Listed |

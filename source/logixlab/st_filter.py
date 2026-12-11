@@ -1,11 +1,13 @@
-"""LPF and HPF software profiles with shared bilinear sections."""
+"""LPF, HPF and NTCH software profiles with shared bilinear sections."""
 import math
 
 from .integer_math import CONTROLLERS,bit_value
 from .model import ModelError,coerce
 from .real_math import real
 
-TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS'}
+TYPES = {'LPF': 'FILTER_LOW_PASS', 'HPF': 'FILTER_HIGH_PASS', 'NTCH': 'FILTER_NOTCH'}
+FREQUENCIES = {'LPF': 'WLag', 'HPF': 'WLead', 'NTCH': 'WNotch'}
+STATE_KEYS = {'LPF': 'ST-LOW-PASS', 'HPF': 'ST-HIGH-PASS', 'NTCH': 'ST-NOTCH'}
 INSTRUCTIONS = frozenset(TYPES)
 FIELDS={'EnableIn':'BOOL','In':'REAL','Initialize':'BOOL','WLag':'REAL','Order':'REAL',
         'TimingMode':'DINT','OversampleDT':'REAL','RTSTime':'DINT','RTSTimeStamp':'DINT',
@@ -15,10 +17,19 @@ STATUS_ALIASES={'InstructFault':0,'WLagInv':1,'OrderInv':2,'TimingModeInv':27,
 SCHEMAS = {
     'FILTER_LOW_PASS': FIELDS,
     'FILTER_HIGH_PASS': {('WLead' if name == 'WLag' else name): kind for name, kind in FIELDS.items()},
+    'FILTER_NOTCH': {
+        **{('WNotch' if name == 'WLag' else name): kind for name, kind in FIELDS.items()},
+        'QFactor': 'REAL',
+    },
 }
 RECORD_STATUS_ALIASES = {
     'FILTER_LOW_PASS': STATUS_ALIASES,
     'FILTER_HIGH_PASS': {('WLeadInv' if name == 'WLagInv' else name): bit for name, bit in STATUS_ALIASES.items()},
+    'FILTER_NOTCH': {
+        **{('WNotchInv' if name == 'WLagInv' else name): bit for name, bit in STATUS_ALIASES.items()},
+        'QFactorInv': 2,
+        'OrderInv': 3,
+    },
 }
 RECORD_STATUS_BITS = {
     dtype: {name.lower(): bit for name, bit in aliases.items()}
@@ -26,12 +37,17 @@ RECORD_STATUS_BITS = {
 }
 STATUS_BITS = RECORD_STATUS_BITS['FILTER_LOW_PASS']
 LOWER={1:1e-7,2:1e-5,3:0.001}
+NOTCH_LOWER = {2: 1e-7, 4: 0.001}
+NOTCH_Q_LIMITS = (0.5, 100.0)
 MAX_DT=real(4194.303)
 
 
 def default(dtype='FILTER_LOW_PASS'):
-    return {name:(name=='EnableIn') if kind=='BOOL' else float(name=='Order') if kind=='REAL'
-            else int(name=='RTSTime') for name,kind in SCHEMAS[dtype].items()}
+    values = {name:(name=='EnableIn') if kind=='BOOL' else float(name=='Order') if kind=='REAL'
+              else int(name=='RTSTime') for name,kind in SCHEMAS[dtype].items()}
+    if dtype == 'FILTER_NOTCH':
+        values.update(Order=2.0, WNotch=real(3.4028234663852886e38), QFactor=NOTCH_Q_LIMITS[0])
+    return values
 
 
 def validate(engine,op,scope):
@@ -53,8 +69,10 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
-def seed(order, value, *, high_pass=False):
-    output = 0.0 if high_pass else value
+def seed(order, value, name):
+    if name == 'NTCH':
+        return [[value] * 4 for _ in range(order // 2)]
+    output = 0.0 if name == 'HPF' else value
     if order == 1:
         return [[value, output]]
     if order == 2:
@@ -63,36 +81,51 @@ def seed(order, value, *, high_pass=False):
     return [[value, output], [output] * 4]
 
 
-def advance(order, r, value, sections, *, high_pass=False):
-    """Bilinear transform s=2/DT*(1-z^-1)/(1+z^-1); no prewarping.
+def _advance_biquad(value, history, r, damping, name):
+    xp, xpp, yp, ypp = history
+    r_squared = r * r
+    damped = damping * r
+    feed = 0.0
+    if name in ('HPF', 'NTCH'):
+        feed = value - 2*xp + xpp
+    if name in ('LPF', 'NTCH'):
+        feed += r_squared * (value + 2*xp + xpp)
+    den = 1 + damped + r_squared
+    out = (feed - 2*(r_squared - 1)*yp - (1 - damped + r_squared)*ypp) / den
+    return out, [value, xp, out, yp]
 
-    The documented analog denominators factor into a first-order section and/or
-    a biquad with damping sqrt(2) (order 2) or 1 (order 3). Hidden state and
-    coefficients use host doubles; only public operands/results are float32.
-    """
-    result=[]
-    if order in (1,3):
-        xp, yp = sections[0]
-        feed = value - xp if high_pass else r * (value + xp)
-        out = ((1-r)*yp + feed)/(1+r)
-        result.append([value,out]);value=out
-    if order in (2,3):
-        xp,xpp,yp,ypp=sections[-1];damping=math.sqrt(2) if order==2 else 1.0
-        den=1+damping*r+r*r
-        feed = value - 2*xp + xpp if high_pass else r*r*(value + 2*xp + xpp)
-        out = (feed - 2*(r*r-1)*yp - (1-damping*r+r*r)*ypp)/den
-        result.append([value,xp,out,yp]);value=out
+
+def advance(order, r, value, sections, name, quality=None):
+    # Bilinear transform without prewarping. Histories and coefficients
+    # use host doubles; public operands and results use float32.
+    result = []
+    if name == 'NTCH':
+        for history in sections:
+            value, updated = _advance_biquad(value, history, r, 1 / quality, name)
+            result.append(updated)
+    else:
+        if order in (1, 3):
+            xp, yp = sections[0]
+            feed = value - xp if name == 'HPF' else r * (value + xp)
+            out = ((1 - r)*yp + feed) / (1 + r)
+            result.append([value, out])
+            value = out
+        if order in (2, 3):
+            damping = math.sqrt(2) if order == 2 else 1.0
+            value, updated = _advance_biquad(value, sections[-1], r, damping, name)
+            result.append(updated)
     if not all(math.isfinite(v) for section in result for v in section):
-        name = 'HPF' if high_pass else 'LPF'
         raise ModelError(f'{name} nonfinite internal state')
-    return real(value),result
+    return real(value), result
 
 
 def execute(engine,op,scope):
     key, parts, obj = validate(engine, op, scope)
-    high_pass = op.name == 'HPF'
-    fields = SCHEMAS[TYPES[op.name]]
-    identity = ('ST-HIGH-PASS' if high_pass else 'ST-LOW-PASS', key, tuple(parts))
+    name = op.name
+    dtype = TYPES[name]
+    fields = SCHEMAS[dtype]
+    notch = name == 'NTCH'
+    identity = (STATE_KEYS[name], key, tuple(parts))
     state=engine.last_timer.get(identity);now=engine.time_ms
     def read(name):
         value=obj[name];kind=fields[name]
@@ -101,9 +134,19 @@ def execute(engine,op,scope):
         return value if kind=='BOOL' else coerce(value,'DINT') if kind=='DINT' else real(value)
     mode=read('TimingMode')
     if mode==2:raise ModelError(f'{op.name} real time sampling mode remains unqualified')
-    value,initialize,requested,frequency=read('In'),read('Initialize'),read('Order'),read('WLead' if high_pass else 'WLag')
-    order=int(requested) if requested in (1.0,2.0,3.0) else 1
-    status=0 if requested==order else 5
+    value, initialize, requested = read('In'), read('Initialize'), read('Order')
+    frequency = read(FREQUENCIES[name])
+    bounds = NOTCH_LOWER if notch else LOWER
+    order = int(requested) if requested in bounds else min(bounds)
+    order_bit = RECORD_STATUS_ALIASES[dtype]['OrderInv']
+    status = 0 if requested == order else (1 << order_bit) | 1
+    quality = None
+    if notch:
+        quality = read('QFactor')
+        q_min, q_max = NOTCH_Q_LIMITS
+        if not q_min <= quality <= q_max:
+            status |= (1 << RECORD_STATUS_ALIASES[dtype]['QFactorInv']) | 1
+            quality = min(q_max, max(q_min, quality))
     if mode==0:
         scheduler=engine._task_scheduler
         task=next((t for t in scheduler.tasks if t.name==engine._executing_task),None) if scheduler else None
@@ -114,20 +157,20 @@ def execute(engine,op,scope):
     else:status|=(1<<27)|1;dt=0.0
     if not 0<=dt<=MAX_DT:status|=(1<<31)|1;dt=0.0
     if dt>0:
-        low,high=LOWER[order]/dt,0.7*math.pi/dt
+        low,high=bounds[order]/dt,0.7*math.pi/dt
         if not low<=frequency<=high:status|=3;frequency=min(high,max(low,frequency))
     if state is None or initialize or state['order']!=order:
-        out = value if initialize or not high_pass else 0.0
-        sections = seed(order, value, high_pass=high_pass)
+        out = value if initialize or name != 'HPF' else 0.0
+        sections = seed(order, value, name)
     elif dt==0:out,sections=state['out'],state['sections']
-    else:out,sections=advance(order,frequency*dt/2,value,state['sections'],high_pass=high_pass)
+    else:out,sections=advance(order, frequency*dt/2, value, state['sections'], name, quality)
     obj.update(EnableIn=True,EnableOut=True,Out=out,DeltaT=dt,Status=bit_value(status,'DINT'))
     engine.set_instruction_state(identity, dict(at=now,order=order,out=out,sections=sections))
 
 
 def description(name='LPF'):
     dtype = TYPES[name]
-    return dict(profile=f'v35-5580-ST-{name}-bilinear-software',language='ST',languages=['ST','FBD'],instructions=[name],record=dict(SCHEMAS[dtype]),
+    report = dict(profile=f'v35-5580-ST-{name}-bilinear-software',language='ST',languages=['ST','FBD'],instructions=[name],record=dict(SCHEMAS[dtype]),
                 status_aliases={alias:'Status.'+str(bit) for alias,bit in RECORD_STATUS_ALIASES[dtype].items()},
                 solver='Explicit software approximation: bilinear first/second-order sections without prewarping; not verified native coefficients',
                 orders='1: one pole; 2: Butterworth biquad; 3: one pole followed by damping-one biquad',
@@ -138,4 +181,10 @@ def description(name='LPF'):
                 lifecycle='Run clears history; Initialize sets Out to In; first call and order changes seed from In and use the filter response to a constant; skipped calls retain state; rollback/replacement preserve histories',
                 native_runtime_parity=False,
                 remaining=['Native discrete recurrence, coefficients, precision and transitions','Real time sampling/module timestamps and RTS diagnostics',
-                           'Packed layouts, other profiles and NTCH','Native nonfinite, overflow/status/fault, first-scan and postscan behavior'])
+                           'Packed layouts and other profiles','Native nonfinite, overflow/status/fault, first-scan and postscan behavior'])
+    if name == 'NTCH':
+        report.update(
+            orders='2: one notch biquad; 4: two identical cascaded notch biquads',
+            parameters='Invalid order uses 2 with Status.0/.3; internal QFactor clamps to 0.5–100 with Status.0/.2; WNotch clamps to order-specific bounds with Status.0/.1; inputs retained',
+        )
+    return report

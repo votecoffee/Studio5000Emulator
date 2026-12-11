@@ -1,4 +1,4 @@
-"""LPF bilinear software equations, timing, diagnostics and state transactions."""
+"""LPF, HPF and NTCH bilinear software equations, timing, diagnostics and state transactions."""
 import copy
 import math
 import tempfile
@@ -489,6 +489,83 @@ class HighPassFilterTests(unittest.TestCase):
         engine.memory.write('FaultDivisor', 1)
         engine.step(125)
         self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (5, 5))
+
+
+
+class NotchFilterTests(unittest.TestCase):
+    def lab(self):
+        engine = Engine(Project(SAMPLES / 'NotchLab.L5X'))
+        self.assertEqual(engine.blockers, [])
+        return engine
+
+    def test_two_and_four_pole_notches_reject_center_frequency_in_st_and_fbd(self):
+        for order, outputs in ((2, [0, 5, 0, 0, 0, 0]), (4, [0, 2.5, 0, 2.5, 0, 0])):
+            with self.subTest(order=order):
+                engine = self.lab()
+                engine.memory.write('FilterOrder', order)
+                for sample, expected in zip([0, 10, 0, -10, 0, 10], outputs, strict=True):
+                    engine.memory.write('Input', sample)
+                    engine.step(125)
+                    self.assertEqual(engine.memory.read('Filtered'), expected)
+                    self.assertEqual(engine.memory.read('GraphFiltered'), expected)
+        report = engine.report()
+        self.assertEqual(report['st_notch_filter']['status_aliases']['OrderInv'], 'Status.3')
+        self.assertEqual(report['function_blocks']['blocks']['notch_filter']['language'], 'FBD')
+        self.assertEqual(engine.memory.resolve('GraphState.QFactorInv')[2], 'BOOL')
+        self.assertEqual(default('FILTER_NOTCH')['Order'], 2.0)
+
+    def test_q_factor_changes_feedback_and_has_its_own_diagnostic_bit(self):
+        engine = self.lab()
+        engine.memory.write('Quality', 1)
+        for sample, expected in ((0, 0), (10, 20/3), (0, 0), (-10, -20/9)):
+            engine.memory.write('Input', sample)
+            engine.step(125)
+            self.assertAlmostEqual(engine.memory.read('Filtered'), expected, places=6)
+            self.assertEqual(engine.memory.read('GraphFiltered'), engine.memory.read('Filtered'))
+
+        for tag, invalid, valid, expected in (
+            ('Quality', 0.25, 0.5, 5), ('FilterOrder', 3, 2, 9), ('Cutoff', 0, 16, 3),
+        ):
+            with self.subTest(tag=tag):
+                engine.memory.write(tag, invalid)
+                engine.step(125)
+                self.assertEqual(engine.memory.read('FilterState.Status'), expected)
+                self.assertEqual(engine.memory.read('GraphStatus'), expected)
+                self.assertIs(engine.memory.read('GraphOrderInvalid'), tag == 'FilterOrder')
+                self.assertIs(engine.memory.read('GraphState.QFactorInv'), tag == 'Quality')
+                engine.memory.write(tag, valid)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphStatus'), 0)
+
+    def test_initialize_and_disabled_graph_keep_separate_histories(self):
+        engine = self.lab()
+        engine.memory.write('Input', 7)
+        engine.memory.write('InitializeFilter', True)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (7, 7))
+        engine.memory.write('InitializeFilter', False)
+        engine.memory.write('GraphEnable', False)
+        engine.memory.write('Input', 9)
+        engine.step(125)
+        self.assertIs(engine.memory.read('GraphEnabled'), False)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (8, 7))
+        engine.memory.write('GraphEnable', True)
+        engine.step(125)
+        self.assertEqual(engine.memory.read('GraphFiltered'), 8)
+
+    def test_late_fault_rolls_back_both_notch_histories_and_retry(self):
+        engine = self.lab()
+        engine.memory.write('FilterOrder', 4)
+        engine.step(125)
+        engine.memory.write('Input', 10)
+        engine.memory.write('FaultDivisor', 0)
+        before = copy.deepcopy((engine.memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(125)
+        self.assertEqual((engine.memory.values, engine.last_timer, engine.time_ms), before)
+        engine.memory.write('FaultDivisor', 1)
+        engine.step(125)
+        self.assertEqual((engine.memory.read('Filtered'), engine.memory.read('GraphFiltered')), (2.5, 2.5))
 
 
 if __name__=='__main__':unittest.main()
