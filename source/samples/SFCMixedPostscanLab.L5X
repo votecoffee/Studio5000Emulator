@@ -565,6 +565,10 @@
         <Element Index="[0]" Value="-1"/>
         <Element Index="[1]" Value="-1"/>
       </Array></Data></Tag>
+      <Tag Name="LadderWatchdogCommand" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="125000"/></Data></Tag>
+      <Tag Name="TextWatchdogCommand" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="250000"/></Data></Tag>
+      <Tag Name="LadderWatchdogReadback" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="TextWatchdogReadback" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
       <Tag Name="WorkAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
         <DataValueMember Name="A" DataType="BOOL" Value="0"/>
         <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
@@ -576,7 +580,8 @@
       </Structure></Data></Tag>
     </Tags>
     <Programs>
-      <Program Name="MainProgram" MainRoutineName="MixedCleanup" Class="Standard" Disabled="false">
+      <Program Name="MainProgram" MainRoutineName="MixedCleanup" Class="Standard" Disabled="false" UseAsFolder="false">
+        <Tags/>
         <Routines>
           <Routine Name="MixedCleanup" Type="SFC">
             <SFCContent StepName="Step" TransitionName="Tran" ActionName="Action" StopName="Stop">
@@ -718,6 +723,7 @@
             <Rung Number="29" Type="N"><Text>SRT(LadderSorted[0],0,LadderSortControl,?,?);</Text></Rung>
             <Rung Number="30" Type="N"><Text>FBC(ArraySource[0],DiagnosticReference[0],CompareOffsets[0],CompareControl,?,?,CompareResult,?,?);</Text></Rung>
             <Rung Number="31" Type="N"><Text>DDT(ArraySource[0],DiagnosticReference[0],DiagnosticOffsets[0],DiagnosticControl,?,?,DiagnosticResult,?,?);</Text></Rung>
+            <Rung Number="32" Type="N"><Text>SSV(Task,THIS,Watchdog,LadderWatchdogCommand)GSV(Task,THIS,Watchdog,LadderWatchdogReadback);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="UpdateText" Type="ST"><STContent>
             <Line Number="0">COP(ArraySource[1],TextArray[0],TransferLength);</Line>
@@ -727,6 +733,8 @@
             <Line Number="4">STOD(TextLabelDigits,ParsedLabelNumber);</Line>
             <Line Number="5">UPPER(LadderLabel,TextUpperLabel);</Line>
             <Line Number="6">SRT(TextSorted[0],0,TextSortControl);</Line>
+            <Line Number="7">SSV(Task,THIS,Watchdog,TextWatchdogCommand);</Line>
+            <Line Number="8">GSV(Task,THIS,Watchdog,TextWatchdogReadback);</Line>
           </STContent></Routine>
         </Routines>
       </Program>

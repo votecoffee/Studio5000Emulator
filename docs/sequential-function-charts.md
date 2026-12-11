@@ -545,11 +545,20 @@ scan. `MapControl.POS` holds at 1, `FileMapped` holds `[20, 40, 0, 0]`,
 and the downstream `FileMatch` coil clears. Ladder `FBC` and `DDT`
 keep their results, cursors and reference data. Ladder and ST `SRT`
 keep the sorted arrays and sort controls without reading or sorting
-new values on exit. Unsupported instructions still produce a
-validation error.
+new values on exit.
 [Rockwell FAL execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-arithmetic_logic-fal.html) ·
 [Rockwell FSC execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-search-and-compare-fsc.html) ·
 [Rockwell SRT execution](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/array-file-misc-instructions/file-sort-srt.html)
+
+Ladder and ST `GSV` and `SSV` use the existing system-value
+handlers during the normal action scan. In the mixed lab, the ladder
+routine writes and reads back the simulated task watchdog at 125,000
+microseconds, then the ST routine sets it to 250,000 microseconds.
+Changing the request tags on the same scan as `FinishRequest` leaves
+the last watchdog setting and the readback tags in place. Postscan
+skips the reads and writes. Unsupported instructions still produce a
+validation error.
+[Rockwell GSV and SSV execution](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/input-output-instructions/get-system-value--gsv--and-set-system-value--ssv-.html)
 
 #### Add-On Instruction postscan
 

@@ -86,6 +86,7 @@ searches, case changes and numeric conversions also keep their results
 when the action ends. Ladder shift, FIFO, LIFO and sequencer instructions
 preserve their data and CONTROL records during cleanup. Ladder AVE, STD, FAL,
 FSC, FBC and DDT, and ladder and ST SRT, also hold their results and progress.
+Ladder and ST GSV and SSV run only during the normal action scan.
 [AOI Postscan](sequential-function-charts.md#add-on-instruction-postscan)
 uses the shared AOI frame to clean up Logic and then run an authored routine.
 [Called chart reset](sequential-function-charts.md#automatic-reset-of-a-called-chart)

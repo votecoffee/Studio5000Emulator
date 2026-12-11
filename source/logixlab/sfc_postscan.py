@@ -30,7 +30,7 @@ FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_conver
 LADDER_TIMERS = ('TON', 'TOF')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
-                      | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD'})
+                      | {'COP', 'CPS', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD', 'GSV', 'SSV'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})

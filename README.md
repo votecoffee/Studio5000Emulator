@@ -83,7 +83,8 @@ chain holding its results when the action ends. The ladder routine also
 shows one-shot state surviving the exit while its downstream coil clears.
 Ladder and ST array and string operations keep their results on exit.
 Ladder math results and the state of queues, stacks, shift registers,
-sequencers, and file operations also hold on exit.
+sequencers, and file operations also hold on exit. System-value reads
+and writes run only while the action scans.
 [**SFC AOI postscan lab**](docs/sequential-function-charts.md#add-on-instruction-postscan)
 shows a batch AOI clearing its local state and running a cleanup routine when an action ends.
 [**SFC nested reset lab**](docs/sequential-function-charts.md#automatic-reset-of-a-called-chart)

@@ -1385,6 +1385,28 @@ class SequentialChartTests(unittest.TestCase):
         for name, value in (expected | controls).items():
             self.assertEqual(memory.read(name), value, name)
 
+    def test_automatic_reset_skips_system_value_reads_and_writes_in_ladder_and_st(self):
+        engine = self.checked(sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('LadderWatchdogReadback'), 125000)
+        self.assertEqual(memory.read('TextWatchdogReadback'), 250000)
+        task = engine.scheduler_description()['tasks'][0]
+        self.assertEqual(task['watchdog_override_us'], 250000)
+
+        memory.write('LadderWatchdogCommand', 400000)
+        memory.write('TextWatchdogCommand', -1)
+        memory.write('LadderWatchdogReadback', 17)
+        memory.write('TextWatchdogReadback', 23)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('LadderWatchdogReadback'), 17)
+        self.assertEqual(memory.read('TextWatchdogReadback'), 23)
+        task = engine.scheduler_description()['tasks'][0]
+        self.assertEqual(task['watchdog_override_us'], 250000)
+
     def test_automatic_reset_reports_an_unqualified_fbd_block(self):
         def configure(controller, last_scan):
             controller.set('SFCLastScan', last_scan)
