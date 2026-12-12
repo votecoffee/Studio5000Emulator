@@ -38,7 +38,7 @@ LADDER_ALARMS = ('ALMD', 'ALMA')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'FLL', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
-                         'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE'})
+                         'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE', 'IOT'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})
@@ -48,7 +48,7 @@ LADDER_NO_POSTSCAN = (
     | file_bit_compare.INSTRUCTIONS
     | comparisons.INSTRUCTIONS | SHARED_NO_POSTSCAN
     | {'AFI', 'NOP', 'RTO', 'CTU', 'CTD', 'SBR', 'RET', 'TND', 'EOT', 'BRK',
-       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'TRN', 'IOT', 'MSG', 'DTR', 'JMP', 'LBL', 'MCR', 'XRP', 'XRN'}
+       'MOV', 'CLR', 'CPT', 'RES', 'CMP', 'TRN', 'MSG', 'DTR', 'JMP', 'LBL', 'MCR', 'XRP', 'XRN'}
 )
 
 

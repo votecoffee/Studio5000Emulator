@@ -15,7 +15,7 @@ buffers and coalescing; it does not record every intermediate tag transition.
 
 ## Immediate output captures
 
-Ladder IOT supports whole controller output tags. Use `Local:2:O` for a local
+Ladder and Structured Text IOT support whole controller output tags. Use `Local:2:O` for a local
 rack slot, `NetworkOutput:O` for a named module with an explicit IPv4 route,
 or `RemoteRack:5:O` for slot 5 in a qualified remote ControlLogix rack.
 The remote route may use the controller's Ethernet port or a qualified local
@@ -39,7 +39,8 @@ per output tag. The snapshot field is immediate_outputs. Each row includes
 module, tag, value, scan, simulation_ms and a per-tag sequence. Multiple calls
 can advance the sequence more than once in one scan. A faulted scan discards
 its pending images. Resetting or replacing the project clears them. A false
-rung or a closed connection leaves the prior image and sequence in place.
+rung, a skipped ST call or a closed connection leaves the prior image and
+sequence in place. In ST, call `IOT(Local:2:O);` where the snapshot is needed.
 
 Try **Module status lab**. Set ModeCommand to 1 and ApplyMode to true, then set
 RackOutput to Running in **Device I/O**. Set SendImmediate to true and step.
@@ -47,8 +48,8 @@ Expand **Last immediate outputs (IOT)** to see 17. The live Local:2:O tag
 ends the scan at 29.
 
 The delivery is an instruction-time snapshot for a simulated device.
-Cyclic module traffic, RPI resets, produced-tag triggers, vendor module layouts
-and ST IOT remain outside this profile.
+Cyclic module traffic, RPI resets, produced-tag triggers, vendor module layouts,
+and AOI calls remain outside this profile.
 
 [Rockwell IOT reference](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/input-output-instructions/immediate-output--iot-.html)
 

@@ -302,6 +302,49 @@ class ImmediateOutputTests(unittest.TestCase):
         self.assertEqual(self.snapshot()['immediate_outputs'],state['immediate_outputs'])
         self.assertEqual(self.app.engine.memory.read('Local:2:O'),29)
 
+    def test_structured_text_iot_captures_only_reached_calls_and_rolls_back(self):
+        def use_structured_text(root):
+            routines = root.find('.//Program/Routines')
+            rung = routines.find('Routine[@Name="Main"]/RLLContent/Rung[@Number="16"]/Text')
+            rung.text = 'JSR(PublishOutput,0);'
+            routine = ET.SubElement(routines, 'Routine', Name='PublishOutput', Type='ST')
+            source = ET.SubElement(routine, 'STContent')
+            lines = (
+                'IF SendImmediate THEN',
+                '    Local:2:O := OutputCommand;',
+                '    IOT(Local:2:O);',
+                '    Local:2:O := 29;',
+                '    IF ReadModule THEN OutputCommand := 1 / TaskOutputDisableCommand; END_IF;',
+                'END_IF;',
+            )
+            for number, line in enumerate(lines):
+                ET.SubElement(source, 'Line', Number=str(number)).text = line
+
+        state = self.load(use_structured_text)
+        self.assertEqual(state['blockers'], [])
+        self.assertEqual(state['immediate_outputs'], [])
+        self.open_output()
+        self.assertEqual(self.step()['immediate_outputs'], [])
+
+        self.write('SendImmediate', True)
+        sample = dict(module='RackOutput', tag='Local:2:O', value=17,
+                      sequence=1, scan=2, simulation_ms=20)
+        self.assertEqual(self.step()['immediate_outputs'], [sample])
+        self.assertEqual(self.app.engine.memory.read('Local:2:O'), 29)
+
+        self.write('OutputCommand', 45)
+        self.write('TaskOutputDisableCommand', 0)
+        self.write('ReadModule', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            self.step()
+        self.assertEqual(self.snapshot()['immediate_outputs'], [sample])
+        self.assertEqual(self.app.engine.memory.read('Local:2:O'), 29)
+        self.assertEqual(self.app.engine.scan_count, 2)
+
+        self.write('ReadModule', False)
+        self.assertEqual(self.step()['immediate_outputs'],
+                         [sample | dict(value=45, sequence=2, scan=3, simulation_ms=30)])
+
     def test_flat_record_and_array_images_are_copied_with_exact_values(self):
         def configure(root, record):
             tag = root.find('.//Tag[@Name="Local:2:O"]')

@@ -490,9 +490,9 @@ adds LEDStatus and ForceStatus reads in ladder and ST. DINT destinations keep
 their upper word. [Named Module status](docs/gsv-configuration.md#named-module-status)
 reads the Mode word and reports Inhibited or Waiting for qualified modules.
 Waiting means a modeled parent or ancestor is inhibited or faulted. Ladder
-and ST can set Mode with SSV and read it back in the same scan. Ladder
-[IOT captures virtual output data](docs/device-io.md#immediate-output-captures)
-for running local, named IPv4 and remote rack modules. The **Module status lab**
+and ST can set Mode with SSV and read it back in the same scan.
+[IOT in ladder and Structured Text](docs/device-io.md#immediate-output-captures)
+captures virtual output data for running local, named IPv4 and remote rack modules. The **Module status lab**
 demonstrates these states and reads local and Ethernet routes, including
 [a slot in a remote chassis](docs/gsv-configuration.md#remote-controllogix-backplane-path).
 [Task-end output snapshots](docs/device-io.md#task-end-output-snapshots)

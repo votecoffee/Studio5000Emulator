@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.225532` supports [IOT in Structured Text](device-io.md#immediate-output-captures)
+through the shared immediate output snapshot model. A fault before commit discards the pending capture.
+
 Version `26.1211.225012` handles [ST comments in SFC expressions](sequential-function-charts.md#computed-timer-presets)
 for transitions, transition calls, timer presets and alarm limits.
 

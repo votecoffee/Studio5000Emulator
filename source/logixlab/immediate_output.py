@@ -33,7 +33,7 @@ def validate(engine, op, scope):
     project = engine.project
     if (engine.mode != 'project' or project.version != '35' or project.processor.upper() not in CONTROLLERS
             or scope in engine.memory.frames):
-        raise ModelError('IOT requires a whole-project v35 ControlLogix 5580 ladder scan')
+        raise ModelError('IOT requires a whole-project v35 ControlLogix 5580 ladder or Structured Text scan outside an AOI')
     return bind(engine, op.args[0], scope)
 
 
@@ -112,7 +112,7 @@ def task_plan(engine):
 
 
 def description():
-    return dict(instruction='IOT',language='RLL',scope='v35 5580 whole-project local slots, named IPv4 modules and qualified remote rack slots',
+    return dict(instruction='IOT',language='RLL/ST',scope='v35 5580 whole-project local slots, named IPv4 modules and qualified remote rack slots',
                 connection='Requires an effective Running simulated module input',
                 delivery='Latest instruction-time output per tag, published after scan commit',
                 task_outputs='Latest task-end images for qualified running modules when the effective DisableUpdateOutputs flag is zero; unknown images are skipped',
