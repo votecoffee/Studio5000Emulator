@@ -380,7 +380,7 @@ class FunctionBlocks:
         self.input_constants={}
         self.wire_conversions={}
         self.indexed_outputs=set()
-        self.indexed_inout_writes={}
+        self.inout_writes={}
 
     def validate(self,routine,scope,*,aoi_stack=()):
         from .integer_math import CONTROLLERS
@@ -390,7 +390,7 @@ class FunctionBlocks:
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
         input_refs, output_refs, indexed_output_bases = [], [], []
-        indexed_inouts = {}
+        fixed_inouts, indexed_inouts = {}, {}
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
         for node in graph['nodes']:
@@ -435,7 +435,9 @@ class FunctionBlocks:
                 records.append(value)
                 read, written, indexed = fbd_aois.validate(self.engine, node, scope, aoi_stack)
                 readers.extend(read)
-                inouts.extend(written)
+                inouts.extend(written.values())
+                if written:
+                    fixed_inouts[ident] = tuple(written)
                 if indexed:
                     indexed_inouts[ident] = indexed
                 types[node['id']] = node['inputs'] | node['outputs']
@@ -472,7 +474,7 @@ class FunctionBlocks:
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
         live_storage = live_and_transfer_refs + inouts
         # A deferred subscript can select any cell under its fixed base.
-        if any(overlaps(base, other) for base in indexed_output_bases for other in live_storage):
+        if any(overlaps(base, other) for base in indexed_output_bases for other in live_and_transfer_refs):
             raise ModelError(conflict_message)
         for i, value in enumerate(output_refs):
             if any(overlaps(value, other) for other in live_and_transfer_refs + output_refs[:i]):
@@ -521,10 +523,13 @@ class FunctionBlocks:
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
         # Compare ORefs with the actual InOut writes at publication.
-        shared_output_storage = any(overlaps(base, dest) for base in indexed_bases for dest in output_refs)
-        self.indexed_inout_writes[routine.key] = {
+        inout_writes = {
             ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
-        } if len(indexed_bases) > 1 or indexed_output_bases or shared_output_storage else {}
+        } if len(indexed_bases) > 1 or output_refs else {}
+        if indexed_output_bases:
+            for ident, pins in fixed_inouts.items():
+                inout_writes[ident] = inout_writes.get(ident, ()) + pins
+        self.inout_writes[routine.key] = inout_writes
         if indexed_output_bases:
             self.indexed_outputs.add(routine.key)
         else:
@@ -646,7 +651,7 @@ class FunctionBlocks:
             for ref, value in pending:
                 dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
                 if any(overlaps(dest, previous) for previous in claimed):
-                    raise ModelError(f'FBD ORef and indexed InOut overlap at {dest.ref}')
+                    raise ModelError(f'FBD ORef and InOut overlap at {dest.ref}')
                 if any(overlaps(dest, other) for other, _ in destinations):
                     raise ModelError(f'FBD ORef overlap at {dest.ref}')
                 destinations.append((dest, value))
@@ -678,7 +683,7 @@ class FunctionBlocks:
         constants=self.input_constants[routine.key]
         signatures=self.function_types[routine.key]
         conversions=self.wire_conversions[routine.key]
-        indexed_inouts = self.indexed_inout_writes[routine.key]
+        inout_writes = self.inout_writes[routine.key]
         claimed = []
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
@@ -726,8 +731,8 @@ class FunctionBlocks:
                 if kind == fbd_aois.KIND:
                     enabled = self.raw(node['operand']+'.EnableIn',scope) if wired_enable else True
                     if type(enabled) is not bool:raise ModelError(node['type']+' EnableIn is unknown or not BOOL')
-                    pins = indexed_inouts.get(ident)
-                    check = partial(fbd_aois.claim_indexed_writes, self.engine, pins=pins, claimed=claimed) if pins else None
+                    pins = inout_writes.get(ident)
+                    check = partial(fbd_aois.claim_writes, self.engine, pins=pins, claimed=claimed) if pins else None
                     enabled = self.engine.addons.call(fbd_aois.operation(node),enabled,scope,depth+1,
                                                       fbd=True,check_bindings=check)
                 else:

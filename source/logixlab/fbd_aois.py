@@ -55,7 +55,7 @@ def operation(node):
 def validate(engine, node, scope, stack):
     op = operation(node)
     definition = engine.project.aois[op.name]
-    readers, writers = [], []
+    readers, writers = [], {}
     indexed = {}
     memory = engine.memory
     for pin, ref in node['inouts'].items():
@@ -75,15 +75,18 @@ def validate(engine, node, scope, stack):
         if not writable:
             readers.append(value)
         elif pin.casefold() not in indexed:
-            writers.append(value)
+            writers[pin.casefold()] = value
     engine.addons.validate(op, scope, stack, fbd=True, indexed_fbd_inouts=indexed)
     indexed_writes = {pin: base for pin, base in indexed.items() if pin not in definition.constant_inouts}
     return readers, writers, indexed_writes
 
 
-def claim_indexed_writes(engine, bindings, pins, claimed):
+def claim_writes(engine, bindings, pins, claimed):
     for pin in pins:
-        ref, scope = bindings[pin]
+        binding = bindings[pin]
+        if binding is None:
+            continue
+        ref, scope = binding
         selected = engine.calls.operand(ref, scope)
         if any(overlaps(selected, previous) for previous in claimed):
             raise ModelError(f'FBD indexed InOut overlap at {selected.ref}')

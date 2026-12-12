@@ -150,8 +150,8 @@ The emulator resolves the output addresses after the blocks execute and
 before publishing any ORef. An index changed by a block is visible then.
 An ORef that updates an index takes effect on the next call. An invalid
 index or an overlap between resolved outputs rolls back the advance.
-An ORef can share a base array with an indexed writable AOI `InOut`,
-including when the ORef names a fixed element. At publication, the emulator compares the ORef destination with
+An ORef can share a base array with a writable AOI `InOut` when at least
+one of the two addresses uses a live index. At publication, the emulator compares the ORef destination with
 the element bound when the AOI ran. A collision rolls back both writes.
 Other live bindings and wired parameters still require separate storage.
 An AOI can write a local array alongside a separate

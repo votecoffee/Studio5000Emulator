@@ -200,7 +200,7 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
         engine.memory.write('Increment', 2)
-        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at SharedTotal\[1\]'):
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and InOut overlap at SharedTotal\[1\]'):
             engine.step(10)
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
@@ -224,7 +224,7 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
         engine.memory.write('OutputSlot', 0)
-        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at SharedTotal\[0\]'):
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and InOut overlap at SharedTotal\[0\]'):
             engine.step(10)
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
@@ -234,6 +234,27 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('SharedTotal'), [3, 3])
         self.assertEqual(engine.memory.read('Total'), 3)
+
+    def test_indexed_oref_and_fixed_inout_share_array_until_collision(self):
+        def use_fixed_inout(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[0]')
+            sheet.find('ORef[@ID="20"]').set('Operand', 'SharedTotal[Increment - 1]')
+
+        engine = self.lab(use_fixed_inout)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [12, 2])
+        engine.memory.write('Increment', 1)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and InOut overlap at SharedTotal\[0\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('SharedTotal'), [12, 2])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 2)
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [14, 4])
 
     def test_indexed_inout_calls_share_an_array_and_roll_back_on_collision(self):
         engine = self.lab(use_two_indexed_calls)
@@ -330,7 +351,7 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('Batch.SharedSlots'), [11, 0])
         engine.memory.write('Increment', 2)
-        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at Batch.SharedSlots\[1\]'):
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and InOut overlap at Batch.SharedSlots\[1\]'):
             engine.step(10)
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('Batch.SharedSlots'), [11, 0])
@@ -400,13 +421,21 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Batch.SlotTotals'), [0, 4, 0, 3])
         self.assertEqual(engine.memory.read('SharedTotal'), 14)
 
-    def test_indexed_local_output_cannot_overlap_a_live_nested_binding(self):
+    def test_indexed_local_output_collision_rolls_back_a_fixed_nested_binding(self):
         def bind_slot(root, _, _sheet):
             graph = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]/.//Sheet')
             graph.find('.//InOutParameter').set('Argument', 'SlotTotals[0]')
 
         engine = self.lab(bind_slot)
-        self.assertIn('FBD ORef overlap', ' '.join(engine.blockers))
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [3, 0, 0, 3])
+        engine.memory.write('Increment', 4)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and InOut overlap at Batch.SlotTotals\[0\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [3, 0, 0, 3])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 3)
 
     def test_bad_pins_types_and_inout_bindings_block_before_prescan(self):
         for problem, change in (

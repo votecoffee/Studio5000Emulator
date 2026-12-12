@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.223543` lets [indexed FBD outputs](function-blocks.md#indexed-output-references)
+share arrays with fixed writable AOI InOut arguments and checks the resolved addresses at publication.
+
 Version `26.1211.223219` lets [fixed FBD output references](function-blocks.md#indexed-output-references)
 share arrays with indexed AOI InOut arguments and reports colliding writes.
 
