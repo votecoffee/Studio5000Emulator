@@ -3227,6 +3227,45 @@ class SequentialChartTests(unittest.TestCase):
                 self.assertTrue(memory.read('Complete.X'))
                 self.assertEqual(charts.held_steps(routine), ())
 
+    def test_nested_convergence_selection_can_bypass_verification(self):
+        for mode in ('CurrentActive', 'UntilFalse'):
+            with self.subTest(mode=mode):
+                def configure(controller, _):
+                    controller.set('SFCExecutionControl', mode)
+
+                engine = self.checked(configure, sample=CHAINED_GROUPS_SAMPLE)
+                memory, charts = engine.memory, engine.sequential_charts
+                routine = engine.project.routines['mainprogram/chainedgroups']
+                memory.write('StartRequest', True)
+                engine.step(10)
+                memory.write('SplitRequest', True)
+                engine.step(10)
+                if mode == 'CurrentActive':
+                    self.assertNotIn('73', charts.step_through_targets(routine))
+                    self.assertNotIn('7', charts.step_through_targets(routine))
+                    engine.step(10)
+                self.assertEqual(charts.step_through_targets(routine), ('73', '7'))
+                self.assertEqual(charts.active_steps(routine), ('5', '6', '3'))
+
+                memory.write('CloseInner', True)
+                memory.write('SkipVerify', True)
+                previous_scans = memory.read('RightScans')
+                engine.step(10)
+                self.assertEqual(charts.active_steps(routine), ('8', '3'))
+                self.assertEqual(memory.read('RightScans'), previous_scans + 1)
+                self.assertFalse(memory.read('VerifyLeft.X'))
+                self.assertFalse(memory.read('VerifyRight.X'))
+                transitions = [row['number'] for row in engine.trace if row['language'] == 'SFC']
+                self.assertEqual(transitions[0], '73')
+                self.assertNotIn('7', transitions)
+
+    def test_nested_convergence_selection_rejects_crossing_to_sibling(self):
+        def configure(_, chart):
+            chart.find("DirectedLink[@FromID='73']").set('ToID', '3')
+
+        engine = self.engine(configure, sample=CHAINED_GROUPS_SAMPLE)
+        self.assertIn('disjoint steps and one entry', ' '.join(engine.blockers))
+
     def test_nested_convergence_chain_rejects_cycle_and_external_entry(self):
         for transition, destination, problem in (
             ('68', '30', 'split chain must reach'),

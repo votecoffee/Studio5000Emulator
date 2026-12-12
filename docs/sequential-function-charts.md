@@ -61,12 +61,12 @@ until **LeftReady** and **RightReady** are active. With `Release` false,
 both lanes keep scanning. Set `Release` and `RepeatRequest` to start
 another pass. Clear `RepeatRequest` to reach **Complete** on the next join.
 
-A top-level simultaneous convergence can feed a selection directly.
+A simultaneous convergence can feed a selection directly.
 After each final step has run, the chart checks the outgoing transitions
 in their configured priority order. The first true transition advances
 the group. The Logic Monitor lists the choices and exposes each ready
-transition to Step Through. This profile supports top-level groups.
-[Rockwell IEC 61131-3 SFC feature list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm018_-en-p.pdf#page=25)
+transition to Step Through.
+[Rockwell IEC 61131-3 SFC feature list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm018_-en-p.pdf#page=33)
 
 ### Step Through
 
@@ -119,11 +119,15 @@ Set `CloseInner` and step twice. The inner convergence starts **VerifyLeft**
 and **VerifyRight** directly, while **RightReady** keeps incrementing
 `RightScans`. Set `CloseVerify` and `CloseOuter` to let both groups finish.
 
+Reload the lab and set `SkipVerify` before closing the inner group. The
+first viable exit advances to **LeftReady** while **RightReady** keeps
+scanning. `CloseOuter` can now finish the chart without `CloseVerify`.
+
 The emulator checks that each group has its own convergence and that the
-chain stays in one parent lane. Each new group uses normal path forces and
-waits for its own final steps before it can converge. A chain must reach a
-step or end at a terminal split. Native v35 import of this exact topology
-remains unverified.
+chain and all its selections stay in one parent lane. Each new group uses
+normal path forces and waits for its own final steps before it can converge.
+Direct split-to-split chains must be acyclic and reach a step or terminal
+split. Native v35 import of this exact topology remains unverified.
 
 ## Parallel choice SFC lab
 

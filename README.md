@@ -56,7 +56,8 @@ two active paths rejoining at a shared transition. Set `RepeatRequest`
 to jump back to the same split after convergence. Check **Enable simulation
 SFC forces** to hold one path at the split. **Nested SFC lab** shows an
 inner split and rejoin while the outer sibling lane continues. **SFC chained
-groups lab** shows an inner convergence starting a second split in the same lane.
+groups lab** shows an inner convergence choosing whether to start a second
+split in the same lane.
 **Parallel choice
 SFC lab** shows a lane retrying or stopping while its sibling runs.
 **Stored SFC action lab** shows

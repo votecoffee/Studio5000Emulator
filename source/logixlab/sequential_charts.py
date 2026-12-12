@@ -104,6 +104,34 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
     used_convergences = set()
     nested, nested_entries, visiting = {}, {}, set()
 
+    def lane_exits(options, owner):
+        # Follow inner group exits until the parent lane reaches a step or ends.
+        exits = {}
+        complete, chain = set(), set()
+
+        def follow(transition):
+            if transition not in forks:
+                exits[transition] = None
+                return
+            inner = forks[transition]
+            if nested.setdefault(inner, owner) != owner:
+                raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
+            nested_entries.setdefault(inner, set()).add(transition)
+            if inner in chain:
+                raise ModelError('Nested SFC split chain must reach a step or terminal split')
+            if inner in complete:
+                return
+            chain.add(inner)
+            join = compile_group(inner)['transition']
+            for choice in reversed(convergence_choices.get(join, (join,))):
+                follow(choice)
+            chain.remove(inner)
+            complete.add(inner)
+
+        for transition in reversed(options):
+            follow(transition)
+        return exits
+
     def compile_group(split_id):
         if split_id in groups:
             return groups[split_id]
@@ -132,21 +160,7 @@ def compile_parallel(nodes, branches, successors, predecessors, choices, targets
                 if step in end_legs or nodes[step]['kind'] == 'Stop':
                     finals.append(step)
                     continue
-                for transition in reversed(choices[step]):
-                    exit_transition = transition
-                    chain = set()
-                    while exit_transition in forks:
-                        inner = forks[exit_transition]
-                        if inner in chain:
-                            raise ModelError('Nested SFC split chain must reach a step or terminal split')
-                        chain.add(inner)
-                        owner = (split_id, leg)
-                        if nested.setdefault(inner, owner) != owner:
-                            raise ModelError('SFC simultaneous split entries must stay in the same owning lane')
-                        nested_entries.setdefault(inner, set()).add(exit_transition)
-                        exit_transition = compile_group(inner)['transition']
-                        if exit_transition in convergence_choices:
-                            raise ModelError('SFC selection directly after convergence requires a top-level group')
+                for exit_transition in lane_exits(choices[step], (split_id, leg)):
                     if exit_transition is None:
                         # A terminal inner split ends this route in the owning lane.
                         terminal_forks.add(step)
@@ -1465,7 +1479,7 @@ def description():
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
                           'direct transition jumps to a simultaneous split, including between groups in the same lane',
-                          'prioritized selection directly after a top-level convergence',
+                          'prioritized selection after top-level and nested simultaneous convergences',
                           'non-stored and stored ST and Boolean actions', 'shared non-stored Boolean actions',
                           'ST instruction calls and JSR from ST actions',
                           'reset of a stored action',

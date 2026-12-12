@@ -5,6 +5,7 @@
       <Tag Name="StartRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="SplitRequest" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="CloseInner" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
+      <Tag Name="SkipVerify" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="CloseOuter" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="CloseVerify" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="RightScans" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
@@ -97,6 +98,10 @@
               <Branch ID="40" Y="350" BranchType="Simultaneous" BranchFlow="Converge">
                 <Leg ID="41"/><Leg ID="42"/>
               </Branch>
+              <Branch ID="70" Y="375" BranchType="Selection" BranchFlow="Diverge">
+                <Leg ID="71"/><Leg ID="72"/>
+              </Branch>
+              <Transition ID="73" X="30" Y="400"><Condition><STContent><Line Number="0">CloseInner AND SkipVerify;</Line></STContent></Condition></Transition>
               <Transition ID="7" X="120" Y="400"><Condition><STContent><Line Number="0">CloseInner;</Line></STContent></Condition></Transition>
               <Branch ID="60" Y="440" BranchType="Simultaneous" BranchFlow="Diverge">
                 <Leg ID="63"/><Leg ID="64"/>
@@ -123,7 +128,10 @@
               <DirectedLink FromID="32" ToID="6"/>
               <DirectedLink FromID="5" ToID="41"/>
               <DirectedLink FromID="6" ToID="42"/>
-              <DirectedLink FromID="40" ToID="7"/>
+              <DirectedLink FromID="40" ToID="70"/>
+              <DirectedLink FromID="71" ToID="73"/>
+              <DirectedLink FromID="72" ToID="7"/>
+              <DirectedLink FromID="73" ToID="8"/>
               <DirectedLink FromID="7" ToID="60"/>
               <DirectedLink FromID="63" ToID="61"/>
               <DirectedLink FromID="64" ToID="62"/>
