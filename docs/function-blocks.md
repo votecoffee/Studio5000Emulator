@@ -42,8 +42,9 @@ References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL 
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
 static nested/array members work. Built-in numeric block inputs and
 output references support [numeric wire conversions](#numeric-wire-conversions).
-Program routines also support indexed scalar [inputs](#indexed-input-references)
-and [outputs](#indexed-output-references). Wired subroutine parameters use fixed addresses. Every ORef needs
+Program routines and FBD AOI bodies also support indexed scalar
+[inputs](#indexed-input-references) and [outputs](#indexed-output-references).
+Wired subroutine parameters use fixed addresses. Every ORef needs
 one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
@@ -135,8 +136,9 @@ selects a REAL offset and latches it at routine entry. The three offsets are
 The emulator checks integer subscript expressions at import and reads their
 current values when the program routine runs. An out-of-range or unknown index
 rolls back the advance. Indexed IRefs require an explicitly indexed scalar
-reference on a fixed base. Dynamic indices in alias definitions and AOI frames
-remain outside this profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
+reference on a fixed base. A local AOI reference can use a subscript written
+in the AOI body. Dynamic indices in alias definitions and caller-side InOut
+bindings remain outside this profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
 
 ### Indexed output references
 
@@ -149,7 +151,8 @@ before publishing any ORef. An index changed by a block is visible then.
 An ORef that updates an index takes effect on the next call. An invalid
 index or an overlap between resolved outputs rolls back the advance. An
 indexed ORef needs a fixed base outside live block, array, AOI InOut, and
-wired parameter storage. [Rockwell FBD execution order](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=18)
+wired parameter storage. An AOI can write a local array alongside a separate
+nested block record in the same instance. [Rockwell FBD execution order](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=18)
 
 ### Numeric wire conversions
 
@@ -363,6 +366,12 @@ and `SharedTotal` to 13. Clear `RunBatch` and step to run the outer
 `EnableInFalse` routine. It publishes -1 to `Total` and leaves `SharedTotal`
 at 13. Select the block in the Logic Monitor to inspect its instance pins and
 `InOut` binding or open the instance's logic.
+
+Inside `LabBatch`, the two references to `SlotTotals[Increment AND 3]`
+select one of four private slots. With the default increment of 3, the
+second step reads the prior value of 3 and replaces it with 6. Change
+`Increment` to 1 to use a different slot. Each AOI instance has its own
+array. [Rockwell AOI local tags](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=23)
 
 Standard AOIs with ladder, ST or FBD bodies use the same instance runtime.
 The diagram reads the saved `AddOnInstruction` and `InOutParameter` elements.

@@ -43,6 +43,8 @@ class FBDAOITests(unittest.TestCase):
             memory.write('Increment', increment)
             engine.step(10)
             self.assertEqual(tuple(memory.read(ref) for ref in watched), expected)
+        self.assertEqual(memory.read('Batch.SlotTotals'), [0, 0, 0, 2])
+        self.assertEqual(memory.read('Batch.PriorSlotTotal'), 3)
         self.assertEqual(engine.addons.instances['Batch.Core']['definition'], 'LabAccumulate')
         self.assertIn(('AOI:LabBatch/Logic', 'Batch', 'FBD'),
                       [(row['routine'], row['context'], row['language']) for row in engine.trace])
@@ -129,6 +131,62 @@ class FBDAOITests(unittest.TestCase):
         engine = self.lab(edit)
         self.assertIn('FBD AOI InOut requires a fixed address', str(engine.blockers))
 
+    def test_indexed_local_slots_use_each_aoi_instances_input_parameter(self):
+        def call_two_instances(root, main, _):
+            tags = root.find(TAGS)
+            second = ET.fromstring(ET.tostring(tags.find('Tag[@Name="Batch"]')))
+            second.set('Name', 'SecondBatch')
+            tags.append(second)
+            for name in ('SecondTotal', 'SecondShared'):
+                tag = ET.SubElement(tags, 'Tag', Name=name, DataType='DINT')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType='DINT', Value='0')
+            main.set('Type', 'ST')
+            main.remove(main.find('FBDContent'))
+            content = ET.SubElement(main, 'STContent')
+            ET.SubElement(content, 'Line', Number='0').text = 'LabBatch(Batch,Increment,Total,SharedTotal);'
+            ET.SubElement(content, 'Line', Number='1').text = 'LabBatch(SecondBatch,1,SecondTotal,SecondShared);'
+
+        engine = self.lab(call_two_instances)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [0, 0, 0, 3])
+        self.assertEqual(engine.memory.read('SecondBatch.SlotTotals'), [0, 1, 0, 0])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.PriorSlotTotal'), 0)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [0, 4, 0, 3])
+        self.assertEqual(engine.memory.read('SecondBatch.PriorSlotTotal'), 1)
+        self.assertEqual(engine.memory.read('SecondBatch.SlotTotals'), [0, 2, 0, 0])
+
+    def test_indexed_local_output_fault_rolls_back_nested_aoi_state(self):
+        def use_unmasked_output_index(root, _, _sheet):
+            graph = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]/.//Sheet')
+            graph.find('ORef[@ID="22"]').set('Operand', 'SlotTotals[Increment]')
+
+        engine = self.lab(use_unmasked_output_index)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        engine.memory.write('Increment', 4)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [0, 0, 0, 3])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 3)
+        self.assertEqual(engine.memory.read('SharedTotal'), 13)
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.SlotTotals'), [0, 4, 0, 3])
+        self.assertEqual(engine.memory.read('SharedTotal'), 14)
+
+    def test_indexed_local_output_cannot_overlap_a_live_nested_binding(self):
+        def bind_slot(root, _, _sheet):
+            graph = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]/.//Sheet')
+            graph.find('.//InOutParameter').set('Argument', 'SlotTotals[0]')
+
+        engine = self.lab(bind_slot)
+        self.assertIn('FBD ORef overlap', ' '.join(engine.blockers))
+
     def test_bad_pins_types_and_inout_bindings_block_before_prescan(self):
         for problem, change in (
                 ('required pin is unwired', lambda sheet: sheet.remove(sheet.find('Wire[@ToParam="Increment"]'))),
@@ -158,7 +216,8 @@ class FBDAOITests(unittest.TestCase):
             node.set('VisiblePins', 'Increment Result EnableOut')
             ET.SubElement(node, 'InOutParameter', Name='Peer', Argument='Peer')
             graph.find('Wire[@ToParam="Step"]').set('ToParam', 'Increment')
-            graph.find('Wire[@FromParam="Total"]').set('FromParam', 'Result')
+            for wire in graph.findall('Wire[@FromParam="Total"]'):
+                wire.set('FromParam', 'Result')
         engine = self.lab(edit)
         self.assertIn('Recursive AOI call: LabBatch', str(engine.blockers))
         self.assertEqual(engine.prescan_count, 0)

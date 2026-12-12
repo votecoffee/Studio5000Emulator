@@ -62,7 +62,8 @@ shows angle conversion, sine, truncation, and an exact ULINT power feeding a squ
 passes a value through JSR, SBR, a function and RET using diagram wires.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
-updates a shared tag through `InOut`. **Parallel SFC lab** shows
+updates a shared tag through `InOut`. The FBD body also reads and writes
+an indexed local array. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. Set `RepeatRequest`
 to jump back to the same split after convergence. Check **Enable simulation
 SFC forces** to hold one path at the split. **Nested SFC lab** shows an
