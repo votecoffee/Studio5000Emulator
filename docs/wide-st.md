@@ -44,9 +44,21 @@ A LINT and an ULINT together fail validation because neither covers both ranges.
 
 Arithmetic subexpressions must contain a tag of the promoted type. For example,
 `WideCount + (Adjustment + 1)` requires an explicit wide term in the inner
-arithmetic. Typed constants must match the promoted type. Mixed-width bitwise
-operands remain unqualified.
+arithmetic. Typed constants must match the promoted type.
 [Rockwell data conversion reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
+
+## Mixed-width bitwise expressions
+
+In an ST expression with a range-preserving common integer type, `AND`, `OR`,
+and `XOR` extend narrower tag operands with zero bits. For example,
+`WideWord OR StatusByte` combines a LINT `WideWord` with the eight-bit
+pattern `0xFF` when the SINT `StatusByte` is `-1`. In arithmetic in the same
+expression, that tag still contributes its signed value.
+
+Each mixed bitwise subexpression must include a tag of the common width
+and type. Intermediate results use that common type. Mixed-width unary
+`NOT` and source types without a range-preserving common type remain open.
+[Rockwell OR reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/move-logical-instructions/bitwise-inclusive-or--or-.html)
 
 ## Integer assignments
 

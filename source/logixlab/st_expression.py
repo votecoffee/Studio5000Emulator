@@ -70,7 +70,8 @@ class STExpression(Expression):
         if floating is not None:
             return lreal_expressions.evaluate(self, memory, scope, floating)
         wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
-        if wide is not None:return wide_st.evaluate(self,memory,scope,wide)
+        if wide is not None:
+            return wide_st.evaluate(self, memory, scope, wide, zero_extend_bitwise=True)
         _,real,types=self.analyze_standard(memory,scope)
         def number(x):return coerce(x,'REAL' if real else 'DINT')
         def visit(node):

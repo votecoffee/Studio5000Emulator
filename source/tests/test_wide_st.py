@@ -73,6 +73,43 @@ class WideStructuredTests(unittest.TestCase):
         e=self.checked('WideDest:=WideA XOR 1;',a=-9223372036854775808);e.step()
         self.assertEqual(e.memory.read('WideDest'),-9223372036854775807)
 
+    def test_binary_bitwise_operations_zero_extend_mixed_width_tags(self):
+        high = 1 << 60
+        for operator, left, right, expected in (
+                ('OR', high, -1, high | 255),
+                ('XOR', high | 170, -1, high | 85),
+                ('AND', high | 170, -1, 170)):
+            with self.subTest(operator=operator):
+                engine = self.checked(
+                    f'WideDest := WideA {operator} WideB; '
+                    f'Result := ((WideA {operator} WideB) = WideDest) AND (WideA + WideB < WideA);',
+                    types=('LINT', 'SINT', 'LINT'), a=left, b=right,
+                )
+                engine.step()
+                self.assertEqual(engine.memory.read('WideDest'), expected)
+                self.assertTrue(engine.memory.read('Result'))
+
+        engine = self.checked('WideDest := (WideA OR WideB) XOR WideB;',
+                              types=('ULINT', 'UDINT', 'ULINT'), a=1 << 63, b=(1 << 32) - 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 1 << 63)
+
+    def test_mixed_width_bitwise_keeps_unknown_operands_lazy_until_reached(self):
+        engine = self.checked('IF StartPB THEN WideDest := WideA OR WideB; END_IF;',
+                              types=('LINT', 'DINT', 'LINT'), a=1 << 40, dest=9)
+        memory = engine.memory
+        memory.values['wideb'] = None
+        engine.step()
+        self.assertEqual(memory.read('WideDest'), 9)
+        memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(memory.read('WideDest'), 9)
+        memory.write('WideB', -1)
+        engine.step()
+        self.assertEqual(memory.read('WideDest'), (1 << 40) | ((1 << 32) - 1))
+
     def test_bool_logic_and_wide_relations_can_control_if_and_assign_bool(self):
         e=self.checked('Result:=(WideA+1=WideB) AND StartPB; IF NOT Result OR (WideA<WideB) THEN WideDest:=WideA+WideB; END_IF;',a=8,b=9)
         e.step();self.assertFalse(e.memory.read('Result'));self.assertEqual(e.memory.read('WideDest'),17)
@@ -170,7 +207,7 @@ class WideStructuredTests(unittest.TestCase):
     def test_mixed_type_range_and_width_guards_apply_in_unreached_branches(self):
         types = ('LINT', 'ULINT', 'LINT')
         self.assertTrue(self.engine('IF FALSE THEN WideDest:=WideA+WideB; END_IF;',types=types).blockers)
-        for expr in ('WideA AND WideB', 'WideA + (WideB + 1)', 'WideA + WideB + 1UL'):
+        for expr in ('WideA OR (NOT WideB)', 'WideA + (WideB + 1)', 'WideA + WideB + 1UL'):
             engine = self.engine(f'IF FALSE THEN WideDest := {expr}; END_IF;', types=('LINT', 'DINT', 'LINT'))
             self.assertTrue(engine.blockers, expr)
         for source in ('WideDest:=TRUE;','WideDest:=WideA+StartPB;', 'Result:=WideA;'):

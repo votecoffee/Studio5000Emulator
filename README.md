@@ -1334,6 +1334,7 @@ bounded profile. General CPU preemption, other event sources and Safety remain u
 arithmetic, comparisons and bitwise operations for the v35 ControlLogix 5580
 model. ST also supports [range-preserving mixed integer arithmetic and comparisons](docs/wide-st.md#mixed-integer-expressions).
 Assignments between integer types [check the destination range](docs/wide-st.md#integer-assignments).
+Mixed-width ST `AND`, `OR`, and `XOR` [zero-extend narrower tag patterns](docs/wide-st.md#mixed-width-bitwise-expressions).
 **Integer lab** compares RLL/ST results and demonstrates exact
 [decimal, binary, octal and hexadecimal L/U/UL integer literals](docs/st-integer-literals.md).
 Enable `RunStDintRadix` to try a [signed DINT radix word](docs/st-integer-literals.md#signed-dint-radix-words)

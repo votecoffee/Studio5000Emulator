@@ -4,7 +4,7 @@ from .bitwise import BITWISE_BINARY, BOOLEAN_BINARY
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
-                           bit_value, integer_expression_sources)
+                           bit_pattern, bit_value, integer_expression_sources)
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
@@ -109,16 +109,25 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if value in BITWISE_BINARY and left==right=='bool':return 'bool'
         if left!='number' or right!='number':raise ModelError('Wide ST arithmetic requires numeric operands')
         if mixed:
-            if value not in ('+','-','*','/','MOD','**'):raise ModelError('Mixed numeric bitwise expressions remain unqualified')
+            if value in BITWISE_BINARY and consumer != 'ST':
+                raise ModelError('Mixed numeric bitwise expressions remain unqualified')
             require_common(node)
         return 'number'
     return dtype,infer(expression.tree),types
 
 
 def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
-             partial_integer_relations=False,partial_string_relations=False):
+             partial_integer_relations=False,partial_string_relations=False,zero_extend_bitwise=False):
     dtype,_,types=profile
     def number(value):return coerce(value,dtype)
+
+    def bitwise_operand(node, value):
+        if node[0] == 'ref':
+            source_type = memory.resolve(node[1], scope)[2]
+            if INT_BITS[source_type] < INT_BITS[dtype]:
+                return bit_pattern(value, source_type)
+        return value
+
     def visit(node):
         kind,value=node[:2]
         if kind=='literal':return value if type(value) is bool else number(value)
@@ -162,7 +171,11 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
                 raise ModelError(f'Wide integer expression exponent must be in 0..{bits-1}')
             from .real_math import integer_power_result
             result=integer_power_result(left,right,dtype)
-        elif value in BITWISE_BINARY:result=bit_value(BITWISE_BINARY[value](left,right),dtype)
+        elif value in BITWISE_BINARY:
+            if zero_extend_bitwise:
+                left = bitwise_operand(node[2], left)
+                right = bitwise_operand(node[3], right)
+            result = bit_value(BITWISE_BINARY[value](left, right), dtype)
         else:raise ModelError('Unsupported wide ST operator '+value)
         return number(result)
     return visit(expression.tree)
@@ -249,6 +262,7 @@ def description(project):
                                         'arithmetic subexpressions include a source of that type',
                 native_runtime_parity=False,
                 assignment_conversion='Evaluate at the expression width, then check the integer result against the destination range',
-                remaining=['Mixed integer bitwise work and non-covering source ranges','Additional math functions',
+                mixed_integer_bitwise='ST AND, OR and XOR zero-extend narrower tag patterns to the common integer width',
+                remaining=['Mixed NOT, other mixed bitwise forms and non-covering source ranges','Additional math functions',
                            'Wide FOR/CASE/index forms','File-expression consumers',
                            'Native math/status/fault/overflow/intermediate parity'])
