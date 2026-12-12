@@ -387,11 +387,9 @@ class AddOns:
             if recover_operands:
                 raise CallOperandBoundsError(op, f'AOI call binding: {error}') from error
             raise
-        except UnknownArrayIndexError:
-            if fbd and prescan:
-                return False
-            raise
         except UnknownValueError as error:
+            if fbd and prescan and isinstance(error, UnknownArrayIndexError):
+                return False
             if defer_prescan_indices:
                 raise OmittedPrescanAddress(f'AOI call binding: {error}') from error
             raise
