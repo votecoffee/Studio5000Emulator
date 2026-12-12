@@ -229,6 +229,102 @@ class MessageTests(unittest.TestCase):
         engine.step()
         self.assertEqual(memory.read('VirtualValue'), 86)
 
+    def test_structured_text_message_completes_and_can_be_triggered_again(self):
+        def use_st(root):
+            set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                'IF SendRead THEN',
+                '    MSG(ReadControl);',
+                '    SendRead := FALSE;',
+                'END_IF;',
+                'IF SendWrite THEN',
+                '    MSG(WriteControl);',
+                '    SendWrite := FALSE;',
+                'END_IF;',
+            ))
+
+        engine = self.engine(use_st)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        self.assert_flags(engine, 'ReadControl', EN=False, EW=False, ST=False, DN=False)
+        for value in (17, 29):
+            memory.write('VirtualValue', value)
+            memory.write('SendRead', True)
+            engine.step()
+            self.assertFalse(memory.read('SendRead'))
+            self.assert_flags(engine, 'ReadControl', EN=True, EW=True, ST=False, DN=False)
+            memory.write('SendRead', True)
+            engine.step()
+            self.assert_flags(engine, 'ReadControl', EN=True, EW=False, ST=True, DN=False)
+            engine.step()
+            self.assert_flags(engine, 'ReadControl', EN=False, EW=False, ST=False, DN=True)
+            self.assertEqual(memory.read('ReadValue'), value)
+            self.assertFalse(engine._messages)
+
+        memory.write('SendWrite', True)
+        for _ in range(3):
+            engine.step()
+        self.assertEqual(memory.read('VirtualValue'), 42)
+        self.assert_flags(engine, 'WriteControl', EN=False, DN=True, ER=False)
+        engine.enter_run()
+        self.assert_flags(engine, 'WriteControl', EN=False, DN=False, ER=False)
+        self.assertFalse(engine._messages)
+
+    def test_structured_text_message_completion_rolls_back_after_later_fault(self):
+        def use_st(root):
+            set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                'IF SendRead THEN MSG(ReadControl); SendRead := FALSE; END_IF;',
+                'IF SendWrite THEN ReadValue := 1 / ReadLocalIndex; END_IF;',
+            ))
+
+        engine = self.engine(use_st)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendRead', True)
+        engine.step()
+        engine.step()
+        memory.write('SendWrite', True)
+        memory.write('ReadLocalIndex', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 2)
+        self.assertEqual(memory.read('ReadValue'), 0)
+        self.assert_flags(engine, 'ReadControl', EN=True, ST=True, DN=False)
+        self.assertIn('readcontrol', engine._messages)
+        memory.write('SendWrite', False)
+        engine.step()
+        self.assertEqual(memory.read('ReadValue'), 17)
+        self.assert_flags(engine, 'ReadControl', EN=False, ST=False, DN=True)
+
+    def test_structured_text_message_reports_full_queue_and_can_retry(self):
+        def use_st(root):
+            routine = ET.SubElement(root.find('.//Program/Routines'), 'Routine', Name='SendText', Type='ST')
+            set_structured_text(routine, ['MSG(WriteControl);'])
+            root.find('.//Rung[@Number="3"]/Text').text = 'XIC(SendWrite)JSR(SendText,0);'
+
+        engine = self.engine(use_st)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendRead', True)
+        memory.write('SendWrite', True)
+        with patch('logixlab.ladder_message.MAX_PENDING', 1):
+            engine.step()
+            self.assert_flags(engine, 'ReadControl', EN=True, EW=True)
+            self.assert_flags(engine, 'WriteControl', EN=False, ER=True, ERR=2)
+            self.assertNotIn('writecontrol', engine._messages)
+            memory.write('SendWrite', False)
+            engine.step()
+            engine.step()
+            self.assertEqual(memory.read('VirtualValue'), 17)
+            memory.write('SendWrite', True)
+            engine.step()
+            self.assert_flags(engine, 'WriteControl', EW=True, ER=False, ERR=0)
+            memory.write('SendWrite', False)
+            engine.step()
+            engine.step()
+        self.assertEqual(memory.read('VirtualValue'), 42)
+        self.assert_flags(engine, 'WriteControl', EN=False, DN=True, ER=False)
+
     def test_aoi_message_transfers_through_controller_and_program_local_inouts(self):
         for local, control, trigger, result, completed in (
             (False, 'ReadControl', 'SendRead', 'ReadValue', 17),

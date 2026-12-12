@@ -4,6 +4,11 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.230134` adds [MSG in Structured Text](ladder-message.md#structured-text-message-calls).
+ST requests share the simulated ladder message queue and continue when the statement is skipped.
+This version also restores ladder AOI prescan recovery when a parameter address
+depends on an array index omitted from the project export.
+
 Version `26.1211.225532` supports [IOT in Structured Text](device-io.md#immediate-output-captures)
 through the shared immediate output snapshot model. A fault before commit discards the pending capture.
 

@@ -502,7 +502,7 @@ Ladder and ST can change that setting during a scan with
 Use the [simulated connection input](docs/gsv-configuration.md#simulated-module-connection)
 to exercise Running, Faulted, FaultCode and FaultInfo in ladder and ST.
 The Device I/O tab sets the simulated input and displays the effective state.
-[Ladder MSG](docs/ladder-message.md) runs simulated data-table reads and
+[Ladder and Structured Text MSG](docs/ladder-message.md) run simulated data-table reads and
 writes to the simulated controller over THIS, its declared local backplane
 slot, or the active emulator endpoint's IPv4 address. It supports runtime
 MESSAGE.Path changes and connected requests with

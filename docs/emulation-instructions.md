@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **115 built-in ladder entries**,
-**77 Structured Text instruction calls** and **87 FBD blocks**. Core ladder,
+**78 Structured Text instruction calls** and **87 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are

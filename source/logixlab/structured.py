@@ -6,11 +6,11 @@ from dataclasses import dataclass,field
 from .model import ModelError,Op,UnknownValueError,operand_problem,split_indices
 from .expressions import parse_subscript
 from .st_expression import STExpression
-from . import lreal_expressions, time_values, wide_st
+from . import ladder_message, lreal_expressions, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 
-ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','IOT','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
+ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','IOT','MSG','SWPB','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
 
 
 @dataclass
@@ -283,7 +283,7 @@ class Structured:
                         if p.get('Usage') in ('Output','InOut'):writes.append(arg)
                 else:
                     positions={'COP':[1],'CPS':[1],'FLL':[1],'SIZE':[2],'CONCAT':[2],'MID':[3],'DTOS':[1],'STOD':[1],'LOWER':[1],'UPPER':[1],'STOR':[1],'RTOS':[1],'FIND':[3],'INSERT':[3],'DELETE':[3],
-                               'SWPB':[2],'SBR':list(range(len(op.args)))}.get(op.name,[])
+                               'SWPB':[2],'MSG':[0],'SBR':list(range(len(op.args)))}.get(op.name,[])
                     writes.extend(op.args[i] for i in positions if i<len(op.args))
         indirect_bounds = any(dep.deferred_overlap for dep in dependencies)
         for ref in writes:
@@ -474,6 +474,8 @@ class Structured:
                             elif n.op.name in st_cc.INSTRUCTIONS:st_cc.execute(self.engine,n.op,scope)
                             elif n.op.name in st_mmc.INSTRUCTIONS:st_mmc.execute(self.engine,n.op,scope)
                             elif n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.execute(self.engine,n.op,scope)
+                            elif n.op.name == 'MSG':
+                                ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
                             elif n.op.name == 'JSR' and active_loops:
                                 # Include nested routines and RET destination writes.
                                 before = [loop_bounds(loop) for loop in active_loops]
@@ -588,5 +590,7 @@ class Structured:
             elif n.kind=='call' and n.op.name in st_cc.INSTRUCTIONS:st_cc.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_mmc.INSTRUCTIONS:st_mmc.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.prescan(self.engine,n.op,scope)
+            elif n.kind=='call' and n.op.name=='MSG':
+                ladder_message.prescan(self.engine,n.op,scope,kind='ST')
             elif n.kind=='call' and n.op.name in self.engine.project.aois:
                 self.engine.addons.call(n.op,False,scope,depth+1,prescan=True)

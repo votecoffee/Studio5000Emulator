@@ -1,4 +1,4 @@
-"""Bounded, in-process ladder MSG transfers to the simulated controller."""
+"""Bounded, in-process ladder and ST MSG transfers to the simulated controller."""
 import math
 import re
 import struct
@@ -668,8 +668,8 @@ def _write_generic_reply(memory, request, payload):
 
 
 def validate(engine, op, scope, kind='RLL'):
-    if kind != 'RLL' or engine.mode != 'project':
-        raise ModelError('MSG requires a whole-project ladder scan')
+    if kind not in ('RLL', 'ST') or engine.mode != 'project':
+        raise ModelError('MSG requires a whole-project ladder or Structured Text scan')
     key = _control_key(engine, op.args[0], scope, op.name, allow_null_probe=engine.memory.validating)
     if key is None:
         return None
@@ -844,9 +844,9 @@ def execute_attribute(engine, op, scope):
     memory.store(control, [member], value)
 
 
-def prescan(engine, op, scope):
+def prescan(engine, op, scope, *, kind='RLL'):
     try:
-        key = validate(engine, op, scope)
+        key = validate(engine, op, scope, kind)
     except NullInOutReferenceError:
         # The built-in reset has no configured control to initialize.
         return
@@ -892,11 +892,15 @@ def _capture_path(engine, key):
     return None
 
 
-def _admit(engine, key, power):
+def _admit(engine, key, power, *, one_shot=False):
     record = engine.memory.at(key, ())
     queue = engine._message_advance
     if len(queue) >= MAX_PENDING or sum(not request.started for request in queue.values()) >= THROTTLE_POSITIONS:
+        if one_shot:
+            # A skipped ST call cannot retry a request still outside the queue.
+            _finish(record, False, 0x02)
         return
+    enabled_on_completion = power and not one_shot
     configuration = engine.project.message_configs[key]
     cache = engine.memory.message_cache
     path = _capture_path(engine, key)
@@ -909,7 +913,7 @@ def _admit(engine, key, power):
         rate, multiplier = record['ConnectionRate'], record['TimeoutMultiplier']
         response_us = rate << (multiplier + 2) if rate > 0 and 0 <= multiplier <= MAX_TIMEOUT_MULTIPLIER else 0
     if (not reused and timeout_us <= 0) or response_us == 0:
-        _set_flags(record, EN=power, ER=True)
+        _set_flags(record, EN=enabled_on_completion, ER=True)
         record['ERR'] = 0x03
         cache.pop(key, None)
         return
@@ -925,32 +929,33 @@ def _admit(engine, key, power):
         request = DataTableTransfer(request, request.local.start(record['LocalIndex']), remote,
                                     remote.start(record['RemoteIndex']) if remote is not None else ())
     deadline = None if reused else engine.time_ms * 1000 + timeout_us
-    queue[key] = Pending(request, deadline, path, enabled=power, opening=configuration.connected and not reused,
+    queue[key] = Pending(request, deadline, path, enabled=enabled_on_completion,
+                         opening=configuration.connected and not reused,
                          response_timeout_us=response_us, attribute_numbers=numbers)
     _set_flags(record, EW=True)
 
 
-def execute(engine, op, power, scope):
+def execute(engine, op, power, scope, *, one_shot=False):
     key = _control_key(engine, op.args[0], scope, op.name)
     record = engine.memory.at(key, ())
     queue = engine._message_advance
     pending = queue.get(key)
     if pending is not None:
-        if pending.enabled != power:
+        if not one_shot and pending.enabled != power:
             queue[key] = replace(pending, enabled=power)
     elif record['FLAGS'] & EN_MASK:
         if not record['FLAGS'] & COMPLETE_MASK:
             # An enabled control with no queue entry or result is waiting for admission.
             if record['FLAGS'] & TO_MASK:
-                _finish(record, power, 0xFE)
+                _finish(record, power and not one_shot, 0xFE)
                 engine.memory.message_cache.pop(key, None)
             else:
-                _admit(engine, key, power)
+                _admit(engine, key, power, one_shot=one_shot)
         elif not power:
             _set_flags(record, EN=False)
     elif power:
         record.update(FLAGS=(record['FLAGS'] & (TO_MASK | CACHE_MASK)) | EN_MASK, ERR=0, EXERR=0, DN_LEN=0)
-        _admit(engine, key, power)
+        _admit(engine, key, power, one_shot=one_shot)
     return power
 
 

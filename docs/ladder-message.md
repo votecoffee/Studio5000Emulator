@@ -1,11 +1,11 @@
-# Ladder MSG
+# Ladder and Structured Text MSG
 
 LogixLab models CIP Data Table Read and Write for numeric and time/date tags,
 matching strings, TIMER, COUNTER, and CONTROL records, and user-defined records. It
 also models bounded CIP Generic reads of Identity,
 Wall Clock Time, Time Sync, Controller change detection, the Port Object,
 the TCP/IP Interface Object and the Ethernet Link Object in whole-project
-v35 ControlLogix 5580 ladder execution. It transfers values between tags
+v35 ControlLogix 5580 execution. It transfers values between tags
 in the current project. The `MSG` faceplate shows the
 message control and its `EN`, `DN` and `ER` bits.
 
@@ -45,8 +45,8 @@ Structured Text GSV and SSV support the same four Message attributes in
 ordinary Program routines and through a writable MESSAGE InOut in an AOI.
 For example, pass a DINT tag containing a timeout in microseconds to
 `SSV(Message, ReadControl, UnconnectedTimeout, ReadTimeoutUs);`.
-The following GSV reads the new setting. A ladder MSG called later in the
-scan uses it when it queues a request. Direct MSG execution remains ladder-only.
+The following GSV reads the new setting. A ladder or ST MSG called later in the
+scan uses it when it queues a request.
 
 A skipped branch does no attribute I/O. A reached instruction with too
 few cells in a live base-array path window reports the existing minor fault
@@ -54,6 +54,27 @@ without changing the route or readback. A later scan fault rolls back changes.
 The emulator checks FOR limits and increments against the fields or cells
 that these instructions can write. It treats aliases and live selectors
 conservatively when they might address an overlapping cell.
+
+## Structured Text message calls
+
+Use `MSG(ReadControl);` with a configured MESSAGE tag. For example, clear
+a BOOL request flag after calling the instruction so it runs once per request.
+
+```text
+IF SendRead THEN
+    MSG(ReadControl);
+    SendRead := FALSE;
+END_IF;
+```
+
+An admitted ST request uses the same queue, routes and transfers as ladder.
+It continues while the statement is skipped. A second call while it is busy
+leaves the active request in service. Completion clears `EN` and sets `DN`
+or `ER`, so a later trigger can submit a new request. If the simulator's
+queue or throttle is full when called, ST reports `ER` with `ERR=16#0002`
+and allows a later call to retry. A fault rolls back both the transfer and its
+status. Prescan resets the control and pending request. Native timing and
+admission parity remain unverified. [Rockwell MSG reference](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/input-output-instructions/message--msg-.html)
 
 ## Try it
 
