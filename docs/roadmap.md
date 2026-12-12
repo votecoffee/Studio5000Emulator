@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.210210` adds [time and date wires in FBD](function-blocks.md#time-and-date-wires).
+Reference moves use the same exact tick conversions as ladder. Wired
+subroutines can pass and trace matching time/date types.
+
 Version `26.1211.205649` supports [FBD reads and writes to the same tag](function-blocks.md#read-and-write-a-tag-in-one-invocation).
 IRefs on every sheet use the value from routine entry. The ORef writes
 the new value at the end of the invocation.

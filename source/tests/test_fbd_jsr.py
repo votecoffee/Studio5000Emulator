@@ -208,6 +208,30 @@ class FunctionBlockCallTests(unittest.TestCase):
                     self.assertNotIn('CallValue', jsr)
                     self.assertEqual(memory.read('Program:MainProgram.CallValue'), 7)
 
+    def test_wired_call_passes_a_timestamp_with_exact_trace_values(self):
+        def timestamp(root):
+            for name in ('RawValue', 'CallValue', 'CallResult', 'Sample', 'Scaled', 'Published'):
+                tag = root.find(f'.//Tag[@Name="{name}"]')
+                tag.set('DataType', 'LDT')
+                scalar = tag.find('./Data/DataValue')
+                scalar.set('DataType', 'LDT')
+                if name == 'RawValue':
+                    scalar.set('Value', 'LDT#2026-01-01-00:00:00.000_000_001')
+            sheet = root.find('.//Routine[@Name="ScaleSample"]/FBDContent/Sheet')
+            for element in list(sheet):
+                if element.tag in ('IRef', 'Function', 'Wire'):
+                    sheet.remove(element)
+            E.SubElement(sheet, 'Wire', FromID='1', FromParam='Sample', ToID='20', ToParam='Scaled')
+
+        engine = self.engine(timestamp, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        expected = 1_767_225_600_000_000_001
+        self.assertEqual(engine.memory.read('Published', allow_time=True), expected)
+        visits = {visit['detail']: visit for visit in engine.trace}
+        for op, pin in (('JSR', 'CallValue'), ('SBR', 'Sample'), ('RET', 'Scaled'), ('JSR', 'CallResult')):
+            self.assertEqual(visits[op]['pin_samples'][pin], {'type': 'LDT', 'value': str(expected)})
+
     def test_transfer_pins_connect_across_sheets(self):
         def layout(root):
             graph = root.find('.//Routine[@Name="ScaleSample"]/FBDContent')

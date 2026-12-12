@@ -20,6 +20,18 @@
       <Tag Name="AdjustedDelta" TagType="Base" DataType="REAL">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
       </Tag>
+      <Tag Name="RecordedAt" TagType="Base" DataType="LDT">
+        <Data Format="Decorated"><DataValue DataType="LDT" Value="LDT#2026-01-01-00:00:00.000_000_001" /></Data>
+      </Tag>
+      <Tag Name="TimestampTicks" TagType="Base" DataType="LINT">
+        <Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="CycleDelay" TagType="Base" DataType="TIME">
+        <Data Format="Decorated"><DataValue DataType="TIME" Value="T#25ms_1us" /></Data>
+      </Tag>
+      <Tag Name="CycleDelayNs" TagType="Base" DataType="LTIME">
+        <Data Format="Decorated"><DataValue DataType="LTIME" Value="LT#0ns" /></Data>
+      </Tag>
       <Tag Name="Scale" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
@@ -87,6 +99,15 @@
                 <Wire FromID="32" FromParam="In" ToID="34" ToParam="SourceA" />
                 <Wire FromID="33" FromParam="In" ToID="34" ToParam="SourceB" />
                 <Wire FromID="34" FromParam="Dest" ToID="35" ToParam="Out" />
+              </Sheet>
+              <Sheet Number="3">
+                <Description>Copy a timestamp to a legacy tag and convert a delay to nanoseconds.</Description>
+                <IRef ID="41" X="24" Y="36" Operand="RecordedAt" />
+                <ORef ID="42" X="544" Y="36" Operand="TimestampTicks" />
+                <IRef ID="43" X="24" Y="130" Operand="CycleDelay" />
+                <ORef ID="44" X="544" Y="130" Operand="CycleDelayNs" />
+                <Wire FromID="41" ToID="42" />
+                <Wire FromID="43" ToID="44" />
               </Sheet>
             </FBDContent>
           </Routine>

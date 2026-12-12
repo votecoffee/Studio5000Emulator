@@ -249,6 +249,8 @@ numerical/status/fault/lifecycle parity remain open.
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
   with routine-entry reads and late publication across sheets.
+  [Time/date wires](function-blocks.md#time-and-date-wires) support exact reference moves
+  and matching scalar types on wired JSR, SBR and RET parameters.
   JSR supports typed transfers among ladder, ST and FBD, including [wired FBD JSR/SBR/RET parameters](function-blocks.md#wired-subroutine-parameters).
   Calls into SFC support typed copies through [SbrRet](sequential-function-charts.md#parameters-on-a-called-chart).
   Complete remaining feedback endpoints, native execution order, retained state, sample

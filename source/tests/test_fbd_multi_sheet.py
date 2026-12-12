@@ -42,13 +42,13 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Delta.SourceB'), 13)
         self.assertEqual(engine.memory.read('AdjustedDelta'), -20.5)
         graph = engine.project.routines[ROUTINE].diagram
-        self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2])
+        self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2, 3])
         self.assertEqual(graph['sheets'][0]['description'], 'Use the shared signal')
         self.assertEqual([wire['target'] for wire in graph['wires'] if wire['source'] == 30], [10, 12])
 
     def test_reused_ids_case_insensitive_names_and_unnamed_reference_pins(self):
         def mutate(content):
-            left, right = content
+            left, right = content[:2]
             right.find('Block').set('ID', '10')
             for wire in right.findall('Wire'):
                 for key in ('FromID', 'ToID'):
@@ -68,14 +68,14 @@ class MultiSheetTests(unittest.TestCase):
 
     def test_connector_relay_and_blank_sheet(self):
         def relay(content):
-            left, _ = content
+            left = content[0]
             left.find('ICon').set('Name', 'Relayed')
-            middle = E.Element('Sheet', Number='3')
+            middle = E.Element('Sheet', Number='4')
             E.SubElement(middle, 'ICon', ID='13', Name='Scaled')
             E.SubElement(middle, 'OCon', ID='31', Name='Relayed')
             E.SubElement(middle, 'Wire', FromID='13', ToID='31')
             content.insert(1, middle)
-            E.SubElement(content, 'Sheet', Number='4')
+            E.SubElement(content, 'Sheet', Number='5')
         engine = self.engine(relay)
         self.assertEqual(engine.blockers, [])
         engine.step(10)
@@ -98,6 +98,40 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('AdjustedValue'), 9)
         self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 13)
         self.assertEqual(engine.memory.read('AdjustedDelta'), -4)
+
+    def test_reference_moves_keep_time_precision_and_legacy_ticks(self):
+        def add_literal(content):
+            sheet = content.find('Sheet[@Number="3"]')
+            sheet.find('IRef[@ID="41"]').set('Operand', 'LDT#2026-01-01-00:00:00.000_000_001')
+
+        engine = self.engine(add_literal)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('TimestampTicks'), 1_767_225_600_000_000_001)
+        self.assertEqual(engine.memory.read('CycleDelayNs', allow_time=True), 25_001_000)
+        engine.memory.write('CycleDelay', 'T#-2ms_1us')
+        engine.step(10)
+        self.assertEqual(engine.memory.read('CycleDelayNs', allow_time=True), -2_001_000)
+
+    def test_inexact_time_reference_move_rolls_back_the_scan(self):
+        def narrow(content):
+            sheet = content.find('Sheet[@Number="3"]')
+            sheet.find('IRef[@ID="43"]').set('Operand', 'LT#1us_1ns')
+            sheet.find('ORef[@ID="44"]').set('Operand', 'CycleDelay')
+
+        engine = self.engine(narrow)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'would discard fractional ticks'):
+            engine.step(10)
+        self.assertEqual(engine.memory.read('TimestampTicks'), 0)
+        self.assertEqual(engine.memory.read('AdjustedValue'), 0)
+        self.assertEqual(engine.memory.read('CycleDelay', allow_time=True), 25001)
+
+    def test_time_reference_move_rejects_mixed_date_and_duration(self):
+        def mismatch(content):
+            content.find('Sheet[@Number="3"]/IRef[@ID="41"]').set('Operand', 'CycleDelay')
+
+        self.assertIn('matching scalar types', ' '.join(self.engine(mismatch).blockers))
 
     def test_invalid_connections_are_blocked(self):
         def bad_name(left, right):
@@ -137,7 +171,7 @@ class MultiSheetTests(unittest.TestCase):
             (connector_cycle, 'Cyclic FBD connector path'),
         ):
             with self.subTest(edit=edit.__name__):
-                engine = self.engine(lambda content: edit(*content))
+                engine = self.engine(lambda content: edit(*content[:2]))
                 self.assertIn(expected, ' '.join(engine.blockers))
                 with self.assertRaises(ModelError):
                     engine.step(10)

@@ -35,9 +35,10 @@ depend on the producer even if its sheet appears later. Duplicate producers,
 unmatched or unwired connectors, and cycles among current-value wires are rejected before execution.
 The viewer shows each sheet with its description and connector names.
 
-References accept static scalar BOOL, DINT, REAL, LINT and LREAL tags/members or typed input
-literals. Program-local tags, aliases and static nested/array members work.
-Wire types must match exactly. References use fixed addresses, including
+References accept static scalar BOOL, DINT, REAL, LINT, LREAL and
+[time/date values](#time-and-date-wires). Program-local tags, aliases and
+static nested/array members work. Most wires require matching types.
+References use fixed addresses, including
 supported constant bit selections. Every ORef needs one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
@@ -117,6 +118,21 @@ through an ORef. After the first step, `AdjustedValue` is 13,
 to 8 and step again. The values are 17, 13, and 4. The SUB block gets the
 current adjustment through a wire connector and the previous value through
 its IRef. [Rockwell FBD data latching](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=9)
+
+### Time and date wires
+
+In **Multi-sheet FBD lab**, open Sheet 3 and step once. The wire from
+`RecordedAt` to `TimestampTicks` copies the exact LDT tick count into a
+LINT for use by legacy logic. The other wire converts 25,001 microseconds
+in `CycleDelay` to 25,001,000 nanoseconds in `CycleDelayNs`.
+
+An IRef can supply a time/date tag or a typed literal. IRef-to-ORef moves
+can change precision within the same duration or date family. Narrowing
+requires an exact result within the destination range. DT and LDT can
+also exchange raw ticks with LINT. Wired JSR, SBR and RET accept matching
+time/date tags and report exact tick counts in the pin monitor.
+Temporal arithmetic and comparison functions remain open.
+[Rockwell time and date data types](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-00/contents-ditamap/time-and-date-data-types.html)
 
 ## Feedback lab
 

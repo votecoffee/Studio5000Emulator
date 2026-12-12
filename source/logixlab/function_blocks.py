@@ -1,12 +1,12 @@
 """Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
-from . import fbd_aois, fbd_blocks, fbd_functions
+from . import fbd_aois, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
 from .model import ModelError,Op,coerce
 from .numeric_copy import static_reference
 
-SCALARS=('BOOL','DINT','REAL','LINT','LREAL')
+SCALARS=frozenset(('BOOL','DINT','REAL','LINT','LREAL')) | time_values.TYPES
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
@@ -40,7 +40,8 @@ def transfer_pin(names, name, *, direction):
 
 
 def pin_sample(dtype, value):
-    return {'type': dtype, 'value': str(value) if dtype == 'LINT' and value is not None else value}
+    exact_integer = dtype == 'LINT' or dtype in time_values.TYPES
+    return {'type': dtype, 'value': str(value) if exact_integer and value is not None else value}
 
 
 def parse(element, definitions):
@@ -322,6 +323,7 @@ class FunctionBlocks:
         self.memory=engine.memory
         self.function_types={}
         self.input_constants={}
+        self.reference_moves={}
 
     def validate(self,routine,scope,*,aoi_stack=()):
         from .integer_math import CONTROLLERS
@@ -397,7 +399,7 @@ class FunctionBlocks:
                 if (value.dtype not in SCALARS or value.dims or (value.key is not None
                         and not static_reference(self.memory, ref, scope,
                                                  follow_aliases=True, follow_bindings=True))):
-                    raise ModelError('FBD references require scalar BOOL, DINT, REAL, LINT or LREAL with static indices')
+                    raise ModelError('FBD references require supported scalar tags with static indices')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
                 if value.key is None:constants[node['id']]=value.immediate
@@ -430,12 +432,22 @@ class FunctionBlocks:
             operand_type, result_type = fbd_functions.types(name, inputs.values())
             signatures[ident] = (operand_type, result_type, inputs)
             types[ident] = inputs | {fbd_functions.output_pin(name):result_type}
+        nodes = {node['id']: node for node in graph['nodes']}
+        moves = {}
         for wire in graph['wires']:
-            dtype = types[wire['source']][wire['source_pin']]
-            if dtype not in SCALARS or dtype!=types[wire['target']][wire['target_pin']]:
-                raise ModelError('FBD wires require matching scalar types; implicit conversions remain unsupported')
+            source, target = wire['source'], wire['target']
+            source_type = types[source][wire['source_pin']]
+            dest_type = types[target][wire['target_pin']]
+            if source_type == dest_type and source_type in SCALARS:
+                continue
+            if (nodes[source]['kind'] == 'IRef' and nodes[target]['kind'] == 'ORef'
+                    and time_values.move_allowed(source_type, dest_type)):
+                moves[target] = (source_type, dest_type)
+            else:
+                raise ModelError('FBD wires require matching scalar types outside time/date reference moves')
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
+        self.reference_moves[routine.key] = moves
         return callees
 
     def transfer_operand(self, ref, scope, *, writable=False):
@@ -443,7 +455,7 @@ class FunctionBlocks:
             raise ModelError('FBD wired parameters require fixed tag addresses: ' + ref)
         operand = self.operand(ref, scope, writable=writable)
         if operand.dtype not in SCALARS or operand.dims:
-            raise ModelError('FBD wired parameters require scalar BOOL, DINT, REAL, LINT or LREAL')
+            raise ModelError('FBD wired parameters require supported scalar tags')
         return operand
 
     def operand(self, ref, scope, *, writable=False):
@@ -528,6 +540,7 @@ class FunctionBlocks:
         # Sample every IRef once before block writes; unknowns travel on wires.
         constants=self.input_constants[routine.key]
         signatures=self.function_types[routine.key]
+        moves=self.reference_moves[routine.key]
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
             self.charge();ref=node['operand']
@@ -580,6 +593,12 @@ class FunctionBlocks:
             else:
                 wire=inputs[ident][0];self.charge();value=values[(wire['source'],wire['source_pin'])]
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
+                if ident in moves:
+                    source_type, dest_type = moves[ident]
+                    try:
+                        value = time_values.convert_move(value, source_type, dest_type)
+                    except ValueError as error:
+                        raise ModelError(f'FBD reference move to {node["operand"]}: {error}') from error
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
@@ -608,7 +627,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic and comparisons, and LINT/LREAL in qualified advanced functions',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar BOOL/DINT/REAL/LINT/LREAL; exact wire types; IRef/ORef can share storage; distinct outputs, backing records and storage arrays',
+                references='Static scalar BOOL/DINT/REAL/LINT/LREAL and time/date values; matching wire types except time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

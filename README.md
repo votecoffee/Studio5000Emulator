@@ -43,6 +43,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
+Its third sheet demonstrates [exact time and date transfers](docs/function-blocks.md#time-and-date-wires).
 [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions across two sheets.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
