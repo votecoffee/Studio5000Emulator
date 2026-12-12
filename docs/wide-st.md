@@ -13,8 +13,8 @@ IF Enable AND (SignedSum>SignedInput) THEN SignedResult:=SignedSum; END_IF;
 
 ## Types and arithmetic
 
-A numeric assignment destination must match the expression's integer type. Literal-only assignments
-use the destination's declared wide type. Untyped immediates are signed DINT
+For assignments made only from untyped integer literals, the destination
+can supply the wide type. Untyped immediates are signed DINT
 integers representable in the selected type. [Decimal L/U/UL literals](st-integer-literals.md)
 now provide full-width constants with matching declared types.
 [REAL-selected expressions](real-expressions.md#structured-text) use their
@@ -45,8 +45,21 @@ A LINT and an ULINT together fail validation because neither covers both ranges.
 Arithmetic subexpressions must contain a tag of the promoted type. For example,
 `WideCount + (Adjustment + 1)` requires an explicit wide term in the inner
 arithmetic. Typed constants must match the promoted type. Mixed-width bitwise
-operations and conversion to a different integer assignment type remain open.
+operands remain unqualified.
 [Rockwell data conversion reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
+
+## Integer assignments
+
+In the v35 ControlLogix 5580 software profile, an ST assignment can store
+an integer expression in a different integer type. For example, a SINT
+destination accepts a LINT sum of `127`. A sum of `128` rolls back the
+scan. A negative signed result cannot be stored in an unsigned tag.
+
+The expression keeps its calculation type through every intermediate.
+For instance, assigning `DintA + DintB` to a LINT still checks the DINT sum
+for overflow before the assignment. `WideTotal := 1U;` evaluates the UDINT
+literal first, then checks the LINT destination. Native conversion and fault
+effects remain unverified.
 
 ## Integer powers
 
@@ -111,7 +124,7 @@ selectors. Wide FOR counters/bounds and array-index expressions remain
 blocked.
 [Narrow ST/CPT/CMP integer division](integer-expressions.md) has a
 separate DINT-intermediate profile. Additional wide math functions, mixed
-bitwise and assignment conversions, additional literal forms, wide file-expression consumers, LREAL/time types
+bitwise operations, additional literal forms, wide file-expression consumers, LREAL/time types
 and native intermediate/status/fault parity remain unfinished. The controller
 gate is an explicit software profile; native Studio/controller acceptance of
 these new ST forms has not been demonstrated.

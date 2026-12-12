@@ -1667,7 +1667,7 @@ class Engine:
                 'ladder_loops':self.calls.loop_description(),
                 "instructions": dict(sorted(self.project.instruction_counts.items())),
                 'structured_text':{'case':st_cases.description(),'constructs':dict(self.project.st_counts),'supported':['assign', '[:=]', 'IF/ELSIF/ELSE','CASE (integer/REAL)','FOR','WHILE','REPEAT','EXIT','supported calls'],
-                                   'policy':'Typed structural preflight; actual unknown reads/bounds/arithmetic faults stop and roll back. Mixed numeric conversions, wide FOR/CASE/index forms and ST forms of FBD-only selectors remain unqualified.'},
+                                   'policy':'Typed structural preflight; integer assignments check the destination range after evaluation. Actual unknown reads, bounds and arithmetic faults roll back the advance.'},
                 'integer_execution':integer_math.description(self.project),
                 'integer_expression_execution':integer_math.expression_description(),
                 'lreal_expression_execution':lreal_expressions.description(self.project),

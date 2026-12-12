@@ -9,21 +9,23 @@ from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
 
-def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',partial_integer_arithmetic=False):
+def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',partial_integer_arithmetic=False,
+            assignment=False):
     label='Wide '+consumer
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     wide=(set(declared.values())&WIDE_TYPES)|expression.typed_types
-    if (consumer == 'FAL' and destination_type in WIDE_TYPES and not wide
-            and declared and all(kind in SIGNED_WRAP_TYPES for kind in declared.values())):
-        # Narrow tag expressions keep the normal DINT calculation path.
+    narrow_sources = not wide and declared and SIGNED_WRAP_TYPES.issuperset(declared.values())
+    if consumer == 'FAL' and destination_type in WIDE_TYPES and narrow_sources:
         return None
-    # FAL converts the completed result separately when the expression already
+    # FAL and ST convert the completed result separately when the expression already
     # selects a wide integer type. A destination can still type a bare constant.
-    convert_result = consumer == 'FAL' and destination_type in INT_BITS and bool(wide)
+    convert_result = (consumer == 'FAL' or assignment) and destination_type in INT_BITS and bool(wide)
     if destination_type in WIDE_TYPES and not convert_result:wide.add(destination_type)
     if not wide:return None
     if memory.project.version!='35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError(label+' requires the v35 ControlLogix 5580 profile')
+    if assignment and narrow_sources:
+        return None  # Evaluate at the normal DINT width before a wide assignment.
     strings={ref for ref,kind in declared.items()
              if consumer=='CMP' and memory.project.string_capacity(kind) is not None}
     numeric={kind for ref,kind in declared.items() if ref not in strings}-{'BOOL'}
@@ -246,6 +248,7 @@ def description(project):
                 mixed_integer_promotion='Highest-ranked actual source type covers every full source range; '
                                         'arithmetic subexpressions include a source of that type',
                 native_runtime_parity=False,
-                remaining=['Mixed integer bitwise work, non-covering ranges and assignment conversions','Additional math functions',
+                assignment_conversion='Evaluate at the expression width, then check the integer result against the destination range',
+                remaining=['Mixed integer bitwise work and non-covering source ranges','Additional math functions',
                            'Wide FOR/CASE/index forms','File-expression consumers',
                            'Native math/status/fault/overflow/intermediate parity'])

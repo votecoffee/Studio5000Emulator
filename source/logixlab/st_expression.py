@@ -12,14 +12,14 @@ class STExpression(Expression):
         try:super().__init__(text,condition=True,structured=True,temporal_literals=True,floating_literals=True)
         except (ValueError,IndexError) as e:raise ModelError('Malformed ST expression') from e
 
-    def analyze(self,memory,scope='',destination_type=None):
+    def analyze(self,memory,scope='',destination_type=None,*,assignment=False):
         temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
         if temporal is not None:
             return ('bool' if temporal['condition'] else 'temporal'), False, {}
         floating = lreal_expressions.analyze(self, memory, scope, destination_type, consumer='ST', precision=None)
         if floating is not None:
             return floating['result_type'], True, floating['types']
-        wide=wide_st.analyze(self,memory,scope,destination_type)
+        wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
         if wide is not None:return wide[1],False,wide[2]
         return self.analyze_standard(memory, scope)
 
@@ -62,14 +62,14 @@ class STExpression(Expression):
             raise ModelError('Numeric ST bitwise expressions currently require DINT operands')
         return result,real,types
 
-    def evaluate(self,memory,scope='',destination_type=None):
+    def evaluate(self,memory,scope='',destination_type=None,*,assignment=False):
         temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
         if temporal is not None:
             return time_values.evaluate_expression(self, memory, scope, temporal)
         floating = lreal_expressions.analyze(self, memory, scope, destination_type, consumer='ST', precision=None)
         if floating is not None:
             return lreal_expressions.evaluate(self, memory, scope, floating)
-        wide=wide_st.analyze(self,memory,scope,destination_type)
+        wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
         if wide is not None:return wide_st.evaluate(self,memory,scope,wide)
         _,real,types=self.analyze_standard(memory,scope)
         def number(x):return coerce(x,'REAL' if real else 'DINT')

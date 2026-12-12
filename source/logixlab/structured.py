@@ -204,9 +204,11 @@ class Structured:
         if text not in self.expressions:self.expressions[text]=STExpression(text)
         return self.expressions[text]
 
-    def type(self,text,scope,dtype=None):return self.expression(text).analyze(self.memory,scope,dtype)[0]
+    def type(self,text,scope,dtype=None,*,assignment=False):
+        return self.expression(text).analyze(self.memory,scope,dtype,assignment=assignment)[0]
 
-    def value(self,text,scope,dtype=None):return self.expression(text).evaluate(self.memory,scope,dtype)
+    def value(self,text,scope,dtype=None,*,assignment=False):
+        return self.expression(text).evaluate(self.memory,scope,dtype,assignment=assignment)
 
     def boolean(self,text,scope):
         result=self.value(text,scope)
@@ -310,7 +312,7 @@ class Structured:
                                 raise ModelError('ST time/date assignment requires a scalar destination')
                             self.type(n.expr, scope, dtype)
                             continue
-                        result = self.type(n.expr, scope, dtype)
+                        result = self.type(n.expr, scope, dtype, assignment=True)
                         if isinstance(self.memory.read(n.target,scope),list):raise ModelError('Whole-array ST assignment is unsupported; use COP')
                         if dtype=='BOOL':
                             tree=self.expression(n.expr).tree
@@ -429,7 +431,7 @@ class Structured:
                 try:
                     if n.kind=='assign':
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
-                        value = self.value(n.expr, scope, dtype)
+                        value = self.value(n.expr, scope, dtype, assignment=True)
                         if isinstance(value,str):
                             tree=self.expression(n.expr).tree
                             if tree[0]=='ref':

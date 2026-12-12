@@ -133,13 +133,47 @@ class WideStructuredTests(unittest.TestCase):
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('WideDest'), (1 << 64) - 1)
 
-    def test_mixed_type_range_width_and_destination_guards_apply_in_unreached_branches(self):
-        for types in (('LINT','ULINT','LINT'),('LINT','DINT','DINT'),('LINT','LINT','DINT')):
-            self.assertTrue(self.engine('IF FALSE THEN WideDest:=WideA+WideB; END_IF;',types=types).blockers,types)
+    def test_integer_assignment_checks_result_in_destination_range(self):
+        engine = self.checked('IF StartPB THEN WideDest := WideA + WideB; END_IF;',
+                              types=('LINT', 'DINT', 'SINT'), a=120, b=7, dest=11)
+        engine.memory.write('WideB', 8)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 11)
+        engine.memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'SINT overflow'):
+            engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 11)
+        self.assertEqual(engine.scan_count, 1)
+        engine.memory.write('WideB', 7)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 127)
+
+        engine = self.checked('WideDest := WideA;', types=('LINT', 'LINT', 'ULINT'), a=-1, dest=9)
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 9)
+
+    def test_wide_destination_keeps_the_expression_calculation_width(self):
+        engine = self.checked('WideDest := WideA + WideB;', types=('DINT', 'DINT', 'LINT'),
+                              a=2147483647, b=0)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 2147483647)
+        engine.memory.write('WideB', 1)
+        with self.assertRaisesRegex(ModelError, 'DINT overflow'):
+            engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 2147483647)
+
+        engine = self.checked('WideDest := NOT WideA;', types=('USINT', 'USINT', 'LINT'), a=0)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 255)
+
+    def test_mixed_type_range_and_width_guards_apply_in_unreached_branches(self):
+        types = ('LINT', 'ULINT', 'LINT')
+        self.assertTrue(self.engine('IF FALSE THEN WideDest:=WideA+WideB; END_IF;',types=types).blockers)
         for expr in ('WideA AND WideB', 'WideA + (WideB + 1)', 'WideA + WideB + 1UL'):
             engine = self.engine(f'IF FALSE THEN WideDest := {expr}; END_IF;', types=('LINT', 'DINT', 'LINT'))
             self.assertTrue(engine.blockers, expr)
-        for source in ('WideDest:=SpeedCommand;','SpeedCommand:=WideA;','WideDest:=TRUE;','WideDest:=WideA+StartPB;'):
+        for source in ('WideDest:=TRUE;','WideDest:=WideA+StartPB;', 'Result:=WideA;'):
             self.assertTrue(self.engine(source).blockers,source)
 
     def test_malformed_and_untyped_out_of_dint_immediates_remain_unqualified(self):
@@ -237,6 +271,7 @@ class WideStructuredTests(unittest.TestCase):
     def test_other_controller_and_firmware_profiles_are_rejected(self):
         for kwargs in (dict(processor='1756-L75'),dict(revision='34'),dict(processor='5069-L340ERM')):
             self.assertTrue(self.engine('WideDest:=WideA+1;',**kwargs).blockers)
+            self.assertTrue(self.engine('WideDest:=WideA;', types=('DINT', 'DINT', 'LINT'), **kwargs).blockers)
 
     def test_aliases_and_program_local_wide_tags_preserve_exact_types(self):
         def tags(root):

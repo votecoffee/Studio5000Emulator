@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.231748` supports [checked integer assignments across types](wide-st.md#integer-assignments)
+in Structured Text, preserving the expression's calculation width.
+
 Version `26.1211.231225` supports [mixed-width integer expressions in Structured Text](wide-st.md#mixed-integer-expressions)
 when the promoted source type preserves each operand's declared range.
 

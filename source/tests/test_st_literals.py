@@ -152,11 +152,20 @@ class StructuredLiteralTests(unittest.TestCase):
         for text in ('.5UL', '1e3UL', '1_000L'):
             self.assertTrue(self.engine('WideDest:='+text+';').blockers, text)
 
-    def test_mixed_literal_types_and_numeric_destinations_are_rejected(self):
-        for dtype,text in (('LINT','1U'),('ULINT','1L'),('UINT','1U'),('USINT','1U'),('LINT','1L+1U'),('LINT','WideA+1UL')):
+    def test_mixed_expression_literal_types_are_rejected(self):
+        for dtype,text in (('LINT','1L+1U'),('LINT','WideA+1UL')):
             self.assertTrue(self.engine('WideDest:='+text+';',dtype=dtype).blockers,(dtype,text))
-        for source in ('SpeedCommand:=1L;','Result:=1UL;','WideDest:=1L+FALSE;'):
+        for source in ('Result:=1UL;','WideDest:=1L+FALSE;'):
             self.assertTrue(self.engine(source).blockers,source)
+
+    def test_explicit_integer_literal_type_can_differ_from_the_assignment_target(self):
+        for dtype, text in (('LINT', '1U'), ('ULINT', '1L'), ('UINT', '1U'), ('USINT', '1U')):
+            engine = self.checked('WideDest:=' + text + ';', dtype=dtype)
+            engine.step()
+            self.assertEqual(engine.memory.read('WideDest'), 1)
+        engine = self.checked('SpeedCommand:=1L;')
+        engine.step()
+        self.assertEqual(engine.memory.read('SpeedCommand'), 1)
 
     def test_profile_gate_applies_to_typed_constants_without_tag_operands(self):
         for kwargs in (dict(processor='1756-L75'),dict(revision='34'),dict(processor='5069-L340ERM')):
