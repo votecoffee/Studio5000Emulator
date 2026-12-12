@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.221835` extends [indexed FBD InOut arguments](function-blocks.md#indexed-inout-arguments)
+to nested calls that select an element of an AOI-local or passed-in array.
+
 Version `26.1211.221452` adds [indexed FBD AOI arguments](function-blocks.md#indexed-inout-arguments).
 Program calls bind scalar InOut parameters to the active array element.
 

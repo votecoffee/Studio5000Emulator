@@ -264,7 +264,7 @@ numerical/status/fault/lifecycle parity remain open.
   destinations after block execution and check overlaps before publishing.
   Both reference types can address an [AOI-local array](function-blocks.md#add-on-instruction-lab)
   with a subscript evaluated in the current instance.
-  Program FBD calls can [bind an InOut to an indexed scalar element](function-blocks.md#indexed-inout-arguments).
+  Program and nested FBD calls can [bind an InOut to an indexed scalar element](function-blocks.md#indexed-inout-arguments).
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.

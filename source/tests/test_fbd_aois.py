@@ -13,6 +13,7 @@ SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'FBDAOILab.L5X'
 MAIN = './Controller/Programs/Program/Routines/Routine'
 TAGS = './Controller/Tags'
 DEFS = './Controller/AddOnInstructionDefinitions'
+BATCH_DEFINITION = DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]'
 
 def use_indexed_inout(root, _, sheet):
     tag = root.find(TAGS + '/Tag[@Name="SharedTotal"]')
@@ -23,6 +24,16 @@ def use_indexed_inout(root, _, sheet):
     ET.SubElement(array, 'Element', Index='[0]', Value='10')
     ET.SubElement(array, 'Element', Index='[1]', Value='20')
     sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[Increment - 1]')
+
+
+def use_nested_indexed_inout(root, _, _sheet):
+    batch = root.find(BATCH_DEFINITION)
+    ET.SubElement(batch.find('LocalTags'), 'LocalTag', Name='SharedSlots', DataType='DINT', Dimensions='2')
+    instance = root.find(TAGS + '/Tag[@Name="Batch"]/Data/Structure')
+    slots = ET.SubElement(instance, 'ArrayMember', Name='SharedSlots', DataType='DINT', Dimensions='2')
+    ET.SubElement(slots, 'Element', Index='[0]', Value='10')
+    ET.SubElement(slots, 'Element', Index='[1]', Value='20')
+    batch.find('.//InOutParameter').set('Argument', 'SharedSlots[Increment - 1]')
 
 
 class FBDAOITests(unittest.TestCase):
@@ -183,6 +194,56 @@ class FBDAOITests(unittest.TestCase):
         engine.memory.write('Indices[0]', 0)
         engine.step(10)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 20])
+
+    def test_nested_fbd_inout_uses_the_callers_local_array_and_index(self):
+        engine = self.lab(use_nested_indexed_inout)
+        self.assertEqual(engine.blockers, [])
+        # The saved Increment selects an out-of-range element during prescan.
+        engine.enter_run()
+        for increment, slots, total in ((1, [11, 20], 1), (2, [11, 22], 3)):
+            with self.subTest(increment=increment):
+                engine.memory.write('Increment', increment)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('Batch.SharedSlots'), slots)
+                self.assertEqual(engine.memory.read('Total'), total)
+        self.assertEqual(engine.memory.frames['@AOI:batch.core']['shared'][0], 'Batch.SharedSlots[1]')
+
+        engine.memory.write('Increment', 3)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 2)
+        self.assertEqual(engine.memory.read('Batch.SharedSlots'), [11, 22])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 3)
+        self.assertEqual(engine.memory.read('Batch.Increment'), 2)
+        self.assertEqual(engine.memory.read('SharedTotal'), 10)
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.SharedSlots'), [12, 22])
+        self.assertEqual(engine.memory.read('Total'), 4)
+
+    def test_nested_fbd_inout_reserves_the_local_array_against_outputs(self):
+        def overlap(root, main, sheet):
+            use_nested_indexed_inout(root, main, sheet)
+            root.find(BATCH_DEFINITION + '/.//ORef[@ID="23"]').set('Operand', 'SharedSlots[1]')
+
+        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+
+    def test_nested_fbd_inout_can_index_a_parent_inout_array(self):
+        def bind_parent_array(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            sheet.find('.//InOutParameter').set('Argument', 'SharedTotal')
+            batch = root.find(BATCH_DEFINITION)
+            batch.find('Parameters/Parameter[@Name="Shared"]').set('Dimensions', '2')
+            batch.find('.//InOutParameter').set('Argument', 'Shared[Increment - 1]')
+
+        engine = self.lab(bind_parent_array)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [10, 22])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 22])
 
     def test_indexed_local_slots_use_each_aoi_instances_input_parameter(self):
         def call_two_instances(root, main, _):

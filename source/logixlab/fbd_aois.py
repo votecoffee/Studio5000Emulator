@@ -65,8 +65,8 @@ def validate(engine, node, scope, stack):
             value = engine.calls.operand(ref, scope, writable=writable)
         else:
             base, bracket, _ = ref.partition('[')
-            if (not bracket or scope in memory.frames
-                    or not static_reference(memory, base, scope, follow_aliases=True)):
+            if not bracket or not static_reference(
+                    memory, base, scope, follow_aliases=True, follow_bindings=True):
                 raise ModelError('FBD AOI InOut requires a fixed address or an explicitly indexed array element: ' + ref)
             # Reserve the fixed base against other live reads and writes.
             value = engine.calls.operand(base, scope, writable=writable)

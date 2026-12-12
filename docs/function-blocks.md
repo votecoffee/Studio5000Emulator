@@ -388,14 +388,15 @@ references dormant. Native Studio import and controller parity remain unverified
 
 ### Indexed InOut arguments
 
-A program FBD call can use a named argument such as
-`SharedTotals[StationIndex]` for an `InOut` that expects a scalar. The
-subscript is checked during project validation and resolved once per call.
-The parameter and any nested forwarding use that selected element for the
-duration of the call. The emulator checks the base storage for conflicting
-graph references and rolls back a scan if the live index is invalid.
-During prescan, an unavailable index skips that call. Calls authored inside
-an AOI body still require fixed InOut arguments. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)
+An FBD call can use a named argument such as `SharedTotals[StationIndex]`
+for an `InOut` that expects a scalar. A nested FBD call can index an array that
+is local to its caller or passed into the caller as an `InOut`. The emulator
+checks the subscript during project validation and evaluates it once per call
+in the caller's scope. The callee receives the selected element by reference.
+
+The emulator checks the base array for conflicting graph references and rolls
+back a scan if the live index is invalid. During prescan, an unavailable
+index skips that call. Indexed arguments require a fixed base array. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)
 
 ## Selector lab
 
