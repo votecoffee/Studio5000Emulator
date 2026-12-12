@@ -3,10 +3,10 @@ import heapq
 import re
 from . import fbd_aois, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
-from .model import ModelError,Op,coerce
+from .model import INT_BITS, ModelError, Op, coerce
 from .numeric_copy import static_reference
 
-SCALARS=frozenset(('BOOL','DINT','REAL','LINT','LREAL')) | time_values.TYPES
+SCALARS=frozenset(('BOOL', 'REAL', 'LREAL', *INT_BITS)) | time_values.TYPES
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
@@ -40,7 +40,7 @@ def transfer_pin(names, name, *, direction):
 
 
 def pin_sample(dtype, value):
-    exact_integer = dtype == 'LINT' or dtype in time_values.TYPES
+    exact_integer = dtype in ('LINT', 'ULINT') or dtype in time_values.TYPES
     return {'type': dtype, 'value': str(value) if exact_integer and value is not None else value}
 
 
@@ -560,7 +560,8 @@ class FunctionBlocks:
                     samples[wire['target_pin']]=values[(wire['source'],wire['source_pin'])]
                 operand_type,result_type,input_types=signatures[ident]
                 args=[samples[pin] for pin in fbd_functions.INPUTS[name]]
-                result=fbd_functions.evaluate(name,args,operand_type,result_type)
+                result=fbd_functions.evaluate(name, args, operand_type, result_type,
+                                              (input_types[pin] for pin in fbd_functions.INPUTS[name]))
                 output=fbd_functions.output_pin(name)
                 values[(ident,output)]=result
                 samples[output]=result
@@ -625,9 +626,9 @@ def description():
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
-                               inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic and comparisons, and LINT/LREAL in qualified advanced functions',
+                               inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic, numeric comparisons through LINT/ULINT/LREAL, and LINT/LREAL in qualified advanced functions',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar BOOL/DINT/REAL/LINT/LREAL and time/date values; matching wire types except time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Static scalar BOOL, integer, REAL/LREAL and time/date values; matching wire types except emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

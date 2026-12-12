@@ -36,6 +36,7 @@ class FBDFunctionTests(unittest.TestCase):
         self.assertIs(engine.memory.read('AtTarget'), False)
         calls = [(visit['detail'], visit['pin_samples']['Dest']) for visit in engine.trace]
         self.assertEqual(calls, [('DIV_F', {'type': 'DINT', 'value': 3}),
+                                 ('GRT_F', {'type': 'BOOL', 'value': True}),
                                  ('ADD_F', {'type': 'REAL', 'value': 3.5}),
                                  ('GEQ_F', {'type': 'BOOL', 'value': False})])
         self.assertEqual(engine.project.instruction_counts['ADD_F'], 1)
@@ -47,7 +48,7 @@ class FBDFunctionTests(unittest.TestCase):
 
     def test_integer_arithmetic_reuses_operand_order_and_truncation(self):
         for name, result in (('ADD_F', -9), ('SUB_F', -17), ('MUL_F', -52), ('DIV_F', -3), ('MOD_F', -1)):
-            def edit(_, first, second):
+            def edit(_, first, *_sheets):
                 first.find('Function').set('Type', name)
                 first.find('IRef[@ID="1"]').set('Operand', '-13')
                 first.find('IRef[@ID="2"]').set('Operand', '4')
@@ -59,7 +60,7 @@ class FBDFunctionTests(unittest.TestCase):
 
     def test_unary_function_uses_single_pins_and_dint_result(self):
         for name, raw, expected in (('ABS_F', 13, 13), ('ABS_F', -13, 13), ('NEG_F', 13, -13)):
-            def edit(_, first, second):
+            def edit(_, first, *_sheets):
                 first.find('Function').set('Type', name)
                 first.remove(first.find('Wire[@FromID="2"]'))
                 del first.find('Wire[@FromID="1"]').attrib['ToParam']
@@ -76,10 +77,59 @@ class FBDFunctionTests(unittest.TestCase):
                     'LEQ_F': True, 'GRT_F': False, 'GEQ_F': False}
         for name, result in expected.items():
             with self.subTest(name=name):
-                engine = self.lab(lambda root, first, second: second.find('Function[@ID="11"]').set('Type', name))
+                engine = self.lab(lambda root, first, second, *_: second.find('Function[@ID="11"]').set('Type', name))
                 self.assertEqual(engine.blockers, [])
                 engine.step(10)
                 self.assertIs(engine.memory.read('AtTarget'), result)
+
+    def test_wide_integer_comparison_preserves_adjacent_values_and_pin_samples(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertIs(engine.memory.read('BeyondLifetimeTarget'), True)
+        visit = next(row for row in engine.trace if row['detail'] == 'GRT_F')
+        self.assertEqual(visit['pin_samples']['SourceA'], {'type': 'ULINT', 'value': '9007199254740993'})
+        self.assertEqual(visit['pin_samples']['SourceB'], {'type': 'LINT', 'value': '9007199254740992'})
+        engine.memory.write('LifetimeCount', 2**53)
+        engine.step(10)
+        self.assertIs(engine.memory.read('BeyondLifetimeTarget'), False)
+        engine.memory.write('LifetimeTarget', -1)
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 2)
+        self.assertIs(engine.memory.read('BeyondLifetimeTarget'), False)
+
+    def test_comparison_overloads_narrow_and_binary64_inputs(self):
+        for left, right, expected in (
+            ('LifetimeCount', '1.0000000000000002L', True),
+            ('LifetimeTarget', '9007199254740992.0L', False),
+            ('NarrowCount', '-32769', True),
+        ):
+            def edit(root, _first, _second, wide):
+                tags = root.find('./Controller/Tags')
+                narrow = ET.SubElement(tags, 'Tag', Name='NarrowCount', TagType='Base', DataType='INT')
+                ET.SubElement(ET.SubElement(narrow, 'Data', Format='Decorated'),
+                              'DataValue', DataType='INT', Value='-32768')
+                wide.find('IRef[@ID="30"]').set('Operand', left)
+                wide.find('IRef[@ID="31"]').set('Operand', right)
+
+            with self.subTest(left=left, right=right):
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                engine.step(10)
+                self.assertIs(engine.memory.read('BeyondLifetimeTarget'), expected)
+
+    def test_wide_limit_reuses_inclusive_reversed_range(self):
+        def edit(_, sheet):
+            sheet.find('IRef[@ID="5"]').set('Operand', '9007199254740995L')
+            sheet.find('IRef[@ID="6"]').set('Operand', '9007199254740994L')
+            sheet.find('IRef[@ID="7"]').set('Operand', '9007199254740993L')
+
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        visit = next(row for row in engine.trace if row['detail'] == 'LIM_F')
+        self.assertEqual(visit['pin_samples']['Dest'], {'type': 'BOOL', 'value': False})
 
     def test_logic_sample_chains_word_limit_and_boolean_types(self):
         engine = self.lab(sample=LOGIC_SAMPLE)
@@ -280,7 +330,7 @@ class FBDFunctionTests(unittest.TestCase):
         self.assertEqual(engine.trace, [])
 
     def test_late_failure_rolls_back_output_and_trace(self):
-        def edit(_, first, second):
+        def edit(_, first, second, *_sheets):
             second.find('Function[@ID="10"]').set('Type', 'DIV_F')
         engine = self.lab(edit)
         self.assertEqual(engine.blockers, [])
@@ -296,7 +346,7 @@ class FBDFunctionTests(unittest.TestCase):
         self.assertEqual(engine.trace, before)
 
     def test_overflow_is_not_replaced_with_a_value(self):
-        def edit(_, first, second):
+        def edit(_, first, *_sheets):
             first.find('Function').set('Type', 'ADD_F')
             first.find('IRef[@ID="1"]').set('Operand', '2147483647')
         engine = self.lab(edit)
@@ -315,6 +365,6 @@ class FBDFunctionTests(unittest.TestCase):
                 ('Unsupported FBD Function attributes', lambda s: s.find('Function').set('Operand', 'BackingTag')),
         ):
             with self.subTest(expected=expected):
-                engine = self.lab(lambda root, first, second: mutate(first))
+                engine = self.lab(lambda root, first, *_sheets: mutate(first))
                 self.assertIn(expected, str(engine.blockers))
                 self.assertEqual(engine.prescan_count, 0)

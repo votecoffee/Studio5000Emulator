@@ -4,6 +4,7 @@ from . import fbd_boolean
 from .arithmetic import binary
 from .bitwise import BITWISE_BINARY, masked_match
 from .model import ModelError, coerce
+from .numeric_storage import convert
 from .real_math import (FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
@@ -30,6 +31,10 @@ INPUTS = {
     **BOOL_INPUTS,
 }
 NUMERIC = ('DINT', 'REAL')
+# Logix overload ranking, reduced to the possible common types.
+COMPARISON_TYPES = ('SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT',
+                    'LINT', 'ULINT', 'REAL', 'LREAL')
+COMPARISON_PROMOTION = COMPARISON_TYPES[4:]
 
 
 def output_pin(name):
@@ -58,14 +63,18 @@ def types(name, pin_types):
         if operation in FLOAT_FUNCTIONS and widest in ('DINT', 'LINT'):
             widest = 'REAL'
         return widest, widest
+    if operation in INSTRUCTION_RELATIONS or operation == 'LIM':
+        if any(dtype not in COMPARISON_TYPES for dtype in pin_types):
+            raise ModelError(f'FBD {name} requires numeric comparison inputs')
+        widest = next((dtype for dtype in reversed(COMPARISON_PROMOTION) if dtype in pin_types), 'DINT')
+        return widest, 'BOOL'
     if any(dtype not in NUMERIC for dtype in pin_types):
         raise ModelError(f'FBD {name} requires DINT or REAL inputs')
     operand_type = 'REAL' if 'REAL' in pin_types else 'DINT'
-    result_type = 'BOOL' if operation in INSTRUCTION_RELATIONS or operation == 'LIM' else operand_type
-    return operand_type, result_type
+    return operand_type, operand_type
 
 
-def evaluate(name, args, operand_type, result_type):
+def evaluate(name, args, operand_type, result_type, input_types):
     if any(value is None for value in args):
         raise ModelError(f'FBD {name} input is unknown')
     operation = name.removesuffix('_F')
@@ -73,15 +82,21 @@ def evaluate(name, args, operand_type, result_type):
         return fbd_boolean.evaluate(operation, args)
     if operation == 'TRN':
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
+    if operation in INSTRUCTION_RELATIONS or operation == 'LIM':
+        if operand_type == 'REAL':
+            # The shared numeric conversion rounds wide integers directly to binary32.
+            args = [convert(value, source, operand_type) if source in ('LINT', 'ULINT') else real(value)
+                    for value, source in zip(args, input_types, strict=True)]
+        else:
+            args = [coerce(value, operand_type) for value in args]
+        if operation == 'LIM':
+            return within_limits(*args)
+        return INSTRUCTION_RELATIONS[operation](*args)
     if operand_type == 'REAL':
         args = [real(value) for value in args]
     elif operand_type == 'LREAL':
         args = [coerce(value, 'LREAL') for value in args]
-    if operation in INSTRUCTION_RELATIONS:
-        result = INSTRUCTION_RELATIONS[operation](*args)
-    elif operation == 'LIM':
-        result = within_limits(*args)
-    elif operation == 'MEQ':
+    if operation == 'MEQ':
         result = masked_match(*args)
     elif operation in BITWISE_BINARY:
         result = BITWISE_BINARY[operation](*args)

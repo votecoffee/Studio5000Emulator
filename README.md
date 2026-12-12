@@ -45,7 +45,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
 Its third sheet demonstrates [exact time and date transfers](docs/function-blocks.md#time-and-date-wires).
 [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
-chains arithmetic and comparison functions across two sheets.
+chains arithmetic and comparison functions and compares adjacent 64-bit counts.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
 combines a status mask, numeric limits and an inhibit with tagless gates.
 [**FBD advanced function lab**](docs/function-blocks.md#tagless-advanced-function-lab)

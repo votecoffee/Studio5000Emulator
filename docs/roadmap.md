@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.210653` adds [wide numeric FBD comparisons](function-blocks.md#wide-numeric-comparisons).
+The six comparisons and LIM use Logix numeric promotion, including exact
+LINT and ULINT comparisons and LREAL inputs.
+
 Version `26.1211.210210` adds [time and date wires in FBD](function-blocks.md#time-and-date-wires).
 Reference moves use the same exact tick conversions as ladder. Wired
 subroutines can pass and trace matching time/date types.

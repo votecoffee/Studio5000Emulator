@@ -35,7 +35,7 @@ depend on the producer even if its sheet appears later. Duplicate producers,
 unmatched or unwired connectors, and cycles among current-value wires are rejected before execution.
 The viewer shows each sheet with its description and connector names.
 
-References accept static scalar BOOL, DINT, REAL, LINT, LREAL and
+References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL and
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
 static nested/array members work. Most wires require matching types.
 References use fixed addresses, including
@@ -131,8 +131,10 @@ can change precision within the same duration or date family. Narrowing
 requires an exact result within the destination range. DT and LDT can
 also exchange raw ticks with LINT. Wired JSR, SBR and RET accept matching
 time/date tags and report exact tick counts in the pin monitor.
-Temporal arithmetic and comparison functions remain open.
-[Rockwell time and date data types](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-00/contents-ditamap/time-and-date-data-types.html)
+These wires and calls are emulator extensions to the v35 profile. The
+installed v35 help excludes time/date operands in FBD. The v37 help
+lists time/date wire moves and calls, so check the target version
+before transferring a project. [Rockwell v37 time and date data types](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-00/contents-ditamap/time-and-date-data-types.html)
 
 ## Feedback lab
 
@@ -187,7 +189,7 @@ last wired values.
 
 Use the configured parameter name as the wire endpoint. Wires can drive JSR
 input tags and RET source tags, and can read JSR return tags and SBR input
-tags. Each wired parameter uses a fixed BOOL, DINT, REAL, LINT or LREAL
+tags. Each wired parameter uses a fixed BOOL, integer, REAL, LREAL or time/date
 address and a matching wire type. Named connectors can carry the values
 across sheets. An enabled JSR copies its wired inputs before the call and
 publishes the resulting output values afterward. A disabled JSR keeps the
@@ -210,8 +212,22 @@ the March 2022 FBD manual, within the operand profiles described here.
 `ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
 `LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. DINT-only arithmetic yields DINT,
 including division truncated toward zero. If either input is REAL, the
-calculation uses REAL precision and arithmetic yields REAL. Comparisons output
-BOOL. The other end of an outgoing wire must accept the inferred type.
+calculation uses REAL precision and arithmetic yields REAL. Comparisons
+output BOOL. The other end of an outgoing wire must accept the inferred type.
+
+### Wide numeric comparisons
+
+Sheet 3 compares `LifetimeCount` (ULINT) to `LifetimeTarget` (LINT).
+The starting values differ by one, and `BeyondLifetimeTarget` turns on.
+Set `LifetimeCount` to 9007199254740992 and step again to clear the
+flag. The pin monitor displays both 64-bit inputs as exact decimal values.
+
+The six comparison functions and `LIM_F` promote their inputs to the
+highest-ranked numeric type, with DINT as the minimum. Integer-only
+comparisons preserve integer precision. REAL and LREAL use their
+declared floating-point precision. The emulator rolls back an advance
+if a promoted value falls outside its type, such as a negative LINT
+promoted to ULINT. [Rockwell FBD function overloading](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compute-math-instructions/function-overloading.html)
 
 Functions execute when reached, with every pin wired and no backing tag or
 enable pin. Named connectors carry their outputs across sheets. Feedback remains
@@ -232,7 +248,7 @@ Select a gate or comparison to inspect last-scan pin values.
 `BNOT_F` takes one BOOL input, `In`. All four publish `Out`.
 `AND_F`, `OR_F`, `XOR_F`, and `NOT_F` operate on signed DINT bit patterns.
 `MEQ_F` compares DINT `Source` and `Compare` under a DINT `Mask`.
-`LIM_F` promotes DINT and REAL inputs like the numeric comparisons and
+`LIM_F` promotes numeric inputs like the other comparisons and
 accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
 `Dest`. All wired inputs must have known values, including both sides of a gate.
 [Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=23)
