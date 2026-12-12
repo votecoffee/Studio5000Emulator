@@ -250,7 +250,8 @@ numerical/status/fault/lifecycle parity remain open.
   [Integer assignments](wide-st.md#integer-assignments) convert the result
   after evaluating it at the expression width.
   [Mixed bitwise expressions](wide-st.md#mixed-width-bitwise-expressions)
-  support range-preserving common types and zero extension for AND, OR and XOR.
+  support range-preserving common types and zero extension for AND, OR and XOR,
+  including in [CASE selectors](st-case-selection.md#selectors-with-mixed-integer-widths).
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

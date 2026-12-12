@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.232724` runs [mixed-width bitwise CASE selectors](st-case-selection.md#selectors-with-mixed-integer-widths)
+through the same evaluator as other Structured Text expressions.
+
 Version `26.1211.232224` supports [mixed-width AND, OR and XOR in Structured Text](wide-st.md#mixed-width-bitwise-expressions)
 with range-preserving promotion and zero extension of narrower tag patterns.
 

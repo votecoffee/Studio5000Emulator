@@ -109,7 +109,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if value in BITWISE_BINARY and left==right=='bool':return 'bool'
         if left!='number' or right!='number':raise ModelError('Wide ST arithmetic requires numeric operands')
         if mixed:
-            if value in BITWISE_BINARY and consumer != 'ST':
+            if value in BITWISE_BINARY and consumer not in ('ST', 'CASE'):
                 raise ModelError('Mixed numeric bitwise expressions remain unqualified')
             require_common(node)
         return 'number'
@@ -262,7 +262,7 @@ def description(project):
                                         'arithmetic subexpressions include a source of that type',
                 native_runtime_parity=False,
                 assignment_conversion='Evaluate at the expression width, then check the integer result against the destination range',
-                mixed_integer_bitwise='ST AND, OR and XOR zero-extend narrower tag patterns to the common integer width',
+                mixed_integer_bitwise='ST AND, OR and XOR zero-extend narrower tag patterns to the common integer width, including in CASE selectors',
                 remaining=['Mixed NOT, other mixed bitwise forms and non-covering source ranges','Additional math functions',
                            'Wide FOR/CASE/index forms','File-expression consumers',
                            'Native math/status/fault/overflow/intermediate parity'])

@@ -88,8 +88,11 @@ validation because ULINT cannot represent negative LINT values.
 
 Each arithmetic subexpression must include a source tag of the common type.
 Typed integer constants and labels must match that type. Intermediates are
-checked at the common width, and mixed integer bitwise expressions remain
-unqualified. The ranking follows the emulator's
+checked at the common width. Selectors use the same
+[mixed-width AND, OR and XOR rules](wide-st.md#mixed-width-bitwise-expressions)
+as assignments. For example, `CASE Word OR StatusByte OF` uses `0xFF` as
+the eight-bit pattern of a SINT `StatusByte` holding `-1`, then matches
+labels at the promoted width. The ranking follows the emulator's
 [mixed integer arithmetic](ladder-wide-expressions.md#mixed-integer-arithmetic) rules.
 
 In **Integer lab**, enable RunStMixedIntegerCase. The default LINT input

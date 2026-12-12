@@ -58,6 +58,8 @@ expression, that tag still contributes its signed value.
 Each mixed bitwise subexpression must include a tag of the common width
 and type. Intermediate results use that common type. Mixed-width unary
 `NOT` and source types without a range-preserving common type remain open.
+The same binary operators can select a
+[CASE branch](st-case-selection.md#selectors-with-mixed-integer-widths).
 [Rockwell OR reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/move-logical-instructions/bitwise-inclusive-or--or-.html)
 
 ## Integer assignments

@@ -3,6 +3,7 @@ import copy
 import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass,field
+from functools import partial
 from .model import ModelError,Op,UnknownValueError,operand_problem,split_indices
 from .expressions import parse_subscript
 from .st_expression import STExpression
@@ -386,7 +387,7 @@ class Structured:
                 raise ModelError('Wide integer CASE selectors require integer operands')
             profile=wide_st.analyze(expression,self.memory,scope,consumer='CASE')
             dtype,kind,_=profile
-            evaluate=wide_st.evaluate
+            evaluate=partial(wide_st.evaluate, zero_extend_bitwise=True)
         else:
             kind,real,_=expression.analyze(self.memory,scope)
             dtype='REAL' if real else 'DINT'

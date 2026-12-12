@@ -212,6 +212,42 @@ class NumericCaseTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('State'),10)
 
+    def test_case_bitwise_selector_uses_the_same_mixed_width_rules_as_assignment(self):
+        self.scalar_tags('SINT', Mask=-1)
+        self.scalar_tags('LINT', Masked=0)
+        for operator, value, label in (
+            ('OR', 1 << 53, '9007199254741247L'),
+            ('XOR', (1 << 53) | 170, '9007199254741077L'),
+            ('AND', (1 << 53) | 170, '170L'),
+        ):
+            with self.subTest(operator=operator):
+                expr = f'Selector {operator} Mask'
+                source = (f'Masked := {expr}; CASE {expr} OF {label}: State := 10; '
+                          'ELSE State := -1; END_CASE;')
+                engine = self.checked(source, value, 'LINT')
+                engine.step()
+                self.assertEqual(engine.memory.read('State'), 10)
+                self.assertEqual(engine.memory.read('Masked'), int(label[:-1]))
+
+    def test_case_bitwise_selector_defers_unknown_mask_until_the_branch_is_reached(self):
+        self.scalar_tags('SINT', Mask=-1)
+        source = ('State := State + 1; IF Enable THEN CASE Selector OR Mask OF '
+                  '9007199254741247L: State := 10; END_CASE; END_IF;')
+        engine = self.checked(source, 1 << 53, 'LINT')
+        engine.memory.values['mask'] = None
+        engine.memory.write('Enable', False)
+        engine.memory.write('State', 0)
+        engine.step()
+        self.assertEqual(engine.memory.read('State'), 1)
+        engine.memory.write('Enable', True)
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            engine.step()
+        self.assertEqual(engine.memory.read('State'), 1)
+        self.assertEqual(engine.scan_count, 1)
+        engine.memory.write('Mask', -1)
+        engine.step()
+        self.assertEqual(engine.memory.read('State'), 10)
+
     def test_mixed_integer_case_rejects_lossy_promotion_and_unqualified_subexpressions(self):
         self.scalar_tags('DINT',Offset=1)
         for dtype,expr,label in (
@@ -219,7 +255,7 @@ class NumericCaseTests(unittest.TestCase):
             ('LINT','Selector+(Offset*2)','1L'),
             ('LINT','Selector+Offset+1U','1L'),
             ('LINT','Selector+Offset','1U'),
-            ('LINT','Selector AND Offset','1L'),
+            ('LINT','NOT (Selector AND Offset)','1L'),
             ('LINT','Selector=Offset','1L'),
         ):
             with self.subTest(dtype=dtype,expr=expr,label=label):
