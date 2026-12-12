@@ -3,7 +3,8 @@
 from . import fbd_boolean
 from .arithmetic import binary
 from .bitwise import BITWISE_BINARY, masked_match
-from .model import ModelError, coerce
+from .integer_math import bit_value
+from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import convert
 from .real_math import (FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
@@ -46,10 +47,8 @@ def types(name, pin_types):
         if any(dtype != 'BOOL' for dtype in pin_types):
             raise ModelError(f'FBD {name} requires BOOL inputs')
         return 'BOOL', 'BOOL'
-    if operation in WORD_FUNCTIONS:
-        if any(dtype != 'DINT' for dtype in pin_types):
-            raise ModelError(f'FBD {name} requires DINT inputs')
-        return 'DINT', 'BOOL' if operation == 'MEQ' else 'DINT'
+    if operation in WORD_FUNCTIONS and any(dtype not in INT_BITS for dtype in pin_types):
+        raise ModelError(f'FBD {name} requires integer inputs')
     if operation == 'TRN':
         source, = pin_types
         if source not in ('REAL', 'LREAL'):
@@ -64,7 +63,7 @@ def types(name, pin_types):
     widest = next((dtype for dtype in reversed(PROMOTED_TYPES) if dtype in pin_types), 'DINT')
     if operation in FLOAT_FUNCTIONS and widest not in ('REAL', 'LREAL'):
         return 'REAL', 'REAL'
-    return widest, 'BOOL' if operation in COMPARISONS else widest
+    return widest, 'BOOL' if operation in COMPARISONS or operation == 'MEQ' else widest
 
 
 def promote(args, input_types, dtype):
@@ -83,19 +82,23 @@ def evaluate(name, args, operand_type, result_type, input_types):
         return fbd_boolean.evaluate(operation, args)
     if operation == 'TRN':
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
-    if operation not in WORD_FUNCTIONS:
+    if operation in WORD_FUNCTIONS:
+        # Preserve each source pattern at its own width before zero extension.
+        args = [value & ((1 << INT_BITS[source]) - 1)
+                for value, source in zip(args, input_types, strict=True)]
+    else:
         args = promote(args, input_types, operand_type)
     if operation in COMPARISONS:
         if operation == 'LIM':
             return within_limits(*args)
         return INSTRUCTION_RELATIONS[operation](*args)
     if operation == 'MEQ':
-        result = masked_match(*args)
-    elif operation in BITWISE_BINARY:
-        result = BITWISE_BINARY[operation](*args)
-    elif operation == 'NOT':
-        result = ~args[0]
-    elif operation in UNARY:
+        return masked_match(*args)
+    if operation in BITWISE_BINARY:
+        return bit_value(BITWISE_BINARY[operation](*args), result_type)
+    if operation == 'NOT':
+        return bit_value(~args[0], result_type)
+    if operation in UNARY:
         result = UNARY[operation](*args)
     elif operation in ADVANCED_MATH:
         if operation in INTEGER_ROOT_POWER and operand_type not in ('REAL', 'LREAL'):

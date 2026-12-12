@@ -6,6 +6,10 @@
       <Tag Name="SampleValue" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="6" /></Data></Tag>
       <Tag Name="Inhibit" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="Accepted" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="WideStatus" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="9223372036854775808" /></Data></Tag>
+      <Tag Name="LowStatus" TagType="Base" DataType="SINT"><Data Format="Decorated"><DataValue DataType="SINT" Value="-1" /></Data></Tag>
+      <Tag Name="CombinedStatus" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="0" /></Data></Tag>
+      <Tag Name="HighStatusSet" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="QualifySample" Class="Standard" Disabled="false">
@@ -43,6 +47,20 @@
                 <Wire FromID="13" FromParam="Out" ToID="15" ToParam="In1" />
                 <Wire FromID="14" ToID="15" ToParam="In2" />
                 <Wire FromID="15" FromParam="Out" ToID="20" />
+                <IRef ID="30" X="20" Y="835" Operand="WideStatus" />
+                <IRef ID="31" X="20" Y="920" Operand="LowStatus" />
+                <IRef ID="32" X="260" Y="920" Operand="16#8000_0000_0000_0000UL" />
+                <Function ID="33" X="260" Y="810" Type="OR_F" />
+                <ORef ID="34" X="550" Y="805" Operand="CombinedStatus" />
+                <Function ID="35" X="550" Y="913" Type="MEQ_F" />
+                <ORef ID="36" X="885" Y="913" Operand="HighStatusSet" />
+                <Wire FromID="30" ToID="33" ToParam="SourceA" />
+                <Wire FromID="31" ToID="33" ToParam="SourceB" />
+                <Wire FromID="33" FromParam="Dest" ToID="34" />
+                <Wire FromID="33" FromParam="Dest" ToID="35" ToParam="Source" />
+                <Wire FromID="32" ToID="35" ToParam="Mask" />
+                <Wire FromID="32" ToID="35" ToParam="Compare" />
+                <Wire FromID="35" FromParam="Dest" ToID="36" />
               </Sheet>
             </FBDContent>
           </Routine>

@@ -47,7 +47,7 @@ Its third sheet demonstrates [exact time and date transfers](docs/function-block
 [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions and increments and compares 64-bit counts.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
-combines a status mask, numeric limits and an inhibit with tagless gates.
+combines a status mask, numeric limits and an inhibit with tagless gates and demonstrates a 64-bit mask.
 [**FBD advanced function lab**](docs/function-blocks.md#tagless-advanced-function-lab)
 shows angle conversion, sine, truncation, and an exact ULINT power feeding a square root.
 [**FBD wired subroutine lab**](docs/function-blocks.md#wired-subroutine-parameters)

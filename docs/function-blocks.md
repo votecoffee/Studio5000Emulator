@@ -247,8 +247,19 @@ Select a gate or comparison to inspect last-scan pin values.
 
 `BAND_F`, `BOR_F` and `BXOR_F` take two BOOL inputs, `In1` and `In2`.
 `BNOT_F` takes one BOOL input, `In`. All four publish `Out`.
-`AND_F`, `OR_F`, `XOR_F`, and `NOT_F` operate on signed DINT bit patterns.
-`MEQ_F` compares DINT `Source` and `Compare` under a DINT `Mask`.
+`AND_F`, `OR_F`, `XOR_F`, and `NOT_F` accept signed and unsigned
+integer inputs. Results use DINT, UDINT, LINT, or ULINT according to the
+highest-ranked input. Promotion zero-fills above each operand's declared
+width. `NOT_F` complements the entire promoted word. `MEQ_F` uses the
+same zero-fill rule for `Source`, `Mask`, and `Compare` and returns BOOL.
+
+The bottom of the sheet ORs bit 63 of `WideStatus` with the eight
+set bits in `LowStatus` (SINT `-1`). `CombinedStatus` reads
+9223372036854776063, and `HighStatusSet` is true. Set `WideStatus` to 0
+and step again. The output reads 255, and the high-bit check clears.
+The implemented bitwise forms accept integer operands. [Rockwell XOR reference](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/move-logical-instructions/bitwise-exclusive-or--xor-.html) ·
+[Rockwell MEQ reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/mask-equal-to--meq-.html)
+
 `LIM_F` promotes numeric inputs like the other comparisons and
 accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
 `Dest`. All wired inputs must have known values, including both sides of a gate.

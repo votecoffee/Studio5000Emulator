@@ -241,6 +241,52 @@ class FBDFunctionTests(unittest.TestCase):
                 visit = next(visit for visit in engine.trace if visit['number'] == '10')
                 self.assertEqual(visit['pin_samples']['Dest'], {'type': 'DINT', 'value': result})
 
+    def test_unsigned_and_mixed_width_bitwise_results(self):
+        for name, expected in (
+            ('AND_F', 0),
+            ('OR_F', (1 << 63) + 255),
+            ('XOR_F', (1 << 63) + 255),
+            ('NOT_F', (1 << 63) - 1),
+        ):
+            def edit(_, sheet):
+                sheet.find('Function[@ID="33"]').set('Type', name)
+                if name == 'NOT_F':
+                    sheet.remove(sheet.find('Wire[@FromID="31"]'))
+                    sheet.find('Wire[@FromID="30"]').set('ToParam', 'Source')
+
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=LOGIC_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.step(10)
+                self.assertEqual(engine.memory.read('CombinedStatus'), expected)
+                visit = next(row for row in engine.trace if row['number'] == '33')
+                self.assertEqual(visit['pin_samples']['Dest'], {'type': 'ULINT', 'value': str(expected)})
+                self.assertIs(engine.memory.read('HighStatusSet'), bool(expected & (1 << 63)))
+
+    def test_wide_masked_compare_zero_fills_narrow_operand(self):
+        def edit(_, sheet):
+            source = sheet.find('Wire[@ToID="35"][@ToParam="Source"]')
+            source.set('FromID', '31')
+            del source.attrib['FromParam']
+
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertIs(engine.memory.read('HighStatusSet'), False)
+
+    def test_narrow_not_zero_extends_before_complementing(self):
+        def edit(_, sheet):
+            sheet.find('Function[@ID="10"]').set('Type', 'NOT_F')
+            sheet.find('Wire[@FromID="1"]').set('FromID', '31')
+            sheet.find('Wire[@ToID="10"][@ToParam="SourceA"]').set('ToParam', 'Source')
+            sheet.remove(sheet.find('Wire[@FromID="2"]'))
+
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        visit = next(row for row in engine.trace if row['number'] == '10')
+        self.assertEqual(visit['pin_samples']['Dest'], {'type': 'DINT', 'value': -256})
+
     def test_limit_reuses_reversed_limit_selection(self):
         def edit(_, sheet):
             sheet.find('IRef[@ID="5"]').set('Operand', '8')
@@ -396,8 +442,8 @@ class FBDFunctionTests(unittest.TestCase):
                 self.assertEqual(engine.trace, prior)
 
     def test_boolean_and_word_pins_require_the_expected_type(self):
-        for tag, invalid, expected in (('1', '0.0', 'AND_F requires DINT'),
-                                       ('3', '0.0', 'MEQ_F requires DINT'),
+        for tag, invalid, expected in (('1', '0.0', 'AND_F requires integer'),
+                                       ('3', '0.0', 'MEQ_F requires integer'),
                                        ('8', '0', 'BNOT_F requires BOOL')):
             def edit(_, sheet):
                 sheet.find(f'IRef[@ID="{tag}"]').set('Operand', invalid)

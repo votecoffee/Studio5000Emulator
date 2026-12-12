@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.211845` adds [wide FBD bitwise functions](function-blocks.md#tagless-logic-function-lab).
+The functions zero-extend each integer from its declared width and preserve
+64-bit patterns through logic, masking, and pin monitoring.
+
 Version `26.1211.211511` adds [ranked numeric inputs for advanced FBD math](function-blocks.md#tagless-advanced-function-lab).
 Square root and power preserve promoted integer widths. Log, angle
 conversion, and trig functions accept integer inputs through ULINT.
