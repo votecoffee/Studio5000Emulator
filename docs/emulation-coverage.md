@@ -258,6 +258,8 @@ numerical/status/fault/lifecycle parity remain open.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
   with routine-entry reads and late publication across sheets. IRefs can also
   latch a scalar backing-tag member or a fixed alias to that member.
+  [Indexed IRefs](function-blocks.md#indexed-input-references) latch the selected
+  scalar array element using the live integer index at routine entry.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.

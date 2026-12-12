@@ -23,6 +23,16 @@
       <Tag Name="OffsetCounts" TagType="Base" DataType="DINT">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="2" /></Data>
       </Tag>
+      <Tag Name="LookupIndex" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="OffsetLookup" TagType="Base" DataType="REAL" Dimensions="3">
+        <Data Format="Decorated"><Array DataType="REAL" Dimensions="3">
+          <Element Index="[0]" Value="0.5" />
+          <Element Index="[1]" Value="1.5" />
+          <Element Index="[2]" Value="-1.5" />
+        </Array></Data>
+      </Tag>
       <Tag Name="RoundedValue" TagType="Base" DataType="DINT">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
@@ -147,7 +157,7 @@
               <Sheet Number="4">
                 <Description>Convert numeric signals and show how a bitwise input widens a signed byte.</Description>
                 <IRef ID="50" X="24" Y="36" Operand="OffsetCounts" />
-                <IRef ID="51" X="24" Y="130" Operand="0.5" />
+                <IRef ID="51" X="24" Y="130" Operand="OffsetLookup[LookupIndex]" />
                 <Block ID="52" X="280" Y="36" Type="ADD" Operand="RoundInput" VisiblePins="SourceA SourceB Dest" />
                 <ORef ID="53" X="544" Y="36" Operand="RoundedValue" />
                 <IRef ID="70" X="24" Y="238" Operand="SignedByte" />

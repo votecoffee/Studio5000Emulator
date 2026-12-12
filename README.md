@@ -47,6 +47,7 @@ Sheet 2 includes an attached note and a free-standing note.
 Its third sheet demonstrates [exact time and date transfers](docs/function-blocks.md#time-and-date-wires).
 Sheet 4 shows [numeric wire conversion](docs/function-blocks.md#numeric-wire-conversions),
 including integer widening, zero extension at a bitwise input, and rounding a REAL signal to DINT.
+Change `LookupIndex` to pick the REAL offset for the next scan.
 [**FBD feedback lab**](docs/function-blocks.md#feedback-lab) shows a tagless
 function and a scalar input reference both reading a block's previous output.
 The coverage report identifies multi-block loops with every wire marked as feedback.

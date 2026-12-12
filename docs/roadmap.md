@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.220155` adds [indexed FBD inputs](function-blocks.md#indexed-input-references).
+Program routines latch the selected scalar using the current integer subscript.
+
 Version `26.1211.215620` runs [FBD sheets with text boxes and attachments](function-blocks.md#supported-graph).
 The viewer retains notes and their links to drawing elements.
 

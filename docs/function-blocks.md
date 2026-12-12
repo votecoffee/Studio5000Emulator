@@ -42,8 +42,9 @@ References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL 
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
 static nested/array members work. Built-in numeric block inputs and
 output references support [numeric wire conversions](#numeric-wire-conversions).
-References use fixed addresses, including
-supported constant bit selections. Every ORef needs one input. Unwired block input pins use
+Program routines also support [indexed scalar input references](#indexed-input-references).
+ORefs and wired subroutine parameters use fixed addresses. Every ORef needs
+one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
 IRefs and feedback source pins are sampled once before blocks execute. Current-value wire
@@ -124,12 +125,26 @@ to 8 and step again. The values are 17, 13, and 4. The SUB block gets the
 current adjustment through a wire connector and the previous value through
 its IRef. [Rockwell FBD data latching](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=9)
 
+### Indexed input references
+
+In **Multi-sheet FBD lab**, open Sheet 4. The input `OffsetLookup[LookupIndex]`
+selects a REAL offset and latches it at routine entry. The three offsets are
+`0.5`, `1.5`, and `-1.5`. With `OffsetCounts` at 2, selecting indices
+0, 1, and 2 publishes `RoundedValue` as 2, 4, and 0, respectively.
+
+The emulator checks integer subscript expressions at import and reads their
+current values when the program routine runs. An out-of-range or unknown index
+rolls back the advance. Indexed IRefs require an explicitly indexed scalar
+reference on a fixed base. Dynamic indices in alias definitions and AOI frames
+remain outside this profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
+
 ### Numeric wire conversions
 
 In **Multi-sheet FBD lab**, open Sheet 4. A DINT `OffsetCounts` feeds
 the REAL input of `RoundInput`. Its REAL output feeds the DINT
 `RoundedValue`. At 2 counts, the block computes 2.5 and publishes 2.
-Set `OffsetCounts` to 3 and step to see the block compute 3.5 and publish 4.
+Set `LookupIndex` to 0 and `OffsetCounts` to 3. Step to see the block compute
+3.5 and publish 4.
 
 On the same sheet, SINT `SignedByte` fans out to a DINT ORef and the DINT
 input of `WordNot`. For `-1`, the ORef stores `-1` in `WidenedCount`.

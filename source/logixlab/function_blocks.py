@@ -449,11 +449,7 @@ class FunctionBlocks:
                         pins[parameter] = self.transfer_operand(parameter,scope,writable=True).dtype
                 types[ident]=pins
             else:
-                value=self.operand(ref,scope,writable=kind=='ORef')
-                if (value.dtype not in SCALARS or value.dims or (value.key is not None
-                        and not static_reference(self.memory, ref, scope,
-                                                 follow_aliases=True, follow_bindings=True))):
-                    raise ModelError('FBD references require supported scalar tags with static indices')
+                value = self.reference_operand(ref, scope, writable=kind == 'ORef')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
                 if value.key is None:constants[node['id']]=value.immediate
@@ -507,6 +503,28 @@ class FunctionBlocks:
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
         return callees
+
+    def reference_operand(self, ref, scope, *, writable):
+        fixed = static_reference(self.memory, ref, scope, follow_aliases=True, follow_bindings=True)
+        base, bracket, _ = ref.partition('[')
+        indexed = (not writable and not fixed and bracket
+                   and self.engine.calls.indirect_profile(scope)
+                   and static_reference(self.memory, base.removesuffix('.'), scope, follow_aliases=True))
+        if indexed:
+            # Check the subscript's shape and types at import; read its value at routine entry.
+            structural, constants = self.memory.structural, self.memory.structural_constant_indices
+            self.memory.structural = self.memory.structural_constant_indices = True
+            try:
+                value = self.engine.calls.operand(ref, scope, indirect=True)
+            finally:
+                self.memory.structural, self.memory.structural_constant_indices = structural, constants
+        else:
+            value = self.operand(ref, scope, writable=writable)
+            if value.key is not None and not fixed:
+                raise ModelError('FBD references require supported scalar tags with static indices')
+        if value.dtype not in SCALARS or value.dims:
+            raise ModelError('FBD references require a supported scalar tag or literal')
+        return value
 
     def transfer_operand(self, ref, scope, *, writable=False):
         if not static_reference(self.memory, ref, scope, follow_aliases=True):
@@ -701,7 +719,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar tags; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Scalar tags, including indexed program IRefs; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and overlapping live bindings',

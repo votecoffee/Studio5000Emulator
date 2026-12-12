@@ -163,6 +163,51 @@ class MultiSheetTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('RoundInput.Dest'), source + 0.5)
                 self.assertEqual(engine.memory.read('RoundedValue'), result)
 
+    def test_indexed_input_uses_live_index_and_recovers_after_bounds_error(self):
+        def use_expression(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('IRef[@ID="51"]').set('Operand', 'OffsetLookup[LookupIndex + 1]')
+
+        engine = self.engine(use_expression)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundInput.SourceB'), 1.5)
+        self.assertEqual(engine.memory.read('RoundedValue'), 4)
+        engine.memory.write('LookupIndex', 2)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('RoundInput.SourceB'), 1.5)
+        self.assertEqual(engine.memory.read('RoundedValue'), 4)
+        engine.memory.write('LookupIndex', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundInput.SourceB'), -1.5)
+        self.assertEqual(engine.memory.read('RoundedValue'), 0)
+
+    def test_indexed_input_validates_subscript_type_before_run(self):
+        def use_real_index(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('IRef[@ID="51"]').set('Operand', 'OffsetLookup[RawValue]')
+
+        engine = self.engine(use_real_index)
+        self.assertTrue(engine.blockers)
+        self.assertIn('index', ' '.join(engine.blockers).lower())
+        self.assertEqual(engine.scan_count, 0)
+
+    def test_indexed_input_does_not_require_an_in_range_saved_index(self):
+        def use_initially_out_of_range_expression(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('IRef[@ID="51"]').set('Operand', 'OffsetLookup[LookupIndex - 1]')
+
+        engine = self.engine(use_initially_out_of_range_expression)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        engine.memory.write('LookupIndex', 3)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundInput.SourceB'), -1.5)
+
     def test_named_connector_keeps_real_signal_for_independent_receivers(self):
         def add_output(content):
             first = content[0]
