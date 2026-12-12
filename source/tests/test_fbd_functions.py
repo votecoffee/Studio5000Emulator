@@ -2,6 +2,7 @@
 
 import math
 import operator
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -260,6 +261,8 @@ class FBDFunctionTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SineValue'), 0.5)
         self.assertEqual(engine.memory.read('Root'), 4.0)
         self.assertEqual(engine.memory.read('WholeCounter'), -5000000000)
+        self.assertEqual(engine.memory.read('WidePower'), 12157665459056928801)
+        self.assertEqual(engine.memory.read('WideRoot'), 3486784401)
         trn = next(row for row in engine.trace if row['detail'] == 'TRN_F')
         self.assertEqual(trn['pin_samples']['Dest'], {'type': 'LINT', 'value': '-5000000000'})
 
@@ -283,12 +286,15 @@ class FBDFunctionTests(unittest.TestCase):
                 self.assertEqual(visit['pin_samples']['Dest']['type'], 'LREAL')
 
     def test_root_and_power_preserve_integer_results_and_exact_pin_samples(self):
-        for name, source, exponent, dtype, expected in (
-                ('SQR_F', -3, None, 'DINT', 2),
-                ('XPY_F', -2, 3, 'DINT', -8),
-                ('XPY_F', 3, 39, 'LINT', 4052555153018976267)):
+        for name, source, exponent, source_type, dest_type, expected in (
+                ('SQR_F', -3, None, 'DINT', 'DINT', 2),
+                ('SQR_F', 65535, None, 'UINT', 'DINT', 256),
+                ('SQR_F', 2**32 - 1, None, 'UDINT', 'UDINT', 65536),
+                ('SQR_F', 2**64 - 1, None, 'ULINT', 'ULINT', 2**32),
+                ('XPY_F', -2, 3, 'DINT', 'DINT', -8),
+                ('XPY_F', 3, 39, 'LINT', 'LINT', 4052555153018976267)):
             def edit(root, sheet):
-                for ref in ('Amplitude', 'Root'):
+                for ref, dtype in (('Amplitude', source_type), ('Root', dest_type)):
                     tag = root.find(f'./Controller/Tags/Tag[@Name="{ref}"]')
                     tag.set('DataType', dtype)
                     stored = tag.find('./Data/DataValue')
@@ -298,15 +304,42 @@ class FBDFunctionTests(unittest.TestCase):
                 if exponent is not None:
                     ET.SubElement(sheet, 'IRef', ID='33', Operand=str(exponent))
                     ET.SubElement(sheet, 'Wire', FromID='33', ToID='12', ToParam='SourceB')
-            with self.subTest(name=name, dtype=dtype):
+            with self.subTest(name=name, source_type=source_type):
                 engine = self.lab(edit, sample=ADVANCED_SAMPLE)
                 self.assertEqual(engine.blockers, [])
                 engine.memory.write('Amplitude', source)
                 engine.step(10)
                 self.assertEqual(engine.memory.read('Root'), expected)
-                visit = next(row for row in engine.trace if row['detail'] == name)
-                display = str(expected) if dtype == 'LINT' else expected
-                self.assertEqual(visit['pin_samples']['Dest'], {'type': dtype, 'value': display})
+                visit = next(row for row in engine.trace if row['number'] == '12')
+                display = str(expected) if dest_type in ('LINT', 'ULINT') else expected
+                self.assertEqual(visit['pin_samples']['Dest'], {'type': dest_type, 'value': display})
+
+    def test_advanced_real_function_rounds_ulint_input_directly_to_binary32(self):
+        def edit(root, sheet):
+            result = root.find('./Controller/Tags/Tag[@Name="Root"]')
+            result.set('DataType', 'REAL')
+            result.find('./Data/DataValue').set('DataType', 'REAL')
+            sheet.find('Function[@ID="12"]').set('Type', 'SIN_F')
+            sheet.find('IRef[@ID="2"]').set('Operand', f'{2**63 + 2**39 + 1}UL')
+            sheet.find('Wire[@ToID="12"]').set('ToParam', 'Source')
+
+        engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        expected = math.sin(2**63 + 2**40)
+        self.assertEqual(engine.memory.read('Root'), struct.unpack('<f', struct.pack('<f', expected))[0])
+
+    def test_unsigned_power_overflow_rolls_back_the_advance(self):
+        engine = self.lab(sample=ADVANCED_SAMPLE)
+        engine.step(10)
+        engine.memory.write('WideBase', 4)
+        engine.memory.write('AngleDegrees', 90)
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('SineValue'), 0.5)
+        self.assertEqual(engine.memory.read('WidePower'), 3**40)
+        self.assertEqual(engine.memory.read('WideRoot'), 3**20)
 
     def test_lint_result_can_feed_another_tagless_function(self):
         def edit(root, sheet):
@@ -322,7 +355,7 @@ class FBDFunctionTests(unittest.TestCase):
         engine.memory.write('CounterSample', 2147483649.75)
         engine.step(10)
         self.assertEqual(engine.memory.read('WholeCounter'), 4611686022722355201)
-        power = next(row for row in engine.trace if row['detail'] == 'XPY_F')
+        power = next(row for row in engine.trace if row['number'] == '34')
         self.assertEqual(power['pin_samples']['SourceA'], {'type': 'LINT', 'value': '2147483649'})
         self.assertEqual(power['pin_samples']['Dest'], {'type': 'LINT', 'value': '4611686022722355201'})
 

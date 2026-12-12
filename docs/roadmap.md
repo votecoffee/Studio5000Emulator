@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.211511` adds [ranked numeric inputs for advanced FBD math](function-blocks.md#tagless-advanced-function-lab).
+Square root and power preserve promoted integer widths. Log, angle
+conversion, and trig functions accept integer inputs through ULINT.
+
 Version `26.1211.211044` adds [wide numeric FBD arithmetic](function-blocks.md#wide-numeric-arithmetic-and-comparisons).
 Basic arithmetic shares numeric promotion with comparisons. The function lab
 increments a ULINT count beyond the exact integer range of LREAL.

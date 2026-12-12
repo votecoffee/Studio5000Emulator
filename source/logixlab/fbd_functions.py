@@ -18,7 +18,6 @@ BOOL_INPUTS = {'BAND_F': ('In1', 'In2'), 'BOR_F': ('In1', 'In2'),
 WORD_FUNCTIONS = frozenset((*BITWISE_BINARY, 'NOT', 'MEQ'))
 FLOAT_FUNCTIONS = FUNCTIONS.keys() - {'SQR'}
 ADVANCED_MATH = FLOAT_FUNCTIONS | INTEGER_ROOT_POWER
-ADVANCED_TYPES = ('DINT', 'LINT', 'REAL', 'LREAL')
 INPUTS = {
     **dict.fromkeys((f'{name}_F' for name in (*BINARY, *INSTRUCTION_RELATIONS, *BITWISE_BINARY)),
                     ('SourceA', 'SourceB')),
@@ -30,7 +29,7 @@ INPUTS = {
     'XPY_F': ('SourceA', 'SourceB'),
     **BOOL_INPUTS,
 }
-# Logix ranks both basic arithmetic and comparison inputs the same way.
+# Common ranking for overloaded numeric functions.
 NUMERIC_TYPES = ('SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT',
                  'LINT', 'ULINT', 'REAL', 'LREAL')
 PROMOTED_TYPES = NUMERIC_TYPES[4:]
@@ -56,13 +55,6 @@ def types(name, pin_types):
         if source not in ('REAL', 'LREAL'):
             raise ModelError(f'FBD {name} requires a REAL or LREAL input')
         return source, 'LINT'
-    if operation in ADVANCED_MATH:
-        if any(dtype not in ADVANCED_TYPES for dtype in pin_types):
-            raise ModelError(f'FBD {name} requires DINT, LINT, REAL or LREAL inputs')
-        widest = next(dtype for dtype in reversed(ADVANCED_TYPES) if dtype in pin_types)
-        if operation in FLOAT_FUNCTIONS and widest in ('DINT', 'LINT'):
-            widest = 'REAL'
-        return widest, widest
     if any(dtype not in NUMERIC_TYPES for dtype in pin_types):
         raise ModelError(f'FBD {name} requires numeric inputs')
     if operation == 'ABS':
@@ -70,6 +62,8 @@ def types(name, pin_types):
         source, = pin_types
         return source, source
     widest = next((dtype for dtype in reversed(PROMOTED_TYPES) if dtype in pin_types), 'DINT')
+    if operation in FLOAT_FUNCTIONS and widest not in ('REAL', 'LREAL'):
+        return 'REAL', 'REAL'
     return widest, 'BOOL' if operation in COMPARISONS else widest
 
 
@@ -89,12 +83,8 @@ def evaluate(name, args, operand_type, result_type, input_types):
         return fbd_boolean.evaluate(operation, args)
     if operation == 'TRN':
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
-    if operation in COMPARISONS or operation in BINARY or operation in UNARY:
+    if operation not in WORD_FUNCTIONS:
         args = promote(args, input_types, operand_type)
-    elif operand_type == 'REAL':
-        args = [real(value) for value in args]
-    elif operand_type == 'LREAL':
-        args = [coerce(value, 'LREAL') for value in args]
     if operation in COMPARISONS:
         if operation == 'LIM':
             return within_limits(*args)
@@ -108,7 +98,7 @@ def evaluate(name, args, operand_type, result_type, input_types):
     elif operation in UNARY:
         result = UNARY[operation](*args)
     elif operation in ADVANCED_MATH:
-        if operand_type in ('DINT', 'LINT'):
+        if operation in INTEGER_ROOT_POWER and operand_type not in ('REAL', 'LREAL'):
             result = (rounded_integer_root(args[0]) if operation == 'SQR'
                       else integer_power_result(*args, operand_type))
         else:

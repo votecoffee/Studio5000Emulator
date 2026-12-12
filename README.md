@@ -49,7 +49,7 @@ chains arithmetic and comparison functions and increments and compares 64-bit co
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
 combines a status mask, numeric limits and an inhibit with tagless gates.
 [**FBD advanced function lab**](docs/function-blocks.md#tagless-advanced-function-lab)
-shows angle conversion, sine, a double-precision square root and a 64-bit truncation result.
+shows angle conversion, sine, truncation, and an exact ULINT power feeding a square root.
 [**FBD wired subroutine lab**](docs/function-blocks.md#wired-subroutine-parameters)
 passes a value through JSR, SBR, a function and RET using diagram wires.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)

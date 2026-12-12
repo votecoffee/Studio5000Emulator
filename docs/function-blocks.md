@@ -258,18 +258,20 @@ accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
 
 Open **Examples → FBD advanced function lab**. One step produces
 `SineValue` 0.5, `Root` 4.0, and `WholeCounter` 5000000000.
-The last value comes from truncating 5000000000.75. Select any function
-to see the sample and its type on each pin. LINT pin values use decimal
-text to preserve all digits in the browser.
+On the same sheet, `XPY_F` calculates 3 to the power of 40 and passes the
+ULINT result to `SQR_F`. The tag monitor shows `WidePower` as
+12157665459056928801 and `WideRoot` as 3486784401. Select a function to
+see the input and output types. LINT and ULINT pins display exact decimal values.
 
-`SQR_F` and `XPY_F` use DINT or LINT for integer-only inputs and
-promote to REAL or LREAL when wired to those types. Square root uses
+`SQR_F` and `XPY_F` use the same ranked types as basic numeric
+arithmetic. Integer inputs yield DINT, UDINT, LINT, or ULINT, and
+floating-point inputs promote the result to REAL or LREAL. Square root uses
 the absolute value and rounds to the nearest integer for an integer result.
 `LN_F`, `LOG_F`, `DEG_F`, `RAD_F`, `SIN_F`, `COS_F`, `TAN_F`, `ASN_F`,
-`ACS_F`, and `ATN_F` produce REAL for DINT, LINT and REAL inputs and
+`ACS_F`, and `ATN_F` produce REAL for integer and REAL inputs and
 LREAL for LREAL inputs. `TRN_F` truncates REAL or LREAL toward zero to
-produce LINT. Unsigned and smaller integer forms, native exceptional
-values and fault/status behavior remain unqualified.
+produce LINT. Test results cover finite inputs and transactional overflow.
+Native exceptional values and fault/status behavior remain unverified.
 [Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)
 [Rockwell Truncate reference](https://www.rockwellautomation.com/en-cz/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/math-conversion-instructions/truncate--trn-.html)
 

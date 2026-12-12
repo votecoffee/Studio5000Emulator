@@ -8,6 +8,9 @@
       <Tag Name="SineValue" TagType="Base" DataType="REAL"><Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data></Tag>
       <Tag Name="Root" TagType="Base" DataType="LREAL"><Data Format="Decorated"><DataValue DataType="LREAL" Value="0.0" /></Data></Tag>
       <Tag Name="WholeCounter" TagType="Base" DataType="LINT"><Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data></Tag>
+      <Tag Name="WideBase" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="3" /></Data></Tag>
+      <Tag Name="WidePower" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="0" /></Data></Tag>
+      <Tag Name="WideRoot" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="0" /></Data></Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="ComputeSignals" Class="Standard" Disabled="false">
@@ -33,6 +36,17 @@
                 <ORef ID="22" X="495" Y="290" Operand="WholeCounter" />
                 <Wire FromID="3" ToID="13" ToParam="Source" />
                 <Wire FromID="13" FromParam="Dest" ToID="22" />
+                <IRef ID="40" X="25" Y="420" Operand="WideBase" />
+                <IRef ID="41" X="25" Y="520" Operand="40" />
+                <Function ID="42" X="260" Y="420" Type="XPY_F" />
+                <ORef ID="43" X="495" Y="420" Operand="WidePower" />
+                <Function ID="44" X="495" Y="520" Type="SQR_F" />
+                <ORef ID="45" X="730" Y="520" Operand="WideRoot" />
+                <Wire FromID="40" ToID="42" ToParam="SourceA" />
+                <Wire FromID="41" ToID="42" ToParam="SourceB" />
+                <Wire FromID="42" FromParam="Dest" ToID="43" />
+                <Wire FromID="42" FromParam="Dest" ToID="44" ToParam="SourceA" />
+                <Wire FromID="44" FromParam="Dest" ToID="45" />
               </Sheet>
             </FBDContent>
           </Routine>
