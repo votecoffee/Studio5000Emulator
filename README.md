@@ -67,6 +67,7 @@ an indexed local array. FBD calls in programs and AOI bodies can also bind an
 `InOut` to a selected scalar array element. Output references and writable
 `InOut` arguments can share an array with distinct fixed or indexed destinations.
 `PreviousSharedTotal` shows the value sampled before the AOI updates `SharedTotal`.
+Numeric AOI pin wires use the same conversions as built-in FBD blocks.
 **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. Set `RepeatRequest`
 to jump back to the same split after convergence. Check **Enable simulation

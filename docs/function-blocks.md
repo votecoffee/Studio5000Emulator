@@ -40,7 +40,7 @@ The viewer shows each sheet with its description and connector names.
 
 References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL and
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
-static nested/array members work. Built-in numeric block inputs and
+static nested/array members work. Built-in block inputs, AOI inputs, and
 output references support [numeric wire conversions](#numeric-wire-conversions).
 Program routines and FBD AOI bodies also support indexed scalar
 [inputs](#indexed-input-references) and [outputs](#indexed-output-references).
@@ -169,16 +169,22 @@ On the same sheet, SINT `SignedByte` fans out to a DINT ORef and the DINT
 input of `WordNot`. For `-1`, the ORef stores `-1` in `WidenedCount`.
 The NOT block receives `255` and publishes `-256` in `InvertedPattern`.
 
-Built-in block inputs and ORefs support conversions among integer, REAL,
-and LREAL types. A named connector carries the source type, so each receiver
-converts independently. Ordinary integer wires preserve the numeric value.
+Built-in block inputs, AOI inputs, and ORefs support conversions among integer,
+REAL, and LREAL types. A named connector carries the source type, so each
+receiver converts independently. An AOI output retains its declared type
+until a receiving pin or ORef converts it. Ordinary integer wires preserve
+the numeric value.
 The supported AND, OR, XOR, NOT, MEQ, and MVMT blocks zero-extend narrower
 integer inputs and preserve bits on equal-width integer inputs.
 Floating-point to integer conversion rounds nearest, with ties to even.
 The emulator rolls back the advance if a numeric result exceeds the
-destination range. BOOL connections, AOI pins, and wired subroutine parameters
-require matching types. Tagless numeric functions apply their own operand
+destination range. BOOL connections, AOI `InOut` arguments, and wired subroutine
+parameters require matching types. Tagless numeric functions apply their own operand
 promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
+
+For example, a REAL tag wired to a DINT AOI input supplies `2` for `2.5`
+and `4` for `3.5`. A feedback wire from the DINT output to a REAL input
+converts the value captured at routine entry. [Rockwell AOI parameter guidance](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=64)
 
 ### Time and date wires
 

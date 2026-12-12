@@ -121,6 +121,36 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Batch.Previous'), 3)
         self.assertEqual(engine.memory.read('Total'), 6)
 
+    def test_numeric_wires_convert_aoi_inputs_outputs_and_feedback(self):
+        def change_wire_types(root, _, sheet):
+            for name in ('Increment', 'Total'):
+                tag = root.find(TAGS + f'/Tag[@Name="{name}"]')
+                tag.set('DataType', 'REAL')
+                tag.find('Data/DataValue').set('DataType', 'REAL')
+            params = root.find(BATCH_DEFINITION + '/Parameters')
+            ET.SubElement(params, 'Parameter', Name='Previous', DataType='REAL', Usage='Input')
+            ET.SubElement(sheet, 'FeedbackWire', FromID='10', FromParam='Result', ToID='10', ToParam='Previous')
+
+        engine = self.lab(change_wire_types)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        watched = ('Batch.Increment', 'Batch.Previous', 'Total', 'SharedTotal', 'Batch.Core.Count')
+        memory.write('Increment', 2.5)
+        engine.step(10)
+        self.assertEqual(tuple(memory.read(name) for name in watched), (2, 0.0, 2.0, 12, 2))
+        self.assertIs(type(memory.read('Total')), float)
+
+        memory.write('Increment', 2147483648.0)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to Batch.Increment: DINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(tuple(memory.read(name) for name in watched), (2, 0.0, 2.0, 12, 2))
+
+        memory.write('Increment', 3.5)
+        engine.step(10)
+        self.assertEqual(tuple(memory.read(name) for name in watched), (4, 2.0, 6.0, 16, 6))
+        self.assertIs(type(memory.read('Batch.Previous')), float)
+
     def test_disabled_call_without_a_false_routine_still_updates_pins(self):
         def edit(root, _main, _sheet):
             root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]').set('ExecuteEnableInFalse', 'false')

@@ -513,7 +513,8 @@ class FunctionBlocks:
             pair = (source_type, dest_type)
             temporal_move = (nodes[source]['kind'] == 'IRef' and target_kind == 'ORef'
                              and time_values.move_allowed(*pair))
-            numeric_conversion = target_kind in ('Block', 'ORef') and set(pair) <= NUMERIC_TYPES
+            numeric_conversion = (target_kind in (*BLOCK_KINDS, 'ORef')
+                                  and set(pair) <= NUMERIC_TYPES)
             if not (temporal_move or numeric_conversion):
                 raise ModelError('FBD wires require matching scalar types outside supported wire conversions')
             logical_input = target_kind == 'Block' and nodes[target]['type'] in fbd_bitwise.INSTRUCTIONS
@@ -767,7 +768,8 @@ def description():
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks or functions',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
-                aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
+                aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
+                     'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
