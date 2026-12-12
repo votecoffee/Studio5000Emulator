@@ -398,9 +398,11 @@ is local to its caller or passed into the caller as an `InOut`. The emulator
 checks the subscript during project validation and evaluates it once per call
 in the caller's scope. The callee receives the selected element by reference.
 
-Two writable indexed `InOut` arguments in one graph can share a fixed base
-array. During execution, they must select distinct elements. If both select
-the same element, the emulator rolls back the scan and reports the address.
+Two writable `InOut` arguments in one graph can share an array. When either
+argument uses a live index, the emulator compares the bound addresses as the
+AOIs run. If both select the same element, the emulator rolls back the scan
+and reports the address. Two fixed arguments to the same element are rejected
+during validation.
 An IRef can read the same element an AOI writes through `InOut`. The IRef
 keeps the routine-entry value for the rest of the invocation. [Rockwell FBD data latching](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/function-block-attributes/latching-data.html)
 

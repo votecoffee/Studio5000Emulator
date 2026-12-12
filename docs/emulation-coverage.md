@@ -265,8 +265,8 @@ numerical/status/fault/lifecycle parity remain open.
   Both reference types can address an [AOI-local array](function-blocks.md#add-on-instruction-lab)
   with a subscript evaluated in the current instance.
   Program and nested FBD calls can [bind an InOut to an indexed scalar element](function-blocks.md#indexed-inout-arguments).
-  Writable AOI InOuts and ORefs can share an array when at least one uses a live
-  index and their resolved elements are distinct.
+  Fixed and indexed writable AOI InOuts and ORefs can share an array with
+  distinct resolved destinations.
   An IRef can latch a scalar value before an AOI writes to the same address through InOut.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.

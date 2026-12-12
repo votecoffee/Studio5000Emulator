@@ -275,6 +275,46 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SharedTotal'), [13, 23])
         self.assertEqual(engine.memory.read('SecondTotal'), 3)
 
+    def test_fixed_and_indexed_inout_calls_share_array_until_collision_in_either_order(self):
+        for indexed_first in (True, False):
+            with self.subTest(indexed_first=indexed_first):
+                def mix_inout_addresses(root, main, sheet):
+                    use_two_indexed_calls(root, main, sheet)
+                    dynamic, fixed = 'SharedTotal[Increment - 1]', 'SharedTotal[1]'
+                    arguments = (dynamic, fixed) if indexed_first else (fixed, dynamic)
+                    for ident, argument in zip((10, 11), arguments, strict=True):
+                        binding = sheet.find(f'AddOnInstruction[@ID="{ident}"]/InOutParameter')
+                        binding.set('Argument', argument)
+
+                engine = self.lab(mix_inout_addresses)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Increment', 1)
+                engine.step(10)
+                self.assertEqual(memory.read('SharedTotal'), [11, 21])
+
+                memory.write('Increment', 2)
+                with self.assertRaisesRegex(ModelError, r'FBD indexed InOut overlap at SharedTotal\[1\]'):
+                    engine.step(10)
+                self.assertEqual(engine.scan_count, 1)
+                self.assertEqual(memory.read('SharedTotal'), [11, 21])
+                self.assertEqual(memory.read('Batch.Core.Count'), 1)
+                self.assertEqual(memory.read('SecondBatch.Core.Count'), 1)
+
+                memory.write('Increment', 1)
+                engine.step(10)
+                self.assertEqual(memory.read('SharedTotal'), [12, 22])
+                self.assertEqual(memory.read('SecondTotal'), 2)
+
+    def test_overlapping_fixed_inout_calls_are_rejected_during_validation(self):
+        def collide(root, main, sheet):
+            use_two_indexed_calls(root, main, sheet)
+            for binding in sheet.findall('AddOnInstruction/InOutParameter'):
+                binding.set('Argument', 'SharedTotal[1]')
+
+        engine = self.lab(collide)
+        self.assertRegex(str(engine.blockers), 'FBD AOI InOut has an overlapping graph reference')
+
     def test_iref_latches_value_before_nested_aoi_writes_the_same_element(self):
         def read_shared_slot(root, main, sheet):
             use_nested_indexed_inout(root, main, sheet)

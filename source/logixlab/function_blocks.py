@@ -472,7 +472,6 @@ class FunctionBlocks:
                 raise ModelError(conflict_message)
         live_and_transfer_refs = live_refs + writers
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
-        live_storage = live_and_transfer_refs + inouts
         # A deferred subscript can select any cell under its fixed base.
         if any(overlaps(base, other) for base in indexed_output_bases for other in live_and_transfer_refs):
             raise ModelError(conflict_message)
@@ -487,7 +486,7 @@ class FunctionBlocks:
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         for value in indexed_bases:
-            if any(overlaps(value, other) for other in live_storage):
+            if any(overlaps(value, other) for other in live_and_transfer_refs):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -522,11 +521,11 @@ class FunctionBlocks:
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
-        # Compare ORefs with the actual InOut writes at publication.
+        # Compare resolved InOut writes across calls and with ORefs at publication.
         inout_writes = {
             ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
-        } if len(indexed_bases) > 1 or output_refs else {}
-        if indexed_output_bases:
+        } if len(indexed_bases) > 1 or output_refs or fixed_inouts else {}
+        if indexed_output_bases or indexed_bases:
             for ident, pins in fixed_inouts.items():
                 inout_writes[ident] = inout_writes.get(ident, ()) + pins
         self.inout_writes[routine.key] = inout_writes
