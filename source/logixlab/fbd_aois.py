@@ -1,5 +1,6 @@
 """Bind L5X FBD AOI nodes to the shared Add-On Instruction runtime."""
 
+from .calls import overlaps
 from .model import ModelError, Op
 from .numeric_copy import static_reference
 
@@ -55,7 +56,7 @@ def validate(engine, node, scope, stack):
     op = operation(node)
     definition = engine.project.aois[op.name]
     readers, writers = [], []
-    indexed = set()
+    indexed = {}
     memory = engine.memory
     for pin, ref in node['inouts'].items():
         if ref == '0':
@@ -70,7 +71,20 @@ def validate(engine, node, scope, stack):
                 raise ModelError('FBD AOI InOut requires a fixed address or an explicitly indexed array element: ' + ref)
             # Reserve the fixed base against other live reads and writes.
             value = engine.calls.operand(base, scope, writable=writable)
-            indexed.add(pin.casefold())
-        (writers if writable else readers).append(value)
+            indexed[pin.casefold()] = value
+        if not writable:
+            readers.append(value)
+        elif pin.casefold() not in indexed:
+            writers.append(value)
     engine.addons.validate(op, scope, stack, fbd=True, indexed_fbd_inouts=indexed)
-    return readers, writers
+    indexed_writes = {pin: base for pin, base in indexed.items() if pin not in definition.constant_inouts}
+    return readers, writers, indexed_writes
+
+
+def claim_indexed_writes(engine, bindings, pins, claimed):
+    for pin in pins:
+        ref, scope = bindings[pin]
+        selected = engine.calls.operand(ref, scope)
+        if any(overlaps(selected, previous) for previous in claimed):
+            raise ModelError(f'FBD indexed InOut overlap at {selected.ref}')
+        claimed.append(selected)

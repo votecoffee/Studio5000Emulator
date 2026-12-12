@@ -36,6 +36,23 @@ def use_nested_indexed_inout(root, _, _sheet):
     batch.find('.//InOutParameter').set('Argument', 'SharedSlots[Increment - 1]')
 
 
+def use_two_indexed_calls(root, main, sheet):
+    use_indexed_inout(root, main, sheet)
+    tags = root.find(TAGS)
+    second = ET.fromstring(ET.tostring(tags.find('Tag[@Name="Batch"]')))
+    second.set('Name', 'SecondBatch')
+    tags.append(second)
+    for name, initial in (('SecondIndex', '1'), ('SecondTotal', '0')):
+        tag = ET.SubElement(tags, 'Tag', Name=name, DataType='DINT')
+        ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                      'DataValue', DataType='DINT', Value=initial)
+    node = ET.SubElement(sheet, 'AddOnInstruction', ID='11', Name='LabBatch', Operand='SecondBatch')
+    ET.SubElement(node, 'InOutParameter', Name='Shared', Argument='SharedTotal[SecondIndex]')
+    ET.SubElement(sheet, 'ORef', ID='22', Operand='SecondTotal')
+    ET.SubElement(sheet, 'Wire', FromID='2', ToID='11', ToParam='Increment')
+    ET.SubElement(sheet, 'Wire', FromID='11', FromParam='Result', ToID='22')
+
+
 class FBDAOITests(unittest.TestCase):
     def lab(self, edit=None):
         if edit is None:
@@ -175,6 +192,32 @@ class FBDAOITests(unittest.TestCase):
         def overlap(root, main, sheet):
             use_indexed_inout(root, main, sheet)
             sheet.find('ORef[@ID="20"]').set('Operand', 'SharedTotal[1]')
+
+        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+
+    def test_indexed_inout_calls_share_an_array_and_roll_back_on_collision(self):
+        engine = self.lab(use_two_indexed_calls)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 21])
+        self.assertEqual(engine.memory.read('SecondTotal'), 1)
+        engine.memory.write('SecondIndex', 0)
+        with self.assertRaisesRegex(ModelError, r'FBD indexed InOut overlap at SharedTotal\[0\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 21])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 1)
+        self.assertEqual(engine.memory.read('SecondBatch.Core.Count'), 1)
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [13, 23])
+        self.assertEqual(engine.memory.read('SecondTotal'), 3)
+
+    def test_indexed_inout_reserves_array_against_iref_with_live_index(self):
+        def overlap(root, main, sheet):
+            use_nested_indexed_inout(root, main, sheet)
+            root.find(BATCH_DEFINITION + '/.//IRef[@ID="3"]').set('Operand', 'SharedSlots[Increment AND 1]')
 
         self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
 

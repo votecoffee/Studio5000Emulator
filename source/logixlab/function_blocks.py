@@ -1,6 +1,7 @@
 """Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
+from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from . import fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
@@ -379,6 +380,7 @@ class FunctionBlocks:
         self.input_constants={}
         self.wire_conversions={}
         self.indexed_outputs=set()
+        self.indexed_inout_writes={}
 
     def validate(self,routine,scope,*,aoi_stack=()):
         from .integer_math import CONTROLLERS
@@ -387,7 +389,8 @@ class FunctionBlocks:
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
-        input_refs, output_refs, indexed_output_bases = [], [], []
+        input_refs, indexed_input_bases, output_refs, indexed_output_bases = [], [], [], []
+        indexed_inouts = {}
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
         for node in graph['nodes']:
@@ -430,9 +433,11 @@ class FunctionBlocks:
                 if any(overlaps(value, other) for other in records):
                     raise ModelError('Overlapping FBD backing records or storage arrays remain unsupported')
                 records.append(value)
-                read, written = fbd_aois.validate(self.engine, node, scope, aoi_stack)
+                read, written, indexed = fbd_aois.validate(self.engine, node, scope, aoi_stack)
                 readers.extend(read)
                 inouts.extend(written)
+                if indexed:
+                    indexed_inouts[ident] = indexed
                 types[node['id']] = node['inputs'] | node['outputs']
             elif kind=='JSR':
                 key,_,_=self.engine.calls.call_spec(jump(node),scope)
@@ -453,8 +458,9 @@ class FunctionBlocks:
                 value = self.reference_operand(ref, scope, writable=kind == 'ORef')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
-                if kind == 'ORef' and value.deferred_overlap:
-                    indexed_output_bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
+                if value.deferred_overlap:
+                    bases = indexed_input_bases if kind == 'IRef' else indexed_output_bases
+                    bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
                 if value.key is None:constants[node['id']]=value.immediate
         # IRefs latch before blocks run and may read fields that a backing
         # record or an ORef will update. Array and AOI bindings read live data.
@@ -464,7 +470,8 @@ class FunctionBlocks:
             if any(overlaps(value, other) for other in live_refs + input_refs + writers[:i]):
                 raise ModelError(conflict_message)
         live_and_transfer_refs = live_refs + writers
-        live_storage = live_and_transfer_refs + inouts
+        indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
+        live_storage = live_and_transfer_refs + inouts + indexed_bases
         # A deferred subscript can select any cell under its fixed base.
         if any(overlaps(base, other) for base in indexed_output_bases for other in live_storage):
             raise ModelError(conflict_message)
@@ -477,6 +484,10 @@ class FunctionBlocks:
         graph_refs = readers + input_refs + records + writers + output_refs
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
+                raise ModelError('FBD AOI InOut has an overlapping graph reference')
+        for value in indexed_bases:
+            if any(overlaps(value, other) for other in
+                   graph_refs + inouts + indexed_input_bases + indexed_output_bases):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -511,6 +522,9 @@ class FunctionBlocks:
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
+        self.indexed_inout_writes[routine.key] = {
+            ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
+        } if len(indexed_bases) > 1 else {}
         if indexed_output_bases:
             self.indexed_outputs.add(routine.key)
         else:
@@ -662,6 +676,8 @@ class FunctionBlocks:
         constants=self.input_constants[routine.key]
         signatures=self.function_types[routine.key]
         conversions=self.wire_conversions[routine.key]
+        indexed_inouts = self.indexed_inout_writes[routine.key]
+        claimed = []
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
             self.charge();ref=node['operand']
@@ -708,7 +724,10 @@ class FunctionBlocks:
                 if kind == fbd_aois.KIND:
                     enabled = self.raw(node['operand']+'.EnableIn',scope) if wired_enable else True
                     if type(enabled) is not bool:raise ModelError(node['type']+' EnableIn is unknown or not BOOL')
-                    enabled = self.engine.addons.call(fbd_aois.operation(node),enabled,scope,depth+1,fbd=True)
+                    pins = indexed_inouts.get(ident)
+                    check = partial(fbd_aois.claim_indexed_writes, self.engine, pins=pins, claimed=claimed) if pins else None
+                    enabled = self.engine.addons.call(fbd_aois.operation(node),enabled,scope,depth+1,
+                                                      fbd=True,check_bindings=check)
                 else:
                     fbd_blocks.execute(self.engine,node,scope,wired_enable=wired_enable)
                     enabled=bool(self.raw(node['operand']+'.EnableOut',scope))

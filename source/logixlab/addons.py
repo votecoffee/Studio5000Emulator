@@ -365,7 +365,7 @@ class AddOns:
         finally:
             self.memory.validating = previous
 
-    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False):
+    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False,check_bindings=None):
         if depth>32:raise ModelError('AOI nesting limit exceeded')
         definition = self.engine.project.aois[op.name]
         copy_outputs = prescan or power or definition.modes['EnableInFalse']
@@ -395,6 +395,8 @@ class AddOns:
             if defer_prescan_indices:
                 raise OmittedPrescanAddress(f'AOI call binding: {error}') from error
             raise
+        if check_bindings is not None:
+            check_bindings(bindings)
         previous = self.memory.frames.get(frame)
         self._set_frame(frame, bindings)
         enabled = bool(power and not prescan)
