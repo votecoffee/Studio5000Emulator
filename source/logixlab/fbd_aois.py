@@ -55,13 +55,22 @@ def validate(engine, node, scope, stack):
     op = operation(node)
     definition = engine.project.aois[op.name]
     readers, writers = [], []
+    indexed = set()
+    memory = engine.memory
     for pin, ref in node['inouts'].items():
         if ref == '0':
             continue  # The common AOI binder checks whether this InOut can be null.
-        if not static_reference(engine.memory, ref, scope, follow_aliases=True, follow_bindings=True):
-            raise ModelError('FBD AOI InOut requires a fixed address: ' + ref)
         writable = pin.casefold() not in definition.constant_inouts
-        value = engine.calls.operand(ref, scope, writable=writable)
+        if static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True):
+            value = engine.calls.operand(ref, scope, writable=writable)
+        else:
+            base, bracket, _ = ref.partition('[')
+            if (not bracket or scope in memory.frames
+                    or not static_reference(memory, base, scope, follow_aliases=True)):
+                raise ModelError('FBD AOI InOut requires a fixed address or an explicitly indexed array element: ' + ref)
+            # Reserve the fixed base against other live reads and writes.
+            value = engine.calls.operand(base, scope, writable=writable)
+            indexed.add(pin.casefold())
         (writers if writable else readers).append(value)
-    engine.addons.validate(op, scope, stack, fbd=True)
+    engine.addons.validate(op, scope, stack, fbd=True, indexed_fbd_inouts=indexed)
     return readers, writers

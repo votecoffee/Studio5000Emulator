@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.221452` adds [indexed FBD AOI arguments](function-blocks.md#indexed-inout-arguments).
+Program calls bind scalar InOut parameters to the active array element.
+
 Version `26.1211.220951` supports [indexed local arrays in FBD AOIs](function-blocks.md#add-on-instruction-lab).
 Subscripts use the active instance. Reads latch at entry and writes publish after the blocks.
 

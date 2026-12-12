@@ -137,8 +137,8 @@ The emulator checks integer subscript expressions at import and reads their
 current values when the program routine runs. An out-of-range or unknown index
 rolls back the advance. Indexed IRefs require an explicitly indexed scalar
 reference on a fixed base. A local AOI reference can use a subscript written
-in the AOI body. Dynamic indices in alias definitions and caller-side InOut
-bindings remain outside this profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
+in the AOI body. Dynamic indices in alias definitions remain outside this
+profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
 
 ### Indexed output references
 
@@ -377,7 +377,7 @@ Standard AOIs with ladder, ST or FBD bodies use the same instance runtime.
 The diagram reads the saved `AddOnInstruction` and `InOutParameter` elements.
 Required Input and Output parameters need wires. Optional pins may also be
 wired. Wires carry matching scalar BOOL, DINT or REAL values. `InOut` parameters
-use named fixed bindings with the existing AOI type, shape and write checks.
+use named bindings with the existing AOI type, shape and write checks.
 An unwired `EnableIn` defaults true. A false wire selects `EnableInFalse` when
 defined and enabled. Wired inputs still update, and downstream wires receive
 the instance outputs after the call. The AOI's `Prescan` routine can initialize
@@ -385,6 +385,17 @@ its instance on Run entry. FBD prescan leaves regular signal wires and output
 references dormant. Native Studio import and controller parity remain unverified.
 [Rockwell Import/Export reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=235)
 [Rockwell AOI scan modes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/add-on-instruction-scan-modes.html)
+
+### Indexed InOut arguments
+
+A program FBD call can use a named argument such as
+`SharedTotals[StationIndex]` for an `InOut` that expects a scalar. The
+subscript is checked during project validation and resolved once per call.
+The parameter and any nested forwarding use that selected element for the
+duration of the call. The emulator checks the base storage for conflicting
+graph references and rolls back a scan if the live index is invalid.
+During prescan, an unavailable index skips that call. Calls authored inside
+an AOI body still require fixed InOut arguments. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)
 
 ## Selector lab
 

@@ -8,7 +8,8 @@ from copy import copy
 
 from . import time_values
 from .calls import CallOperandBoundsError
-from .model import ArrayBoundsError, ModelError, Tag, UnknownValueError, array_default, coerce, dimensions, literal, operations
+from .model import (ArrayBoundsError, ModelError, Tag, UnknownArrayIndexError, UnknownValueError,
+                    array_default, coerce, dimensions, literal, operations)
 from .numeric_copy import static_reference
 from .numeric_storage import available as numeric_available, typed_literal
 
@@ -88,7 +89,8 @@ class AddOns:
             self.caller_program, self.prescanning, self.prescan_recovery = previous
 
     def _prepare_binding(self, op, scope, *, resolve_outputs_and_inouts=True,
-                         defer_parameter_indices=False, fbd=False, postscan=False):
+                         defer_parameter_indices=False, fbd=False, postscan=False,
+                         indexed_fbd_inouts=()):
         def parameter_address(resolve, argument):
             try:
                 return resolve(argument, scope)
@@ -134,13 +136,23 @@ class AddOns:
                     bindings[parameter_name] = None
                     continue
                 resolve = self.memory.resolve if parameter_name in definition.constant_inouts else self.memory.check_writable
-                k, p, t = parameter_address(resolve, argument)
+                if parameter_name in indexed_fbd_inouts:
+                    previous = self.memory.structural, self.memory.structural_constant_indices
+                    self.memory.structural = self.memory.structural_constant_indices = True
+                    try:
+                        k, p, t = resolve(argument, scope)
+                    finally:
+                        self.memory.structural, self.memory.structural_constant_indices = previous
+                else:
+                    k, p, t = parameter_address(resolve, argument)
                 if k is None:raise ModelError('InOut requires a tag reference')
                 if any(isinstance(x,tuple) for x in p):raise ModelError('InOut bit selections are unsupported')
                 if t != expected:
                     raise ModelError(f"{parameter.get('Name')}: InOut requires type {expected}, received {t}")
                 declared = dimensions(parameter.get('Dimensions', '0'))
                 actual = shape(self.memory.at(k, p, mutable=False))
+                if parameter_name in indexed_fbd_inouts and (declared or actual):
+                    raise ModelError(f"{parameter.get('Name')}: indexed FBD InOut must select a scalar element")
                 larger_vector = (len(declared) == len(actual) == 1 and actual[0] > declared[0]
                                  and numeric_available(self.engine.project))
                 if actual != declared and not larger_vector:
@@ -247,10 +259,11 @@ class AddOns:
             if self._new_instances is not None:
                 self._new_instances.append(address)
 
-    def validate(self,op,scope,stack=(),*,fbd=False):
+    def validate(self,op,scope,stack=(),*,fbd=False,indexed_fbd_inouts=()):
         defer_indices = self.engine.mode == 'project' and numeric_available(self.engine.project)
         definition, frame, address, bindings = self._prepare_binding(
-            op, scope, defer_parameter_indices=defer_indices, fbd=fbd
+            op, scope, defer_parameter_indices=defer_indices, fbd=fbd,
+            indexed_fbd_inouts=indexed_fbd_inouts
         )
         self._set_frame(frame, bindings)
         self._register_instance(address, definition, frame)
@@ -267,7 +280,10 @@ class AddOns:
                 if item.get('Usage') != 'InOut'
             }
             authored.update({
-                item.get('Name').lower(): (argument, scope)
+                item.get('Name').lower(): (
+                    bindings[item.get('Name').lower()] if item.get('Name').lower() in indexed_fbd_inouts
+                    else (argument, scope)
+                )
                 for item, argument in zip(definition.inouts if fbd else definition.required, op.args[1:])
                 if item.get('Usage') == 'InOut'
             })
@@ -366,8 +382,14 @@ class AddOns:
                 op, scope, resolve_outputs_and_inouts=resolve_outputs_and_inouts, fbd=fbd
             )
         except ArrayBoundsError as error:
+            if fbd and prescan:
+                return False  # An indexed InOut may be unavailable until normal execution.
             if recover_operands:
                 raise CallOperandBoundsError(op, f'AOI call binding: {error}') from error
+            raise
+        except UnknownArrayIndexError:
+            if fbd and prescan:
+                return False
             raise
         except UnknownValueError as error:
             if defer_prescan_indices:

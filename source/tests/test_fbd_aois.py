@@ -14,6 +14,16 @@ MAIN = './Controller/Programs/Program/Routines/Routine'
 TAGS = './Controller/Tags'
 DEFS = './Controller/AddOnInstructionDefinitions'
 
+def use_indexed_inout(root, _, sheet):
+    tag = root.find(TAGS + '/Tag[@Name="SharedTotal"]')
+    tag.set('Dimensions', '2')
+    data = tag.find('Data')
+    data.remove(data.find('DataValue'))
+    array = ET.SubElement(data, 'Array', DataType='DINT', Dimensions='2')
+    ET.SubElement(array, 'Element', Index='[0]', Value='10')
+    ET.SubElement(array, 'Element', Index='[1]', Value='20')
+    sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[Increment - 1]')
+
 
 class FBDAOITests(unittest.TestCase):
     def lab(self, edit=None):
@@ -130,6 +140,49 @@ class FBDAOITests(unittest.TestCase):
             ET.SubElement(rung, 'Text').text = 'LabBatch(Batch,Increment,Total,SharedTotal[Increment]);'
         engine = self.lab(edit)
         self.assertIn('FBD AOI InOut requires a fixed address', str(engine.blockers))
+
+    def test_fbd_inout_rebinds_on_each_call_and_rolls_back_out_of_range(self):
+        engine = self.lab(use_indexed_inout)
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()  # The saved index is out of range during prescan.
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 20])
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 22])
+        self.assertEqual(engine.memory.frames['@AOI:batch']['shared'][0], 'SharedTotal[1]')
+        self.assertEqual(engine.memory.frames['@AOI:batch.core']['shared'][0], 'SharedTotal[1]')
+        engine.memory.write('Increment', 3)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 2)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 22])
+        self.assertEqual(engine.memory.read('Total'), 3)
+
+    def test_fbd_inout_reserves_indexed_array_against_output_references(self):
+        def overlap(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            sheet.find('ORef[@ID="20"]').set('Operand', 'SharedTotal[1]')
+
+        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+
+    def test_fbd_prescan_can_admit_an_omitted_inout_index(self):
+        def omit_index(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            tag = ET.SubElement(root.find(TAGS), 'Tag', Name='Indices', DataType='DINT', Dimensions='1')
+            ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                          'Array', DataType='DINT', Dimensions='1')
+            sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[Indices[0]]')
+
+        engine = self.lab(omit_index)
+        self.assertEqual(engine.blockers, [])
+        engine.enter_run()
+        self.assertEqual(engine.memory.read('SharedTotal'), [10, 20])
+        engine.memory.write('Increment', 1)
+        engine.memory.write('Indices[0]', 0)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 20])
 
     def test_indexed_local_slots_use_each_aoi_instances_input_parameter(self):
         def call_two_instances(root, main, _):

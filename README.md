@@ -63,7 +63,8 @@ passes a value through JSR, SBR, a function and RET using diagram wires.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. The FBD body also reads and writes
-an indexed local array. **Parallel SFC lab** shows
+an indexed local array. Program FBD calls can also bind an `InOut` to a
+selected scalar array element. **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. Set `RepeatRequest`
 to jump back to the same split after convergence. Check **Enable simulation
 SFC forces** to hold one path at the split. **Nested SFC lab** shows an
