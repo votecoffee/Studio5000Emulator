@@ -1,8 +1,9 @@
 """Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
-from . import fbd_aois, fbd_blocks, fbd_functions, time_values
+from . import fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
+from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, Op, coerce
 from .numeric_copy import static_reference
 from .numeric_storage import convert
@@ -448,11 +449,11 @@ class FunctionBlocks:
             pair = (source_type, dest_type)
             temporal_move = (nodes[source]['kind'] == 'IRef' and target_kind == 'ORef'
                              and time_values.move_allowed(*pair))
-            numeric_conversion = (target_kind in ('Block', 'ORef') and set(pair) <= NUMERIC_TYPES
-                                  and bool(FLOAT_TYPES.intersection(pair)))
+            numeric_conversion = target_kind in ('Block', 'ORef') and set(pair) <= NUMERIC_TYPES
             if not (temporal_move or numeric_conversion):
                 raise ModelError('FBD wires require matching scalar types outside supported wire conversions')
-            conversions[target, wire['target_pin']] = pair
+            logical_input = target_kind == 'Block' and nodes[target]['type'] in fbd_bitwise.INSTRUCTIONS
+            conversions[target, wire['target_pin']] = (*pair, logical_input)
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
@@ -495,10 +496,14 @@ class FunctionBlocks:
     def wire_value(value, conversion, ref):
         if conversion is None or value is None:
             return value
-        source, dest = conversion
+        source, dest, logical_input = conversion
         try:
             if source in time_values.TYPES or dest in time_values.TYPES:
                 return time_values.convert_move(value, source, dest)
+            if source in INT_BITS and dest in INT_BITS:
+                if logical_input and INT_BITS[source] <= INT_BITS[dest]:
+                    return bit_value(bit_pattern(value, source), dest)
+                return coerce(value, dest)
             if dest == 'REAL' and source not in ('LINT', 'ULINT'):
                 return real(value)
             return convert(value, source, dest)
@@ -646,7 +651,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar tags; floating-point numeric conversions at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Static scalar tags; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

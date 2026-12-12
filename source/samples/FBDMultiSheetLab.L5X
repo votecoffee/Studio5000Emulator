@@ -26,6 +26,15 @@
       <Tag Name="RoundedValue" TagType="Base" DataType="DINT">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="SignedByte" TagType="Base" DataType="SINT">
+        <Data Format="Decorated"><DataValue DataType="SINT" Value="-1" /></Data>
+      </Tag>
+      <Tag Name="WidenedCount" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="InvertedPattern" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="RecordedAt" TagType="Base" DataType="LDT">
         <Data Format="Decorated"><DataValue DataType="LDT" Value="LDT#2026-01-01-00:00:00.000_000_001" /></Data>
       </Tag>
@@ -72,6 +81,14 @@
           <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
           <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
           <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="WordNot" TagType="Base" DataType="FBD_CONVERT">
+        <Data Format="Decorated"><Structure DataType="FBD_CONVERT">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="Source" DataType="DINT" Value="0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="DINT" Value="0" />
         </Structure></Data>
       </Tag>
     </Tags>
@@ -125,14 +142,21 @@
                 <Wire FromID="43" ToID="44" />
               </Sheet>
               <Sheet Number="4">
-                <Description>Convert a DINT input to REAL, then round the block output to a DINT.</Description>
+                <Description>Convert numeric signals and show how a bitwise input widens a signed byte.</Description>
                 <IRef ID="50" X="24" Y="36" Operand="OffsetCounts" />
                 <IRef ID="51" X="24" Y="130" Operand="0.5" />
                 <Block ID="52" X="280" Y="36" Type="ADD" Operand="RoundInput" VisiblePins="SourceA SourceB Dest" />
                 <ORef ID="53" X="544" Y="36" Operand="RoundedValue" />
+                <IRef ID="70" X="24" Y="238" Operand="SignedByte" />
+                <ORef ID="71" X="544" Y="200" Operand="WidenedCount" />
+                <Block ID="72" X="280" Y="290" Type="NOT" Operand="WordNot" VisiblePins="Source Dest" />
+                <ORef ID="73" X="544" Y="290" Operand="InvertedPattern" />
                 <Wire FromID="50" ToID="52" ToParam="SourceA" />
                 <Wire FromID="51" ToID="52" ToParam="SourceB" />
                 <Wire FromID="52" FromParam="Dest" ToID="53" />
+                <Wire FromID="70" ToID="71" />
+                <Wire FromID="70" ToID="72" ToParam="Source" />
+                <Wire FromID="72" FromParam="Dest" ToID="73" />
               </Sheet>
             </FBDContent>
           </Routine>

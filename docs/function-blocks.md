@@ -127,14 +127,20 @@ the REAL input of `RoundInput`. Its REAL output feeds the DINT
 `RoundedValue`. At 2 counts, the block computes 2.5 and publishes 2.
 Set `OffsetCounts` to 3 and step to see the block compute 3.5 and publish 4.
 
-Built-in block inputs and ORefs support numeric conversions when either
-end of the wire is REAL or LREAL. Connections through named connectors
-convert separately at each receiving pin. Floating-point to integer
-conversion rounds nearest, with ties to even. A result outside the
-destination type's range rolls back the advance. BOOL connections,
-AOI pins, wired subroutine parameters, and integer-only wire connections
-still require matching types. Tagless numeric functions apply their own
-operand promotion. [Rockwell function-block elements](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/function-block-attributes/choose-the-function-block-elements.html)
+On the same sheet, SINT `SignedByte` fans out to a DINT ORef and the DINT
+input of `WordNot`. For `-1`, the ORef stores `-1` in `WidenedCount`.
+The NOT block receives `255` and publishes `-256` in `InvertedPattern`.
+
+Built-in block inputs and ORefs support conversions among integer, REAL,
+and LREAL types. A named connector carries the source type, so each receiver
+converts independently. Ordinary integer wires preserve the numeric value.
+The supported AND, OR, XOR, NOT, MEQ, and MVMT blocks zero-extend narrower
+integer inputs and preserve bits on equal-width integer inputs.
+Floating-point to integer conversion rounds nearest, with ties to even.
+The emulator rolls back the advance if a numeric result exceeds the
+destination range. BOOL connections, AOI pins, and wired subroutine parameters
+require matching types. Tagless numeric functions apply their own operand
+promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
 ### Time and date wires
 

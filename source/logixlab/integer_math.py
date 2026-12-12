@@ -344,10 +344,15 @@ def pattern(memory, ref, scope, width, *, radix=False):
     return unsigned(memory,ref,scope,width)
 
 
+def bit_pattern(value, dtype):
+    """Return the bits of an integer at its declared width."""
+    return value & ((1 << INT_BITS[dtype]) - 1)
+
+
 def bit_value(value, dtype):
     """Interpret exactly the declared number of bits, including unsigned NOT."""
     bits = INT_BITS[dtype]
-    value &= (1 << bits) - 1
+    value = bit_pattern(value, dtype)
     if dtype not in UNSIGNED_BITS and value >= 1 << (bits - 1):
         value -= 1 << bits
     return value

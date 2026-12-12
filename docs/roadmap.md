@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.213816` extends [FBD numeric wires](function-blocks.md#numeric-wire-conversions)
+to integer-only connections. Ordinary sinks preserve the numeric value, and
+bitwise blocks accept zero-extended narrower input patterns.
+
 Version `26.1211.212256` adds [numeric FBD wire conversions](function-blocks.md#numeric-wire-conversions).
 Built-in block inputs and output references accept mixed numeric wires
 involving REAL or LREAL. Destination conversions happen during the scan.

@@ -405,7 +405,7 @@ class FBDFunctionTests(unittest.TestCase):
         self.assertEqual(power['pin_samples']['SourceA'], {'type': 'LINT', 'value': '2147483649'})
         self.assertEqual(power['pin_samples']['Dest'], {'type': 'LINT', 'value': '4611686022722355201'})
 
-    def test_truncate_rejects_dint_source_and_destination(self):
+    def test_truncate_requires_float_source_and_supports_checked_output_narrowing(self):
         def dint_input(_, sheet):
             sheet.find('IRef[@ID="3"]').set('Operand', '1')
 
@@ -414,11 +414,20 @@ class FBDFunctionTests(unittest.TestCase):
             tag.set('DataType', 'DINT')
             tag.find('./Data/DataValue').set('DataType', 'DINT')
 
-        for edit, error in ((dint_input, 'requires a REAL or LREAL input'), (dint_output, 'matching scalar types')):
-            with self.subTest(edit=edit.__name__):
-                engine = self.lab(edit, sample=ADVANCED_SAMPLE)
-                self.assertIn(error, str(engine.blockers))
-                self.assertEqual(engine.prescan_count, 0)
+        engine = self.lab(dint_input, sample=ADVANCED_SAMPLE)
+        self.assertIn('requires a REAL or LREAL input', str(engine.blockers))
+        self.assertEqual(engine.prescan_count, 0)
+
+        engine = self.lab(dint_output, sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'FBD wire to WholeCounter: DINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.memory.read('WholeCounter'), 0)
+        engine.memory.write('CounterSample', 123.75)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('WholeCounter'), 123)
+        truncate = next(row for row in engine.trace if row['number'] == '13')
+        self.assertEqual(truncate['pin_samples']['Dest'], {'type': 'LINT', 'value': '123'})
 
     def test_domain_failure_and_wide_overflow_roll_back(self):
         def edit(_, sheet):

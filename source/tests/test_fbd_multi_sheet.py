@@ -32,7 +32,7 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
         self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 0)
         self.assertEqual(engine.memory.read('AdjustedDelta'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52'])
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52', '72'])
         engine.memory.write('RawValue', -4)
         engine.memory.write('Offset', 0.5)
         engine.step(10)
@@ -64,8 +64,9 @@ class MultiSheetTests(unittest.TestCase):
         producer = next(node['id'] for node in graph['sheets'][1]['nodes'] if node['kind'] == 'Block')
         self.assertNotEqual(producer, 10)
         order = [item['number'] for item in engine.trace]
-        self.assertEqual([item for item in order if item != '52'], [str(producer), '10', '34'])
+        self.assertEqual([item for item in order if item not in ('52', '72')], [str(producer), '10', '34'])
         self.assertIn('52', order)
+        self.assertIn('72', order)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
 
     def test_connector_relay_and_blank_sheet(self):
@@ -82,7 +83,7 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.blockers, [])
         engine.step(10)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52'])
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52', '72'])
 
     def test_failed_scan_keeps_the_shared_tag_at_its_entry_value(self):
         engine = self.engine()
@@ -139,6 +140,39 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('MirroredValue'), 2.5)
         self.assertEqual(engine.memory.read('OffsetCounts'), 2)
         self.assertEqual(engine.memory.read('AdjustedValue'), 3.5)
+
+    def test_signed_wire_preserves_its_value_or_bits_at_each_receiver(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        for source, pattern in ((-1, 255), (-128, 128), (127, 127)):
+            with self.subTest(source=source):
+                engine.memory.write('SignedByte', source)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('WidenedCount'), source)
+                self.assertEqual(engine.memory.read('WordNot.Source'), pattern)
+                self.assertEqual(engine.memory.read('InvertedPattern'), ~pattern)
+
+    def test_out_of_range_integer_wire_rolls_back_before_retry(self):
+        def add_narrow_output(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            E.SubElement(sheet, 'ORef', ID='74', Operand='SignedByte')
+            E.SubElement(sheet, 'Wire', FromID='50', ToID='74')
+
+        engine = self.engine(add_narrow_output)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SignedByte'), 2)
+        engine.memory.write('OffsetCounts', 128)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to SignedByte: SINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('WordNot.Source'), 255)
+        self.assertEqual(engine.memory.read('RoundedValue'), 2)
+        self.assertEqual(engine.memory.read('SignedByte'), 2)
+        engine.memory.write('OffsetCounts', -128)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SignedByte'), -128)
+        self.assertEqual(engine.memory.read('WidenedCount'), 2)
 
     def test_lreal_to_real_rounds_before_running_the_block(self):
         def change_types(content):

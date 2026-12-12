@@ -23,7 +23,7 @@ firmware features are separate profiles, not implicit L85E capabilities.
 | FBD bitwise records | [AND/OR/XOR/NOT/MEQ/MVMT](fbd-bitwise.md), signed DINT patterns, masked BOOL comparison and explicit-target merging | Other record operations/forms/types and native flags/lifecycle/layout/transfer qualification; existing ST MVMT calls are listed separately below |
 | FBD comparison records | [EQU/NEQ/GRT/GEQ/LES/LEQ/LIM](fbd-comparisons.md), finite REAL comparisons, inclusive/reversed limits, BOOL outputs and retained prescan values | Nonfinite behavior, other types/forms, packed layouts and native lifecycle/transfer parity |
 | ST/FBD target bit moves | [BTDT/MVMT](target-bit-moves.md), DINT fields/masks, dynamic positions, explicit Target, enable/prescan and transactional calls | Other types/forms, native source-excess/flags/fault/lifecycle/postscan/layout/transfer qualification |
-| FBD conversion records | [TRN/TOD/FRD](fbd-conversions.md), REAL-to-DINT truncation, DINT BCD roundtrips and shared ladder calculations | Other types/forms, implicit wire conversion, native saturation/overflow/flags/fault/lifecycle/layout/transfer qualification |
+| FBD conversion records | [TRN/TOD/FRD](fbd-conversions.md), REAL-to-DINT truncation, DINT BCD roundtrips and shared ladder calculations | Other record types/forms and native saturation/overflow/flags/fault/lifecycle/layout/transfer qualification |
 | FBD math records | [Basic arithmetic](fbd-arithmetic.md) plus [SQR/LN/LOG/XPY/DEG/RAD/trig](fbd-advanced-math.md), 19 finite REAL Block forms over two records, prescan retention and transactional failures | Other math/forms/types, native precision/flags, minor-fault/domain/nonfinite/overflow/layout/lifecycle parity |
 | FBD Boolean records | [BAND/BOR/BNOT/BXOR](fbd-boolean.md), strict BOOL inputs, known-value requirements and four logical types, with [tagless equivalents](function-blocks.md#tagless-logic-function-lab) | Native initialization/layout/lifecycle/fault parity |
 | Function blocks | [Multi-sheet signal graphs](function-blocks.md), 87 blocks, typed wires, named connectors, block-input feedback, enables and rollback | Other blocks/functions, additional feedback endpoints, AOIs, native ordering/layout/lifecycle/status/fault and transfer/edit parity |
@@ -253,8 +253,8 @@ numerical/status/fault/lifecycle parity remain open.
   share this promotion, including exact integer square root and powers.
   [Bitwise functions](function-blocks.md#tagless-logic-function-lab) support signed
   and unsigned integer widths, zero extension, and masked BOOL comparison.
-  [Numeric wire conversions](function-blocks.md#numeric-wire-conversions) support REAL and LREAL
-  at built-in block inputs and output references.
+  [Numeric wire conversions](function-blocks.md#numeric-wire-conversions) support integers, REAL,
+  and LREAL at built-in block inputs and output references, including zero extension at bitwise block inputs.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
   with routine-entry reads and late publication across sheets.
   [Time/date wires](function-blocks.md#time-and-date-wires) support exact reference moves

@@ -3,7 +3,7 @@
 from . import fbd_boolean
 from .arithmetic import binary
 from .bitwise import BITWISE_BINARY, masked_match
-from .integer_math import bit_value
+from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import convert
 from .real_math import (FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
@@ -84,7 +84,7 @@ def evaluate(name, args, operand_type, result_type, input_types):
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
     if operation in WORD_FUNCTIONS:
         # Preserve each source pattern at its own width before zero extension.
-        args = [value & ((1 << INT_BITS[source]) - 1)
+        args = [bit_pattern(value, source)
                 for value, source in zip(args, input_types, strict=True)]
     else:
         args = promote(args, input_types, operand_type)
