@@ -310,6 +310,11 @@ in milliseconds and writes it to `PRE`. An evaluation failure rolls back
 the entire scan.
 [Rockwell SFC timing expressions](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=63)
 
+Step and action presets, step alarm limits, and transition conditions accept
+the ST comment forms `//`, `(* … *)`, and `/* … */` across their exported
+`Line` elements. The importer removes comments before evaluating the expression
+or identifying a transition `JSR`. [Rockwell ST comments](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/structured-text-attributes/st-components--comments.html)
+
 ### Direct instructions in actions
 
 A non-Boolean action can call supported ST instructions through the same

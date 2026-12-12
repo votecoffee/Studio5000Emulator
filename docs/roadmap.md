@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.225012` handles [ST comments in SFC expressions](sequential-function-charts.md#computed-timer-presets)
+for transitions, transition calls, timer presets and alarm limits.
+
 Version `26.1211.224415` adds [numeric wire conversions for FBD AOIs](function-blocks.md#numeric-wire-conversions),
 including feedback from a prior output to an input of a different numeric type.
 

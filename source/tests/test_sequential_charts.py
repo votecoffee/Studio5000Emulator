@@ -2882,6 +2882,29 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('Complete.X'))
         self.assertFalse(memory.read('DelayedAction.Q'))
 
+    def test_comments_in_timing_and_condition_expressions_do_not_affect_scan(self):
+        def comment_expressions(_, chart):
+            expressions = (
+                ('Step/Preset/STContent', ('StepBaseMs + (* offset', 'in ms *) StepExtraMs; // step')),
+                ('Step/Action/Preset/STContent', ('DelayBaseMs + /* adjust */', 'DelayExtraMs; // delay')),
+                ('Transition/Condition/STContent', ('// Wait for the step timer', 'TimingWindow.DN; // ready')),
+            )
+            for path, lines in expressions:
+                content = chart.find(path)
+                content.clear()
+                for index, line in enumerate(lines):
+                    ET.SubElement(content, 'Line', Number=str(index)).text = line
+
+        engine = self.checked(comment_expressions, sample=PRESET_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('TimingWindow.PRE'), 40)
+        self.assertEqual(memory.read('DelayedAction.PRE'), 30)
+        self.assertFalse(memory.read('Complete.X'))
+        for _ in range(4):
+            engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+
     def test_action_numeric_preset_rounds_to_dint_and_disabled_expression_uses_tag(self):
         def configure(controller, chart):
             step = chart.find('Step')

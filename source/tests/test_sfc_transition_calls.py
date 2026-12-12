@@ -62,6 +62,25 @@ class TransitionCallTests(unittest.TestCase):
         self.assertTrue(engine.memory.read('StartResult'))
         self.assertEqual(engine.memory.read('StChecks'), 0)
 
+    def test_comments_in_transition_call_preserve_the_eot_result(self):
+        def annotate(root):
+            content = root.find(".//Transition[@ID='1']/Condition/STContent")
+            content.find('Line').text = '// Ask the startup routine'
+            ET.SubElement(content, 'Line', Number='1').text = 'JSR(CheckStart, (* one input *) 1,'
+            ET.SubElement(content, 'Line', Number='2').text = '    StartRequest); // result via EOT'
+
+        engine = self.lab(annotate)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step(10)
+        self.assertTrue(memory.read('Waiting.X'))
+        self.assertEqual(memory.read('StChecks'), 1)
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Running.X'))
+        self.assertTrue(memory.read('StartResult'))
+        self.assertEqual(memory.read('StChecks'), 1)
+
     def test_nested_normal_call_cannot_complete_its_parent_transition(self):
         def edit(root):
             root.find('.//Routine[@Name="CheckStart"]/STContent/Line[@Number="2"]').text = (
@@ -92,6 +111,8 @@ class TransitionCallTests(unittest.TestCase):
             ('JSR(CheckStart,0);', 'counts must match', './/Transition/Condition/STContent/Line'),
             ('JSR(MainRoutine,0);', 'cannot call a main routine', './/Transition/Condition/STContent/Line'),
             ('JSR(CheckFinish,0); Permit;', 'requires one JSR', './/Transition/Condition/STContent/Line'),
+            ('// no expression', 'condition is empty', './/Transition/Condition/STContent/Line'),
+            ('Permit (* open comment', 'Unclosed ST comment', './/Transition/Condition/STContent/Line'),
         ):
             with self.subTest(new=new):
                 engine = self.lab(lambda root: setattr(root.find(site),'text',new))

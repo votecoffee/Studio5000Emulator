@@ -5,7 +5,7 @@ import re
 from . import sfc_postscan
 from .integer_math import CONTROLLERS
 from .model import ModelError, Op, Routine, UnknownValueError, coerce, operand_problem, split_indices
-from .structured import Parser, walk
+from .structured import Parser, clean_comments, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
 ALARM_DIRECTIONS = ('High', 'Low')
@@ -42,6 +42,10 @@ def st_source(content):
     return '\n'.join(lines)
 
 
+def st_expression_source(content):
+    return clean_comments(st_source(content)).strip().removesuffix(';').rstrip()
+
+
 def enabled_attribute(element, attribute):
     return element.get(attribute, '').strip().casefold() in ('true', 'yes', '1')
 
@@ -57,7 +61,7 @@ def timing_expression(element, setting):
     elements = element.findall(setting)
     if len(elements) != 1:
         raise ModelError(f'SFC expression {setting.lower()} requires one {setting} element')
-    source = st_source(elements[0].find('STContent')).strip().removesuffix(';').strip()
+    source = st_expression_source(elements[0].find('STContent'))
     if not source:
         raise ModelError(f'SFC {setting.lower()} expression is empty')
     return source
@@ -456,13 +460,13 @@ def parse(source, routine):
                     entry['qualifier'] = qualifier
                 node['actions'].append(entry)
         elif kind == 'Transition':
-            condition = st_source(element.find('Condition/STContent')).strip()
-            node['condition'] = condition.removesuffix(';').rstrip()
-            if not node['condition']:
+            condition = st_expression_source(element.find('Condition/STContent'))
+            if not condition:
                 raise ModelError('SFC transition condition is empty')
-            if re.match(r'JSR\s*\(', node['condition'], re.IGNORECASE):
+            node['condition'] = condition
+            if re.match(r'JSR\s*\(', condition, re.IGNORECASE):
                 try:
-                    statements = Parser(node['condition'] + ';').parse()
+                    statements = Parser(condition + ';').parse()
                 except ModelError as error:
                     raise ModelError(f'SFC transition call requires one JSR: {error}') from error
                 if len(statements) != 1 or statements[0].kind != 'call' or statements[0].op.name != 'JSR':
