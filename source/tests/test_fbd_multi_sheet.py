@@ -30,12 +30,17 @@ class MultiSheetTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('MirroredValue'), 12)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10'])
+        self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 0)
+        self.assertEqual(engine.memory.read('AdjustedDelta'), 13)
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34'])
         engine.memory.write('RawValue', -4)
         engine.memory.write('Offset', 0.5)
         engine.step(10)
         self.assertEqual(engine.memory.read('MirroredValue'), -8)
         self.assertEqual(engine.memory.read('AdjustedValue'), -7.5)
+        self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 13)
+        self.assertEqual(engine.memory.read('Delta.SourceB'), 13)
+        self.assertEqual(engine.memory.read('AdjustedDelta'), -20.5)
         graph = engine.project.routines[ROUTINE].diagram
         self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2])
         self.assertEqual(graph['sheets'][0]['description'], 'Use the shared signal')
@@ -58,7 +63,7 @@ class MultiSheetTests(unittest.TestCase):
         graph = engine.project.routines[ROUTINE].diagram
         producer = next(node['id'] for node in graph['sheets'][1]['nodes'] if node['kind'] == 'Block')
         self.assertNotEqual(producer, 10)
-        self.assertEqual([item['number'] for item in engine.trace], [str(producer), '10'])
+        self.assertEqual([item['number'] for item in engine.trace], [str(producer), '10', '34'])
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
 
     def test_connector_relay_and_blank_sheet(self):
@@ -75,7 +80,24 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.blockers, [])
         engine.step(10)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10'])
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34'])
+
+    def test_failed_scan_keeps_the_shared_tag_at_its_entry_value(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        engine.memory.write('RawValue', 1e38)
+        engine.memory.write('Offset', 2e38)
+        with self.assertRaises(ModelError):
+            engine.step(10)
+        self.assertEqual(engine.memory.read('AdjustedValue'), 13)
+        self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 0)
+        engine.memory.write('RawValue', 4)
+        engine.memory.write('Offset', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('AdjustedValue'), 9)
+        self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 13)
+        self.assertEqual(engine.memory.read('AdjustedDelta'), -4)
 
     def test_invalid_connections_are_blocked(self):
         def bad_name(left, right):

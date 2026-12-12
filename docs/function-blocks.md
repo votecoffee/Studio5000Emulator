@@ -37,16 +37,18 @@ The viewer shows each sheet with its description and connector names.
 
 References accept static scalar BOOL, DINT, REAL, LINT and LREAL tags/members or typed input
 literals. Program-local tags, aliases and static nested/array members work.
-Wire types must match exactly; conversions, expression references and bit/indirect
-references are blocked. Every ORef needs one input. Unwired block input pins use
+Wire types must match exactly. References use fixed addresses, including
+supported constant bit selections. Every ORef needs one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
 IRefs and feedback source pins are sampled once before blocks execute. Current-value wire
 dependencies determine block order, with numeric drawing ID as a deterministic tie rule. Block outputs
 are captured after each block; ORefs are written after all blocks. This software
 policy has not been compared with native execution order. Backing records must
-be distinct. Output references cannot overlap one another, inputs or backing
-records; implicit dependencies through backing-tag reads are rejected.
+be distinct. IRefs and an ORef can share a scalar tag. Every IRef sees the
+routine-entry value, even on another sheet, and the ORef's update is available
+to IRefs on the next invocation. ORefs still require distinct write destinations
+outside the blocks' backing records and storage arrays.
 
 [Boolean logic and memory](fbd-boolean.md) adds BAND/BOR/BNOT/BXOR and
 DFF/JKFF/RESD/SETD, with strict BOOL pins and shared latch/clock state.
@@ -106,6 +108,15 @@ Step once to see `Scale` on Sheet 2 publish `Scaled` to both connectors on
 Sheet 1. The starting `RawValue` of 6 produces `MirroredValue` of 12 and
 `AdjustedValue` of 13. Change `RawValue` or `Offset` and step again to see
 both outputs update.
+
+### Read and write a tag in one invocation
+
+Both sheets read `AdjustedValue` through IRefs while Sheet 1 writes that tag
+through an ORef. After the first step, `AdjustedValue` is 13,
+`PreviousAdjustedValue` is 0, and `AdjustedDelta` is 13. Change `RawValue`
+to 8 and step again. The values are 17, 13, and 4. The SUB block gets the
+current adjustment through a wire connector and the previous value through
+its IRef. [Rockwell FBD data latching](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=9)
 
 ## Feedback lab
 

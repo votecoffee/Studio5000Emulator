@@ -14,6 +14,12 @@
       <Tag Name="AdjustedValue" TagType="Base" DataType="REAL">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
       </Tag>
+      <Tag Name="PreviousAdjustedValue" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
+      <Tag Name="AdjustedDelta" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
       <Tag Name="Scale" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
@@ -24,6 +30,15 @@
         </Structure></Data>
       </Tag>
       <Tag Name="Adjust" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="Delta" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
           <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
@@ -46,10 +61,15 @@
                 <ORef ID="12" X="544" Y="208" Operand="MirroredValue" />
                 <ICon ID="13" X="24" Y="20" Name="Scaled" />
                 <ICon ID="14" X="24" Y="208" Name="Scaled" />
+                <IRef ID="15" X="24" Y="285" Operand="AdjustedValue" />
+                <ORef ID="16" X="544" Y="285" Operand="PreviousAdjustedValue" />
+                <OCon ID="17" X="544" Y="122" Name="CurrentAdjusted" />
                 <Wire FromID="13" FromParam="In" ToID="10" ToParam="SourceA" />
                 <Wire FromID="1" FromParam="In" ToID="10" ToParam="SourceB" />
                 <Wire FromID="10" FromParam="Dest" ToID="11" ToParam="Out" />
                 <Wire FromID="14" FromParam="In" ToID="12" ToParam="Out" />
+                <Wire FromID="15" FromParam="In" ToID="16" ToParam="Out" />
+                <Wire FromID="10" FromParam="Dest" ToID="17" ToParam="Out" />
               </Sheet>
               <Sheet Number="2">
                 <Description>Scale and publish</Description>
@@ -57,9 +77,16 @@
                 <IRef ID="22" X="24" Y="100" Operand="2.0" />
                 <Block ID="30" X="280" Y="36" Type="MUL" Operand="Scale" VisiblePins="SourceA SourceB Dest" />
                 <OCon ID="31" X="544" Y="36" Name="Scaled" />
+                <ICon ID="32" X="24" Y="220" Name="CurrentAdjusted" />
+                <IRef ID="33" X="24" Y="298" Operand="AdjustedValue" />
+                <Block ID="34" X="280" Y="230" Type="SUB" Operand="Delta" VisiblePins="SourceA SourceB Dest" />
+                <ORef ID="35" X="544" Y="230" Operand="AdjustedDelta" />
                 <Wire FromID="21" FromParam="In" ToID="30" ToParam="SourceA" />
                 <Wire FromID="22" FromParam="In" ToID="30" ToParam="SourceB" />
                 <Wire FromID="30" FromParam="Dest" ToID="31" ToParam="Out" />
+                <Wire FromID="32" FromParam="In" ToID="34" ToParam="SourceA" />
+                <Wire FromID="33" FromParam="In" ToID="34" ToParam="SourceB" />
+                <Wire FromID="34" FromParam="Dest" ToID="35" ToParam="Out" />
               </Sheet>
             </FBDContent>
           </Routine>

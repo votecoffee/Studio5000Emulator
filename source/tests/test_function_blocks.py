@@ -229,15 +229,14 @@ class FunctionBlockTests(unittest.TestCase):
                 else:routine.append(copy.deepcopy(content))
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)
 
-    def test_overlaps_implicit_feedback_and_indirect_references_block(self):
-        for kind in ('record','recordalias','oref','readwrite','backingread','indirect','constant','wrongtype','redefined'):
+    def test_conflicting_writes_backing_reads_and_indirect_references_block(self):
+        for kind in ('record','recordalias','oref','backingread','indirect','constant','wrongtype','redefined'):
             def mutate(root):
                 sheet=self.sheet(root);tags=root.find('./Controller/Tags')
                 if kind=='record':sheet.find('Block[@Type="MUX"]').set('Operand','Choice')
                 elif kind=='recordalias':
                     E.SubElement(tags,'Tag',Name='Alias',TagType='Alias',AliasFor='Choice');node=copy.deepcopy(sheet.find('Block'));node.set('ID','99');node.set('Operand','Alias');sheet.append(node)
                 elif kind=='oref':sheet.find('ORef[@ID="31"]').set('Operand','SelectedOutput')
-                elif kind=='readwrite':sheet.find('ORef[@ID="30"]').set('Operand','AutomaticValue')
                 elif kind=='backingread':sheet.find('IRef').set('Operand','Choice.Out')
                 elif kind=='indirect':sheet.find('IRef').set('Operand','Values[Channel]')
                 elif kind=='constant':tags.find('Tag[@Name="Choice"]').set('Constant','true')
@@ -245,6 +244,35 @@ class FunctionBlockTests(unittest.TestCase):
                 else:
                     members=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='SELECT',Class='User',Family='NoFamily'),'Members');E.SubElement(members,'Member',Name='Out',DataType='REAL',Dimension='0')
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)
+
+    def test_iref_samples_the_same_storage_an_oref_updates_through_an_alias(self):
+        def feedback(root):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='NextAutomaticValue',
+                         TagType='Alias', AliasFor='AutomaticValue')
+            self.sheet(root).find('ORef[@ID="30"]').set('Operand', 'NextAutomaticValue')
+
+        engine = self.checked(feedback)
+        engine.memory.write('ManualMode', True)
+        self.assertEqual(self.step(engine), 25)
+        self.assertEqual(engine.memory.read('AutomaticValue'), 25)
+        engine.memory.write('ManualMode', False)
+        engine.memory.write('ManualValue', 50)
+        self.assertEqual(self.step(engine), 25)
+
+    def test_iref_and_oref_reject_indirect_aliases(self):
+        for endpoint in ('IRef', 'ORef'):
+            def indirect(root):
+                tags = root.find('./Controller/Tags')
+                values = E.SubElement(tags, 'Tag', Name='Values', TagType='Base', DataType='REAL', Dimensions='8')
+                array = E.SubElement(E.SubElement(values, 'Data', Format='Decorated'),
+                                     'Array', DataType='REAL', Dimensions='8')
+                for index in range(8):
+                    E.SubElement(array, 'Element', Index=f'[{index}]', Value='0')
+                E.SubElement(tags, 'Tag', Name='LiveValue', TagType='Alias', AliasFor='Values[Channel]')
+                self.sheet(root).find(endpoint).set('Operand', 'LiveValue')
+
+            with self.subTest(endpoint=endpoint):
+                self.assertIn('with static indices', ' '.join(self.engine(indirect).blockers))
 
     def test_unsupported_fbd_in_aoi_is_a_blocker(self):
         def aoi(root):

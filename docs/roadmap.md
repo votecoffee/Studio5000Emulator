@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.205649` supports [FBD reads and writes to the same tag](function-blocks.md#read-and-write-a-tag-in-one-invocation).
+IRefs on every sheet use the value from routine entry. The ORef writes
+the new value at the end of the invocation.
+
 Version `26.1211.205141` adds [packed SFC status words](sequential-function-charts.md#packed-status-words).
 Ladder, ST and the tag monitor can read the same Step, Action and Stop
 flags that the chart writes.

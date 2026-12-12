@@ -330,6 +330,7 @@ class FunctionBlocks:
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
+        input_refs, output_refs = [], []
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
         for node in graph['nodes']:
@@ -393,18 +394,28 @@ class FunctionBlocks:
                 types[ident]=pins
             else:
                 value=self.operand(ref,scope,writable=kind=='ORef')
-                if value.dtype not in SCALARS or value.dims:
+                if (value.dtype not in SCALARS or value.dims or (value.key is not None
+                        and not static_reference(self.memory, ref, scope,
+                                                 follow_aliases=True, follow_bindings=True))):
                     raise ModelError('FBD references require scalar BOOL, DINT, REAL, LINT or LREAL with static indices')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
-                (readers if kind=='IRef' else writers).append(value)
+                (input_refs if kind == 'IRef' else output_refs).append(value)
                 if value.key is None:constants[node['id']]=value.immediate
-        for i,value in enumerate(writers):
-            if any(overlaps(value,other) for other in readers+records+writers[:i]):
-                raise ModelError('FBD ORef overlap/implicit tag feedback remains unsupported')
+        # IRefs latch at routine entry and ORefs publish after execution, so
+        # those two endpoints may share storage. Other readers/writers keep
+        # their original overlap checks.
+        destinations = writers + output_refs
+        for i, value in enumerate(destinations):
+            conflicts = readers + records + destinations[:i]
+            if i < len(writers):
+                conflicts += input_refs
+            if any(overlaps(value, other) for other in conflicts):
+                raise ModelError('FBD ORef overlap with another output, backing record, array or routine parameter')
+        readers.extend(input_refs)
         for value in readers:
             if any(overlaps(value,other) for other in records):raise ModelError('Use FBD wires for block dependencies; implicit backing-tag reads remain unsupported')
         for i, value in enumerate(inouts):
-            if any(overlaps(value, other) for other in readers + records + writers + inouts[:i]):
+            if any(overlaps(value, other) for other in readers + records + destinations + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -597,7 +608,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, DINT bitwise and masked comparisons, DINT/REAL arithmetic and comparisons, and LINT/LREAL in qualified advanced functions',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar BOOL/DINT/REAL/LINT/LREAL; exact wire types; distinct backing records and storage arrays; no ORef/input/backing overlap',
+                references='Static scalar BOOL/DINT/REAL/LINT/LREAL; exact wire types; IRef/ORef can share storage; distinct outputs, backing records and storage arrays',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

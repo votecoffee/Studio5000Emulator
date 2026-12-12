@@ -40,8 +40,10 @@ with sequences, default and user-defined selection priorities, shared BOOL
 transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
-**PLC language lab**
-runs all four languages in one scheduled program. [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
+**PLC language lab** runs all four languages in one scheduled program.
+[**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
+shows IRefs reading a tag's previous value while an ORef publishes its new value.
+[**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions across two sheets.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)
 combines a status mask, numeric limits and an inhibit with tagless gates.
