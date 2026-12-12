@@ -125,6 +125,9 @@
                 <IRef ID="33" X="24" Y="298" Operand="AdjustedValue" />
                 <Block ID="34" X="280" Y="230" Type="SUB" Operand="Delta" VisiblePins="SourceA SourceB Dest" />
                 <ORef ID="35" X="544" Y="230" Operand="AdjustedDelta" />
+                <TextBox ID="36" X="552" Y="122" Width="0"><![CDATA[Scaled feeds both outputs on Sheet 1.]]></TextBox>
+                <TextBox ID="37" X="24" Y="418" Width="0"><![CDATA[Compare the current adjustment with the value at routine entry.]]></TextBox>
+                <Attachment FromID="36" ToID="31" />
                 <Wire FromID="21" FromParam="In" ToID="30" ToParam="SourceA" />
                 <Wire FromID="22" FromParam="In" ToID="30" ToParam="SourceB" />
                 <Wire FromID="30" FromParam="Dest" ToID="31" ToParam="Out" />

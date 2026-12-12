@@ -261,6 +261,7 @@ numerical/status/fault/lifecycle parity remain open.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.
+  Free-standing and attached FBD text boxes are retained as comments in the diagram.
   [Time/date wires](function-blocks.md#time-and-date-wires) support exact reference moves
   and matching scalar types on wired JSR, SBR and RET parameters.
   JSR supports typed transfers among ladder, ST and FBD, including [wired FBD JSR/SBR/RET parameters](function-blocks.md#wired-subroutine-parameters).

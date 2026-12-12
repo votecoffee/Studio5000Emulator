@@ -18,6 +18,9 @@ Curve and delay lab compare the blocks with Structured Text. [Array binding synt
 One unprotected `FBDContent` may contain multiple sheets in file order. Each sheet
 supports `IRef`, `ORef`, `Block`, `Function`, `AddOnInstruction`, `Wire`, `FeedbackWire`,
 and named `ICon` and `OCon` connectors.
+L5X `TextBox` notes keep their text and sheet position, and an `Attachment` draws
+a dashed line to its element on the same sheet. The **Comments** toggle controls
+both. Notes never participate in the scan. [Rockwell Import/Export manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=242)
 An FBD `JSR` can call another routine in the same Program. FBD subroutines
 receive parameters with `SBR` and return them with `RET`.
 SEL uses a logical `SELECT` record and MUX uses `MULTIPLEXER`.
@@ -444,7 +447,7 @@ for dynamic field selection, masks, enable differences and shared transactions.
 ## Remaining work and references
 
 Additional feedback endpoints, explicit execution orders,
-other blocks/functions, additional wired parameter types, decorations beyond descriptions, packed
+other blocks/functions, additional wired parameter types, packed
 layouts, broader conversions/references and full native lifecycle/status/fault
 parity remain blocked or unqualified. SEL/MUX are not enabled as RLL or ST calls.
 

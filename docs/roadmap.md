@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.215620` runs [FBD sheets with text boxes and attachments](function-blocks.md#supported-graph).
+The viewer retains notes and their links to drawing elements.
+
 Version `26.1211.215026` lets [FBD input references latch backing-tag members](function-blocks.md#feedback-lab).
 Each routine call samples the entry value, including reads through a fixed alias.
 

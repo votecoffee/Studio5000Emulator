@@ -143,6 +143,11 @@
 .lv-fbd-wire {stroke:#3f5d79;stroke-width:1.5;fill:none}
 .lv-fbd-wire.live {stroke:#238433;stroke-width:2}
 .lv-fbd-feedback {stroke:#785513;stroke-width:2;stroke-dasharray:6 4}
+.lv-fbd-annotations {pointer-events:none}
+.lv-hide-comments .lv-fbd-annotations {display:none}
+.lv-fbd-attachment {stroke:#637851;stroke-width:1.3;stroke-dasharray:3 4}
+.lv-fbd-note rect {fill:#f5f8ea;stroke:#a8b393}
+.lv-fbd-note text {fill:#344a37}
 .lv-fbd-node {cursor:pointer;outline:none}
 .lv-fbd-box {fill:#fff;stroke:#647e96;stroke-width:1.3}
 .lv-fbd-connector {cursor:default}

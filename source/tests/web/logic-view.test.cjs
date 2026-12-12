@@ -1,11 +1,16 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const graph = require('../../web/ladder-graph.js');
-const {tokenizeST, labelTarget, ladderWordRadix} = require('../../web/logic-view.js');
+const {tokenizeST, labelTarget, ladderWordRadix, fbdNoteLines} = require('../../web/logic-view.js');
 const instruction = require('../../web/instruction-view.js');
 const op = (name, ...args) => ({name, args});
 const rung = nodes => ({number: '0', comment: 'Seal in', text: 'source retained', nodes});
 const seal = () => graph.compile(rung([op('XIO', 'Stop'), {branch: [[op('XIC', 'Start')], [op('XIC', 'Latch')]]}, op('OTE', 'Latch')]), 'Main/Main');
+test('FBD text boxes wrap long labels while preserving explicit lines and text', () => {
+  assert.deepEqual(fbdNoteLines('Plain <note>\n\n\tNext line'), ['Plain <note>', '', '    Next line']);
+  assert.deepEqual(fbdNoteLines('a'.repeat(35) + ' word'), ['a'.repeat(35), 'word']);
+  assert.deepEqual(fbdNoteLines('x'.repeat(37)), ['x'.repeat(36), 'x']);
+});
 test('FBD AOI faceplate uses instance pins and named InOut bindings', () => {
   const parameters = [
     {name: 'Increment', usage: 'Input', required: true, visible: true},

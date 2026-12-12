@@ -43,6 +43,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
+Sheet 2 includes an attached note and a free-standing note.
 Its third sheet demonstrates [exact time and date transfers](docs/function-blocks.md#time-and-date-wires).
 Sheet 4 shows [numeric wire conversion](docs/function-blocks.md#numeric-wire-conversions),
 including integer widening, zero extension at a bitwise input, and rounding a REAL signal to DINT.

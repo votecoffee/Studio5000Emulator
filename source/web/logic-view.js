@@ -40,6 +40,20 @@
     if (text !== undefined) el.textContent = text;return el;
   }
 
+  function fbdNoteLines(text) {
+    return text.replace(/\t/g, '    ').split(/\r?\n/).flatMap(line => {
+      const lines = [];
+      let rest = Array.from(line);
+      while (rest.length > 36) {
+        const space = rest.slice(0, 37).lastIndexOf(' ');
+        const end = space > 0 ? space : 36;
+        lines.push(rest.slice(0, end).join(''));
+        rest = rest.slice(end + (space > 0 ? 1 : 0));
+      }
+      return [...lines, rest.join('')];
+    });
+  }
+
   function tokenizeST(text, state = {depth: 0}) {
     const tokens = [];let at = 0;
     const add = (kind, end) => {tokens.push({kind, text: text.slice(at, end)});at = end;};
@@ -622,8 +636,14 @@
         }
         boxes.push(box);placed.set(node.id, box);
       }
-      const width = Math.max(760, ...boxes.map(b => b.x + b.width + 40));
-      const height = Math.max(200, ...boxes.map(b => b.y + b.height + 24))
+      const notes = new Map((graph.notes || []).map(note => {
+        const lines = fbdNoteLines(note.text);
+        return [note.id, {text: note.text, lines, x: note.x * 1.2 + 24, y: note.y * 1.3 + 24,
+          width: 306, height: 16 + 16 * lines.length}];
+      }));
+      const bounds = [...boxes, ...notes.values()];
+      const width = Math.max(760, ...bounds.map(b => b.x + b.width + 40));
+      const height = Math.max(200, ...bounds.map(b => b.y + b.height + 24))
         + (graph.wires.some(wire => wire.feedback) ? 16 : 0);
       const picture = svg('svg', {class: 'lv-fbd', viewBox: `0 0 ${width} ${height}`, width: width * zoom, height: height * zoom, 'aria-label': 'Function block diagram'});
       const doc = {instructions: new Map(), svg: picture, width, height, paths: new Map()};documents.push(doc);
@@ -640,6 +660,14 @@
         picture.append(path);
         if (!wire.feedback) doc.paths.set(path, signalSources.get(wire.source));
       }
+      const attachments = svg('g', {class: 'lv-fbd-annotations', 'aria-hidden': 'true'});
+      for (const link of graph.attachments || []) {
+        const a = notes.get(link.source), b = placed.get(link.target);
+        if (!a || !b) continue;
+        attachments.append(svg('line', {class: 'lv-fbd-attachment', x1: a.x + a.width / 2, y1: a.y + a.height / 2,
+          x2: b.x + b.width / 2, y2: b.y + b.height / 2}));
+      }
+      picture.append(attachments);
       for (const node of graph.nodes) {
         const p = placed.get(node.id), id = current.routine.key + ':fbd:' + node.id;
         const connector = node.kind === 'ICon' || node.kind === 'OCon';
@@ -690,6 +718,16 @@
             : [{label: 'Operand', ref: node.operand}];
         doc.instructions.set(id, {group, node: detail, fields, monitors: [{el: value, ref: node.operand}]});
       }
+      const annotations = svg('g', {class: 'lv-fbd-annotations'});
+      for (const note of notes.values()) {
+        const group = svg('g', {class: 'lv-fbd-note', role: 'img', 'aria-label': note.text,
+          transform: `translate(${note.x},${note.y})`});
+        const label = svg('text', {'xml:space': 'preserve', 'aria-hidden': 'true'});
+        note.lines.forEach((line, index) => label.append(svg('tspan', {x: 8, y: 19 + index * 16}, line)));
+        group.append(svg('title', {}, note.text), svg('rect', {width: note.width, height: note.height, rx: 4}), label);
+        annotations.append(group);
+      }
+      picture.append(annotations);
       canvas.append(picture);
     }
     function renderSFC() {
@@ -950,6 +988,7 @@
         }
       }
       canvas.classList.toggle('lv-hide-values', !!current.draft || !showValues);
+      canvas.classList.toggle('lv-hide-comments', !showComments);
       for (const doc of documents) {if (doc.row) doc.row.firstChild.hidden = !showComments || !doc.graph.comment;}
       const count = [...lastTraces.values()].length;
       if (!current.draft) status.textContent = count ? `Last scan ${current.state.scan} · ${count} ${current.routine.kind === 'ST' ? 'line' : 'rung/block'} visits` : 'No execution trace';
@@ -986,5 +1025,5 @@
     };
   }
   return {create, tokenizeST, labelTarget, parameterRadix, lrealMathRadix, realMathRadix, ladderWordRadix,
-    boundOperand, operandValueText};
+    boundOperand, operandValueText, fbdNoteLines};
 });

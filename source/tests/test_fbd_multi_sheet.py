@@ -45,11 +45,15 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2, 3, 4])
         self.assertEqual(graph['sheets'][0]['description'], 'Use the shared signal')
         self.assertEqual([wire['target'] for wire in graph['wires'] if wire['source'] == 30], [10, 12])
+        self.assertEqual([note['id'] for note in graph['sheets'][1]['notes']], [36, 37])
+        self.assertEqual(graph['sheets'][1]['attachments'], [{'source': 36, 'target': 31}])
+        self.assertFalse({36, 37}.intersection(graph['order']))
 
     def test_reused_ids_case_insensitive_names_and_unnamed_reference_pins(self):
         def mutate(content):
             left, right = content[:2]
             right.find('Block').set('ID', '10')
+            right.find('Attachment').set('ToID', '10')
             for wire in right.findall('Wire'):
                 for key in ('FromID', 'ToID'):
                     if wire.get(key) == '30':
@@ -63,6 +67,7 @@ class MultiSheetTests(unittest.TestCase):
         graph = engine.project.routines[ROUTINE].diagram
         producer = next(node['id'] for node in graph['sheets'][1]['nodes'] if node['kind'] == 'Block')
         self.assertNotEqual(producer, 10)
+        self.assertEqual(graph['sheets'][1]['attachments'], [{'source': 36, 'target': producer}])
         order = [item['number'] for item in engine.trace]
         self.assertEqual([item for item in order if item not in ('52', '72')], [str(producer), '10', '34'])
         self.assertIn('52', order)
@@ -84,6 +89,37 @@ class MultiSheetTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
         self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52', '72'])
+
+    def test_text_boxes_can_annotate_an_otherwise_empty_sheet(self):
+        def add_notes(content):
+            sheet = E.SubElement(content, 'Sheet', Number='5')
+            E.SubElement(sheet, 'TextBox', ID='36', X='12', Y='34', Width='0').text = 'Line 1\nLine <2>'
+
+        engine = self.engine(add_notes)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        sheet = engine.project.routines[ROUTINE].diagram['sheets'][-1]
+        self.assertEqual(sheet['notes'], [{'id': 36, 'x': 12, 'y': 34, 'text': 'Line 1\nLine <2>'}])
+        self.assertEqual(sheet['nodes'], [])
+        self.assertEqual(engine.memory.read('AdjustedValue'), 13)
+
+    def test_invalid_text_box_ids_attachments_and_signal_wires_block(self):
+        def invalid(content, case):
+            sheet = content[1]
+            if case == 'duplicate':
+                sheet.find('TextBox').set('ID', '31')
+            elif case == 'attachment':
+                sheet.find('Attachment').set('ToID', '11')
+            else:
+                sheet.find('Wire[@ToID="35"]').set('FromID', '37')
+
+        for case, message in (
+            ('duplicate', 'Duplicate FBD element ID'),
+            ('attachment', 'drawing element on the same sheet'),
+            ('wire', 'missing element on its sheet'),
+        ):
+            with self.subTest(case=case):
+                self.assertIn(message, ' '.join(self.engine(lambda content: invalid(content, case)).blockers))
 
     def test_failed_scan_keeps_the_shared_tag_at_its_entry_value(self):
         engine = self.engine()

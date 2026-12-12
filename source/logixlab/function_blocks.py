@@ -16,6 +16,7 @@ SCALARS = NUMERIC_TYPES | time_values.TYPES | {'BOOL'}
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
+MAX_NOTE_CHARS=4096
 CONNECTORS=('ICon','OCon')
 TRANSFERS=('SBR','RET')
 BLOCK_KINDS=('Block',fbd_aois.KIND)
@@ -61,18 +62,20 @@ def parse(element, definitions):
         raise ModelError('FBD content attributes/online edits remain unsupported')
     if not 0<len(content)<=MAX_SHEETS or any(sheet.tag!='Sheet' for sheet in content):
         raise ModelError('FBD requires Sheet elements within the routine sheet limit')
-    sheets=[];node_count=wire_count=0
+    sheets=[];node_count=wire_count=note_count=0
     for worksheet in content:
         sheet=parse_sheet(worksheet, definitions)
         sheets.append(sheet)
-        node_count+=len(sheet['nodes']);wire_count+=len(sheet['wires'])
-        if node_count>MAX_NODES or wire_count>MAX_WIRES:
+        node_count+=len(sheet['nodes']);wire_count+=len(sheet['wires'])+len(sheet.get('attachments', ()))
+        note_count+=len(sheet.get('notes', ()))
+        if node_count+note_count>MAX_NODES or wire_count>MAX_WIRES:
             raise ModelError('FBD routine node/wire limits exceeded')
     if len({sheet['number'] for sheet in sheets})!=len(sheets):
         raise ModelError('Duplicate FBD sheet number')
     if not node_count:raise ModelError('FBD empty routine')
     # Drawing IDs are local to their sheet. Preserve IDs where possible for trace consumers.
-    next_id=max(node['id'] for sheet in sheets for node in sheet['nodes'])+1
+    next_id=max(node['id'] for sheet in sheets for items in (sheet['nodes'], sheet.get('notes', ()))
+                for node in items)+1
     nodes={};wires=[]
     for sheet in sheets:
         ids={}
@@ -85,6 +88,8 @@ def parse(element, definitions):
         for wire in sheet['wires']:
             wire['source']=ids[wire['source']]
             wire['target']=ids[wire['target']]
+        for attachment in sheet.get('attachments', ()):
+            attachment['target'] = ids[attachment['target']]
         wires.extend(sheet['wires'])
     graph=dict(number=sheets[0]['number'])
     transfers={}
@@ -99,6 +104,8 @@ def parse(element, definitions):
     if len(sheets)>1 or any(node['kind'] in CONNECTORS for node in nodes.values()):
         graph['sheets']=sheets
         nodes,wires=resolve_connectors(nodes,wires)
+    else:
+        graph.update((key, sheets[0][key]) for key in ('notes', 'attachments') if key in sheets[0])
     graph.update(nodes=list(nodes.values()),wires=wires,order=execution_order(nodes,wires))
     return graph
 
@@ -106,10 +113,30 @@ def parse(element, definitions):
 def parse_sheet(sheet, definitions):
     if set(sheet.attrib)-{'Number'}:raise ModelError('Unsupported FBD Sheet attribute')
     number=uint(sheet.get('Number'),'sheet number');nodes={};wires=[]
+    notes, attachments = {}, []
     if len(sheet)>MAX_NODES+MAX_WIRES+1:raise ModelError('FBD sheet size limit exceeded')
     for child in sheet:
         kind=child.tag
         if kind=='Description':continue
+        if kind == 'TextBox':
+            if set(child.attrib) - {'ID', 'X', 'Y', 'Width'} or len(child):
+                raise ModelError('Unsupported FBD TextBox attributes/content')
+            ident = uint(child.get('ID'), 'TextBox ID')
+            if ident in nodes or ident in notes:
+                raise ModelError('Duplicate FBD element ID')
+            text = child.text or ''
+            if len(text) > MAX_NOTE_CHARS:
+                raise ModelError('FBD TextBox exceeds the text limit')
+            uint(child.get('Width', '0'), 'TextBox Width')
+            notes[ident] = dict(id=ident, text=text, x=uint(child.get('X', '0'), 'X', 10000),
+                                y=uint(child.get('Y', '0'), 'Y', 10000))
+            continue
+        if kind == 'Attachment':
+            if set(child.attrib) != {'FromID', 'ToID'} or len(child) or (child.text or '').strip():
+                raise ModelError('Unsupported FBD Attachment attributes/content')
+            attachments.append((uint(child.get('FromID'), 'Attachment FromID'),
+                                uint(child.get('ToID'), 'Attachment ToID')))
+            continue
         if kind not in ATTRS:raise ModelError('Unsupported FBD element '+kind)
         if set(child.attrib)-ATTRS[kind] or (kind not in BLOCK_KINDS and len(child)) or (child.text or '').strip():
             raise ModelError('Unsupported FBD '+kind+' attributes/content')
@@ -120,7 +147,7 @@ def parse_sheet(sheet, definitions):
             wires.append(wire)
             continue
         ident=uint(child.get('ID'),'element ID')
-        if ident in nodes:raise ModelError('Duplicate FBD element ID')
+        if ident in nodes or ident in notes:raise ModelError('Duplicate FBD element ID')
         node=dict(id=ident,kind=kind)
         if kind in CONNECTORS:
             name=child.get('Name','').strip()
@@ -158,7 +185,11 @@ def parse_sheet(sheet, definitions):
         elif kind == fbd_aois.KIND:
             fbd_aois.parse(child, node, definitions)
         nodes[ident]=node
-    if len(nodes)>MAX_NODES or len(wires)>MAX_WIRES:raise ModelError('FBD sheet node/wire limits exceeded')
+    if len(nodes)+len(notes)>MAX_NODES or len(wires)+len(attachments)>MAX_WIRES:
+        raise ModelError('FBD sheet node/wire limits exceeded')
+    for source, target in attachments:
+        if source not in notes or target not in nodes:
+            raise ModelError('FBD attachment requires a text box and a drawing element on the same sheet')
     incoming=set();outgoing=set()
     for wire in wires:
         source,target=nodes.get(wire['source']),nodes.get(wire['target'])
@@ -221,6 +252,10 @@ def parse_sheet(sheet, definitions):
                     (ident,pin) not in incoming for pin in fbd_functions.INPUTS[node['type']]):
                 raise ModelError('FBD '+node['type']+' requires all input and output pins wired')
     result=dict(number=number,nodes=list(nodes.values()),wires=wires)
+    if notes:
+        result['notes'] = list(notes.values())
+    if attachments:
+        result['attachments'] = [dict(source=source, target=target) for source, target in attachments]
     description=sheet.findtext('Description','').strip()
     if description:result['description']=description
     return result
