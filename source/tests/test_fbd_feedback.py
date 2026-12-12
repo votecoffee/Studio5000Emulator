@@ -30,14 +30,19 @@ class FeedbackTests(unittest.TestCase):
             engine.step()
             self.assertEqual(engine.memory.read('Accumulated'), expected)
             self.assertEqual(engine.memory.read('Adder.SourceA'), expected - 2)
-            self.assertEqual([item['detail'] for item in engine.trace if item.get('language') == 'FBD'], ['ADD', 'SUB'])
+            self.assertEqual(engine.memory.read('PreviousCorrection'), expected - 2)
+            trace = [item for item in engine.trace if item.get('language') == 'FBD']
+            self.assertEqual([item['detail'] for item in trace], ['ADD', 'SUB', 'ADD_F'])
+            self.assertEqual(trace[-1]['pin_samples']['SourceA'], {'type': 'REAL', 'value': expected - 2})
         engine.memory.write('ExecuteGraph', False)
         engine.step()
         self.assertEqual(engine.memory.read('Accumulated'), 14)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 12)
         engine.memory.write('ExecuteGraph', True)
         engine.enter_run()
         engine.step()
         self.assertEqual(engine.memory.read('Accumulated'), 16)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 14)
 
     def test_delay_uses_entry_value_even_when_source_runs_first(self):
         def acyclic(_root, _content, sheet):
@@ -47,11 +52,14 @@ class FeedbackTests(unittest.TestCase):
         engine = self.engine(acyclic)
         self.assertEqual(engine.blockers, [])
         engine.step()
-        self.assertEqual([item['detail'] for item in engine.trace if item.get('language') == 'FBD'], ['SUB', 'ADD'])
+        self.assertEqual([item['detail'] for item in engine.trace if item.get('language') == 'FBD'],
+                         ['SUB', 'ADD', 'ADD_F'])
         self.assertEqual(engine.memory.read('Correction.Dest'), 2)
         self.assertEqual(engine.memory.read('Adder.Dest'), 13)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 10)
         engine.step()
         self.assertEqual(engine.memory.read('Adder.Dest'), 5)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 2)
 
     def test_plain_self_wire_and_cross_sheet_feedback(self):
         def self_wire(_root, _content, sheet):
@@ -65,9 +73,10 @@ class FeedbackTests(unittest.TestCase):
             self.assertEqual(engine.memory.read('Accumulated'), expected)
 
         def cross_sheet(_root, content, first):
-            second = E.SubElement(content, 'Sheet', Number='2')
+            second = E.SubElement(content, 'Sheet', Number='3')
             for node in (first.find('Block[@ID="10"]'), first.find('IRef[@ID="2"]'),
-                         first.find('ORef'), first.find('Wire[@FromID="2"]'), first.find('Wire[@ToID="30"]')):
+                         first.find('ORef'), first.find('OCon'), first.find('Wire[@FromID="2"]'),
+                         first.find('Wire[@ToID="30"]'), first.find('Wire[@ToID="31"]')):
                 first.remove(node)
                 second.append(node)
             current = first.find('Wire[@FromID="20"]')
@@ -98,6 +107,48 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Correction.Dest'), 10)
         self.assertEqual(engine.memory.read('Adder.Dest'), 0)
         self.assertEqual(engine.memory.read('Accumulated'), 0)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 0)
+        engine.memory.write('Trim', 2)
+        engine.step()
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 10)
+
+    def test_feedback_can_break_a_cycle_through_a_tagless_function(self):
+        def place_function_in_loop(_root, content, sheet):
+            sheet.remove(sheet.find('OCon'))
+            sheet.remove(sheet.find('Wire[@ToID="31"]'))
+            sheet.remove(sheet.find('FeedbackWire'))
+            function_sheet = content[1]
+            delayed = function_sheet.find('FeedbackWire')
+            function_input = function_sheet.find('Wire[@FromID="51"]')
+            function_output = function_sheet.find('Wire[@FromID="52"]')
+            sheet.append(function_sheet.find('Function'))
+            sheet.append(function_sheet.find('IRef'))
+            sheet.append(function_input)
+            delayed.set('FromID', '10')
+            delayed.set('FromParam', 'Dest')
+            sheet.append(delayed)
+            function_output.attrib.update(ToID='20', ToParam='SourceA')
+            sheet.append(function_output)
+            content.remove(function_sheet)
+
+        engine = self.engine(place_function_in_loop)
+        self.assertEqual(engine.blockers, [])
+        for value in (12, 14):
+            engine.step()
+            self.assertEqual(engine.memory.read('Accumulated'), value)
+            self.assertEqual([row['detail'] for row in engine.trace if row.get('language') == 'FBD'],
+                             ['ADD_F', 'ADD', 'SUB'])
+
+    def test_tagless_function_output_cannot_supply_feedback(self):
+        def use_tagless_producer(_root, content, _sheet):
+            content[1].find('Wire[@FromID="52"]').tag = 'FeedbackWire'
+            output = content[1].find('ORef')
+            output.tag = 'Block'
+            output.set('Type', 'ADD')
+            output.set('Operand', 'Adder')
+            content[1].find('FeedbackWire[@FromID="52"]').set('ToParam', 'SourceA')
+
+        self.assertIn('feedback requires a block output', ' '.join(self.engine(use_tagless_producer).blockers))
 
     def test_feedback_keeps_type_and_dependency_validation(self):
         for edit, expected in (

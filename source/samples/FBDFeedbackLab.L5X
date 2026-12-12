@@ -14,6 +14,9 @@
       <Tag Name="Accumulated" TagType="Base" DataType="REAL">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
       </Tag>
+      <Tag Name="PreviousCorrection" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
       <Tag Name="Adder" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
@@ -50,11 +53,23 @@
                 <Block ID="20" X="280" Y="36" Type="ADD" Operand="Adder" VisiblePins="SourceA SourceB Dest" />
                 <Block ID="10" X="540" Y="36" Type="SUB" Operand="Correction" VisiblePins="SourceA SourceB Dest" />
                 <ORef ID="30" X="800" Y="36" Operand="Accumulated" />
+                <OCon ID="31" X="800" Y="130" Name="CorrectedTotal" />
                 <Wire FromID="1" FromParam="In" ToID="20" ToParam="SourceB" />
                 <Wire FromID="2" FromParam="In" ToID="10" ToParam="SourceB" />
                 <Wire FromID="20" FromParam="Dest" ToID="10" ToParam="SourceA" />
                 <Wire FromID="10" FromParam="Dest" ToID="30" ToParam="Out" />
                 <FeedbackWire FromID="10" FromParam="Dest" ToID="20" ToParam="SourceA" />
+                <Wire FromID="10" FromParam="Dest" ToID="31" />
+              </Sheet>
+              <Sheet Number="2">
+                <Description>Read the previous corrected total with a tagless function.</Description>
+                <ICon ID="50" X="24" Y="36" Name="CorrectedTotal" />
+                <IRef ID="51" X="24" Y="120" Operand="0.0" />
+                <Function ID="52" X="280" Y="36" Type="ADD_F" />
+                <ORef ID="53" X="544" Y="36" Operand="PreviousCorrection" />
+                <FeedbackWire FromID="50" ToID="52" ToParam="SourceA" />
+                <Wire FromID="51" ToID="52" ToParam="SourceB" />
+                <Wire FromID="52" ToID="53" />
               </Sheet>
             </FBDContent>
           </Routine>

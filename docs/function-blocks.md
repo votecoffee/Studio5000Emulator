@@ -38,7 +38,7 @@ The viewer shows each sheet with its description and connector names.
 References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL and
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
 static nested/array members work. Built-in numeric block inputs and
-output references support [floating-point wire conversions](#numeric-wire-conversions).
+output references support [numeric wire conversions](#numeric-wire-conversions).
 References use fixed addresses, including
 supported constant bit selections. Every ORef needs one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
@@ -167,13 +167,17 @@ that scan's sum and subtracts `Trim`. The saved correction value is 10,
 so three steps display `Accumulated` values of 12, 14 and 16. Turn off
 `ExecuteGraph` to skip the call and hold the total.
 
+Sheet 2 passes that same delayed signal into a tagless ADD_F. Its
+`PreviousCorrection` output reads 10, 12 and 14 on those three calls.
+The function uses the sampled value even if the SUB block has already run.
+
 The dashed wire shows an L5X `FeedbackWire`, corresponding to **Assume Data
 Available** in Studio 5000. A wire from a block's output to its own input also
-uses the sampled value. A named connector can carry a delayed block input
-across sheets when the wire into the receiving block is marked as feedback.
+uses the sampled value. A named connector can carry a delayed signal
+across sheets when the wire into the receiving block or function is marked as feedback.
 Feedback takes its initial value from the backing record after prescan and
 resamples that record on each reached call. It shares the existing tag rollback
-if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=15)
+if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=16)
 
 ## Subroutine lab
 
@@ -254,8 +258,8 @@ if a promoted value falls outside its type, such as a negative LINT
 promoted to ULINT. [Rockwell FBD function overloading](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compute-math-instructions/function-overloading.html)
 
 Functions execute when reached, with every pin wired and no backing tag or
-enable pin. Named connectors carry their outputs across sheets. Feedback remains
-limited to backed blocks. Unknown inputs, overflow and zero divisors roll back
+enable pin. Named connectors carry their outputs across sheets. Functions can
+receive feedback; the retained source needs a backing record. Unknown inputs, overflow and zero divisors roll back
 the advance in this profile. Additional operand types and native
 fault behavior remain open.
 [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)

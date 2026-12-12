@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.214254` lets [tagless FBD functions receive feedback](function-blocks.md#feedback-lab).
+They can read a backed block's previous output through a named connector or
+participate in a loop that uses that delayed signal.
+
 Version `26.1211.213816` extends [FBD numeric wires](function-blocks.md#numeric-wire-conversions)
 to integer-only connections. Ordinary sinks preserve the numeric value, and
 bitwise blocks accept zero-extended narrower input patterns.

@@ -18,6 +18,7 @@ MAX_SHEETS=512
 CONNECTORS=('ICon','OCon')
 TRANSFERS=('SBR','RET')
 BLOCK_KINDS=('Block',fbd_aois.KIND)
+FEEDBACK_RECEIVERS=(*BLOCK_KINDS,'Function')
 INSTRUCTION_KINDS=(*BLOCK_KINDS,'Function','JSR',*TRANSFERS)
 WIRE_ATTRS={'FromID','FromParam','ToID','ToParam'}
 ATTRS={
@@ -165,8 +166,9 @@ def parse_sheet(sheet, definitions):
             raise ModelError('FBD routine boundaries allow wires out of SBR and into RET')
         if source['kind'] in ('ORef','OCon') or target['kind'] in ('IRef','ICon'):
             raise ModelError('Invalid FBD wire direction')
-        if wire.get('feedback') and (source['kind'] not in (*BLOCK_KINDS,'ICon') or target['kind'] not in BLOCK_KINDS):
-            raise ModelError('FBD feedback requires a block output and block input')
+        if wire.get('feedback') and (source['kind'] not in (*BLOCK_KINDS,'ICon')
+                                     or target['kind'] not in FEEDBACK_RECEIVERS):
+            raise ModelError('FBD feedback requires a block output and a block or function input')
         if wire['source']==wire['target']:wire['feedback']=True
         if source['kind'] in ('IRef','ICon') and not wire['source_pin']:wire['source_pin']='In'
         if target['kind'] in ('ORef','OCon') and not wire['target_pin']:wire['target_pin']='Out'
@@ -296,9 +298,10 @@ def execution_order(nodes,wires):
     for wire in wires:
         source,target=wire['source'],wire['target']
         feedback=wire.get('feedback',False)
-        if feedback and (nodes[source]['kind'] not in BLOCK_KINDS or nodes[target]['kind'] not in BLOCK_KINDS):
-            raise ModelError('FBD feedback requires a block output, including through named connectors')
-        if nodes[source]['kind'] in BLOCK_KINDS and nodes[target]['kind'] in BLOCK_KINDS:
+        if feedback and (nodes[source]['kind'] not in BLOCK_KINDS
+                         or nodes[target]['kind'] not in FEEDBACK_RECEIVERS):
+            raise ModelError('FBD feedback requires a backed block output, including through named connectors')
+        if nodes[source]['kind'] in BLOCK_KINDS and nodes[target]['kind'] in FEEDBACK_RECEIVERS:
             if flow.setdefault((source,target),feedback)!=feedback:
                 raise ModelError('FBD wires in the same direction between two blocks must use consistent feedback')
         if not feedback and nodes[source]['kind']!='SBR' and nodes[target]['kind']!='RET':
@@ -584,7 +587,8 @@ class FunctionBlocks:
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
                     self.charge()
-                    samples[wire['target_pin']]=values[(wire['source'],wire['source_pin'])]
+                    wire_values=prior if wire.get('feedback') else values
+                    samples[wire['target_pin']]=wire_values[(wire['source'],wire['source_pin'])]
                 operand_type,result_type,input_types=signatures[ident]
                 args=[samples[pin] for pin in fbd_functions.INPUTS[name]]
                 result=fbd_functions.evaluate(name, args, operand_type, result_type,
@@ -644,7 +648,7 @@ class FunctionBlocks:
 
 def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
-                graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed wires with block-input feedback',
+                graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks or functions',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with typed Input/Output wires and named fixed InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
