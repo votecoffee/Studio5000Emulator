@@ -8,11 +8,14 @@
       <Tag Name="ResumeBeforeChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
       <Tag Name="ResumeInsideChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
       <Tag Name="ResumeAfterChart" TagType="Base" DataType="INT"><Data Format="Decorated"><DataValue DataType="INT" Value="0"/></Data></Tag>
+      <Tag Name="StepStatusInAction" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0"/></Data></Tag>
+      <Tag Name="DelayedReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0"/></Data></Tag>
       <Tag Name="StepBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="30"/></Data></Tag>
       <Tag Name="StepExtraMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="10"/></Data></Tag>
       <Tag Name="DelayBaseMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="20"/></Data></Tag>
       <Tag Name="DelayExtraMs" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="10"/></Data></Tag>
       <Tag Name="TimingWindow" TagType="Base" DataType="SFC_STEP"><Data Format="Decorated"><Structure DataType="SFC_STEP">
+        <DataValueMember Name="Status" DataType="DINT" Radix="Decimal" Value="0"/>
         <DataValueMember Name="X" DataType="BOOL" Value="0"/>
         <DataValueMember Name="FS" DataType="BOOL" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
@@ -21,8 +24,7 @@
         <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="DelayedAction" TagType="Base" DataType="SFC_ACTION"><Data Format="Decorated"><Structure DataType="SFC_ACTION">
-        <DataValueMember Name="A" DataType="BOOL" Value="0"/>
-        <DataValueMember Name="Q" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Radix="Decimal" Value="0"/>
         <DataValueMember Name="T" DataType="DINT" Value="0"/>
         <DataValueMember Name="PRE" DataType="DINT" Value="0"/>
         <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
@@ -33,7 +35,7 @@
         <DataValueMember Name="PauseTimer" DataType="BOOL" Value="0"/>
       </Structure></Data></Tag>
       <Tag Name="Complete" TagType="Base" DataType="SFC_STOP"><Data Format="Decorated"><Structure DataType="SFC_STOP">
-        <DataValueMember Name="X" DataType="BOOL" Value="0"/>
+        <DataValueMember Name="Status" DataType="DINT" Radix="Decimal" Value="0"/>
       </Structure></Data></Tag>
     </Tags>
     <Programs>
@@ -47,6 +49,7 @@
             <Rung Number="3" Type="N"><Text>GSV(Routine,ComputedSequence,SFCResuming,ResumeBeforeChart);</Text></Rung>
             <Rung Number="4" Type="N"><Text>JSR(ComputedSequence,0);</Text></Rung>
             <Rung Number="5" Type="N"><Text>GSV(Routine,ComputedSequence,SFCResuming,ResumeAfterChart);</Text></Rung>
+            <Rung Number="6" Type="N"><Text>XIC(DelayedAction.Status.30)OTE(DelayedReady);</Text></Rung>
           </RLLContent></Routine>
           <Routine Name="ResumeChart" Type="ST"><STContent>
             <Line Number="0">SFP(ComputedSequence,0);</Line>
@@ -59,7 +62,10 @@
                   <Preset><STContent><Line Number="0"><![CDATA[DelayBaseMs + DelayExtraMs;]]></Line></STContent></Preset>
                 </Action>
                 <Action ID="11" Operand="SampleResume" Qualifier="N" IsBoolean="false">
-                  <Body><STContent><Line Number="0">GSV(Routine,ComputedSequence,SFCResuming,ResumeInsideChart);</Line></STContent></Body>
+                  <Body><STContent>
+                    <Line Number="0">GSV(Routine,ComputedSequence,SFCResuming,ResumeInsideChart);</Line>
+                    <Line Number="1">StepStatusInAction := TimingWindow.Status;</Line>
+                  </STContent></Body>
                 </Action>
               </Step>
               <Transition ID="1" X="120" Y="140"><Condition><STContent><Line Number="0">TimingWindow.DN;</Line></STContent></Condition></Transition>

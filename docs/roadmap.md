@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.205141` adds [packed SFC status words](sequential-function-charts.md#packed-status-words).
+Ladder, ST and the tag monitor can read the same Step, Action and Stop
+flags that the chart writes.
+
 Version `26.1211.203618` adds [selection after a nested convergence](sequential-function-charts.md#sfc-chained-groups-lab).
 Each exit can continue to a step or another split in the same parent lane.
 

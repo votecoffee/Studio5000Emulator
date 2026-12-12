@@ -964,6 +964,25 @@ shows active steps or Stop, highlights active stored and pulse actions and lists
 transitions in priority order.
 
 General postscan for other instructions, SFR targets within simultaneous paths,
-packed layouts, and other scan modes are outside this initial profile. Native acceptance remains
+native binary layouts, and other scan modes are outside this initial profile. Native acceptance remains
 unverified. [Rockwell SFC programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf) ·
 [Rockwell L5X chart format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=256)
+
+### Packed status words
+
+With a decorated `Status` DINT on an `SFC_STEP`, `SFC_ACTION`, or
+`SFC_STOP`, the named flags and the corresponding `Status` bits share
+storage. For example, `DelayedAction.Q` and `DelayedAction.Status.30`
+read the same bit. Writing a named flag preserves the other bits. An
+export that supplies both the word and individual flags must agree on
+their saved values. Backing tags exported with individual BOOL members
+can still be used, including in the same chart as packed tags.
+
+Open **SFC pause lab** and advance at 10 ms per scan. `StepStatusInAction`
+samples `TimingWindow.Status` in the ST action, including the first-scan
+bit. The ladder coil `DelayedReady` follows bit 30 of `DelayedAction.Status`
+after the action's 30 ms delay. When the chart reaches Stop, `Complete.X`
+and `Complete.Status.31` turn on. Bit 31 is the sign bit of the DINT.
+`PauseTimer` remains an independent exported BOOL. The `OV` alias can be
+read and written, while step timer rollover is outside the simulated profile.
+[Rockwell SFC status member tables](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=18)

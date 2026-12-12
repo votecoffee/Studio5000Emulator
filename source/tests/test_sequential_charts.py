@@ -442,6 +442,82 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('Work.AlarmHigh'))
         self.assertTrue(memory.read('Inspect.AlarmLow'))
 
+    def test_packed_status_is_shared_by_chart_ladder_st_and_monitor(self):
+        engine = self.checked(sample=PAUSE_SAMPLE)
+        memory = engine.memory
+        memory.write('TimingWindow.Status.0', True)
+        memory.write('DelayedAction.Status.1', True)
+        engine.step(10)
+        self.assertEqual(memory.read('StepStatusInAction'), -(1 << 30) + 1)
+        self.assertFalse(memory.read('DelayedReady'))
+        for _ in range(3):
+            engine.step(10)
+        self.assertTrue(memory.read('DelayedReady'))
+        self.assertEqual(memory.read('DelayedAction.Status'), -(1 << 30) + 2)
+        rows = {row['name']: row['value'] for row in memory.leaves()}
+        self.assertIs(rows['DelayedAction.A'], True)
+        self.assertIs(rows['DelayedAction.Q'], True)
+        self.assertIs(rows['SampleResume.Q'], True)  # Legacy SFC_ACTION in the same project.
+        self.assertNotIn('SampleResume.Status', rows)
+        engine.step(10)
+        self.assertFalse(memory.read('TimingWindow.X'))
+        self.assertTrue(memory.read('TimingWindow.Status.27'))
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertEqual(memory.read('Complete.Status'), -(1 << 31))
+        self.assertFalse(memory.read('DelayedReady'))
+        self.assertEqual(memory.read('DelayedAction.Status'), 2)
+
+    def test_packed_step_alarms_writes_and_rollback(self):
+        def use_status(controller, chart):
+            for record in controller.findall(".//Structure[@DataType='SFC_STEP']"):
+                for member in list(record):
+                    if member.get('DataType') == 'BOOL':
+                        record.remove(member)
+                ET.SubElement(record, 'DataValueMember', Name='Status', DataType='DINT', Value='33554433')
+            transition = chart.find("Transition[@ID='3']/Condition/STContent/Line")
+            transition.text = 'FinishRequest AND (100 / LimitExtraMs > 0);'
+
+        engine = self.checked(use_status, sample=ALARM_SAMPLE)
+        memory = engine.memory
+        self.assertTrue(memory.read('Work.AlarmEn'))
+        for _ in range(3):
+            engine.step(10)
+        self.assertTrue(memory.read('Work.Status.23'))
+        memory.write('Work.Status.23', False)
+        self.assertFalse(memory.read('Work.AlarmHigh'))
+        memory.write('AdvanceRequest', True)
+        engine.step(10)
+        memory.write('FinishRequest', True)
+        memory.write('LimitExtraMs', 0)
+        before = memory.read('Inspect.Status')
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertEqual(memory.read('Inspect.Status'), before)
+        self.assertFalse(memory.read('Inspect.AlarmLow'))
+        memory.write('LimitExtraMs', 5)
+        engine.step(10)
+        self.assertEqual(memory.read('Inspect.Status'), (1 << 27) | (1 << 25) | (1 << 24) | 1)
+
+    def test_packed_status_import_preserves_signed_bits_and_rejects_disagreement(self):
+        def status(controller):
+            return controller.find(".//Tag[@Name='Complete']/Data/Structure/DataValueMember[@Name='Status']")
+
+        def hexadecimal(controller, _):
+            status(controller).set('Value', '16#8000_0001')
+
+        engine = self.checked(hexadecimal, sample=PAUSE_SAMPLE)
+        self.assertEqual(engine.project.initial['complete']['Status'], -(1 << 31) + 1)
+        self.assertEqual(engine.memory.read('Complete.Status'), 1)  # Prescan clears X.
+        self.assertFalse(engine.memory.read('Complete.X'))
+
+        def conflict(controller, chart):
+            hexadecimal(controller, chart)
+            ET.SubElement(controller.find(".//Tag[@Name='Complete']/Data/Structure"),
+                          'DataValueMember', Name='X', DataType='BOOL', Value='0')
+
+        bad = self.engine(conflict, sample=PAUSE_SAMPLE)
+        self.assertIn('SFC_STOP X disagrees with Status.31', ' '.join(bad.blockers))
+
     def test_step_time_alarms_use_live_threshold_and_zero_disables_comparison(self):
         engine = self.checked(sample=ALARM_SAMPLE)
         memory = engine.memory

@@ -537,6 +537,8 @@ class SequentialCharts:
         self.forces = {}
         self.forces_enabled = False
         self.backing_tags = set()
+        self.packed_status = set()
+        self.packed_alarm_limits = {}
         self.shared_actions = {}
         self.postscan_outputs = {}
         self.until_false = engine.project.sfc_settings['execution'] == 'UntilFalse'
@@ -570,14 +572,19 @@ class SequentialCharts:
             raise ModelError('SFC execution requires CurrentActive or UntilFalse with a supported last-scan mode and restart position')
         memory, structured = self.engine.memory, self.engine.structured
         claims, shareable = {}, {}
+        packed = set()
+        packed_limits = {}
         callees = []
         postscan_outputs = {}
 
         def check(name, dtype, fields, *, shared_id=None):
             key, parts, actual = memory.check_writable(name, scope)
             identity = (key, tuple(parts))
-            if actual != dtype or (not fields and isinstance(memory.at(key, parts, mutable=False), (list, dict))):
+            value = None if parts and isinstance(parts[-1], tuple) else memory.at(key, parts, mutable=False)
+            if actual != dtype or (not fields and isinstance(value, (list, dict))):
                 raise ModelError(f'SFC operand {name} requires scalar {dtype}')
+            if isinstance(value, dict) and 'Status' in value and dtype in project.sfc_status_aliases:
+                packed.add((scope.lower(), name.lower()))
             # BOOL result tags are only used by transitions. Actions can share a tag
             # when every occurrence uses the supported shared Boolean action form.
             reusable_type = dtype if dtype == 'BOOL' or shared_id is not None else None
@@ -590,6 +597,7 @@ class SequentialCharts:
             for field, expected in fields.items():
                 if memory.check_writable(f'{name}.{field}', scope)[2] != expected:
                     raise ModelError(f'SFC operand {name}.{field} requires {expected}')
+            return value
 
         step_fields = STEP_FIELDS.copy()
         stop_fields = {'X': 'BOOL'}
@@ -617,10 +625,22 @@ class SequentialCharts:
                     step_fields['Limit' + direction] = 'DINT'
         for node in routine.diagram['nodes'].values():
             if node['kind'] == 'Step':
-                check(node['operand'], 'SFC_STEP', step_fields)
+                name = node['operand']
+                record = check(name, 'SFC_STEP', step_fields)
+                key = self._status_key(node, scope)
+                directions = self.alarm_limits
+                if key in packed:
+                    extra = {direction for direction in ALARM_DIRECTIONS if 'Limit' + direction in record}
+                    for direction in extra - directions:
+                        field = 'Limit' + direction
+                        _, _, dtype = memory.check_writable(f'{name}.{field}', scope)
+                        if dtype != 'DINT' or isinstance(record[field], (dict, list)):
+                            raise ModelError(f'SFC operand {name}.{field} requires scalar DINT')
+                    directions = directions | extra
+                    packed_limits[key] = directions
                 self._validate_timing(node.get('preset'), scope, 'preset')
                 for direction, expression in node.get('limits', {}).items():
-                    if direction not in self.alarm_limits:
+                    if direction not in directions:
                         raise ModelError(f'SFC Limit{direction} expression requires AlarmEn, Alarm{direction} and Limit{direction}')
                     self._validate_timing(expression, scope, f'{direction.lower()} limit')
                 for action in node['actions']:
@@ -655,6 +675,8 @@ class SequentialCharts:
                 elif structured.type(node['condition'], scope) != 'bool':
                     raise ModelError('SFC transition condition requires BOOL')
         self.backing_tags.update(claims)
+        self.packed_status.update(packed)
+        self.packed_alarm_limits.update(packed_limits)
         self.postscan_outputs.update(postscan_outputs)
         graph = routine.diagram
         transitions = {identity: 'Transition' for identity, node in graph['nodes'].items()
@@ -871,8 +893,18 @@ class SequentialCharts:
         if identity is None:
             return
         node = routine.diagram['nodes'][identity]
-        if node['kind'] in self.reset_members:
+        if node['kind'] in self.reset_members or self._is_packed(node, scope):
             self.engine.memory.write(node['operand'] + '.Reset', active, scope)
+
+    @staticmethod
+    def _status_key(node, scope):
+        return scope.lower(), node['operand'].lower()
+
+    def _is_packed(self, node, scope):
+        return self._status_key(node, scope) in self.packed_status
+
+    def _uses_alarm_limit(self, step, scope, direction):
+        return direction in self.packed_alarm_limits.get(self._status_key(step, scope), self.alarm_limits)
 
     def _position(self, routine):
         position = self.positions.get(routine.key)
@@ -996,13 +1028,14 @@ class SequentialCharts:
             name = node['operand']
             if node['kind'] in ('Step', 'Stop'):
                 memory.write(name + '.X', identity in active, scope)
-            if node['kind'] in self.reset_members:
+            packed = node['kind'] in ('Step', 'Stop') and self._is_packed(node, scope)
+            if node['kind'] in self.reset_members or packed:
                 memory.write(name + '.Reset', identity == position.reset_marker, scope)
             if node['kind'] == 'Step':
                 memory.write(name + '.FS', False, scope)
-                if self.step_scan_active:
+                if self.step_scan_active or packed:
                     memory.write(name + '.SA', False, scope)
-                if self.step_last_scan:
+                if self.step_last_scan or (packed and not self.automatic_reset):
                     memory.write(name + '.LS', False, scope)
                 if reset:
                     memory.write(name + '.T', 0, scope)
@@ -1052,7 +1085,7 @@ class SequentialCharts:
         done = state.done or elapsed >= preset
         for field, value in (('X', True), ('FS', first), ('T', elapsed), ('DN', done)):
             memory.write(name + '.' + field, value, scope)
-        if 'High' in self.alarm_limits:
+        if self._uses_alarm_limit(step, scope, 'High'):
             self._check_time_alarm(step, scope, elapsed, 'High')
         return replace(state, started_ms=started, done=done)
 
@@ -1164,7 +1197,7 @@ class SequentialCharts:
 
     def _actions(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
                  first, last=False):
-        if self.step_scan_active and not last:
+        if not last and (self.step_scan_active or self._is_packed(step, scope)):
             self.engine.memory.write(step['operand'] + '.SA', not first, scope)
         deadlines = dict(state.deadlines)
         action_pauses = dict(state.action_pauses)
@@ -1282,9 +1315,10 @@ class SequentialCharts:
     def _mark_step_last_scan(self, step, scope):
         memory = self.engine.memory
         operand = step['operand']
-        if self.step_scan_active:
+        packed = self._is_packed(step, scope)
+        if self.step_scan_active or packed:
             memory.write(operand + '.SA', False, scope)
-        if self.step_last_scan:
+        if self.step_last_scan or (packed and not self.automatic_reset):
             memory.write(operand + '.LS', True, scope)
 
     def _leave(self, routine, step, state, scope, depth, context, stored, scanned, pulses, shared_active, *,
@@ -1294,7 +1328,7 @@ class SequentialCharts:
         self._mark_step_last_scan(step, scope)
         if self.step_max_time:
             self._record_step_max(step, scope)
-        if 'Low' in self.alarm_limits:
+        if self._uses_alarm_limit(step, scope, 'Low'):
             self._check_time_alarm(step, scope, self._elapsed(state.started_ms + state.paused_ms), 'Low')
         reached = dict(state.deadlines) if self.automatic_reset else ()
         if self.programmatic_reset:
@@ -1320,7 +1354,7 @@ class SequentialCharts:
                     self._run_action(routine, action, scope, depth, context, pulses, transient=True, pulse=True)
         for field in ('X', 'FS'):
             memory.write(operand + '.' + field, False, scope)
-        if self.step_last_scan:
+        if self.step_last_scan or (not self.automatic_reset and self._is_packed(step, scope)):
             memory.write(operand + '.LS', False, scope)
 
     def execute(self, routine, scope, depth, context):
@@ -1489,6 +1523,7 @@ def description():
                           'latched step high and low time alarms with tag or expression limits',
                           'optional Step, Stop and Action activation counts and Step maximum completed time',
                           'continuing step SA status and last-scan LS status for Programmatic Reset and Don’t Scan',
+                          'packed Step, Action and Stop Status with named BOOL aliases',
                           'automatic postscan of non-retentive ST assignments, ladder coils and timers, ST/FBD enables and qualified AOIs',
                           'automatic reset of called charts independent of the Run-entry restart position',
                           'SFP pause and resume with optional step and action PauseTimer flags',

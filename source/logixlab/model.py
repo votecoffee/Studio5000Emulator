@@ -32,6 +32,17 @@ from .io_map import IOMap, local_backplane_route
 from . import time_values
 
 
+# SFC backing-tag Status bits documented in Rockwell 1756-PM006.
+SFC_STATUS_BITS = {
+    'SFC_STEP': {'Reset': 22, 'AlarmHigh': 23, 'AlarmLow': 24, 'AlarmEn': 25,
+                 'OV': 26, 'DN': 27, 'LS': 28, 'SA': 29, 'FS': 30, 'X': 31},
+    'SFC_ACTION': {'Q': 30, 'A': 31},
+    'SFC_STOP': {'Reset': 22, 'X': 31},
+}
+SFC_STATUS_ALIASES = {dtype: {field.lower(): bit for field, bit in fields.items()}
+                      for dtype, fields in SFC_STATUS_BITS.items()}
+
+
 class ModelError(Exception):
     pass
 
@@ -619,6 +630,7 @@ class Project:
         self.minor_version = c.get('MinorRev','0')
         from .integer_math import CONTROLLERS
         qualified = self.version == '35' and self.processor.upper() in CONTROLLERS
+        self.sfc_status_aliases = SFC_STATUS_ALIASES if qualified else {}
         self.predefined_string_capacities = {'STRING': 82}
         if qualified:
             self.predefined_string_capacities.update(STRING_16=16, STRING_32=32)
@@ -693,12 +705,27 @@ class Project:
             for node in data_node.iter():
                 if node.tag not in ('Structure','StructureMember'):continue
                 dtype=node.get('DataType','')
+                status_aliases = self.sfc_status_aliases.get(dtype.upper(), {})
+                packed = status_aliases and any((child.get('Name') or '').lower() == 'status' for child in node)
+                if status_aliases and not packed and dtype.lower() in self.udts:
+                    schema = self.udts[dtype.lower()]
+                    if schema.get('Class') == 'DecoratedDataOnly':
+                        members = schema.find('Members')
+                        known = {member.get('Name', '').lower() for member in members}
+                        for member in node.findall('DataValueMember'):
+                            name = member.get('Name', '')
+                            if (name.lower() in status_aliases and name.lower() not in known
+                                    and member.get('DataType', '').upper() == 'BOOL'):
+                                ET.SubElement(members, 'Member', Name=name, DataType='BOOL', Dimension='0', Hidden='false')
+                                known.add(name.lower())
                 if dtype.upper() in builtin or dtype.lower() in self.udts:continue
                 if any(m.get('Name')=='DATA' and m.get('Radix')=='ASCII' for m in node):
                     continue  # A custom string capacity cannot be inferred from visible text.
                 schema=ET.Element('DataType',Name=dtype,Class='DecoratedDataOnly')
                 members=ET.SubElement(schema,'Members')
                 for member in node:
+                    if packed and (member.get('Name') or '').lower() in {'status', *status_aliases}:
+                        continue  # Installed per record from the saved word, not part of the inferred schema.
                     member_type=member.get('DataType','')
                     if member.get('Name')=='DATA' and member_type=='STRING':member_type='SINT'
                     dim=member.get('Dimensions','0') if member.tag=='ArrayMember' else '0'
@@ -1013,11 +1040,45 @@ class Project:
         if element.tag in ("Structure", "StructureMember"):
             result = unknown_shape(default)
             if not isinstance(result, dict): raise ModelError("Structure data mismatch")
-            definition = self.aois.get(element.get("DataType", "").upper())
+            dtype = element.get('DataType', '').upper()
+            status_aliases = self.sfc_status_aliases.get(dtype, {})
+            saved_status = None
+            if status_aliases:
+                candidates = [child for child in element if (child.get('Name') or '').lower() == 'status']
+                if candidates:
+                    saved_status = candidates[0]
+                    if (len(candidates) != 1 or saved_status.tag != 'DataValueMember'
+                            or saved_status.get('DataType', '').upper() != 'DINT'
+                            or saved_status.get('Value') is None):
+                        raise ModelError(f'{dtype} Status requires one saved DINT value')
+                    result = {name: value for name, value in result.items()
+                              if name.lower() not in status_aliases and name.lower() != 'status'}
+                    raw = saved_status.get('Value')
+                    word = literal(raw)
+                    if type(word) is not int:
+                        raise ModelError(f'{dtype} Status requires an integer')
+                    if '#' in raw and (1 << 31) <= word < (1 << 32):
+                        word -= 1 << 32
+                    result['Status'] = coerce(word, 'DINT')
+                else:
+                    for name in tuple(result):
+                        if name.lower() == 'status':
+                            del result[name]
+            definition = self.aois.get(dtype)
             aliases = definition.local_aliases if definition else {}
             saved_alias_values = {}
             for child in element:
                 name = child.get("Name")
+                if saved_status is not None:
+                    if child is saved_status:
+                        continue
+                    bit = status_aliases.get((name or '').lower())
+                    if bit is not None:
+                        if (child.tag != 'DataValueMember' or child.get('DataType', '').upper() != 'BOOL'
+                                or child.get('Value') is None
+                                or self.decorated(child, False) != bool(result['Status'] & (1 << bit))):
+                            raise ModelError(f'{dtype} {name} disagrees with Status.{bit}')
+                        continue
                 target = aliases.get((name or "").lower())
                 if target is None:
                     if name not in result: raise ModelError(f"Unknown decorated member {name}")
@@ -1385,6 +1446,18 @@ class Memory:
                     dtype, value = "BOOL", None if value is None else bool((value >> bit) & 1)
                 else:
                     if not isinstance(value, dict): raise ModelError(f"Not a structure: {ref}")
+                    if 'Status' in value and dtype.upper() in self.project.sfc_status_aliases:
+                        if item.lower() == 'status':
+                            parts.append('Status')
+                            dtype, value = 'DINT', value['Status']
+                            continue
+                        bit = self.project.sfc_status_aliases[dtype.upper()].get(item.lower())
+                        if bit is not None:
+                            if tail: raise ModelError(f'Invalid {dtype.upper()} status alias {ref}')
+                            word = value['Status']
+                            parts.extend(['Status', ('bit', bit, 32, True)])
+                            dtype, value = 'BOOL', None if word is None else bool(word & (1 << bit))
+                            continue
                     if dtype.upper() in ('FBD_TIMER','SCALE','HL_LIMIT','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SEC_ORDER_CONTROLLER','SPLIT_RANGE','POSITION_PROP','RAMP_SOAK','MULTIPLEXER','ALARM','ALARM_DIGITAL','ALARM_ANALOG'):
                         if dtype.upper()=='ALARM_ANALOG':
                             from .ladder_analog_alarm import STATUS_BITS
@@ -2039,6 +2112,10 @@ class Memory:
                 definition=self.project.aois.get(dtype)
                 locals={p.get('Name').lower() for p in definition.locals} if definition else set()
                 for k, v in value.items(): walk(f"{name}.{k}", v, tag,local or k.lower() in locals)
+                if 'Status' in value and dtype in self.project.sfc_status_aliases:
+                    word = value['Status']
+                    for field, bit in SFC_STATUS_BITS[dtype].items():
+                        walk(f'{name}.{field}', None if word is None else bool(word & (1 << bit)), tag, local)
                 if definition and definition.local_aliases:
                     for parameter in definition.parameters:
                         alias = parameter.get('Name', '')

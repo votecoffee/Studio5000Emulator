@@ -74,7 +74,8 @@ shows an FBD caller passing values to a chart and receiving its count and comple
 to decide when the chart advances.
 **SFC pause lab** shows ladder pausing a chart, Structured Text resuming it,
 and `GSV` reading both states. Set `PauseTimer` on the step or delayed action
-to hold its timer during the pause.
+to hold its timer during the pause. The lab also shows ladder and ST reading
+the [packed SFC status](docs/sequential-function-charts.md#packed-status-words).
 **SFC priority lab** shows how saved transition forces affect branch selection
 when simulation forces are enabled. Use **Apply force change** in the Logic
 Monitor to install or remove a simulation override.
