@@ -112,9 +112,33 @@ class WideStructuredTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(e.memory.values,before)
 
-    def test_mixed_types_and_destinations_block_even_in_unreached_branches(self):
-        for types in (('LINT','DINT','LINT'),('LINT','ULINT','LINT'),('LINT','LINT','DINT')):
+    def test_range_preserving_mixed_types_keep_exact_values_and_compose_conditions(self):
+        engine = self.checked(
+            'IF WideA > WideB AND StartPB THEN WideDest := WideA + WideB - 1L; END_IF; '
+            'Result := (WideA > WideB) AND (WideB < 0);',
+            types=('LINT', 'DINT', 'LINT'), a=9007199254740993, b=-2,
+        )
+        engine.memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 9007199254740990)
+        self.assertTrue(engine.memory.read('Result'))
+
+        engine = self.checked('WideDest := WideA + WideB;', types=('ULINT', 'UDINT', 'ULINT'),
+                              a=(1 << 64) - 4, b=3)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), (1 << 64) - 1)
+        engine.memory.write('WideB', 4)
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('WideDest'), (1 << 64) - 1)
+
+    def test_mixed_type_range_width_and_destination_guards_apply_in_unreached_branches(self):
+        for types in (('LINT','ULINT','LINT'),('LINT','DINT','DINT'),('LINT','LINT','DINT')):
             self.assertTrue(self.engine('IF FALSE THEN WideDest:=WideA+WideB; END_IF;',types=types).blockers,types)
+        for expr in ('WideA AND WideB', 'WideA + (WideB + 1)', 'WideA + WideB + 1UL'):
+            engine = self.engine(f'IF FALSE THEN WideDest := {expr}; END_IF;', types=('LINT', 'DINT', 'LINT'))
+            self.assertTrue(engine.blockers, expr)
         for source in ('WideDest:=SpeedCommand;','SpeedCommand:=WideA;','WideDest:=TRUE;','WideDest:=WideA+StartPB;'):
             self.assertTrue(self.engine(source).blockers,source)
 
@@ -242,7 +266,7 @@ class WideStructuredTests(unittest.TestCase):
 
     def test_report_qualifies_profile_and_native_boundaries(self):
         row=self.checked('WideDest:=WideA+WideB;').report()['wide_st_execution']
-        self.assertTrue(row['available']);self.assertFalse(row['mixed_numeric_types']);self.assertFalse(row['native_runtime_parity'])
+        self.assertTrue(row['available']);self.assertTrue(row['mixed_numeric_types']);self.assertFalse(row['native_runtime_parity'])
 
     def test_eager_boolean_operands_do_not_hide_a_required_fault(self):
         e=self.checked('IF FALSE AND (WideA/WideB>0) THEN WideDest:=1; END_IF;',b=0)

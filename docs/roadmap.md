@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.231225` supports [mixed-width integer expressions in Structured Text](wide-st.md#mixed-integer-expressions)
+when the promoted source type preserves each operand's declared range.
+
 Version `26.1211.230134` adds [MSG in Structured Text](ladder-message.md#structured-text-message-calls).
 ST requests share the simulated ladder message queue and continue when the statement is skipped.
 This version also restores ladder AOI prescan recovery when a parameter address

@@ -13,8 +13,7 @@ IF Enable AND (SignedSum>SignedInput) THEN SignedResult:=SignedSum; END_IF;
 
 ## Types and arithmetic
 
-All numeric tag operands in an expression must have one matching declared type.
-A numeric assignment destination must match that type. Literal-only assignments
+A numeric assignment destination must match the expression's integer type. Literal-only assignments
 use the destination's declared wide type. Untyped immediates are signed DINT
 integers representable in the selected type. [Decimal L/U/UL literals](st-integer-literals.md)
 now provide full-width constants with matching declared types.
@@ -31,11 +30,23 @@ toward zero and remainders retain the dividend's sign. Values above 2^53 remain
 exact integers throughout evaluation and appear as decimal text in the tag watch.
 
 Wide comparisons can combine with BOOL operands and logic in assignments,
-IF/ELSIF and WHILE/REPEAT. Different numeric widths in one expression remain
-unqualified even when they occur in separate comparisons. Split such comparisons
-into BOOL results. Operands are evaluated eagerly. A skipped branch does not
+IF/ELSIF and WHILE/REPEAT. Operands are evaluated eagerly. A skipped branch does not
 execute its body, but a false operand of AND does not suppress a required fault
 in another operand.
+
+## Mixed integer expressions
+
+`Total := WideCount + Adjustment - 1L;` accepts a LINT `WideCount`, a
+DINT `Adjustment`, and a LINT `Total`. The emulator chooses the highest-ranked
+integer tag type in the expression and checks that it covers the full declared
+range of each source. Even above 2^53, calculations and comparisons remain exact.
+A LINT and an ULINT together fail validation because neither covers both ranges.
+
+Arithmetic subexpressions must contain a tag of the promoted type. For example,
+`WideCount + (Adjustment + 1)` requires an explicit wide term in the inner
+arithmetic. Typed constants must match the promoted type. Mixed-width bitwise
+operations and conversion to a different integer assignment type remain open.
+[Rockwell data conversion reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
 ## Integer powers
 
@@ -100,7 +111,7 @@ selectors. Wide FOR counters/bounds and array-index expressions remain
 blocked.
 [Narrow ST/CPT/CMP integer division](integer-expressions.md) has a
 separate DINT-intermediate profile. Additional wide math functions, mixed
-conversions, additional literal forms, wide file-expression consumers, LREAL/time types
+bitwise and assignment conversions, additional literal forms, wide file-expression consumers, LREAL/time types
 and native intermediate/status/fault parity remain unfinished. The controller
 gate is an explicit software profile; native Studio/controller acceptance of
 these new ST forms has not been demonstrated.

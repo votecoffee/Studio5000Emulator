@@ -157,7 +157,9 @@ class WideningArithmeticTests(unittest.TestCase):
         def st(root):
             routine = root.find('./Controller/Programs/Program/Routines/Routine');routine.set('Type', 'ST');routine.remove(routine.find('RLLContent'))
             E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = 'Results[1]:=Source+Mask;'
-        self.assertTrue(self.engine(mutate=st).blockers, 'This ladder increment does not enable mixed ST expressions')
+        e = self.checked(mutate=st)
+        e.step()
+        self.assertEqual(e.memory.read('Results[1]'), 10)
         e = self.checked(['ADD(Source,Mask,Results[0]);'], other='REAL', mask=0.5)
         e.step()
         self.assertEqual(e.memory.read('Results[0]'), 8)

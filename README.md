@@ -1330,9 +1330,10 @@ Coverage. [Instruction-only EVENT tasks](docs/event-tasks.md) have a separate
 bounded profile. General CPU preemption, other event sources and Safety remain unfinished.
 
 [Wide integer ladder execution](docs/integer-execution.md) and
-[wide Structured Text](docs/wide-st.md) support homogeneous LINT/unsigned
+[wide Structured Text](docs/wide-st.md) support exact LINT and unsigned
 arithmetic, comparisons and bitwise operations for the v35 ControlLogix 5580
-model. **Integer lab** compares RLL/ST results and demonstrates exact
+model. ST also supports [range-preserving mixed integer arithmetic and comparisons](docs/wide-st.md#mixed-integer-expressions).
+**Integer lab** compares RLL/ST results and demonstrates exact
 [decimal, binary, octal and hexadecimal L/U/UL integer literals](docs/st-integer-literals.md).
 Enable `RunStDintRadix` to try a [signed DINT radix word](docs/st-integer-literals.md#signed-dint-radix-words)
 in a mask and CASE label.

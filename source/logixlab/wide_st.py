@@ -27,7 +27,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     strings={ref for ref,kind in declared.items()
              if consumer=='CMP' and memory.project.string_capacity(kind) is not None}
     numeric={kind for ref,kind in declared.items() if ref not in strings}-{'BOOL'}
-    mixed=consumer in ('CPT','CMP','FAL','CASE') and len(numeric)>1
+    mixed=len(numeric)>1
     if mixed:
         dtype=ordering_type(numeric)
         if expression.typed_types - {dtype}:
@@ -68,7 +68,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         return origins[key]
     def require_common(node):
         if not common_operand(node):
-            context='CASE' if consumer=='CASE' else 'ladder'
+            context=consumer if consumer in ('ST','CASE') else 'ladder'
             raise ModelError(f'Mixed {context} arithmetic requires the common tag type in every arithmetic subexpression')
     def infer(node):
         kind,value=node[:2]
@@ -234,7 +234,7 @@ def ladder_description(project):
 
 
 def description(project):
-    return dict(profile='v35-5580-homogeneous-wide-ST',types=sorted(WIDE_TYPES),
+    return dict(profile='v35-5580-wide-ST',types=sorted(WIDE_TYPES),
                 available=project.version=='35' and project.processor.upper() in CONTROLLERS,
                 operators=['+','-','*','/','MOD','**','AND','OR','XOR','NOT','ABS','SQR','SQRT','comparisons'],
                 square_root='Round the root of the operand magnitude to the nearest integer with exact integer arithmetic',
@@ -242,7 +242,10 @@ def description(project):
                 literals='Untyped signed DINT integers or matching decimal and binary/octal/hexadecimal L/U/UL literals within declared width',
                 arithmetic='Exact integers, quotient toward zero; every numeric intermediate must fit its declared type',
                 conditions='Wide comparisons with BOOL operands/logic; eager operand evaluation',
-                mixed_numeric_types=False,native_runtime_parity=False,
-                remaining=['Mixed numeric types/conversions and typed instruction arguments','Additional math functions',
+                mixed_numeric_types=True,
+                mixed_integer_promotion='Highest-ranked actual source type covers every full source range; '
+                                        'arithmetic subexpressions include a source of that type',
+                native_runtime_parity=False,
+                remaining=['Mixed integer bitwise work, non-covering ranges and assignment conversions','Additional math functions',
                            'Wide FOR/CASE/index forms','File-expression consumers',
                            'Native math/status/fault/overflow/intermediate parity'])

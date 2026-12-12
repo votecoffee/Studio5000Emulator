@@ -2283,7 +2283,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         self.assertTrue(values['StAllMatches'])
         report=self.post('report', {})['wide_st_execution']
         self.assertTrue(report['available']);self.assertFalse(report['native_runtime_parity'])
-        self.assertFalse(report['mixed_numeric_types'])
+        self.assertTrue(report['mixed_numeric_types'])
 
     def test_stats_lab_incremental_edges_match_inhibit_and_reset_through_http(self):
         state=self.post('demo', {'sample':'StatsLab'});self.assertEqual(state['blockers'], [])
