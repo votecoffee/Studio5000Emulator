@@ -4,7 +4,11 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
-Version `26.1211.210653` adds [wide numeric FBD comparisons](function-blocks.md#wide-numeric-comparisons).
+Version `26.1211.211044` adds [wide numeric FBD arithmetic](function-blocks.md#wide-numeric-arithmetic-and-comparisons).
+Basic arithmetic shares numeric promotion with comparisons. The function lab
+increments a ULINT count beyond the exact integer range of LREAL.
+
+Version `26.1211.210653` adds [wide numeric FBD comparisons](function-blocks.md#wide-numeric-arithmetic-and-comparisons).
 The six comparisons and LIM use Logix numeric promotion, including exact
 LINT and ULINT comparisons and LREAL inputs.
 

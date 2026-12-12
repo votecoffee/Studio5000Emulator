@@ -37,9 +37,10 @@ class FBDFunctionTests(unittest.TestCase):
         calls = [(visit['detail'], visit['pin_samples']['Dest']) for visit in engine.trace]
         self.assertEqual(calls, [('DIV_F', {'type': 'DINT', 'value': 3}),
                                  ('GRT_F', {'type': 'BOOL', 'value': True}),
+                                 ('ADD_F', {'type': 'ULINT', 'value': '9007199254740994'}),
                                  ('ADD_F', {'type': 'REAL', 'value': 3.5}),
                                  ('GEQ_F', {'type': 'BOOL', 'value': False})])
-        self.assertEqual(engine.project.instruction_counts['ADD_F'], 1)
+        self.assertEqual(engine.project.instruction_counts['ADD_F'], 2)
         graph = engine.project.routines['mainprogram/batchmath'].diagram
         self.assertTrue(all('operand' not in node for node in graph['nodes'] if node['kind'] == 'Function'))
         engine.memory.write('RawCount', 19)
@@ -69,6 +70,69 @@ class FBDFunctionTests(unittest.TestCase):
                 engine = self.lab(edit)
                 self.assertEqual(engine.blockers, [])
                 engine.memory.write('RawCount', raw)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('Batches'), expected)
+
+    def test_arithmetic_promotion_preserves_wide_integer_and_binary64_results(self):
+        for operation, left, right, dtype, expected in (
+            ('SUB_F', '9007199254740993L', '9007199254740992L', 'LINT', 1),
+            ('MUL_F', '3U', '7', 'UDINT', 21),
+            ('DIV_F', '-9007199254740995L', '2', 'LINT', -4503599627370497),
+            ('MOD_F', '-9007199254740995L', '2', 'LINT', -1),
+            ('SUB_F', '1.0000000000000002L', '1.0', 'LREAL', 2 ** -52),
+        ):
+            def edit(root, _first, _second, wide):
+                destination = root.find('.//Tag[@Name="NextLifetimeCount"]')
+                destination.set('DataType', dtype)
+                destination.find('./Data/DataValue').set('DataType', dtype)
+                wide.find('Function[@ID="35"]').set('Type', operation)
+                wide.find('IRef[@ID="34"]').set('Operand', right)
+                ET.SubElement(wide, 'IRef', ID='37', Operand=left)
+                wide.find('Wire[@ToID="35"][@ToParam="SourceA"]').set('FromID', '37')
+
+            with self.subTest(operation=operation, dtype=dtype):
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                engine.step(10)
+                self.assertEqual(engine.memory.read('NextLifetimeCount'), expected)
+
+    def test_wide_result_overflow_rolls_back_the_advance(self):
+        engine = self.lab()
+        engine.step(10)
+        engine.memory.write('LifetimeCount', 2**64 - 1)
+        engine.memory.write('RawCount', 19)
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('Batches'), 3)
+        self.assertEqual(engine.memory.read('NextLifetimeCount'), 9007199254740994)
+
+    def test_unary_arithmetic_keeps_the_declared_fbd_result_type(self):
+        for name, source_type, result_type, value, expected in (
+            ('ABS_F', 'INT', 'INT', -13, 13),
+            ('NEG_F', 'INT', 'DINT', -32768, 32768),
+            ('NEG_F', 'LINT', 'LINT', 2**53 + 1, -2**53 - 1),
+        ):
+            def edit(root, first, calibration, _wide):
+                for tag_name, dtype in (('RawCount', source_type), ('Batches', result_type)):
+                    tag = root.find(f'.//Tag[@Name="{tag_name}"]')
+                    tag.set('DataType', dtype)
+                    tag.find('./Data/DataValue').set('DataType', dtype)
+                # Read the test result on this sheet only; the downstream
+                # calibration requires the original lab's DINT input.
+                connector = first.find('OCon')
+                first.remove(first.find(f'Wire[@ToID="{connector.get("ID")}"]'))
+                first.remove(connector)
+                root.find('.//FBDContent').remove(calibration)
+                first.find('Function').set('Type', name)
+                first.remove(first.find('IRef[@ID="2"]'))
+                first.remove(first.find('Wire[@FromID="2"]'))
+                first.find('Wire[@FromID="1"]').set('ToParam', 'Source')
+
+            with self.subTest(name=name, source_type=source_type):
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('RawCount', value)
                 engine.step(10)
                 self.assertEqual(engine.memory.read('Batches'), expected)
 
@@ -110,7 +174,8 @@ class FBDFunctionTests(unittest.TestCase):
                 narrow = ET.SubElement(tags, 'Tag', Name='NarrowCount', TagType='Base', DataType='INT')
                 ET.SubElement(ET.SubElement(narrow, 'Data', Format='Decorated'),
                               'DataValue', DataType='INT', Value='-32768')
-                wide.find('IRef[@ID="30"]').set('Operand', left)
+                ET.SubElement(wide, 'IRef', ID='37', Operand=left)
+                wide.find('Wire[@ToID="32"][@ToParam="SourceA"]').set('FromID', '37')
                 wide.find('IRef[@ID="31"]').set('Operand', right)
 
             with self.subTest(left=left, right=right):
@@ -358,7 +423,7 @@ class FBDFunctionTests(unittest.TestCase):
     def test_invalid_tagless_graphs_block_before_prescan(self):
         for expected, mutate in (
                 ('requires all input and output pins wired', lambda s: s.remove(s.find('Wire[@FromID="2"]'))),
-                ('requires DINT or REAL inputs', lambda s: s.find('IRef[@ID="2"]').set('Operand', 'TRUE')),
+                ('requires numeric inputs', lambda s: s.find('IRef[@ID="2"]').set('Operand', 'TRUE')),
                 ('matching scalar types', lambda s: s.find('IRef[@ID="2"]').set('Operand', '2.0')),
                 ('Invalid FBD destination pin', lambda s: s.find('Wire[@FromID="2"]').set('ToParam', 'EnableIn')),
                 ('feedback requires a block', lambda s: setattr(s.find('Wire[@FromID="2"]'), 'tag', 'FeedbackWire')),

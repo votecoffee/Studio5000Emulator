@@ -210,22 +210,23 @@ The executable v35 5580 profile covers all 36 tagless functions listed in
 the March 2022 FBD manual, within the operand profiles described here.
 `ADD_F`, `SUB_F`, `MUL_F`, `DIV_F` and `MOD_F` use two input pins.
 `ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
-`LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. DINT-only arithmetic yields DINT,
-including division truncated toward zero. If either input is REAL, the
-calculation uses REAL precision and arithmetic yields REAL. Comparisons
-output BOOL. The other end of an outgoing wire must accept the inferred type.
+`LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. Comparisons output BOOL. The other
+end of an outgoing wire must accept the inferred type.
 
-### Wide numeric comparisons
+### Wide numeric arithmetic and comparisons
 
 Sheet 3 compares `LifetimeCount` (ULINT) to `LifetimeTarget` (LINT).
 The starting values differ by one, and `BeyondLifetimeTarget` turns on.
 Set `LifetimeCount` to 9007199254740992 and step again to clear the
-flag. The pin monitor displays both 64-bit inputs as exact decimal values.
+flag. The same sheet adds one with `ADD_F` and publishes the exact ULINT
+result in `NextLifetimeCount`. The pin monitor displays 64-bit integers
+as exact decimal values.
 
-The six comparison functions and `LIM_F` promote their inputs to the
-highest-ranked numeric type, with DINT as the minimum. Integer-only
-comparisons preserve integer precision. REAL and LREAL use their
-declared floating-point precision. The emulator rolls back an advance
+The binary arithmetic functions, `NEG_F`, comparisons and `LIM_F` use
+the highest-ranked numeric input type, with DINT as the minimum.
+`ABS_F` retains the input type, including narrow integers. Integer
+division truncates toward zero, and the remainder follows that quotient.
+REAL and LREAL use their declared floating-point precision. The emulator rolls back an advance
 if a promoted value falls outside its type, such as a negative LINT
 promoted to ULINT. [Rockwell FBD function overloading](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compute-math-instructions/function-overloading.html)
 

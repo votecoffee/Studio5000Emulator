@@ -12,6 +12,7 @@
       <Tag Name="LifetimeCount" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="9007199254740993" /></Data></Tag>
       <Tag Name="LifetimeTarget" TagType="Base" DataType="LINT"><Data Format="Decorated"><DataValue DataType="LINT" Value="9007199254740992" /></Data></Tag>
       <Tag Name="BeyondLifetimeTarget" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
+      <Tag Name="NextLifetimeCount" TagType="Base" DataType="ULINT"><Data Format="Decorated"><DataValue DataType="ULINT" Value="0" /></Data></Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="BatchMath" Class="Standard" Disabled="false">
@@ -47,14 +48,20 @@
                 <Wire FromID="11" FromParam="Dest" ToID="22" />
               </Sheet>
               <Sheet Number="3">
-                <Description>Compare adjacent counts above the exact range of a binary64 integer.</Description>
+                <Description>Compare and increment counts above the exact range of a binary64 integer.</Description>
                 <IRef ID="30" X="20" Y="30" Operand="LifetimeCount" />
                 <IRef ID="31" X="20" Y="130" Operand="LifetimeTarget" />
                 <Function ID="32" X="270" Y="30" Type="GRT_F" />
                 <ORef ID="33" X="520" Y="30" Operand="BeyondLifetimeTarget" />
+                <IRef ID="34" X="20" Y="240" Operand="1" />
+                <Function ID="35" X="270" Y="240" Type="ADD_F" />
+                <ORef ID="36" X="520" Y="240" Operand="NextLifetimeCount" />
                 <Wire FromID="30" ToID="32" ToParam="SourceA" />
                 <Wire FromID="31" ToID="32" ToParam="SourceB" />
                 <Wire FromID="32" FromParam="Dest" ToID="33" />
+                <Wire FromID="30" ToID="35" ToParam="SourceA" />
+                <Wire FromID="34" ToID="35" ToParam="SourceB" />
+                <Wire FromID="35" FromParam="Dest" ToID="36" />
               </Sheet>
             </FBDContent>
           </Routine>

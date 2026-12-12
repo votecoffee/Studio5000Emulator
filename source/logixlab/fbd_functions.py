@@ -30,11 +30,11 @@ INPUTS = {
     'XPY_F': ('SourceA', 'SourceB'),
     **BOOL_INPUTS,
 }
-NUMERIC = ('DINT', 'REAL')
-# Logix overload ranking, reduced to the possible common types.
-COMPARISON_TYPES = ('SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT',
-                    'LINT', 'ULINT', 'REAL', 'LREAL')
-COMPARISON_PROMOTION = COMPARISON_TYPES[4:]
+# Logix ranks both basic arithmetic and comparison inputs the same way.
+NUMERIC_TYPES = ('SINT', 'USINT', 'INT', 'UINT', 'DINT', 'UDINT',
+                 'LINT', 'ULINT', 'REAL', 'LREAL')
+PROMOTED_TYPES = NUMERIC_TYPES[4:]
+COMPARISONS = frozenset((*INSTRUCTION_RELATIONS, 'LIM'))
 
 
 def output_pin(name):
@@ -63,15 +63,22 @@ def types(name, pin_types):
         if operation in FLOAT_FUNCTIONS and widest in ('DINT', 'LINT'):
             widest = 'REAL'
         return widest, widest
-    if operation in INSTRUCTION_RELATIONS or operation == 'LIM':
-        if any(dtype not in COMPARISON_TYPES for dtype in pin_types):
-            raise ModelError(f'FBD {name} requires numeric comparison inputs')
-        widest = next((dtype for dtype in reversed(COMPARISON_PROMOTION) if dtype in pin_types), 'DINT')
-        return widest, 'BOOL'
-    if any(dtype not in NUMERIC for dtype in pin_types):
-        raise ModelError(f'FBD {name} requires DINT or REAL inputs')
-    operand_type = 'REAL' if 'REAL' in pin_types else 'DINT'
-    return operand_type, operand_type
+    if any(dtype not in NUMERIC_TYPES for dtype in pin_types):
+        raise ModelError(f'FBD {name} requires numeric inputs')
+    if operation == 'ABS':
+        # The v35 ABS_F pin table includes the narrow integer result types.
+        source, = pin_types
+        return source, source
+    widest = next((dtype for dtype in reversed(PROMOTED_TYPES) if dtype in pin_types), 'DINT')
+    return widest, 'BOOL' if operation in COMPARISONS else widest
+
+
+def promote(args, input_types, dtype):
+    if dtype == 'REAL':
+        # Round wide integers directly to binary32, without an intermediate float.
+        return [convert(value, source, dtype) if source in ('LINT', 'ULINT') else real(value)
+                for value, source in zip(args, input_types, strict=True)]
+    return [coerce(value, dtype) for value in args]
 
 
 def evaluate(name, args, operand_type, result_type, input_types):
@@ -82,20 +89,16 @@ def evaluate(name, args, operand_type, result_type, input_types):
         return fbd_boolean.evaluate(operation, args)
     if operation == 'TRN':
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
-    if operation in INSTRUCTION_RELATIONS or operation == 'LIM':
-        if operand_type == 'REAL':
-            # The shared numeric conversion rounds wide integers directly to binary32.
-            args = [convert(value, source, operand_type) if source in ('LINT', 'ULINT') else real(value)
-                    for value, source in zip(args, input_types, strict=True)]
-        else:
-            args = [coerce(value, operand_type) for value in args]
-        if operation == 'LIM':
-            return within_limits(*args)
-        return INSTRUCTION_RELATIONS[operation](*args)
-    if operand_type == 'REAL':
+    if operation in COMPARISONS or operation in BINARY or operation in UNARY:
+        args = promote(args, input_types, operand_type)
+    elif operand_type == 'REAL':
         args = [real(value) for value in args]
     elif operand_type == 'LREAL':
         args = [coerce(value, 'LREAL') for value in args]
+    if operation in COMPARISONS:
+        if operation == 'LIM':
+            return within_limits(*args)
+        return INSTRUCTION_RELATIONS[operation](*args)
     if operation == 'MEQ':
         result = masked_match(*args)
     elif operation in BITWISE_BINARY:
@@ -116,5 +119,5 @@ def evaluate(name, args, operand_type, result_type, input_types):
     else:
         if operation in ('DIV', 'MOD') and args[1] == 0:
             raise ModelError(f'FBD {name} zero divisor')
-        result = binary(operation, *args, integer=operand_type == 'DINT')
+        result = binary(operation, *args, integer=operand_type not in ('REAL', 'LREAL'))
     return real(result) if result_type == 'REAL' else coerce(result, result_type)

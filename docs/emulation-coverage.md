@@ -247,8 +247,8 @@ numerical/status/fault/lifecycle parity remain open.
   evaluation rules; current expressions evaluate operands eagerly.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
-  [Numeric comparison functions](function-blocks.md#wide-numeric-comparisons)
-  support promotion from SINT through LREAL and exact 64-bit integer comparisons.
+  [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)
+  support promotion from SINT through LREAL and exact 64-bit integer operations.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
   with routine-entry reads and late publication across sheets.
   [Time/date wires](function-blocks.md#time-and-date-wires) support exact reference moves
