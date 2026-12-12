@@ -5,8 +5,12 @@ from . import fbd_aois, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
 from .model import INT_BITS, ModelError, Op, coerce
 from .numeric_copy import static_reference
+from .numeric_storage import convert
+from .real_math import real
 
-SCALARS=frozenset(('BOOL', 'REAL', 'LREAL', *INT_BITS)) | time_values.TYPES
+FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
+NUMERIC_TYPES = FLOAT_TYPES | INT_BITS.keys()
+SCALARS = NUMERIC_TYPES | time_values.TYPES | {'BOOL'}
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
@@ -323,7 +327,7 @@ class FunctionBlocks:
         self.memory=engine.memory
         self.function_types={}
         self.input_constants={}
-        self.reference_moves={}
+        self.wire_conversions={}
 
     def validate(self,routine,scope,*,aoi_stack=()):
         from .integer_math import CONTROLLERS
@@ -433,21 +437,25 @@ class FunctionBlocks:
             signatures[ident] = (operand_type, result_type, inputs)
             types[ident] = inputs | {fbd_functions.output_pin(name):result_type}
         nodes = {node['id']: node for node in graph['nodes']}
-        moves = {}
+        conversions = {}
         for wire in graph['wires']:
             source, target = wire['source'], wire['target']
             source_type = types[source][wire['source_pin']]
             dest_type = types[target][wire['target_pin']]
             if source_type == dest_type and source_type in SCALARS:
                 continue
-            if (nodes[source]['kind'] == 'IRef' and nodes[target]['kind'] == 'ORef'
-                    and time_values.move_allowed(source_type, dest_type)):
-                moves[target] = (source_type, dest_type)
-            else:
-                raise ModelError('FBD wires require matching scalar types outside time/date reference moves')
+            target_kind = nodes[target]['kind']
+            pair = (source_type, dest_type)
+            temporal_move = (nodes[source]['kind'] == 'IRef' and target_kind == 'ORef'
+                             and time_values.move_allowed(*pair))
+            numeric_conversion = (target_kind in ('Block', 'ORef') and set(pair) <= NUMERIC_TYPES
+                                  and bool(FLOAT_TYPES.intersection(pair)))
+            if not (temporal_move or numeric_conversion):
+                raise ModelError('FBD wires require matching scalar types outside supported wire conversions')
+            conversions[target, wire['target_pin']] = pair
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
-        self.reference_moves[routine.key] = moves
+        self.wire_conversions[routine.key] = conversions
         return callees
 
     def transfer_operand(self, ref, scope, *, writable=False):
@@ -482,6 +490,20 @@ class FunctionBlocks:
     def charge(self):
         self.engine.budget-=1
         if self.engine.budget<0:raise ModelError('FBD instruction/wire budget exceeded')
+
+    @staticmethod
+    def wire_value(value, conversion, ref):
+        if conversion is None or value is None:
+            return value
+        source, dest = conversion
+        try:
+            if source in time_values.TYPES or dest in time_values.TYPES:
+                return time_values.convert_move(value, source, dest)
+            if dest == 'REAL' and source not in ('LINT', 'ULINT'):
+                return real(value)
+            return convert(value, source, dest)
+        except (ModelError, ValueError, OverflowError) as error:
+            raise ModelError(f'FBD wire to {ref}: {error}') from error
 
     def transfer_inputs(self, wires, values, scope):
         samples={}
@@ -540,7 +562,7 @@ class FunctionBlocks:
         # Sample every IRef once before block writes; unknowns travel on wires.
         constants=self.input_constants[routine.key]
         signatures=self.function_types[routine.key]
-        moves=self.reference_moves[routine.key]
+        conversions=self.wire_conversions[routine.key]
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
             self.charge();ref=node['operand']
@@ -576,6 +598,7 @@ class FunctionBlocks:
                     samples=prior if wire.get('feedback') else values
                     value=samples[(wire['source'],wire['source_pin'])]
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
+                    value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), ref)
                     if parts and isinstance(parts[-1], tuple):
                         if value is None:raise ModelError('FBD input bit value is unknown: '+ref)
                         self.memory.write(ref,value,scope)
@@ -594,12 +617,7 @@ class FunctionBlocks:
             else:
                 wire=inputs[ident][0];self.charge();value=values[(wire['source'],wire['source_pin'])]
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
-                if ident in moves:
-                    source_type, dest_type = moves[ident]
-                    try:
-                        value = time_values.convert_move(value, source_type, dest_type)
-                    except ValueError as error:
-                        raise ModelError(f'FBD reference move to {node["operand"]}: {error}') from error
+                value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), node['operand'])
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
@@ -628,7 +646,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Static scalar BOOL, integer, REAL/LREAL and time/date values; matching wire types except emulator time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Static scalar tags; floating-point numeric conversions at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',

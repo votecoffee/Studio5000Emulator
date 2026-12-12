@@ -274,7 +274,7 @@ class FBDAccumulationTests(unittest.TestCase):
                 elif kind=='record':sheet.find('Block[@Type="INTG"]').set('Operand','TotalState')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='INTEGRATOR',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Out',DataType='REAL',Dimension='0')
-                elif kind=='wiretype':sheet.find('IRef[@ID="3"]').set('Operand','TimingMode')
+                elif kind=='wiretype':sheet.find('IRef[@ID="3"]').set('Operand','BlockEnable')
                 elif kind=='aliasinput':sheet.find('Wire[@ToID="200"]').set('ToParam','IGainInv')
                 elif kind=='output':sheet.find('Wire[@ToID="200"]').set('ToParam','Out')
                 else:sheet.find('Block').tag='Function'

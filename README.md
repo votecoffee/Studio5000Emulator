@@ -44,6 +44,8 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
 Its third sheet demonstrates [exact time and date transfers](docs/function-blocks.md#time-and-date-wires).
+Sheet 4 shows [numeric wire conversion](docs/function-blocks.md#numeric-wire-conversions)
+from a DINT input to a REAL block and back to a DINT output.
 [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions and increments and compares 64-bit counts.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)

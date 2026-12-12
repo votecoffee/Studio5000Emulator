@@ -246,7 +246,7 @@ class FBDProcessTests(unittest.TestCase):
                 elif kind=='record':sheet.find('Block[@Type="DERV"]').set('Operand','Selector')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='SELECT_ENHANCED',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Out',DataType='REAL',Dimension='0')
-                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','SelectionMode')
+                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='output':sheet.find('Wire[@ToID="100"]').set('ToParam','Out')
                 elif kind=='aliasinput':sheet.find('Wire[@ToID="100"]').set('ToParam','InsFaulted')
                 else:sheet.find('Block').tag='Function'

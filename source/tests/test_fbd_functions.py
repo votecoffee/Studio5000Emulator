@@ -503,7 +503,6 @@ class FBDFunctionTests(unittest.TestCase):
         for expected, mutate in (
                 ('requires all input and output pins wired', lambda s: s.remove(s.find('Wire[@FromID="2"]'))),
                 ('requires numeric inputs', lambda s: s.find('IRef[@ID="2"]').set('Operand', 'TRUE')),
-                ('matching scalar types', lambda s: s.find('IRef[@ID="2"]').set('Operand', '2.0')),
                 ('Invalid FBD destination pin', lambda s: s.find('Wire[@FromID="2"]').set('ToParam', 'EnableIn')),
                 ('feedback requires a block', lambda s: setattr(s.find('Wire[@FromID="2"]'), 'tag', 'FeedbackWire')),
                 ('Unsupported FBD Function attributes', lambda s: s.find('Function').set('Operand', 'BackingTag')),

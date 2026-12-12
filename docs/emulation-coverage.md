@@ -253,6 +253,8 @@ numerical/status/fault/lifecycle parity remain open.
   share this promotion, including exact integer square root and powers.
   [Bitwise functions](function-blocks.md#tagless-logic-function-lab) support signed
   and unsigned integer widths, zero extension, and masked BOOL comparison.
+  [Numeric wire conversions](function-blocks.md#numeric-wire-conversions) support REAL and LREAL
+  at built-in block inputs and output references.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
   with routine-entry reads and late publication across sheets.
   [Time/date wires](function-blocks.md#time-and-date-wires) support exact reference moves

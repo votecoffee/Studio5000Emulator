@@ -226,7 +226,7 @@ class FBDTrendTests(unittest.TestCase):
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='RATE_LIMITER',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Out',DataType='REAL',Dimension='0')
                 elif kind=='record':sheet.find('Block[@Type="RLIM"]').set('Operand','HighCapture')
-                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','TimingMode')
+                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='output':sheet.find('Wire[@ToID="100"]').set('ToParam','Out')
                 elif kind=='aliasinput':sheet.find('Wire[@ToID="100"]').set('ToParam','IncRateInv')
                 else:sheet.find('Block').tag='Function'

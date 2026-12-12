@@ -4,6 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.212256` adds [numeric FBD wire conversions](function-blocks.md#numeric-wire-conversions).
+Built-in block inputs and output references accept mixed numeric wires
+involving REAL or LREAL. Destination conversions happen during the scan.
+
 Version `26.1211.211845` adds [wide FBD bitwise functions](function-blocks.md#tagless-logic-function-lab).
 The functions zero-extend each integer from its declared width and preserve
 64-bit patterns through logic, masking, and pin monitoring.

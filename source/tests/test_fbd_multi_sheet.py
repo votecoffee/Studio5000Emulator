@@ -32,7 +32,7 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
         self.assertEqual(engine.memory.read('PreviousAdjustedValue'), 0)
         self.assertEqual(engine.memory.read('AdjustedDelta'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34'])
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52'])
         engine.memory.write('RawValue', -4)
         engine.memory.write('Offset', 0.5)
         engine.step(10)
@@ -42,7 +42,7 @@ class MultiSheetTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Delta.SourceB'), 13)
         self.assertEqual(engine.memory.read('AdjustedDelta'), -20.5)
         graph = engine.project.routines[ROUTINE].diagram
-        self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2, 3])
+        self.assertEqual([sheet['number'] for sheet in graph['sheets']], [1, 2, 3, 4])
         self.assertEqual(graph['sheets'][0]['description'], 'Use the shared signal')
         self.assertEqual([wire['target'] for wire in graph['wires'] if wire['source'] == 30], [10, 12])
 
@@ -63,24 +63,26 @@ class MultiSheetTests(unittest.TestCase):
         graph = engine.project.routines[ROUTINE].diagram
         producer = next(node['id'] for node in graph['sheets'][1]['nodes'] if node['kind'] == 'Block')
         self.assertNotEqual(producer, 10)
-        self.assertEqual([item['number'] for item in engine.trace], [str(producer), '10', '34'])
+        order = [item['number'] for item in engine.trace]
+        self.assertEqual([item for item in order if item != '52'], [str(producer), '10', '34'])
+        self.assertIn('52', order)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
 
     def test_connector_relay_and_blank_sheet(self):
         def relay(content):
             left = content[0]
             left.find('ICon').set('Name', 'Relayed')
-            middle = E.Element('Sheet', Number='4')
+            middle = E.Element('Sheet', Number='5')
             E.SubElement(middle, 'ICon', ID='13', Name='Scaled')
             E.SubElement(middle, 'OCon', ID='31', Name='Relayed')
             E.SubElement(middle, 'Wire', FromID='13', ToID='31')
             content.insert(1, middle)
-            E.SubElement(content, 'Sheet', Number='5')
+            E.SubElement(content, 'Sheet', Number='6')
         engine = self.engine(relay)
         self.assertEqual(engine.blockers, [])
         engine.step(10)
         self.assertEqual(engine.memory.read('AdjustedValue'), 13)
-        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34'])
+        self.assertEqual([item['number'] for item in engine.trace], ['30', '10', '34', '52'])
 
     def test_failed_scan_keeps_the_shared_tag_at_its_entry_value(self):
         engine = self.engine()
@@ -112,6 +114,54 @@ class MultiSheetTests(unittest.TestCase):
         engine.memory.write('CycleDelay', 'T#-2ms_1us')
         engine.step(10)
         self.assertEqual(engine.memory.read('CycleDelayNs', allow_time=True), -2_001_000)
+
+    def test_numeric_wires_convert_at_the_block_and_output_destination(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        for source, result in ((2, 2), (3, 4), (-3, -2), (-4, -4)):
+            with self.subTest(source=source):
+                engine.memory.write('OffsetCounts', source)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('RoundInput.SourceA'), float(source))
+                self.assertEqual(engine.memory.read('RoundInput.Dest'), source + 0.5)
+                self.assertEqual(engine.memory.read('RoundedValue'), result)
+
+    def test_named_connector_keeps_real_signal_for_independent_receivers(self):
+        def add_output(content):
+            first = content[0]
+            E.SubElement(first, 'ORef', ID='60', Operand='OffsetCounts')
+            E.SubElement(first, 'Wire', FromID='14', ToID='60')
+
+        engine = self.engine(add_output)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('RawValue', 1.25)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('MirroredValue'), 2.5)
+        self.assertEqual(engine.memory.read('OffsetCounts'), 2)
+        self.assertEqual(engine.memory.read('AdjustedValue'), 3.5)
+
+    def test_lreal_to_real_rounds_before_running_the_block(self):
+        def change_types(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('IRef[@ID="50"]').set('Operand', '1.0000000000000002L')
+
+        engine = self.engine(change_types)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundInput.SourceA'), 1.0)
+        self.assertEqual(engine.memory.read('RoundInput.Dest'), 1.5)
+
+    def test_numeric_wire_range_failure_rolls_back_blocks_and_outputs(self):
+        engine = self.engine()
+        engine.step(10)
+        engine.memory.write('RawValue', 8.0)
+        engine.memory.write('OffsetCounts', 2147483647)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to RoundedValue: DINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('AdjustedValue'), 13.0)
+        self.assertEqual(engine.memory.read('RoundInput.Dest'), 2.5)
+        self.assertEqual(engine.memory.read('RoundedValue'), 2)
 
     def test_inexact_time_reference_move_rolls_back_the_scan(self):
         def narrow(content):

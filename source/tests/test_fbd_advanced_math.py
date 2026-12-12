@@ -223,7 +223,7 @@ class FBDAdvancedMathTests(unittest.TestCase):
                 if kind=='profile':root.find('Controller').set('ProcessorType','1756-L73')
                 elif kind=='version':root.find('Controller').set('MajorRev','34')
                 elif kind=='record':self.sheet(root).find('Block[@Type="XPY"]').set('Operand','RootState')
-                elif kind=='wiretype':self.sheet(root).find('IRef[@ID="1"]').set('Operand','CallCount')
+                elif kind=='wiretype':self.sheet(root).find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='function':self.sheet(root).find('Block').tag='Function'
                 else:self.sheet(root).find('Block[@Type="SQR"]').set('Type','SQRT')
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)

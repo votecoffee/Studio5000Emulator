@@ -37,7 +37,8 @@ The viewer shows each sheet with its description and connector names.
 
 References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL and
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
-static nested/array members work. Most wires require matching types.
+static nested/array members work. Built-in numeric block inputs and
+output references support [floating-point wire conversions](#numeric-wire-conversions).
 References use fixed addresses, including
 supported constant bit selections. Every ORef needs one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
@@ -118,6 +119,22 @@ through an ORef. After the first step, `AdjustedValue` is 13,
 to 8 and step again. The values are 17, 13, and 4. The SUB block gets the
 current adjustment through a wire connector and the previous value through
 its IRef. [Rockwell FBD data latching](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=9)
+
+### Numeric wire conversions
+
+In **Multi-sheet FBD lab**, open Sheet 4. A DINT `OffsetCounts` feeds
+the REAL input of `RoundInput`. Its REAL output feeds the DINT
+`RoundedValue`. At 2 counts, the block computes 2.5 and publishes 2.
+Set `OffsetCounts` to 3 and step to see the block compute 3.5 and publish 4.
+
+Built-in block inputs and ORefs support numeric conversions when either
+end of the wire is REAL or LREAL. Connections through named connectors
+convert separately at each receiving pin. Floating-point to integer
+conversion rounds nearest, with ties to even. A result outside the
+destination type's range rolls back the advance. BOOL connections,
+AOI pins, wired subroutine parameters, and integer-only wire connections
+still require matching types. Tagless numeric functions apply their own
+operand promotion. [Rockwell function-block elements](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/function-block-attributes/choose-the-function-block-elements.html)
 
 ### Time and date wires
 

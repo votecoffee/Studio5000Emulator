@@ -215,7 +215,7 @@ class FBDConversionTests(unittest.TestCase):
                 elif kind=='record':self.sheet(root).find('Block[@Type="TRN"]').set('Operand','EncodeState')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='FBD_TRUNCATE',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Dest',DataType='DINT',Dimension='0')
-                elif kind=='wire':self.sheet(root).find('IRef[@ID="3"]').set('Operand','Value')
+                elif kind=='wire':self.sheet(root).find('IRef[@ID="3"]').set('Operand','BlockEnable')
                 elif kind=='pin':self.sheet(root).find('Wire[@ToID="300"]').set('ToParam','Dest')
                 elif kind=='function':self.sheet(root).find('Block').tag='Function'
                 else:self.sheet(root).find('Block[@Type="TRN"]').set('Type','TRUNC')

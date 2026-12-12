@@ -20,6 +20,12 @@
       <Tag Name="AdjustedDelta" TagType="Base" DataType="REAL">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
       </Tag>
+      <Tag Name="OffsetCounts" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="2" /></Data>
+      </Tag>
+      <Tag Name="RoundedValue" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="RecordedAt" TagType="Base" DataType="LDT">
         <Data Format="Decorated"><DataValue DataType="LDT" Value="LDT#2026-01-01-00:00:00.000_000_001" /></Data>
       </Tag>
@@ -51,6 +57,15 @@
         </Structure></Data>
       </Tag>
       <Tag Name="Delta" TagType="Base" DataType="FBD_MATH">
+        <Data Format="Decorated"><Structure DataType="FBD_MATH">
+          <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
+          <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="SourceB" DataType="REAL" Value="0.0" />
+          <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+          <DataValueMember Name="Dest" DataType="REAL" Value="0.0" />
+        </Structure></Data>
+      </Tag>
+      <Tag Name="RoundInput" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
           <DataValueMember Name="SourceA" DataType="REAL" Value="0.0" />
@@ -108,6 +123,16 @@
                 <ORef ID="44" X="544" Y="130" Operand="CycleDelayNs" />
                 <Wire FromID="41" ToID="42" />
                 <Wire FromID="43" ToID="44" />
+              </Sheet>
+              <Sheet Number="4">
+                <Description>Convert a DINT input to REAL, then round the block output to a DINT.</Description>
+                <IRef ID="50" X="24" Y="36" Operand="OffsetCounts" />
+                <IRef ID="51" X="24" Y="130" Operand="0.5" />
+                <Block ID="52" X="280" Y="36" Type="ADD" Operand="RoundInput" VisiblePins="SourceA SourceB Dest" />
+                <ORef ID="53" X="544" Y="36" Operand="RoundedValue" />
+                <Wire FromID="50" ToID="52" ToParam="SourceA" />
+                <Wire FromID="51" ToID="52" ToParam="SourceB" />
+                <Wire FromID="52" FromParam="Dest" ToID="53" />
               </Sheet>
             </FBDContent>
           </Routine>

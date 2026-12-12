@@ -286,7 +286,7 @@ class FBDBitwiseTests(unittest.TestCase):
                 elif kind=='record':sheet.find('Block[@Type="AND"]').set('Operand','MatchState')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='FBD_LOGICAL',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Dest',DataType='DINT',Dimension='0')
-                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','OnValue')
+                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='output':sheet.find('Wire[@ToID="100"]').set('ToParam','Dest')
                 else:wire=sheet.find('Wire[@ToID="100"]');wire.set('FromID','600');wire.set('FromParam','Dest')
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)

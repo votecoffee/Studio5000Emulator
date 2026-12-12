@@ -289,7 +289,7 @@ class FBDMathTests(unittest.TestCase):
                 elif kind=='record':sheet.find('Block[@Type="ADD"]').set('Operand','Absolute')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='FBD_MATH',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Dest',DataType='REAL',Dimension='0')
-                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','CallCount')
+                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='output':sheet.find('Wire[@ToID="100"]').set('ToParam','Dest')
                 elif kind=='wrongpin':sheet.find('Block[@Type="ABS"]').set('VisiblePins','SourceA')
                 else:sheet.find('Block').tag='Function'

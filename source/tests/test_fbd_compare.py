@@ -266,7 +266,7 @@ class FBDCompareTests(unittest.TestCase):
                 elif kind=='record':sheet.find('Block[@Type="EQU"]').set('Operand','RangeState')
                 elif kind=='redefined':
                     m=E.SubElement(E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='FBD_COMPARE',Class='User',Family='NoFamily'),'Members');E.SubElement(m,'Member',Name='Dest',DataType='BOOL',Dimension='0')
-                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','TimerPreset')
+                elif kind=='wiretype':sheet.find('IRef[@ID="1"]').set('Operand','BlockEnable')
                 elif kind=='output':sheet.find('Wire[@ToID="100"]').set('ToParam','Dest')
                 else:wire=sheet.find('Wire[@ToID="100"]');wire.set('FromID','300');wire.set('FromParam','Dest')
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)
