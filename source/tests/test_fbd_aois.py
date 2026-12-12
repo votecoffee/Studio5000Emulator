@@ -24,6 +24,7 @@ def use_indexed_inout(root, _, sheet):
     ET.SubElement(array, 'Element', Index='[0]', Value='10')
     ET.SubElement(array, 'Element', Index='[1]', Value='20')
     sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[Increment - 1]')
+    sheet.find('IRef[@ID="3"]').set('Operand', 'SharedTotal[0]')
 
 
 def use_nested_indexed_inout(root, _, _sheet):
@@ -240,12 +241,27 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SharedTotal'), [13, 23])
         self.assertEqual(engine.memory.read('SecondTotal'), 3)
 
-    def test_indexed_inout_reserves_array_against_iref_with_live_index(self):
-        def overlap(root, main, sheet):
+    def test_iref_latches_value_before_nested_aoi_writes_the_same_element(self):
+        def read_shared_slot(root, main, sheet):
             use_nested_indexed_inout(root, main, sheet)
-            root.find(BATCH_DEFINITION + '/.//IRef[@ID="3"]').set('Operand', 'SharedSlots[Increment AND 1]')
+            root.find(BATCH_DEFINITION + '/.//IRef[@ID="3"]').set('Operand', 'SharedSlots[Increment - 1]')
 
-        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+        engine = self.lab(read_shared_slot)
+        self.assertEqual(engine.blockers, [])
+        for increment, previous, current in ((1, 10, 11), (1, 11, 12), (2, 20, 22)):
+            with self.subTest(increment=increment, previous=previous):
+                engine.memory.write('Increment', increment)
+                engine.step(10)
+                self.assertEqual(engine.memory.read('Batch.PriorSlotTotal'), previous)
+                self.assertEqual(engine.memory.read(f'Batch.SharedSlots[{increment - 1}]'), current)
+
+    def test_iref_latches_fixed_tag_before_aoi_writes_through_inout_binding(self):
+        engine = self.lab()
+        self.assertEqual(engine.blockers, [])
+        for previous, current in ((10, 13), (13, 16)):
+            engine.step(10)
+            self.assertEqual(engine.memory.read('PreviousSharedTotal'), previous)
+            self.assertEqual(engine.memory.read('SharedTotal'), current)
 
     def test_fbd_prescan_can_admit_an_omitted_inout_index(self):
         def omit_index(root, main, sheet):

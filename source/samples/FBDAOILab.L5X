@@ -78,6 +78,7 @@
       <Tag Name="Increment" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="3" /></Data></Tag>
       <Tag Name="Total" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
       <Tag Name="SharedTotal" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="10" /></Data></Tag>
+      <Tag Name="PreviousSharedTotal" TagType="Base" DataType="DINT"><Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data></Tag>
       <Tag Name="BatchReady" TagType="Base" DataType="BOOL"><Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data></Tag>
       <Tag Name="Batch" TagType="Base" DataType="LabBatch">
         <Data Format="Decorated">
@@ -117,10 +118,13 @@
                 </AddOnInstruction>
                 <ORef ID="20" X="540" Y="40" Operand="Total" />
                 <ORef ID="21" X="540" Y="150" Operand="BatchReady" />
+                <IRef ID="3" X="20" Y="270" Operand="SharedTotal" />
+                <ORef ID="24" X="540" Y="270" Operand="PreviousSharedTotal" />
                 <Wire FromID="1" ToID="10" ToParam="EnableIn" />
                 <Wire FromID="2" ToID="10" ToParam="Increment" />
                 <Wire FromID="10" FromParam="Result" ToID="20" />
                 <Wire FromID="10" FromParam="EnableOut" ToID="21" />
+                <Wire FromID="3" ToID="24" />
               </Sheet>
             </FBDContent>
           </Routine>

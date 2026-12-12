@@ -365,7 +365,8 @@ Native exceptional values and fault/status behavior remain unverified.
 Open **Examples → FBD AOI lab**. The diagram calls `LabBatch`, an FBD-defined
 AOI that calls the ST-defined `LabAccumulate` and passes `SharedTotal` by
 reference. With the default increment of 3, the first step sets `Total` to 3
-and `SharedTotal` to 13. Clear `RunBatch` and step to run the outer
+and `SharedTotal` to 13. `PreviousSharedTotal` shows 10, the value the IRef
+sampled at routine entry. Clear `RunBatch` and step to run the outer
 `EnableInFalse` routine. It publishes -1 to `Total` and leaves `SharedTotal`
 at 13. Select the block in the Logic Monitor to inspect its instance pins and
 `InOut` binding or open the instance's logic.
@@ -400,7 +401,10 @@ in the caller's scope. The callee receives the selected element by reference.
 Two writable indexed `InOut` arguments in one graph can share a fixed base
 array. During execution, they must select distinct elements. If both select
 the same element, the emulator rolls back the scan and reports the address.
-Indexed ORefs can also use that array if the selected output element is
+An IRef can read the same element an AOI writes through `InOut`. The IRef
+keeps the routine-entry value for the rest of the invocation. [Rockwell FBD data latching](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/function-block-attributes/latching-data.html)
+
+Indexed ORefs can use that array if the selected output element is
 distinct. The emulator checks the base against fixed outputs and other
 live references during validation. An invalid live index rolls back the scan. During prescan, an
 unavailable index skips that call. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)

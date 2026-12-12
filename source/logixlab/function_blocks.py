@@ -389,7 +389,7 @@ class FunctionBlocks:
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
-        input_refs, indexed_input_bases, output_refs, indexed_output_bases = [], [], [], []
+        input_refs, output_refs, indexed_output_bases = [], [], []
         indexed_inouts = {}
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
@@ -458,9 +458,8 @@ class FunctionBlocks:
                 value = self.reference_operand(ref, scope, writable=kind == 'ORef')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
-                if value.deferred_overlap:
-                    bases = indexed_input_bases if kind == 'IRef' else indexed_output_bases
-                    bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
+                if kind == 'ORef' and value.deferred_overlap:
+                    indexed_output_bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
                 if value.key is None:constants[node['id']]=value.immediate
         # IRefs latch before blocks run and may read fields that a backing
         # record or an ORef will update. Array and AOI bindings read live data.
@@ -481,13 +480,13 @@ class FunctionBlocks:
         for value in readers:
             if any(overlaps(value, other) for other in records):
                 raise ModelError('FBD array or AOI binding overlaps a backing record or storage array')
-        graph_refs = readers + input_refs + records + writers + output_refs
+        graph_refs = live_and_transfer_refs + output_refs
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         # Compare indexed ORefs with the actual InOut writes at publication.
         fixed_outputs = [value for value in output_refs if not value.deferred_overlap]
-        inout_conflicts = live_storage + input_refs + indexed_input_bases + fixed_outputs
+        inout_conflicts = live_storage + fixed_outputs
         for value in indexed_bases:
             if any(overlaps(value, other) for other in inout_conflicts):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')

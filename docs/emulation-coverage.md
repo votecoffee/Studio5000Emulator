@@ -266,6 +266,7 @@ numerical/status/fault/lifecycle parity remain open.
   with a subscript evaluated in the current instance.
   Program and nested FBD calls can [bind an InOut to an indexed scalar element](function-blocks.md#indexed-inout-arguments).
   Writable indexed arguments and indexed ORefs can share an array when their resolved elements are distinct.
+  An IRef can latch a scalar value before an AOI writes to the same address through InOut.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.

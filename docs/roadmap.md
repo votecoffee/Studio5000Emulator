@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.222915` lets [FBD input references](function-blocks.md#indexed-inout-arguments)
+latch a value before an AOI writes to the same scalar or indexed element.
+
 Version `26.1211.222601` lets [indexed FBD outputs](function-blocks.md#indexed-output-references)
 write distinct elements of an array used by an indexed writable AOI InOut.
 
