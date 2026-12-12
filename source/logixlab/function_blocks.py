@@ -471,7 +471,7 @@ class FunctionBlocks:
                 raise ModelError(conflict_message)
         live_and_transfer_refs = live_refs + writers
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
-        live_storage = live_and_transfer_refs + inouts + indexed_bases
+        live_storage = live_and_transfer_refs + inouts
         # A deferred subscript can select any cell under its fixed base.
         if any(overlaps(base, other) for base in indexed_output_bases for other in live_storage):
             raise ModelError(conflict_message)
@@ -485,9 +485,11 @@ class FunctionBlocks:
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
+        # Compare indexed ORefs with the actual InOut writes at publication.
+        fixed_outputs = [value for value in output_refs if not value.deferred_overlap]
+        inout_conflicts = live_storage + input_refs + indexed_input_bases + fixed_outputs
         for value in indexed_bases:
-            if any(overlaps(value, other) for other in
-                   graph_refs + inouts + indexed_input_bases + indexed_output_bases):
+            if any(overlaps(value, other) for other in inout_conflicts):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -524,7 +526,7 @@ class FunctionBlocks:
         self.wire_conversions[routine.key] = conversions
         self.indexed_inout_writes[routine.key] = {
             ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
-        } if len(indexed_bases) > 1 else {}
+        } if len(indexed_bases) > 1 or indexed_output_bases else {}
         if indexed_output_bases:
             self.indexed_outputs.add(routine.key)
         else:
@@ -640,11 +642,13 @@ class FunctionBlocks:
             samples[ref]=pin_sample(dtype,value)
         return samples
 
-    def publish_outputs(self, pending, scope, *, indexed):
+    def publish_outputs(self, pending, scope, *, indexed, claimed):
         if indexed:
             destinations = []
             for ref, value in pending:
                 dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+                if any(overlaps(dest, previous) for previous in claimed):
+                    raise ModelError(f'FBD indexed ORef and InOut overlap at {dest.ref}')
                 if any(overlaps(dest, other) for other, _ in destinations):
                     raise ModelError(f'FBD ORef overlap at {dest.ref}')
                 destinations.append((dest, value))
@@ -740,7 +744,7 @@ class FunctionBlocks:
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
-        self.publish_outputs(pending, scope, indexed=routine.key in self.indexed_outputs)
+        self.publish_outputs(pending, scope, indexed=routine.key in self.indexed_outputs, claimed=claimed)
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()

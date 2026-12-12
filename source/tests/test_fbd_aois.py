@@ -195,6 +195,32 @@ class FBDAOITests(unittest.TestCase):
 
         self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
 
+    def test_indexed_inout_and_oref_share_array_until_their_addresses_collide(self):
+        def add_indexed_oref(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            tag = ET.SubElement(root.find(TAGS), 'Tag', Name='OutputSlot', DataType='DINT')
+            ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                          'DataValue', DataType='DINT', Value='1')
+            ET.SubElement(sheet, 'ORef', ID='22', Operand='SharedTotal[OutputSlot]')
+            ET.SubElement(sheet, 'Wire', FromID='10', FromParam='Result', ToID='22')
+
+        engine = self.lab(add_indexed_oref)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
+        engine.memory.write('OutputSlot', 0)
+        with self.assertRaisesRegex(ModelError, r'FBD indexed ORef and InOut overlap at SharedTotal\[0\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 1)
+        self.assertEqual(engine.memory.read('Total'), 1)
+        engine.memory.write('Increment', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [3, 3])
+        self.assertEqual(engine.memory.read('Total'), 3)
+
     def test_indexed_inout_calls_share_an_array_and_roll_back_on_collision(self):
         engine = self.lab(use_two_indexed_calls)
         self.assertEqual(engine.blockers, [])

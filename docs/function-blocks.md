@@ -149,9 +149,12 @@ then step with `OffsetCounts` at 2 to store 4 at `RoundedBySlot[2]`.
 The emulator resolves the output addresses after the blocks execute and
 before publishing any ORef. An index changed by a block is visible then.
 An ORef that updates an index takes effect on the next call. An invalid
-index or an overlap between resolved outputs rolls back the advance. An
-indexed ORef needs a fixed base outside live block, array, AOI InOut, and
-wired parameter storage. An AOI can write a local array alongside a separate
+index or an overlap between resolved outputs rolls back the advance.
+An indexed ORef can share a base array with an indexed writable AOI
+`InOut`. At publication, the emulator compares the ORef destination with
+the element bound when the AOI ran. A collision rolls back both writes.
+Other live bindings and wired parameters still require separate storage.
+An AOI can write a local array alongside a separate
 nested block record in the same instance. [Rockwell FBD execution order](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=18)
 
 ### Numeric wire conversions
@@ -397,8 +400,9 @@ in the caller's scope. The callee receives the selected element by reference.
 Two writable indexed `InOut` arguments in one graph can share a fixed base
 array. During execution, they must select distinct elements. If both select
 the same element, the emulator rolls back the scan and reports the address.
-The emulator still checks the base against other graph references during
-validation. An invalid live index rolls back the scan. During prescan, an
+Indexed ORefs can also use that array if the selected output element is
+distinct. The emulator checks the base against fixed outputs and other
+live references during validation. An invalid live index rolls back the scan. During prescan, an
 unavailable index skips that call. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)
 
 ## Selector lab
