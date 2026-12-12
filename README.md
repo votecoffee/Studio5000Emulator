@@ -48,6 +48,7 @@ Sheet 4 shows [numeric wire conversion](docs/function-blocks.md#numeric-wire-con
 including integer widening, zero extension at a bitwise input, and rounding a REAL signal to DINT.
 [**FBD feedback lab**](docs/function-blocks.md#feedback-lab) shows a tagless
 function reading a block's previous output across sheets.
+The coverage report identifies multi-block loops with every wire marked as feedback.
 [**FBD function lab**](docs/function-blocks.md#tagless-function-lab)
 chains arithmetic and comparison functions and increments and compares 64-bit counts.
 [**FBD logic function lab**](docs/function-blocks.md#tagless-logic-function-lab)

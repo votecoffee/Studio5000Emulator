@@ -179,6 +179,12 @@ Feedback takes its initial value from the backing record after prescan and
 resamples that record on each reached call. It shares the existing tag rollback
 if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=16)
 
+A loop through multiple blocks needs a current-value wire as well as a
+feedback wire. A loop made entirely of feedback wires is a coverage blocker,
+including when its wires cross sheets through named connectors. The report
+includes the drawing IDs on the loop. A single block can still feed its own
+input with its previous output. [Rockwell execution order](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/38-01/contents-ditamap/instruction-set/function-block-attributes/order-of-execution.html)
+
 ## Subroutine lab
 
 Choose **Examples → FBD subroutine lab**. The diagram calls `ComputeScale` in

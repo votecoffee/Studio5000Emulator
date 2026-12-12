@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.214648` reports [unresolvable FBD feedback loops](function-blocks.md#feedback-lab)
+whose wires all carry previous values, including cross-sheet loops.
+
 Version `26.1211.214254` lets [tagless FBD functions receive feedback](function-blocks.md#feedback-lab).
 They can read a backed block's previous output through a named connector or
 participate in a loop that uses that delayed signal.

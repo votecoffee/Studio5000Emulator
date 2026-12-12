@@ -166,6 +166,52 @@ class FeedbackTests(unittest.TestCase):
             with self.subTest(edit=edit):
                 self.assertIn(expected, ' '.join(self.engine(mutate).blockers))
 
+    def test_feedback_on_every_wire_in_a_two_block_loop_blocks_execution(self):
+        def mark_forward_wire(_root, _content, sheet):
+            sheet.find('Wire[@FromID="20"][@ToID="10"]').tag = 'FeedbackWire'
+
+        engine = self.engine(mark_forward_wire)
+        message = 'FBD feedback loop marks every wire Assume Data Available'
+        self.assertIn(message, ' '.join(engine.blockers))
+        with self.assertRaisesRegex(ModelError, 'Execution blocked'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+
+    def test_feedback_only_cycle_is_rejected_across_a_named_connector(self):
+        def form_cycle(root, content, first):
+            tags = root.find('./Controller/Tags')
+            spare = E.fromstring(E.tostring(tags.find('Tag[@Name="Adder"]')))
+            spare.set('Name', 'Spare')
+            tags.append(spare)
+            forward = first.find('Wire[@FromID="20"][@ToID="10"]')
+            forward.tag = 'FeedbackWire'
+            forward.attrib.update(FromID='37', FromParam='In')
+            E.SubElement(first, 'ICon', ID='37', Name='ThirdResult')
+            # Route Adder through a third block, then back to Correction.
+            second = content[1]
+            second.remove(second.find('Function'))
+            second.find('IRef').set('Operand', 'Trim')
+            E.SubElement(second, 'Block', ID='52', Type='ADD', Operand='Spare')
+            second.find('Wire[@ToID="53"]').set('FromParam', 'Dest')
+            E.SubElement(second, 'OCon', ID='54', Name='ThirdResult')
+            E.SubElement(second, 'Wire', FromID='52', FromParam='Dest', ToID='54')
+            # Feed the third block from Adder through another named connector.
+            first.remove(first.find('Wire[@ToID="31"]'))
+            E.SubElement(first, 'Wire', FromID='20', FromParam='Dest', ToID='31')
+
+        blockers = ' '.join(self.engine(form_cycle).blockers)
+        self.assertRegex(blockers, r'FBD feedback loop marks every wire Assume Data Available .*52')
+
+        def keep_forward_wire(root, content, first):
+            form_cycle(root, content, first)
+            first.find('FeedbackWire[@FromID="37"]').tag = 'Wire'
+
+        engine = self.engine(keep_forward_wire)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Accumulated'), 0)
+        self.assertEqual(engine.memory.read('PreviousCorrection'), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

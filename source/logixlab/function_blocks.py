@@ -1,6 +1,7 @@
 """Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
+from graphlib import CycleError, TopologicalSorter
 from . import fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
 from .integer_math import bit_pattern, bit_value
@@ -295,6 +296,7 @@ def resolve_connectors(nodes,wires):
 def execution_order(nodes,wires):
     dependencies={ident:set() for ident,node in nodes.items() if node['kind'] not in TRANSFERS}
     flow={}
+    delayed = TopologicalSorter()
     for wire in wires:
         source,target=wire['source'],wire['target']
         feedback=wire.get('feedback',False)
@@ -304,8 +306,17 @@ def execution_order(nodes,wires):
         if nodes[source]['kind'] in BLOCK_KINDS and nodes[target]['kind'] in FEEDBACK_RECEIVERS:
             if flow.setdefault((source,target),feedback)!=feedback:
                 raise ModelError('FBD wires in the same direction between two blocks must use consistent feedback')
-        if not feedback and nodes[source]['kind']!='SBR' and nodes[target]['kind']!='RET':
+        if feedback:
+            # A single block may feed itself with its previous output.
+            if source != target:
+                delayed.add(target, source)
+        elif nodes[source]['kind']!='SBR' and nodes[target]['kind']!='RET':
             dependencies[target].add(source)
+    try:
+        delayed.prepare()
+    except CycleError as error:
+        path = ' -> '.join(str(ident) for ident in error.args[1])
+        raise ModelError(f'FBD feedback loop marks every wire Assume Data Available ({path})') from error
     # Stable ID tie ordering is a software policy, not a native execution-order claim.
     followers={ident:[] for ident in dependencies};degree={ident:len(deps) for ident,deps in dependencies.items()}
     for ident,deps in dependencies.items():
