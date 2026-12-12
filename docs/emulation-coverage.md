@@ -256,7 +256,8 @@ numerical/status/fault/lifecycle parity remain open.
   [Numeric wire conversions](function-blocks.md#numeric-wire-conversions) support integers, REAL,
   and LREAL at built-in block inputs and output references, including zero extension at bitwise block inputs.
   [IRefs and ORefs can share a scalar tag](function-blocks.md#read-and-write-a-tag-in-one-invocation)
-  with routine-entry reads and late publication across sheets.
+  with routine-entry reads and late publication across sheets. IRefs can also
+  latch a scalar backing-tag member or a fixed alias to that member.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.

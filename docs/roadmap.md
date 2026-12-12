@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1211.215026` lets [FBD input references latch backing-tag members](function-blocks.md#feedback-lab).
+Each routine call samples the entry value, including reads through a fixed alias.
+
 Version `26.1211.214648` reports [unresolvable FBD feedback loops](function-blocks.md#feedback-lab)
 whose wires all carry previous values, including cross-sheet loops.
 

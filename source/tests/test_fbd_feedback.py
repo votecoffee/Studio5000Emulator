@@ -31,6 +31,7 @@ class FeedbackTests(unittest.TestCase):
             self.assertEqual(engine.memory.read('Accumulated'), expected)
             self.assertEqual(engine.memory.read('Adder.SourceA'), expected - 2)
             self.assertEqual(engine.memory.read('PreviousCorrection'), expected - 2)
+            self.assertEqual(engine.memory.read('LatchedCorrection'), expected - 2)
             trace = [item for item in engine.trace if item.get('language') == 'FBD']
             self.assertEqual([item['detail'] for item in trace], ['ADD', 'SUB', 'ADD_F'])
             self.assertEqual(trace[-1]['pin_samples']['SourceA'], {'type': 'REAL', 'value': expected - 2})
@@ -38,11 +39,13 @@ class FeedbackTests(unittest.TestCase):
         engine.step()
         self.assertEqual(engine.memory.read('Accumulated'), 14)
         self.assertEqual(engine.memory.read('PreviousCorrection'), 12)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 12)
         engine.memory.write('ExecuteGraph', True)
         engine.enter_run()
         engine.step()
         self.assertEqual(engine.memory.read('Accumulated'), 16)
         self.assertEqual(engine.memory.read('PreviousCorrection'), 14)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 14)
 
     def test_delay_uses_entry_value_even_when_source_runs_first(self):
         def acyclic(_root, _content, sheet):
@@ -57,9 +60,26 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Correction.Dest'), 2)
         self.assertEqual(engine.memory.read('Adder.Dest'), 13)
         self.assertEqual(engine.memory.read('PreviousCorrection'), 10)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 10)
         engine.step()
         self.assertEqual(engine.memory.read('Adder.Dest'), 5)
         self.assertEqual(engine.memory.read('PreviousCorrection'), 2)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 2)
+
+    def test_iref_alias_reads_backing_member_at_each_routine_entry(self):
+        def add_alias_and_second_call(root, content, _sheet):
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='SavedCorrection',
+                         TagType='Alias', AliasFor='Correction.Dest')
+            content[1].find('IRef[@ID="55"]').set('Operand', 'SavedCorrection')
+            rungs = root.find('.//RLLContent')
+            E.SubElement(E.SubElement(rungs, 'Rung', Number='1', Type='N'),
+                         'Text').text = 'XIC(ExecuteGraph)JSR(UpdateTotal,0);'
+
+        engine = self.engine(add_alias_and_second_call)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 12)
+        self.assertEqual(engine.memory.read('Accumulated'), 14)
 
     def test_plain_self_wire_and_cross_sheet_feedback(self):
         def self_wire(_root, _content, sheet):
@@ -108,9 +128,11 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Adder.Dest'), 0)
         self.assertEqual(engine.memory.read('Accumulated'), 0)
         self.assertEqual(engine.memory.read('PreviousCorrection'), 0)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 0)
         engine.memory.write('Trim', 2)
         engine.step()
         self.assertEqual(engine.memory.read('PreviousCorrection'), 10)
+        self.assertEqual(engine.memory.read('LatchedCorrection'), 10)
 
     def test_feedback_can_break_a_cycle_through_a_tagless_function(self):
         def place_function_in_loop(_root, content, sheet):
@@ -190,7 +212,7 @@ class FeedbackTests(unittest.TestCase):
             # Route Adder through a third block, then back to Correction.
             second = content[1]
             second.remove(second.find('Function'))
-            second.find('IRef').set('Operand', 'Trim')
+            second.find('IRef[@ID="51"]').set('Operand', 'Trim')
             E.SubElement(second, 'Block', ID='52', Type='ADD', Operand='Spare')
             second.find('Wire[@ToID="53"]').set('FromParam', 'Dest')
             E.SubElement(second, 'OCon', ID='54', Name='ThirdResult')

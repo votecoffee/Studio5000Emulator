@@ -229,15 +229,15 @@ class FunctionBlockTests(unittest.TestCase):
                 else:routine.append(copy.deepcopy(content))
             with self.subTest(kind=kind):self.assertTrue(self.engine(mutate).blockers)
 
-    def test_conflicting_writes_backing_reads_and_indirect_references_block(self):
-        for kind in ('record','recordalias','oref','backingread','indirect','constant','wrongtype','redefined'):
+    def test_conflicting_writes_and_indirect_references_block(self):
+        for kind in ('record','recordalias','oref','backingwrite','indirect','constant','wrongtype','redefined'):
             def mutate(root):
                 sheet=self.sheet(root);tags=root.find('./Controller/Tags')
                 if kind=='record':sheet.find('Block[@Type="MUX"]').set('Operand','Choice')
                 elif kind=='recordalias':
                     E.SubElement(tags,'Tag',Name='Alias',TagType='Alias',AliasFor='Choice');node=copy.deepcopy(sheet.find('Block'));node.set('ID','99');node.set('Operand','Alias');sheet.append(node)
                 elif kind=='oref':sheet.find('ORef[@ID="31"]').set('Operand','SelectedOutput')
-                elif kind=='backingread':sheet.find('IRef').set('Operand','Choice.Out')
+                elif kind=='backingwrite':sheet.find('ORef[@ID="30"]').set('Operand','Choice.Out')
                 elif kind=='indirect':sheet.find('IRef').set('Operand','Values[Channel]')
                 elif kind=='constant':tags.find('Tag[@Name="Choice"]').set('Constant','true')
                 elif kind=='wrongtype':sheet.find('IRef').set('Operand','Choice')

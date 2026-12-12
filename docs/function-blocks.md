@@ -47,10 +47,11 @@ IRefs and feedback source pins are sampled once before blocks execute. Current-v
 dependencies determine block order, with numeric drawing ID as a deterministic tie rule. Block outputs
 are captured after each block; ORefs are written after all blocks. This software
 policy has not been compared with native execution order. Backing records must
-be distinct. IRefs and an ORef can share a scalar tag. Every IRef sees the
-routine-entry value, even on another sheet, and the ORef's update is available
-to IRefs on the next invocation. ORefs still require distinct write destinations
-outside the blocks' backing records and storage arrays.
+be distinct. IRefs can read a scalar member of a backing tag, directly or
+through a fixed alias. They can also read a scalar tag used by an ORef. Each
+IRef samples at routine entry, so it sees updates from the preceding call even
+when the caller runs the routine twice in one controller scan. ORefs require
+distinct destinations outside the blocks' backing records and storage arrays.
 
 [Boolean logic and memory](fbd-boolean.md) adds BAND/BOR/BNOT/BXOR and
 DFF/JKFF/RESD/SETD, with strict BOOL pins and shared latch/clock state.
@@ -170,6 +171,9 @@ so three steps display `Accumulated` values of 12, 14 and 16. Turn off
 Sheet 2 passes that same delayed signal into a tagless ADD_F. Its
 `PreviousCorrection` output reads 10, 12 and 14 on those three calls.
 The function uses the sampled value even if the SUB block has already run.
+`LatchedCorrection` shows the same values through an IRef reading
+`Correction.Dest`. A wire from the SUB pin to `Accumulated` carries the
+current result. [Rockwell FBD data latching](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/function-block-attributes/latching-data.html)
 
 The dashed wire shows an L5X `FeedbackWire`, corresponding to **Assume Data
 Available** in Studio 5000. A wire from a block's output to its own input also

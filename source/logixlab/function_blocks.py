@@ -422,9 +422,8 @@ class FunctionBlocks:
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
                 if value.key is None:constants[node['id']]=value.immediate
-        # IRefs latch at routine entry and ORefs publish after execution, so
-        # those two endpoints may share storage. Other readers/writers keep
-        # their original overlap checks.
+        # IRefs latch before blocks run and may read fields that a backing
+        # record or an ORef will update. Array and AOI bindings read live data.
         destinations = writers + output_refs
         for i, value in enumerate(destinations):
             conflicts = readers + records + destinations[:i]
@@ -432,11 +431,12 @@ class FunctionBlocks:
                 conflicts += input_refs
             if any(overlaps(value, other) for other in conflicts):
                 raise ModelError('FBD ORef overlap with another output, backing record, array or routine parameter')
-        readers.extend(input_refs)
         for value in readers:
-            if any(overlaps(value,other) for other in records):raise ModelError('Use FBD wires for block dependencies; implicit backing-tag reads remain unsupported')
+            if any(overlaps(value, other) for other in records):
+                raise ModelError('FBD array or AOI binding overlaps a backing record or storage array')
+        graph_refs = readers + input_refs + records + destinations
         for i, value in enumerate(inouts):
-            if any(overlaps(value, other) for other in readers + records + destinations + inouts[:i]):
+            if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -669,5 +669,5 @@ def description():
                 references='Static scalar tags; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
-                remaining=['Explicit execution orders, other feedback endpoints and implicit tag dependencies',
+                remaining=['Explicit execution orders, other feedback endpoints and overlapping live bindings',
                            'Other blocks/function forms, additional wired parameter types and native transfer/edit integration and lifecycle/status/fault parity'])

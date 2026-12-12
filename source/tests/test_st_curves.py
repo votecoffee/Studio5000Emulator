@@ -469,7 +469,7 @@ class FBDCurveDelayTests(unittest.TestCase):
 
         for mutate, expected in (
             (remove_y2, 'requires the complete optional array group'),
-            (overlap_storage, 'implicit backing-tag reads'),
+            (overlap_storage, 'overlaps a backing record or storage array'),
             (write_to_table, 'FBD ORef overlap'),
         ):
             with self.subTest(mutate=mutate.__name__):

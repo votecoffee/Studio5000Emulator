@@ -17,6 +17,9 @@
       <Tag Name="PreviousCorrection" TagType="Base" DataType="REAL">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
       </Tag>
+      <Tag Name="LatchedCorrection" TagType="Base" DataType="REAL">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
       <Tag Name="Adder" TagType="Base" DataType="FBD_MATH">
         <Data Format="Decorated"><Structure DataType="FBD_MATH">
           <DataValueMember Name="EnableIn" DataType="BOOL" Value="1" />
@@ -62,14 +65,17 @@
                 <Wire FromID="10" FromParam="Dest" ToID="31" />
               </Sheet>
               <Sheet Number="2">
-                <Description>Read the previous corrected total with a tagless function.</Description>
+                <Description>Read the previous corrected total through feedback and an input reference.</Description>
                 <ICon ID="50" X="24" Y="36" Name="CorrectedTotal" />
                 <IRef ID="51" X="24" Y="120" Operand="0.0" />
                 <Function ID="52" X="280" Y="36" Type="ADD_F" />
                 <ORef ID="53" X="544" Y="36" Operand="PreviousCorrection" />
+                <IRef ID="55" X="24" Y="210" Operand="Correction.Dest" />
+                <ORef ID="56" X="544" Y="210" Operand="LatchedCorrection" />
                 <FeedbackWire FromID="50" ToID="52" ToParam="SourceA" />
                 <Wire FromID="51" ToID="52" ToParam="SourceB" />
                 <Wire FromID="52" ToID="53" />
+                <Wire FromID="55" ToID="56" />
               </Sheet>
             </FBDContent>
           </Routine>
