@@ -208,6 +208,67 @@ class MultiSheetTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('RoundInput.SourceB'), -1.5)
 
+    def test_indexed_output_writes_one_slot_and_recovers_after_bounds_error(self):
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, -1])
+        engine.memory.write('OutputIndex', 3)
+        engine.memory.write('OffsetCounts', 5)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('RoundInput.Dest'), 2.5)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, -1])
+        engine.memory.write('OutputIndex', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, 6])
+
+    def test_indexed_and_fixed_outputs_with_same_element_fault_before_publication(self):
+        def add_fixed_output(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            E.SubElement(sheet, 'ORef', ID='57', Operand='RoundedBySlot[1]')
+            E.SubElement(sheet, 'Wire', FromID='52', FromParam='Dest', ToID='57')
+
+        engine = self.engine(add_fixed_output)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('OutputIndex', 1)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef overlap at RoundedBySlot\[1\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('RoundedValue'), 0)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [-1, -1, -1])
+        engine.memory.write('OutputIndex', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [-1, 2, 2])
+
+    def test_output_batch_resolves_indices_before_writing_any_output(self):
+        def write_index_first(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('ORef[@ID="53"]').set('Operand', 'OutputIndex')
+
+        engine = self.engine(write_index_first)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('OutputIndex'), 2)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, -1])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, 2])
+
+    def test_indexed_output_reads_the_index_after_blocks_finish(self):
+        def use_block_result_as_index(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('ORef[@ID="54"]').set('Operand', 'RoundedBySlot[WordNot.Dest + 256]')
+
+        engine = self.engine(use_block_result_as_index)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, -1])
+        engine.memory.write('SignedByte', -2)
+        engine.memory.write('OffsetCounts', 3)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [2, 4, -1])
+
     def test_named_connector_keeps_real_signal_for_independent_receivers(self):
         def add_output(content):
             first = content[0]

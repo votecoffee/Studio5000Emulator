@@ -260,6 +260,8 @@ numerical/status/fault/lifecycle parity remain open.
   latch a scalar backing-tag member or a fixed alias to that member.
   [Indexed IRefs](function-blocks.md#indexed-input-references) latch the selected
   scalar array element using the live integer index at routine entry.
+  [Indexed ORefs](function-blocks.md#indexed-output-references) resolve
+  destinations after block execution and check overlaps before publishing.
   [Feedback wires](function-blocks.md#feedback-lab) can feed a backed block's
   previous output to a tagless function, including through named connectors.
   The coverage report identifies multi-block cycles made entirely of feedback wires.

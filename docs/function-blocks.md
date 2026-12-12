@@ -42,8 +42,8 @@ References accept static scalar BOOL, signed and unsigned integers, REAL, LREAL 
 [time/date values](#time-and-date-wires). Program-local tags, aliases and
 static nested/array members work. Built-in numeric block inputs and
 output references support [numeric wire conversions](#numeric-wire-conversions).
-Program routines also support [indexed scalar input references](#indexed-input-references).
-ORefs and wired subroutine parameters use fixed addresses. Every ORef needs
+Program routines also support indexed scalar [inputs](#indexed-input-references)
+and [outputs](#indexed-output-references). Wired subroutine parameters use fixed addresses. Every ORef needs
 one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
@@ -137,6 +137,19 @@ current values when the program routine runs. An out-of-range or unknown index
 rolls back the advance. Indexed IRefs require an explicitly indexed scalar
 reference on a fixed base. Dynamic indices in alias definitions and AOI frames
 remain outside this profile. [Rockwell indirect array addressing](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=86)
+
+### Indexed output references
+
+Sheet 4 also sends `RoundedValue` to the array element
+`RoundedBySlot[OutputIndex]`. Set `LookupIndex` to 1 and `OutputIndex` to 2,
+then step with `OffsetCounts` at 2 to store 4 at `RoundedBySlot[2]`.
+
+The emulator resolves the output addresses after the blocks execute and
+before publishing any ORef. An index changed by a block is visible then.
+An ORef that updates an index takes effect on the next call. An invalid
+index or an overlap between resolved outputs rolls back the advance. An
+indexed ORef needs a fixed base outside live block, array, AOI InOut, and
+wired parameter storage. [Rockwell FBD execution order](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=18)
 
 ### Numeric wire conversions
 

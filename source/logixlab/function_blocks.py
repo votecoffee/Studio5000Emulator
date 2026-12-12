@@ -378,6 +378,7 @@ class FunctionBlocks:
         self.function_types={}
         self.input_constants={}
         self.wire_conversions={}
+        self.indexed_outputs=set()
 
     def validate(self,routine,scope,*,aoi_stack=()):
         from .integer_math import CONTROLLERS
@@ -455,17 +456,22 @@ class FunctionBlocks:
                 if value.key is None:constants[node['id']]=value.immediate
         # IRefs latch before blocks run and may read fields that a backing
         # record or an ORef will update. Array and AOI bindings read live data.
-        destinations = writers + output_refs
-        for i, value in enumerate(destinations):
-            conflicts = readers + records + destinations[:i]
-            if i < len(writers):
-                conflicts += input_refs
-            if any(overlaps(value, other) for other in conflicts):
-                raise ModelError('FBD ORef overlap with another output, backing record, array or routine parameter')
+        live_refs = readers + records
+        conflict_message = 'FBD ORef overlap with another output, backing record, array or routine parameter'
+        for i, value in enumerate(writers):
+            if any(overlaps(value, other) for other in live_refs + input_refs + writers[:i]):
+                raise ModelError(conflict_message)
+        live_and_transfer_refs = live_refs + writers
+        live_keys = {value.key for value in live_and_transfer_refs + inouts}
+        for i, value in enumerate(output_refs):
+            # A deferred index cannot prove it stays clear of live storage.
+            if (value.deferred_overlap and value.key in live_keys
+                    or any(overlaps(value, other) for other in live_and_transfer_refs + output_refs[:i])):
+                raise ModelError(conflict_message)
         for value in readers:
             if any(overlaps(value, other) for other in records):
                 raise ModelError('FBD array or AOI binding overlaps a backing record or storage array')
-        graph_refs = readers + input_refs + records + destinations
+        graph_refs = readers + input_refs + records + writers + output_refs
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
@@ -502,20 +508,24 @@ class FunctionBlocks:
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
+        if any(value.deferred_overlap for value in output_refs):
+            self.indexed_outputs.add(routine.key)
+        else:
+            self.indexed_outputs.discard(routine.key)
         return callees
 
     def reference_operand(self, ref, scope, *, writable):
         fixed = static_reference(self.memory, ref, scope, follow_aliases=True, follow_bindings=True)
         base, bracket, _ = ref.partition('[')
-        indexed = (not writable and not fixed and bracket
+        indexed = (not fixed and bracket
                    and self.engine.calls.indirect_profile(scope)
                    and static_reference(self.memory, base.removesuffix('.'), scope, follow_aliases=True))
         if indexed:
-            # Check the subscript's shape and types at import; read its value at routine entry.
+            # Check types and shape now. Read the index when sampling or publishing.
             structural, constants = self.memory.structural, self.memory.structural_constant_indices
             self.memory.structural = self.memory.structural_constant_indices = True
             try:
-                value = self.engine.calls.operand(ref, scope, indirect=True)
+                value = self.engine.calls.operand(ref, scope, writable=writable, indirect=True)
             finally:
                 self.memory.structural, self.memory.structural_constant_indices = structural, constants
         else:
@@ -613,6 +623,20 @@ class FunctionBlocks:
             samples[ref]=pin_sample(dtype,value)
         return samples
 
+    def publish_outputs(self, pending, scope, *, indexed):
+        if indexed:
+            destinations = []
+            for ref, value in pending:
+                dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+                if any(overlaps(dest, other) for other, _ in destinations):
+                    raise ModelError(f'FBD ORef overlap at {dest.ref}')
+                destinations.append((dest, value))
+            # Resolve the entire batch before any ORef can change another index.
+            pending = [(dest.ref, value) for dest, value in destinations]
+            scope = ''
+        for ref, value in pending:
+            self.memory.write(ref, value, scope)
+
     def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
         transfers=graph.get('transfers',{})
@@ -694,7 +718,7 @@ class FunctionBlocks:
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
-        for ref,value in pending:self.memory.write(ref,value,scope)
+        self.publish_outputs(pending, scope, indexed=routine.key in self.indexed_outputs)
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()
@@ -719,7 +743,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Scalar tags, including indexed program IRefs; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Scalar tags, including indexed program IRefs and ORefs; integer and floating-point conversion at built-in block inputs and ORefs; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and overlapping live bindings',

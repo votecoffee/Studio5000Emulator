@@ -36,6 +36,16 @@
       <Tag Name="RoundedValue" TagType="Base" DataType="DINT">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="OutputIndex" TagType="Base" DataType="DINT">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="RoundedBySlot" TagType="Base" DataType="DINT" Dimensions="3">
+        <Data Format="Decorated"><Array DataType="DINT" Dimensions="3">
+          <Element Index="[0]" Value="-1" />
+          <Element Index="[1]" Value="-1" />
+          <Element Index="[2]" Value="-1" />
+        </Array></Data>
+      </Tag>
       <Tag Name="SignedByte" TagType="Base" DataType="SINT">
         <Data Format="Decorated"><DataValue DataType="SINT" Value="-1" /></Data>
       </Tag>
@@ -160,6 +170,7 @@
                 <IRef ID="51" X="24" Y="130" Operand="OffsetLookup[LookupIndex]" />
                 <Block ID="52" X="280" Y="36" Type="ADD" Operand="RoundInput" VisiblePins="SourceA SourceB Dest" />
                 <ORef ID="53" X="544" Y="36" Operand="RoundedValue" />
+                <ORef ID="54" X="544" Y="122" Operand="RoundedBySlot[OutputIndex]" />
                 <IRef ID="70" X="24" Y="238" Operand="SignedByte" />
                 <ORef ID="71" X="544" Y="200" Operand="WidenedCount" />
                 <Block ID="72" X="280" Y="290" Type="NOT" Operand="WordNot" VisiblePins="Source Dest" />
@@ -167,6 +178,7 @@
                 <Wire FromID="50" ToID="52" ToParam="SourceA" />
                 <Wire FromID="51" ToID="52" ToParam="SourceB" />
                 <Wire FromID="52" FromParam="Dest" ToID="53" />
+                <Wire FromID="52" FromParam="Dest" ToID="54" />
                 <Wire FromID="70" ToID="71" />
                 <Wire FromID="70" ToID="72" ToParam="Source" />
                 <Wire FromID="72" FromParam="Dest" ToID="73" />
