@@ -189,12 +189,25 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 22])
         self.assertEqual(engine.memory.read('Total'), 3)
 
-    def test_fbd_inout_reserves_indexed_array_against_output_references(self):
-        def overlap(root, main, sheet):
+    def test_fixed_oref_shares_array_with_indexed_inout_until_collision(self):
+        def use_fixed_oref(root, main, sheet):
             use_indexed_inout(root, main, sheet)
             sheet.find('ORef[@ID="20"]').set('Operand', 'SharedTotal[1]')
 
-        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+        engine = self.lab(use_fixed_oref)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
+        engine.memory.write('Increment', 2)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at SharedTotal\[1\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
+        self.assertEqual(engine.memory.read('Batch.Core.Count'), 1)
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('SharedTotal'), [12, 2])
 
     def test_indexed_inout_and_oref_share_array_until_their_addresses_collide(self):
         def add_indexed_oref(root, main, sheet):
@@ -211,7 +224,7 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
         engine.memory.write('OutputSlot', 0)
-        with self.assertRaisesRegex(ModelError, r'FBD indexed ORef and InOut overlap at SharedTotal\[0\]'):
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at SharedTotal\[0\]'):
             engine.step(10)
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 1])
@@ -306,12 +319,21 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Batch.SharedSlots'), [12, 22])
         self.assertEqual(engine.memory.read('Total'), 4)
 
-    def test_nested_fbd_inout_reserves_the_local_array_against_outputs(self):
-        def overlap(root, main, sheet):
+    def test_nested_fbd_inout_and_fixed_oref_share_a_local_array(self):
+        def use_fixed_oref(root, main, sheet):
             use_nested_indexed_inout(root, main, sheet)
             root.find(BATCH_DEFINITION + '/.//ORef[@ID="23"]').set('Operand', 'SharedSlots[1]')
 
-        self.assertIn('FBD AOI InOut has an overlapping graph reference', ' '.join(self.lab(overlap).blockers))
+        engine = self.lab(use_fixed_oref)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Increment', 1)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.SharedSlots'), [11, 0])
+        engine.memory.write('Increment', 2)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and indexed InOut overlap at Batch.SharedSlots\[1\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.memory.read('Batch.SharedSlots'), [11, 0])
 
     def test_nested_fbd_inout_can_index_a_parent_inout_array(self):
         def bind_parent_array(root, main, sheet):

@@ -150,8 +150,8 @@ The emulator resolves the output addresses after the blocks execute and
 before publishing any ORef. An index changed by a block is visible then.
 An ORef that updates an index takes effect on the next call. An invalid
 index or an overlap between resolved outputs rolls back the advance.
-An indexed ORef can share a base array with an indexed writable AOI
-`InOut`. At publication, the emulator compares the ORef destination with
+An ORef can share a base array with an indexed writable AOI `InOut`,
+including when the ORef names a fixed element. At publication, the emulator compares the ORef destination with
 the element bound when the AOI ran. A collision rolls back both writes.
 Other live bindings and wired parameters still require separate storage.
 An AOI can write a local array alongside a separate
@@ -404,9 +404,9 @@ the same element, the emulator rolls back the scan and reports the address.
 An IRef can read the same element an AOI writes through `InOut`. The IRef
 keeps the routine-entry value for the rest of the invocation. [Rockwell FBD data latching](https://www.rockwellautomation.com/en-il/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/function-block-attributes/latching-data.html)
 
-Indexed ORefs can use that array if the selected output element is
-distinct. The emulator checks the base against fixed outputs and other
-live references during validation. An invalid live index rolls back the scan. During prescan, an
+Fixed and indexed ORefs can use that array if the output element is
+distinct. The emulator checks the base against other live references
+during validation. An invalid live index rolls back the scan. During prescan, an
 unavailable index skips that call. [Rockwell AOI parameter reference](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/add-on-instructions/importing-an-add-on-instruction-definition/instruction-properties-dialog---parameters-tab-ove.html)
 
 ## Selector lab

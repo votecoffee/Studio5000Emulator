@@ -66,6 +66,7 @@ updates a shared tag through `InOut`. The FBD body also reads and writes
 an indexed local array. FBD calls in programs and AOI bodies can also bind an
 `InOut` to a selected scalar array element. Indexed output references and
 indexed `InOut` arguments can write distinct elements of the same array.
+A fixed output reference can also write to a separate element of that array.
 `PreviousSharedTotal` shows the value sampled before the AOI updates `SharedTotal`.
 **Parallel SFC lab** shows
 two active paths rejoining at a shared transition. Set `RepeatRequest`

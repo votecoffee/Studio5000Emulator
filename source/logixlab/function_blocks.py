@@ -484,11 +484,8 @@ class FunctionBlocks:
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
-        # Compare indexed ORefs with the actual InOut writes at publication.
-        fixed_outputs = [value for value in output_refs if not value.deferred_overlap]
-        inout_conflicts = live_storage + fixed_outputs
         for value in indexed_bases:
-            if any(overlaps(value, other) for other in inout_conflicts):
+            if any(overlaps(value, other) for other in live_storage):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -523,9 +520,11 @@ class FunctionBlocks:
         self.function_types[routine.key]=signatures
         self.input_constants[routine.key]=constants
         self.wire_conversions[routine.key] = conversions
+        # Compare ORefs with the actual InOut writes at publication.
+        shared_output_storage = any(overlaps(base, dest) for base in indexed_bases for dest in output_refs)
         self.indexed_inout_writes[routine.key] = {
             ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
-        } if len(indexed_bases) > 1 or indexed_output_bases else {}
+        } if len(indexed_bases) > 1 or indexed_output_bases or shared_output_storage else {}
         if indexed_output_bases:
             self.indexed_outputs.add(routine.key)
         else:
@@ -642,12 +641,12 @@ class FunctionBlocks:
         return samples
 
     def publish_outputs(self, pending, scope, *, indexed, claimed):
-        if indexed:
+        if indexed or claimed:
             destinations = []
             for ref, value in pending:
                 dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
                 if any(overlaps(dest, previous) for previous in claimed):
-                    raise ModelError(f'FBD indexed ORef and InOut overlap at {dest.ref}')
+                    raise ModelError(f'FBD ORef and indexed InOut overlap at {dest.ref}')
                 if any(overlaps(dest, other) for other, _ in destinations):
                     raise ModelError(f'FBD ORef overlap at {dest.ref}')
                 destinations.append((dest, value))
