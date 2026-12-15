@@ -1048,6 +1048,28 @@ class TagAlarmTests(unittest.TestCase):
             {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 2000, 'changes': ['Returned to normal']},
         ])
 
+    def test_snapshot_preserves_alarm_history_and_pending_state_after_reset(self):
+        from logixlab.server import Application
+
+        app = Application(self.enterContext(tempfile.TemporaryDirectory()))
+        self.addCleanup(app.close)
+        app.command('demo', {'sample': 'TagAlarmLab'})
+        app.command('write', {'tag': 'StatusWord', 'value': 0})
+        app.command('step', {'dt': 500})
+        app.command('tag-alarm-command', {
+            'project_generation': app.generation, 'owner': 'StatusWord',
+            'name': 'BitNotSet', 'command': 'OperAck',
+        })
+        exported = app.command('snapshot', {})
+        current = app.state()
+        self.assertEqual(exported['tag_alarm_history'], current['tag_alarm_history'])
+        self.assertEqual(exported['tag_based_alarms'], current['tag_based_alarms'])
+        app.command('reset', {})
+        self.assertEqual(app.command('snapshot', {})['tag_alarm_history'], [])
+        self.assertEqual(exported['tag_alarm_history'][0]['changes'], ['In alarm', 'Unacknowledged'])
+        alarm = next(row for row in exported['tag_based_alarms'] if row['name'] == 'BitNotSet')
+        self.assertEqual(alarm['operator_pending'], ['operack'])
+
     def test_st_unshelve_beats_same_boundary_shelve_and_retains_pending_ack(self):
         engine = self.engine()
         engine.memory.write('StatusWord', 0)

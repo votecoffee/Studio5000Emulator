@@ -707,7 +707,8 @@ function renderCoverage() {
   const historyOpen=coverage.querySelector('#tag-alarm-history')?.open;
   const historyPanel=alarms.length ? `<details id="tag-alarm-history"${historyOpen?' open':''}>
     <summary>Recent alarm events (${history.length})</summary>
-    ${history.length ? `<table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th></tr></thead>
+    ${history.length ? `<button type="button" id="export-tag-alarm-history">Export alarm history ↓</button>
+      <table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th></tr></thead>
       <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}</td><td>${escapeHtml(event.changes.join(' · '))}</td></tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
   </details>` : '';
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
@@ -751,6 +752,14 @@ function renderCoverage() {
   <h3>SOURCE HASH</h3><div class="issue">${escapeHtml(report.source_l5x_sha256)}</div>`;
 }
 $('coverage-body').addEventListener('click', async event => {
+  if (event.target.closest('#export-tag-alarm-history')) {
+    if (state.tag_alarm_history?.length) {
+      const {name, source_sha256, app_version, instance_id, project_generation, scan, ms, tag_alarm_history} = state;
+      download({name, source_sha256, app_version, instance_id, project_generation, scan, ms, tag_alarm_history},
+        'LogixLab-alarm-history.json');
+    }
+    return;
+  }
   const button=event.target.closest('button[data-alarm-command]');
   if (!button || button.disabled || alarmRequestPending) return;
   const project_generation=state.project_generation;

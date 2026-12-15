@@ -749,6 +749,8 @@ class Application:
                 return {"report": e.report(), "import_provenance": self.provenance,
                         "scan": e.scan_count, "ms": e.time_ms, "tags": tags,
                         "changes": time_values.display_changes(e.changes, tags),
+                        'tag_based_alarms': e.tag_alarms.state(),
+                        'tag_alarm_history': list(reversed(e.tag_alarms.history)),
                         'controller':self.controller_state()}
             elif action == 'ladder-draft-apply':
                 self._require_draft_generation(data)

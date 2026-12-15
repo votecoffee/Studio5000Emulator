@@ -48,7 +48,7 @@ deviation, and [rate-of-change alarms](docs/tag-based-alarms.md#rate-of-change-c
 from L5X, with ASO commands from ladder and ST and [configurable timed shelving](docs/tag-based-alarms.md#timed-shelving) in Coverage.
 [Operator controls in Coverage](docs/tag-based-alarms.md#operate-an-individual-alarm-from-coverage)
 act on one alarm at a time, and [recent alarm events](docs/tag-based-alarms.md#review-recent-alarm-events)
-show when state changes took effect.
+show when state changes took effect and can be exported as JSON.
 [UDT and Add-On Instruction instances](docs/tag-based-alarms.md#inherited-definitions)
 can inherit these alarms as scalar tags, array elements, or
 [nested records](docs/tag-based-alarms.md#alarms-on-nested-records).

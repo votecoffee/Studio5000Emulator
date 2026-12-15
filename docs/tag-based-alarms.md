@@ -213,6 +213,11 @@ LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response
 also includes the same rows in `tag_alarm_history`, newest first.
 
+Choose **Export alarm history** to download the displayed rows along
+with the project name, source hash, app version, and simulation position
+as JSON. **Export snapshot** also includes recent events and the current
+state of each tag-based alarm.
+
 ### Change how long an alarm is shelved
 
 Ladder `MOV`, Structured Text assignments, and FBD output references
