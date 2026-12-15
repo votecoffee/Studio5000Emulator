@@ -209,6 +209,12 @@ to normal, acknowledgment changes, enable and suppress changes, shelving
 and reshelving, and count resets. Changes to the same alarm in one
 evaluation share a row. A failed simulation advance adds no rows.
 
+Each row shows the input value and effective severity at that evaluation.
+The JSON also records the input tag, the digital trip value or numeric
+limit, and the sampled target or rate where applicable. These values
+reflect the evaluation that changed state, including when a delay
+separates first detection from activation.
+
 LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response
 also includes the same rows in `tag_alarm_history`, newest first.

@@ -708,8 +708,8 @@ function renderCoverage() {
   const historyPanel=alarms.length ? `<details id="tag-alarm-history"${historyOpen?' open':''}>
     <summary>Recent alarm events (${history.length})</summary>
     ${history.length ? `<button type="button" id="export-tag-alarm-history">Export alarm history ↓</button>
-      <table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th></tr></thead>
-      <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}</td><td>${escapeHtml(event.changes.join(' · '))}</td></tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
+      <table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th><th>Input</th><th>Severity</th></tr></thead>
+      <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}</td><td>${escapeHtml(event.changes.join(' · '))}</td><td title="${escapeHtml(event.input_tag)}">${escapeHtml(event.input ?? '—')}</td><td>${escapeHtml(event.severity ?? '—')}</td></tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
   </details>` : '';
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';

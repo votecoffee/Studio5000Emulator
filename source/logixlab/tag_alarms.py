@@ -596,6 +596,24 @@ def event_changes(previous, current):
     return changes
 
 
+def event_record(condition, state, changes):
+    record = {
+        'ms': state.sampled_at, 'owner': condition.owner, 'name': condition.name, 'changes': changes,
+        'kind': condition.kind, 'input_tag': condition.source, 'input': state.signal,
+        'severity': state.sampled_severity,
+    }
+    predicate = condition.predicate
+    if isinstance(predicate, Level):
+        record['limit'] = predicate.limit
+        if condition.target is not None:
+            record.update(target_tag=condition.target, target=state.target)
+    elif isinstance(predicate, Rate):
+        record.update(limit=max(0.0, predicate.magnitude), rate=state.rate)
+    else:
+        record['trip_value'] = predicate
+    return record
+
+
 class TagAlarms:
     def __init__(self, engine):
         self.engine = engine
@@ -703,11 +721,11 @@ class TagAlarms:
                           if condition.target is not None else None)
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
                 shelve = condition.identity in self.pending_shelves
-                updated = sample(old.configured or condition, old, due, signal, target, shelve=shelve,
-                                 timestamp=timestamp)
+                configured = old.configured or condition
+                updated = sample(configured, old, due, signal, target, shelve=shelve, timestamp=timestamp)
                 engine.set_instruction_state(condition.identity, updated)
                 if changes := event_changes(old, updated):
-                    events.append({'ms': due, 'owner': condition.owner, 'name': condition.name, 'changes': changes})
+                    events.append(event_record(configured, updated, changes))
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)
 

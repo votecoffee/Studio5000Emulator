@@ -1042,11 +1042,30 @@ class TagAlarmTests(unittest.TestCase):
         engine.memory.write('StatusWord', 4)
         engine.step(500)
         history = [event for event in engine.tag_alarms.history if event['name'] == 'BitNotSet']
-        self.assertEqual(history, [
-            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 500, 'changes': ['In alarm', 'Unacknowledged']},
-            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 1000, 'changes': ['Acknowledged']},
-            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 2000, 'changes': ['Returned to normal']},
+        self.assertEqual([(event['ms'], event['changes'], event['input']) for event in history], [
+            (500, ['In alarm', 'Unacknowledged'], False),
+            (1000, ['Acknowledged'], False),
+            (2000, ['Returned to normal'], True),
         ])
+        self.assertEqual(history[0]['severity'], 700)
+        self.assertEqual(history[0]['input_tag'], 'StatusWord.2')
+        self.assertIs(history[0]['trip_value'], False)
+
+    def test_alarm_history_preserves_deviation_sample_and_effective_severity(self):
+        from logixlab.alarm_operands import write
+
+        engine = self.engine()
+        write(engine, 'DeviationInput.@Alarms.DeviationHigh.Severity', '', 1300)
+        engine.memory.write('DeviationTarget', 45)
+        engine.step(500)
+        engine.step(500)
+        event = next(row for row in engine.tag_alarms.history
+                     if row['name'] == 'DeviationHigh' and 'In alarm' in row['changes'])
+        engine.memory.write('DeviationInput', 51)
+        write(engine, 'DeviationInput.@Alarms.DeviationHigh.Severity', '', 200)
+        self.assertEqual((event['input'], event['target'], event['severity']), (50, 45, 1000))
+        self.assertEqual(event['target_tag'], 'DeviationTarget')
+        self.assertEqual(event['limit'], 5)
 
     def test_snapshot_preserves_alarm_history_and_pending_state_after_reset(self):
         from logixlab.server import Application
