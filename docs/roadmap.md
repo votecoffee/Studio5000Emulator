@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.141415` writes [alarm acknowledgment and latching settings](tag-based-alarms.md#change-acknowledgment-and-latching)
+from ladder, Structured Text, and FBD through the shared alarm evaluator.
+
 Version `26.1215.135943` reads the [highest-severity alarm's name and type](tag-based-alarms.md#read-the-highest-severity-alarm)
 from the same alarm sets in ladder and Structured Text.
 

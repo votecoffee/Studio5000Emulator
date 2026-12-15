@@ -32,7 +32,8 @@ COUNTS = {
 HIGHEST_ALARM = {'highestseverityalarmname': 'name', 'highestseverityalarmtype': 'kind'}
 SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
             'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT'),
-            'severity': ('severity', 'DINT'), 'infault': ('in_fault', 'BOOL')}
+            'severity': ('severity', 'DINT'), 'infault': ('in_fault', 'BOOL'),
+            'ackrequired': ('ack_required', 'BOOL'), 'latched': ('latched', 'BOOL')}
 TIMESTAMPS = {
     'inalarmtime': 'in_alarm_time', 'acktime': 'ack_time', 'rettonormaltime': 'return_time',
     'alarmcountresettime': 'count_reset_time', 'shelvetime': 'shelve_time', 'unshelvetime': 'unshelve_time',
@@ -105,7 +106,7 @@ def individual(engine, owner, name, attribute, scope, type_only):
             return dtype, None
         current = engine.last_timer.get(identity, INITIAL_STATE).configured or condition
         return dtype, getattr(current.predicate if dtype == 'REAL' else current, field)
-    if attribute not in FLAGS and attribute not in ('alarmcount', 'ackrequired', 'latched', 'used'):
+    if attribute not in FLAGS and attribute not in ('alarmcount', 'used'):
         raise ModelError(f'Unsupported alarm attribute {attribute}')
     dtype = 'DINT' if attribute == 'alarmcount' else 'BOOL'
     if type_only:
@@ -113,10 +114,8 @@ def individual(engine, owner, name, attribute, scope, type_only):
     state = engine.last_timer.get(identity, INITIAL_STATE)
     if attribute == 'alarmcount':
         return dtype, state.count
-    if attribute == 'ackrequired':
-        return dtype, condition.ack_required
-    if attribute in ('latched', 'used'):
-        return dtype, getattr(condition, attribute)
+    if attribute == 'used':
+        return dtype, condition.used
     return dtype, FLAGS[attribute](state)
 
 

@@ -530,14 +530,14 @@ def sample(condition, previous, now, signal, target=None, *, shelve=False, times
     unmasked = was_masked and not current.suppressed and current.shelf_until is None
     if unmasked and current.active and condition.ack_required:
         current = replace(current, acked=False)
-    ack_requested = 0 in requests and not current.acked
-    if 0 in requests or 7 in requests:
-        current = replace(current, acked=current.acked or 0 in requests,
+    acknowledge = not current.acked and (0 in requests or not condition.ack_required)
+    if acknowledge or 7 in requests:
+        current = replace(current, acked=current.acked or acknowledge,
                           count=0 if 7 in requests else current.count)
     times = {}
     if current.active and not previous.active and not condition.ack_required:
         times['ack_time'] = current.times.in_alarm_time
-    elif ack_requested:
+    elif acknowledge:
         times['ack_time'] = timestamp()
     if previous.active and not current.active:
         times['return_time'] = timestamp()

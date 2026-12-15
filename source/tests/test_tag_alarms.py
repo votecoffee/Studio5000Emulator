@@ -179,6 +179,57 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(1)
         self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
 
+    def test_live_ack_required_and_latched_follow_alarm_evaluation(self):
+        from logixlab.alarm_operands import read
+
+        engine = self.engine()
+        engine.memory.write('ApplyBitAlarmMode', True)
+        engine.memory.write('LatchBitAlarm', True)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        engine.memory.write('StatusWord', 4)
+        engine.memory.write('BitAlarmAutoAck', True)
+        engine.step(1)
+
+        alarm = 'StatusWord.@Alarms.BitNotSet'
+        self.assertEqual(read(engine, f'{alarm}.Latched', ''), ('BOOL', True))
+        self.assertEqual(read(engine, f'{alarm}.AckRequired', ''), ('BOOL', False))
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        with patch.object(engine, 'wall_time', return_value=123456):
+            engine.step(499)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+        self.assertEqual(read(engine, f'{alarm}.AckTime', ''), ('LINT', 123456))
+        engine.step(1)
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 0)
+
+        engine.memory.write('BitAlarmAutoAck', False)
+        engine.step(499)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+        engine.memory.write('LatchBitAlarm', False)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+
+    def test_fbd_boolean_alarm_setting_writes_affect_only_target(self):
+        def edit(controller):
+            sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+            sheet.find("ORef[@ID='6']").set('Operand', 'PumpMonitor.@Alarms.PumpRunning.AckRequired')
+
+        engine = self.engine(edit)
+        for tag in ('UseAlarmFbd', 'PumpRunSignal', 'AcknowledgePumpFromFbd'):
+            engine.memory.write(tag, True)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'PumpRunning')['acked'])
+        engine.memory.write('AcknowledgePumpFromFbd', False)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PumpRunning')['acked'])
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+
     def test_fbd_rejects_duplicate_alarm_destinations_and_read_only_outputs(self):
         for target, diagnostic in (
             ('PUMPMONITOR.@Alarms.PumpRunning.PROGACK', 'FBD ORef overlap'),
@@ -440,8 +491,9 @@ class TagAlarmTests(unittest.TestCase):
                 if 'StatusWord.@Alarms.' in rung.findtext('Text', ''):
                     routine.remove(rung)
             st = controller.find(".//Routine[@Name='ResetCounts']/STContent")
-            for number in ('7', '8'):
-                st.remove(st.find(f"Line[@Number='{number}']"))
+            for line in st.findall('Line'):
+                if line.get('Number') in ('7', '8', '10', '11', '12'):
+                    st.remove(line)
             for index, line in enumerate(st):
                 line.set('Number', str(index))
 

@@ -154,6 +154,15 @@
       <Tag Name="ApplyAlarmTune" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="BitAlarmAutoAck" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="ApplyBitAlarmMode" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="LatchBitAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
       <Tag Name="AcknowledgeBitAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
@@ -264,6 +273,8 @@
               <Rung Number="14" Type="N"><Text>XIC(BitAlarmInputBad)OTE(StatusWord.@Alarms.BitNotSet.InFault);</Text></Rung>
               <Rung Number="15" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.Status,BitAlarmStatus);</Text></Rung>
               <Rung Number="16" Type="N"><Text>MOV(::THIS.@AlarmSet.HighestSeverityAlarmName,TopAlarmName);</Text></Rung>
+              <Rung Number="17" Type="N"><Text>XIC(ApplyBitAlarmMode)XIO(BitAlarmAutoAck)OTL(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
+              <Rung Number="18" Type="N"><Text>XIC(ApplyBitAlarmMode)XIC(BitAlarmAutoAck)OTU(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -278,6 +289,9 @@
               <Line Number="7">BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + 1;</Line>
               <Line Number="8">BitAlarmAcknowledgedAt := StatusWord.@Alarms.BitNotSet.AckTime;</Line>
               <Line Number="9">TopAlarmType := ::THIS.@AlarmSet.HighestSeverityAlarmType;</Line>
+              <Line Number="10">IF ApplyBitAlarmMode THEN</Line>
+              <Line Number="11">    StatusWord.@Alarms.BitNotSet.Latched := LatchBitAlarm;</Line>
+              <Line Number="12">END_IF;</Line>
             </STContent>
           </Routine>
           <Routine Name="AlarmSignals" Type="FBD">

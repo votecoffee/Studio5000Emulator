@@ -64,7 +64,7 @@ report bad input quality and invalid configuration in Coverage and PLC logic.
 [Alarm sets](docs/tag-based-alarms.md#read-the-highest-severity-alarm)
 report the highest-severity active alarm's name and type to ladder and Structured Text.
 [Alarm tuning from logic](docs/tag-based-alarms.md#tune-an-alarm-from-logic)
-updates a condition's live limit, deadband, or delays.
+updates a condition's limit, deadband, delays, acknowledgment requirement, or latching.
 [Program command bits](docs/tag-based-alarms.md#command-an-individual-alarm)
 let ladder and Structured Text acknowledge, reset, or inhibit an individual alarm.
 **PLC language lab** runs all four languages in one scheduled program.

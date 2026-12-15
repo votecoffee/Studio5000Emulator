@@ -262,6 +262,23 @@ In **Tag-based alarm lab**, set `TestLevel` to 77 and step 500 ms.
 `RequestedHighLimit` of 75 and ST writes an on-delay of zero.
 `ActiveHighLimit` shows 75 and Coverage shows `LevelHigh` active.
 
+### Change acknowledgment and latching
+
+Ladder coils, Structured Text assignments, and FBD output references can
+write `AckRequired` and `Latched`. Logic reads the new settings after
+the write, and the alarm applies them on its next 500 ms evaluation.
+Clearing `AckRequired` acknowledges a pending alarm, including one that
+has already returned to normal. Setting it again requires acknowledgment
+on the next activation. Clearing `Latched` lets a normal input clear
+the active state after the configured off-delay.
+
+In **Tag-based alarm lab**, enable `ApplyBitAlarmMode` and
+`LatchBitAlarm`, then set `StatusWord` to zero and advance 500 ms.
+Restore `StatusWord` to 4 and enable `BitAlarmAutoAck`. Advance
+another 500 ms. Coverage shows that `BitNotSet` remains active and has
+been acknowledged. Clear `LatchBitAlarm` and step another 500 ms to
+release it.
+
 ## Command an individual alarm
 
 Ladder `OTE`, `OTL`, and `OTU` and Structured Text assignments
