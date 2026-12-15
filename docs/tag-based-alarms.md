@@ -173,7 +173,7 @@ The AOI's ST call acknowledges `PumpMonitor.PumpRunning`.
 ## Timed shelving
 
 In **Coverage**, choose **Shelve** beside a used alarm with a configured
-duration. The next 500 ms evaluation starts the shelf using the imported
+duration. The next 500 ms evaluation starts the shelf using the current
 `ShelveDuration`, capped by `MaxShelveDuration`. **Reshelve** restarts that
 timer. Shelving preserves detection and activation counts. An already
 acknowledged alarm stays acknowledged during the shelf. An active alarm
@@ -185,6 +185,21 @@ In **Tag-based alarm lab**, shelve `BitNotSet`, then step 500 ms to start
 its one-minute timer. Set `UnshelveControl.EnableIn` true and advance
 to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
+
+### Change how long an alarm is shelved
+
+Ladder `MOV`, Structured Text assignments, and FBD output references
+can write the DINT settings `ShelveDuration` and `MaxShelveDuration` in
+minutes. Logic can read both settings separately. Each shelf or reshelf
+request uses the smaller value at the sample that processes it. An active
+shelf keeps its scheduled end time until it expires, is unshelved, or is
+reshelved. LogixLab treats either setting at zero as unavailable for new
+shelf requests and rejects negative values. [Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+In the lab, enable `ApplyBitAlarmShelf` and scan once. Ladder requests
+four minutes, and ST caps it at two. Coverage displays **Shelve for
+2 min** next to `BitNotSet`, or **Reshelve for 2 min** if it is already
+shelved.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
 includes additional writable alarm attributes, more operand consumers,

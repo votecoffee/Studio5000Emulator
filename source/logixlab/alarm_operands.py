@@ -32,6 +32,7 @@ COUNTS = {
 HIGHEST_ALARM = {'highestseverityalarmname': 'name', 'highestseverityalarmtype': 'kind'}
 SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
             'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT'),
+            'shelveduration': ('shelve_duration', 'DINT'), 'maxshelveduration': ('max_shelve_duration', 'DINT'),
             'severity': ('severity', 'DINT'), 'infault': ('in_fault', 'BOOL'),
             'ackrequired': ('ack_required', 'BOOL'), 'latched': ('latched', 'BOOL')}
 TIMESTAMPS = {
@@ -148,8 +149,11 @@ def write(engine, ref, scope, value, *, source_type=None):
     else:
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ModelError('Alarm settings require a finite numeric value')
-        if field in ('on_delay', 'off_delay') and value < 0:
-            raise ModelError('Alarm delays must be nonnegative')
+        if value < 0:
+            if field in ('on_delay', 'off_delay'):
+                raise ModelError('Alarm delays must be nonnegative')
+            if field in ('shelve_duration', 'max_shelve_duration'):
+                raise ModelError('Alarm shelf durations must be nonnegative')
         try:
             # Validate the requested range before an integer move can narrow it.
             checked = coerce(value, dtype)

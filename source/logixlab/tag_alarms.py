@@ -86,7 +86,8 @@ class Condition:
     off_delay: int
     group_oper_excluded: bool
     target: str | None = None
-    shelve_minutes: int = 0
+    shelve_duration: int = 0
+    max_shelve_duration: int = 0
     group_rollup_excluded: bool = False
     severity: int = 500
     in_fault: bool = False
@@ -98,6 +99,10 @@ class Condition:
     @property
     def effective_severity(self):
         return min(1000, max(1, self.severity))
+
+    @property
+    def shelve_minutes(self):
+        return min(self.shelve_duration, self.max_shelve_duration)
 
 
 @dataclass(frozen=True)
@@ -263,12 +268,13 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
     display_owner = project.tags[key].key + suffix
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     rollup_excluded = boolean(node, 'GroupRollupExcluded', False) or not boolean(node, 'AlarmSetRollupIncluded', True)
-    shelf_minutes = min(nonnegative_dint(node, 'ShelveDuration'), nonnegative_dint(node, 'MaxShelveDuration'))
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
                      nonnegative_dint(node, 'DelayOn'), nonnegative_dint(node, 'DelayOff'),
-                     excluded, target, shelf_minutes, rollup_excluded,
-                     read_severity(node), boolean(node, 'InFault', False))
+                     excluded, target=target, shelve_duration=nonnegative_dint(node, 'ShelveDuration'),
+                     max_shelve_duration=nonnegative_dint(node, 'MaxShelveDuration'),
+                     group_rollup_excluded=rollup_excluded, severity=read_severity(node),
+                     in_fault=boolean(node, 'InFault', False))
 
 
 def index_definitions(controller, issues):
@@ -509,8 +515,9 @@ def evaluate_signal(condition, current, now, *, reset, timestamp):
 
 def sample(condition, previous, now, signal, target=None, *, shelve=False, timestamp):
     requests = previous.requests | previous.program_edges | (previous.program_bits - EDGE_COMMANDS)
+    minutes = condition.shelve_minutes if shelve else 0
     deadline = _shelf_deadline(
-        now, previous.shelf_until, minutes=condition.shelve_minutes if shelve else None,
+        now, previous.shelf_until, minutes=minutes or None,
         cancel=alarm_set.UNSHELVE in requests,
     )
     current = replace(previous, sampled_at=now, signal=signal, target=target,
@@ -543,7 +550,7 @@ def sample(condition, previous, now, signal, target=None, *, shelve=False, times
         times['return_time'] = timestamp()
     if 7 in requests:
         times['count_reset_time'] = timestamp()
-    if shelve and deadline is not None:
+    if minutes and deadline is not None:
         stamp = timestamp()
         times['shelve_time'] = stamp
         times['unshelve_time'] = coerce(stamp + (deadline - now) * 1000, 'LINT')
@@ -565,8 +572,6 @@ class TagAlarms:
         self.engine = engine
         self.active_conditions = tuple(condition for condition in engine.project.tag_alarm_conditions
                                        if engine.mode == 'project' and condition.used)
-        self.shelvable = frozenset(condition.identity for condition in self.active_conditions
-                                  if condition.shelve_minutes > 0)
         self.pending_shelves = set()
         self.conditions = {condition.identity: condition for condition in engine.project.tag_alarm_conditions}
         self.owner_members = {}
@@ -600,7 +605,11 @@ class TagAlarms:
         if not isinstance(owner, str) or not isinstance(name, str):
             raise ModelError('Specify the owning tag and alarm condition to shelve')
         identity = ('tag-alarm', owner.casefold(), name.casefold())
-        if identity not in self.shelvable:
+        original = self.conditions.get(identity)
+        state = self.engine.last_timer.get(identity, INITIAL_STATE)
+        configured = state.configured or original
+        if (self.engine.mode != 'project' or configured is None
+                or not configured.used or not configured.shelve_minutes):
             raise ModelError('Shelving requires a used alarm with a configured duration')
         self.engine.set_instruction_flag(self.pending_shelves, identity, True)
 
@@ -671,7 +680,7 @@ class TagAlarms:
                 'status': state.status, 'severity': configured.severity,
                 'effective_severity': configured.effective_severity,
                 'shelved_until_ms': state.shelf_until,
-                'shelve_minutes': condition.shelve_minutes if condition.identity in self.shelvable else 0,
+                'shelve_minutes': configured.shelve_minutes if condition.used and self.engine.mode == 'project' else 0,
                 'shelve_pending': condition.identity in self.pending_shelves,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
                 **({'target_tag': condition.target, 'target': state.target} if condition.target is not None else {}),

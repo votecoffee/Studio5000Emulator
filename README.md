@@ -45,7 +45,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 share their alarm logic across ladder, Structured Text and FBD.
 [Tag-based alarm lab](docs/tag-based-alarms.md) shows discrete, level,
 deviation, and [rate-of-change alarms](docs/tag-based-alarms.md#rate-of-change-conditions)
-from L5X, with ASO commands from ladder and ST and [timed shelving](docs/tag-based-alarms.md#timed-shelving) in Coverage.
+from L5X, with ASO commands from ladder and ST and [configurable timed shelving](docs/tag-based-alarms.md#timed-shelving) in Coverage.
 [UDT and Add-On Instruction instances](docs/tag-based-alarms.md#inherited-definitions)
 can inherit these alarms as scalar tags, array elements, or
 [nested records](docs/tag-based-alarms.md#alarms-on-nested-records).

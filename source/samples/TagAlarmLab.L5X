@@ -160,6 +160,15 @@
       <Tag Name="ApplyBitAlarmMode" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="ApplyBitAlarmShelf" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmShelfMinutes" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmMaxShelfMinutes" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="2" /></Data>
+      </Tag>
       <Tag Name="LatchBitAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
@@ -275,6 +284,7 @@
               <Rung Number="16" Type="N"><Text>MOV(::THIS.@AlarmSet.HighestSeverityAlarmName,TopAlarmName);</Text></Rung>
               <Rung Number="17" Type="N"><Text>XIC(ApplyBitAlarmMode)XIO(BitAlarmAutoAck)OTL(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
               <Rung Number="18" Type="N"><Text>XIC(ApplyBitAlarmMode)XIC(BitAlarmAutoAck)OTU(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
+              <Rung Number="19" Type="N"><Text>XIC(ApplyBitAlarmShelf)MOV(BitAlarmShelfMinutes,StatusWord.@Alarms.BitNotSet.ShelveDuration);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -292,6 +302,9 @@
               <Line Number="10">IF ApplyBitAlarmMode THEN</Line>
               <Line Number="11">    StatusWord.@Alarms.BitNotSet.Latched := LatchBitAlarm;</Line>
               <Line Number="12">END_IF;</Line>
+              <Line Number="13">IF ApplyBitAlarmShelf THEN</Line>
+              <Line Number="14">    StatusWord.@Alarms.BitNotSet.MaxShelveDuration := BitAlarmMaxShelfMinutes;</Line>
+              <Line Number="15">END_IF;</Line>
             </STContent>
           </Routine>
           <Routine Name="AlarmSignals" Type="FBD">

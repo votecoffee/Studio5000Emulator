@@ -492,7 +492,7 @@ class TagAlarmTests(unittest.TestCase):
                     routine.remove(rung)
             st = controller.find(".//Routine[@Name='ResetCounts']/STContent")
             for line in st.findall('Line'):
-                if line.get('Number') in ('7', '8', '10', '11', '12'):
+                if line.get('Number') in ('7', '8', '10', '11', '12', '13', '14', '15'):
                     st.remove(line)
             for index, line in enumerate(st):
                 line.set('Number', str(index))
@@ -1001,6 +1001,46 @@ class TagAlarmTests(unittest.TestCase):
         self.assertTrue(state['shelve_pending'])
         self.assertIsNone(state['shelved_until_ms'])
         self.assertEqual(engine.time_ms, 0)
+
+    def test_live_shelf_duration_and_maximum_apply_on_reshelve(self):
+        from logixlab.alarm_operands import read
+
+        engine = self.engine()
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.step(500)
+        engine.memory.write('ApplyBitAlarmShelf', True)
+        engine.step(500)
+        alarm = 'StatusWord.@Alarms.BitNotSet'
+        self.assertEqual(read(engine, f'{alarm}.ShelveDuration', ''), ('DINT', 4))
+        self.assertEqual(read(engine, f'{alarm}.MaxShelveDuration', ''), ('DINT', 2))
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelve_minutes'], 2)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 60_500)
+
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 121_500)
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.memory.write('BitAlarmMaxShelfMinutes', 3)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 182_000)
+
+    def test_shelf_setting_can_enable_requests_and_disable_a_queued_shelf(self):
+        from logixlab.alarm_operands import write
+
+        engine = self.engine()
+        owner, name = 'TestSignal', 'SignalHigh'
+        with self.assertRaisesRegex(ModelError, 'configured duration'):
+            engine.tag_alarms.request_shelve(owner, name)
+        write(engine, f'{owner}.@Alarms.{name}.ShelveDuration', '', 5)
+        write(engine, f'{owner}.@Alarms.{name}.MaxShelveDuration', '', 2)
+        self.assertEqual(self.state(engine)['shelve_minutes'], 2)
+        engine.tag_alarms.request_shelve(owner, name)
+        write(engine, f'{owner}.@Alarms.{name}.MaxShelveDuration', '', 0)
+        engine.step(500)
+        self.assertIsNone(self.state(engine)['shelved_until_ms'])
+        self.assertFalse(self.state(engine)['shelve_pending'])
+        with self.assertRaisesRegex(ModelError, 'nonnegative'):
+            write(engine, f'{owner}.@Alarms.{name}.ShelveDuration', '', -1)
 
     def test_sfc_postscan_clears_control_and_preserves_queued_request(self):
         def edit(root, body):

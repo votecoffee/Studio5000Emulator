@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.141744` lets PLC logic set the [requested and maximum shelf durations](tag-based-alarms.md#change-how-long-an-alarm-is-shelved)
+used by Coverage for shelving and reshelving.
+
 Version `26.1215.141415` writes [alarm acknowledgment and latching settings](tag-based-alarms.md#change-acknowledgment-and-latching)
 from ladder, Structured Text, and FBD through the shared alarm evaluator.
 
