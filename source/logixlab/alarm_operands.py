@@ -1,10 +1,12 @@
-"""Read typed alarm attributes from the most recent simulated evaluation."""
+"""Access simulated alarm settings and sampled state from program logic."""
+import math
 import re
+from dataclasses import replace
 from operator import attrgetter
 
-from . import alarm_set
-from .model import ModelError
-from .tag_alarms import INITIAL_STATE
+from . import alarm_set, numeric_storage
+from .model import ModelError, coerce
+from .tag_alarms import INITIAL_STATE, Level
 
 
 OWNER = alarm_set.OWNER_PATTERN
@@ -27,6 +29,8 @@ COUNTS = {
     'disabledcount': FLAGS['disabled'],
     'hasunackedalarms': lambda state: not state.acked,
 }
+SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
+            'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT')}
 
 
 def is_operand(ref):
@@ -43,13 +47,31 @@ def read(engine, ref, scope, *, type_only=False):
     raise ModelError('Expected an alarm owner, name and attribute or an alarm set attribute')
 
 
-def individual(engine, owner, name, attribute, scope, type_only):
+def condition_at(engine, owner, name, scope):
     key = alarm_set.owner_path(engine.memory, owner, scope)
     identity = 'tag-alarm', key, name.casefold()
     condition = engine.tag_alarms.conditions.get(identity)
     if condition is None:
         raise ModelError(f'No modeled tag-based alarm {name} on {owner}')
+    return identity, condition
+
+
+def setting(condition, attribute):
+    field, dtype = SETTINGS[attribute]
+    if dtype == 'REAL' and not isinstance(condition.predicate, Level):
+        raise ModelError(f'Alarm {attribute} requires a numeric level or deviation condition')
+    return field, dtype
+
+
+def individual(engine, owner, name, attribute, scope, type_only):
+    identity, condition = condition_at(engine, owner, name, scope)
     attribute = attribute.casefold()
+    if attribute in SETTINGS:
+        field, dtype = setting(condition, attribute)
+        if type_only:
+            return dtype, None
+        current = engine.last_timer.get(identity, INITIAL_STATE).configured or condition
+        return dtype, getattr(current.predicate if dtype == 'REAL' else current, field)
     if attribute not in FLAGS and attribute not in ('alarmcount', 'ackrequired', 'latched', 'used'):
         raise ModelError(f'Unsupported alarm attribute {attribute}')
     dtype = 'DINT' if attribute == 'alarmcount' else 'BOOL'
@@ -63,6 +85,41 @@ def individual(engine, owner, name, attribute, scope, type_only):
     if attribute in ('latched', 'used'):
         return dtype, getattr(condition, attribute)
     return dtype, FLAGS[attribute](state)
+
+
+def destination(engine, ref, scope):
+    if engine.mode != 'project':
+        raise ModelError('Alarm operands require scheduled project logic')
+    match = ALARM.fullmatch(ref)
+    if match is None or match[3].casefold() not in SETTINGS:
+        raise ModelError('Alarm destination requires a writable Limit, Deadband, OnDelay or OffDelay attribute')
+    owner, name, attribute = match.groups()
+    identity, condition = condition_at(engine, owner, name, scope)
+    field, dtype = setting(condition, attribute.casefold())
+    return identity, condition, field, dtype
+
+
+def write(engine, ref, scope, value, *, source_type=None):
+    identity, original, field, dtype = destination(engine, ref, scope)
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise ModelError('Alarm settings require a finite numeric value')
+    if field != 'limit' and value < 0:
+        raise ModelError('Alarm deadband and delays must be nonnegative')
+    try:
+        # Validate the requested range before conversion can narrow an integer.
+        coerce(value, dtype)
+        value = numeric_storage.convert(value, source_type, dtype) if source_type else coerce(value, dtype)
+    except (OverflowError, ValueError) as error:
+        raise ModelError(f'Alarm setting exceeds finite {dtype} range') from error
+    state = engine.last_timer.get(identity, INITIAL_STATE)
+    current = state.configured or original
+    if dtype == 'REAL':
+        updated = replace(current, predicate=replace(current.predicate, **{field: value}))
+    else:
+        updated = replace(current, **{field: value})
+    if updated != current:
+        engine.set_instruction_state(identity, replace(state, configured=updated))
+    return value
 
 
 def rollup(engine, ref, attribute, scope, type_only):

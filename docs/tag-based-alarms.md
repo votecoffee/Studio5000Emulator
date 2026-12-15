@@ -187,7 +187,7 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes writable alarm attributes, more operand consumers, compound
+includes additional writable alarm attributes, more operand consumers, compound
 expressions, native event delivery, and native runtime parity.
 
 ## Read alarm state from logic
@@ -212,3 +212,20 @@ reads the previous sample.
 Set `StatusWord` to zero in the lab. Advance 500 ms and then execute
 one more scan. Tag Watch shows `BitAlarmActive`, `BitAlarmActivations`,
 and `UnackedAlarmCount`. [Rockwell alarm attribute operands](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic.html)
+
+## Tune an alarm from logic
+
+Ladder `MOV` and Structured Text assignments can read and write the
+`Limit` and `Deadband` of modeled numeric level and deviation alarms.
+They also support `OnDelay` and `OffDelay` in milliseconds on modeled
+conditions. A setting read returns the current runtime value. The next
+alarm sample uses the new setting. Invalid negative deadbands or delays
+fault the simulated advance. A failed advance restores prior settings,
+and a Program-to-Run transition preserves committed settings.
+[Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+In **Tag-based alarm lab**, set `TestLevel` to 77 and step 500 ms.
+`LevelHigh` stays normal at its initial limit of 80. Set
+`ApplyAlarmTune` true and step another 500 ms. Ladder writes the
+`RequestedHighLimit` of 75 and ST writes an on-delay of zero.
+`ActiveHighLimit` shows 75 and Coverage shows `LevelHigh` active.

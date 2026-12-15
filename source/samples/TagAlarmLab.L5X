@@ -127,6 +127,15 @@
       <Tag Name="UnackedAlarmCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="ApplyAlarmTune" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="RequestedHighLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="75.0" /></Data>
+      </Tag>
+      <Tag Name="ActiveHighLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="0.0" /></Data>
+      </Tag>
       <Tag Name="TestLevel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <AlarmConditions>
           <AlarmCondition Name="LevelHigh" Input="TestLevel" ConditionType="HI" Used="true" AckRequired="true"
@@ -208,6 +217,8 @@
               <Rung Number="2" Type="N"><Text>LabPumpWatch(PumpMonitor,PumpRunSignal,PumpAcknowledge);</Text></Rung>
               <Rung Number="4" Type="N"><Text>XIC(StatusWord.@Alarms.BitNotSet.InAlarm)OTE(BitAlarmActive);</Text></Rung>
               <Rung Number="5" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.AlarmCount,BitAlarmActivations);</Text></Rung>
+              <Rung Number="6" Type="N"><Text>XIC(ApplyAlarmTune)MOV(RequestedHighLimit,TestLevel.@Alarms.LevelHigh.Limit);</Text></Rung>
+              <Rung Number="7" Type="N"><Text>MOV(TestLevel.@Alarms.LevelHigh.Limit,ActiveHighLimit);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -215,6 +226,9 @@
               <Line Number="0">ASO(::THIS.@AlarmSet,ResetCountControl,7);</Line>
               <Line Number="1">ASO(::THIS.@AlarmSet,UnshelveControl,4);</Line>
               <Line Number="2">UnackedAlarmCount := ::THIS.@AlarmSet.InAlarmUnackedCount;</Line>
+              <Line Number="3">IF ApplyAlarmTune THEN</Line>
+              <Line Number="4">    TestLevel.@Alarms.LevelHigh.OnDelay := 0;</Line>
+              <Line Number="5">END_IF;</Line>
             </STContent>
           </Routine>
         </Routines>

@@ -72,6 +72,70 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('UnackedAlarmCount'), 0)
         self.assertTrue(engine.memory.read('BitAlarmActive'))
 
+    def test_ladder_and_st_tune_a_level_alarm_before_its_next_sample(self):
+        engine = self.engine()
+        engine.memory.write('TestLevel', 77)
+        engine.step(500)
+        self.assertEqual(engine.memory.read('ActiveHighLimit'), 80)
+        self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
+        engine.memory.write('ApplyAlarmTune', True)
+        engine.step(500)
+        self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
+        self.assertEqual(self.state(engine, 'LevelHigh')['changed_at_ms'], 1000)
+        engine.memory.write('ApplyAlarmTune', False)
+        engine.enter_run()
+        engine.step(500)
+        self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
+
+    def test_alarm_setting_rolls_back_when_a_later_rung_faults(self):
+        from logixlab.alarm_operands import read
+
+        def edit(controller):
+            content = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
+            rung = ET.SubElement(content, 'Rung', Number='8', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(ApplyAlarmTune)CPT(BitAlarmActivations,1/0);'
+
+        engine = self.engine(edit)
+        engine.memory.write('ApplyAlarmTune', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(500)
+        self.assertEqual(read(engine, 'TestLevel.@Alarms.LevelHigh.Limit', '')[1], 80)
+        self.assertEqual(read(engine, 'TestLevel.@Alarms.LevelHigh.OnDelay', '')[1], 500)
+        self.assertIsNone(self.state(engine, 'LevelHigh')['sampled_at_ms'])
+
+    def test_alarm_settings_reject_negative_deadband_and_delay(self):
+        from logixlab.alarm_operands import read, write
+
+        engine = self.engine()
+        for setting, saved in (('Deadband', 2), ('OnDelay', 500), ('OffDelay', 500)):
+            with self.subTest(setting=setting):
+                ref = f'TestLevel.@Alarms.LevelHigh.{setting}'
+                with self.assertRaisesRegex(ModelError, 'nonnegative'):
+                    write(engine, ref, '', -1)
+                self.assertEqual(read(engine, ref, '')[1], saved)
+
+    def test_structured_text_tunes_only_one_nested_instance(self):
+        def edit(controller):
+            content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            ET.SubElement(content, 'Line', Number='6').text = 'PumpStation.Backup.@Alarms.PressureHigh.Limit := 85;'
+            ET.SubElement(content, 'Line', Number='7').text = 'PumpStation.Backup.@Alarms.PressureHigh.Deadband := 4;'
+            ET.SubElement(content, 'Line', Number='8').text = 'PumpStation.Backup.@Alarms.PressureHigh.OffDelay := 500;'
+
+        engine = self.engine(edit)
+        backup = 'PumpStation.Backup'
+        engine.memory.write(f'{backup}.Pressure', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=backup)['in_alarm'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner='PumpStation.Primary')['in_alarm'])
+        engine.memory.write(f'{backup}.Pressure', 82)
+        engine.step(1000)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=backup)['in_alarm'])
+        engine.memory.write(f'{backup}.Pressure', 81)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=backup)['in_alarm'])
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=backup)['in_alarm'])
+
     def test_set_reads_respect_rollup_exclusion_independently_of_aso(self):
         def edit(controller):
             condition = controller.find(".//AlarmCondition[@Name='BitNotSet']")
@@ -751,6 +815,13 @@ class TagAlarmTests(unittest.TestCase):
             levels = controller.find("./Tags/Tag[@Name='TestLevel']/AlarmConditions")
             levels[0].set('Limit', '1e50')
             levels[1].set('Deadband', '-1')
+            program = controller.find("./Programs/Program")
+            ladder = program.find("Routines/Routine[@Name='MainRoutine']/RLLContent")
+            for number in ('6', '7'):
+                ladder.remove(ladder.find(f"Rung[@Number='{number}']"))
+            text = program.find("Routines/Routine[@Name='ResetCounts']/STContent")
+            for line in list(text)[3:]:
+                text.remove(line)
 
         engine = self.engine(edit)
         self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 13)

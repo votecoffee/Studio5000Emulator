@@ -98,6 +98,7 @@ class State:
     suppressed: bool = False
     shelf_until: int | None = None
     requests: frozenset[int] = frozenset()
+    configured: Condition | None = None
 
 
 INITIAL_STATE = State()
@@ -565,7 +566,7 @@ class TagAlarms:
                           if condition.target is not None else None)
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
                 shelve = condition.identity in self.pending_shelves
-                updated = sample(condition, old, due, signal, target, shelve=shelve)
+                updated = sample(old.configured or condition, old, due, signal, target, shelve=shelve)
                 engine.set_instruction_state(condition.identity, updated)
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)

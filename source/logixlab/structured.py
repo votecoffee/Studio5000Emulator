@@ -322,6 +322,11 @@ class Structured:
             for n in nodes:
                 try:
                     if n.kind=='assign':
+                        if alarm_operands.is_operand(n.target):
+                            _, _, _, dtype = alarm_operands.destination(self.engine, n.target, scope)
+                            if self.type(n.expr, scope, dtype, assignment=True) != 'number':
+                                raise ModelError('Alarm setting assignment requires a numeric expression')
+                            continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
                         if dtype in time_values.TYPES:
                             if alarm_operands.is_operand(n.expr):
@@ -453,6 +458,12 @@ class Structured:
                 self.tick()
                 try:
                     if n.kind=='assign':
+                        if alarm_operands.is_operand(n.target):
+                            _, _, _, dtype = alarm_operands.destination(self.engine, n.target, scope)
+                            value = self.value(n.expr, scope, dtype, assignment=True)
+                            value = alarm_operands.write(self.engine, n.target, scope, value)
+                            self.trace(routine, n, context, detail=f'{n.target} = {value}')
+                            continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
                         value = self.value(n.expr, scope, dtype, assignment=True)
                         if isinstance(value,str):

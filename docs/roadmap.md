@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.132408` [tunes tag-based alarm settings from logic](tag-based-alarms.md#tune-an-alarm-from-logic)
+with ladder MOV and Structured Text assignments. A failed advance restores the prior settings.
+
 Version `26.1215.131755` reads [tag-based alarm status and set counts](tag-based-alarms.md#read-alarm-state-from-logic)
 from ladder contacts and MOV, and direct Structured Text operands including AOI-local reads.
 

@@ -625,10 +625,24 @@ class Engine:
         if n in st_mmc.INSTRUCTIONS:st_mmc.validate(self,op,scope);return
         if n in st_bit_moves.INSTRUCTIONS:st_bit_moves.validate(self,op,scope);return
         if n not in ARITIES or len(a) != ARITIES[n]: return
+        if n == 'MOV' and alarm_operands.is_operand(a[1]):
+            alarm_operands.destination(self, a[1], scope)
+            if alarm_operands.is_operand(a[0]):
+                dtype, _ = alarm_operands.read(self, a[0], scope, type_only=True)
+                if dtype not in numeric_storage.TYPES:
+                    raise ModelError('MOV alarm source requires a numeric attribute')
+            else:
+                previous = self.memory.structural
+                self.memory.structural = True
+                try:
+                    numeric_storage.source_type(self.memory, a[0], scope)
+                finally:
+                    self.memory.structural = previous
+            return
         if n in ('XIC', 'XIO', 'MOV') and alarm_operands.is_operand(a[0]):
             dtype, _ = alarm_operands.read(self, a[0], scope, type_only=True)
             if n == 'MOV':
-                if dtype != 'DINT':
+                if dtype not in numeric_storage.TYPES:
                     raise ModelError('MOV alarm source requires a numeric attribute')
                 previous = self.memory.structural
                 self.memory.structural = True
@@ -1465,14 +1479,26 @@ class Engine:
             routine = self._executing_routine
             recover_prescan = self.addons.prescan_recovery and routine is not None and routine.kind == 'RLL'
             return self.addons.call(op, p, scope, depth+1, recover_prescan=recover_prescan)
+        if n == 'MOV' and alarm_operands.is_operand(a[1]):
+            if not p:
+                return False
+            if alarm_operands.is_operand(a[0]):
+                dtype, value = alarm_operands.read(self, a[0], scope)
+            else:
+                dtype = numeric_storage.source_type(self.memory, a[0], scope)
+                immediate = numeric_storage.typed_literal(a[0])
+                value = immediate[1] if immediate is not None else self.memory.read(a[0], scope)
+            value = alarm_operands.write(self, a[1], scope, value, source_type=dtype)
+            self.memory.record_math_result(value)
+            return True
         if n in ('XIC', 'XIO', 'MOV') and alarm_operands.is_operand(a[0]):
             if not p:
                 return False
-            _, value = alarm_operands.read(self, a[0], scope)
+            source, value = alarm_operands.read(self, a[0], scope)
             if n != 'MOV':
                 return value == (n == 'XIC')
             key, parts, dtype = numeric_storage.destination(self.memory, a[1], scope)
-            numeric_storage.store_move_result(self.memory, key, parts, dtype, 'DINT', value)
+            numeric_storage.store_move_result(self.memory, key, parts, dtype, source, value)
             return True
         if n=='MCR':return p
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
