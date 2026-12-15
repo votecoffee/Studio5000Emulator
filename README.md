@@ -56,6 +56,8 @@ uses the calling instance's alarm set and local edge state.
 are available to ladder and Structured Text from the last completed evaluation.
 [Alarm tuning from logic](docs/tag-based-alarms.md#tune-an-alarm-from-logic)
 updates a condition's live limit, deadband, or delays.
+[Program command bits](docs/tag-based-alarms.md#command-an-individual-alarm)
+let ladder and Structured Text acknowledge, reset, or inhibit an individual alarm.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

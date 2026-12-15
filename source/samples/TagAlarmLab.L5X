@@ -130,6 +130,9 @@
       <Tag Name="ApplyAlarmTune" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="AcknowledgeBitAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
       <Tag Name="RequestedHighLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="75.0" /></Data>
       </Tag>
@@ -219,6 +222,7 @@
               <Rung Number="5" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.AlarmCount,BitAlarmActivations);</Text></Rung>
               <Rung Number="6" Type="N"><Text>XIC(ApplyAlarmTune)MOV(RequestedHighLimit,TestLevel.@Alarms.LevelHigh.Limit);</Text></Rung>
               <Rung Number="7" Type="N"><Text>MOV(TestLevel.@Alarms.LevelHigh.Limit,ActiveHighLimit);</Text></Rung>
+              <Rung Number="8" Type="N"><Text>XIC(AcknowledgeBitAlarm)OTE(StatusWord.@Alarms.BitNotSet.ProgAck);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">

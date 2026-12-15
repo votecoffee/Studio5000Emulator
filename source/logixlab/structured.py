@@ -324,7 +324,11 @@ class Structured:
                     if n.kind=='assign':
                         if alarm_operands.is_operand(n.target):
                             _, _, _, dtype = alarm_operands.destination(self.engine, n.target, scope)
-                            if self.type(n.expr, scope, dtype, assignment=True) != 'number':
+                            result = self.type(n.expr, scope, dtype, assignment=True)
+                            if dtype == 'BOOL' and result != 'bool':
+                                if alarm_operands.is_operand(n.expr) or n.expr.strip() not in ('0', '1'):
+                                    raise ModelError('Alarm command assignment requires BOOL or literal 0/1')
+                            if dtype != 'BOOL' and result != 'number':
                                 raise ModelError('Alarm setting assignment requires a numeric expression')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
@@ -595,6 +599,10 @@ class Structured:
         except ReturnRoutine:pass
 
     def clear_nonretentive(self, target, scope):
+        if alarm_operands.is_operand(target):
+            _, _, _, dtype = alarm_operands.destination(self.engine, target, scope)
+            alarm_operands.write(self.engine, target, scope, False if dtype == 'BOOL' else 0)
+            return
         dtype = self.memory.resolve(target, scope)[2]
         if self.engine.project.string_capacity(dtype) is not None:
             self.memory.write_string(target, '', scope)

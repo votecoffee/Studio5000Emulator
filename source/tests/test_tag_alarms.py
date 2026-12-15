@@ -92,7 +92,7 @@ class TagAlarmTests(unittest.TestCase):
 
         def edit(controller):
             content = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
-            rung = ET.SubElement(content, 'Rung', Number='8', Type='N')
+            rung = ET.SubElement(content, 'Rung', Number='9', Type='N')
             ET.SubElement(rung, 'Text').text = 'XIC(ApplyAlarmTune)CPT(BitAlarmActivations,1/0);'
 
         engine = self.engine(edit)
@@ -180,7 +180,7 @@ class TagAlarmTests(unittest.TestCase):
         for text, reason in (
             ('XIC(StatusWord.@Alarms.BitNotSet.AlarmCount);', 'requires a BOOL'),
             ('XIC(StatusWord.@Alarms.Unknown.InAlarm);', 'No modeled tag-based alarm'),
-            ('OTE(StatusWord.@Alarms.BitNotSet.InAlarm);', 'Invalid member'),
+            ('OTE(StatusWord.@Alarms.BitNotSet.InAlarm);', 'read-only'),
             ('MOV(StatusWord.@Alarms.BitNotSet.InAlarm,BitAlarmActivations);', 'requires a numeric'),
         ):
             with self.subTest(text=text):
@@ -188,6 +188,108 @@ class TagAlarmTests(unittest.TestCase):
                     controller.find('.//Rung/Text').text = text
                 engine = self.engine(edit, check=False)
                 self.assertIn(reason, ' '.join(engine.blockers))
+
+    def test_ladder_program_acknowledge_is_one_alarm_and_one_rising_edge(self):
+        from logixlab.alarm_operands import read
+
+        def edit(controller):
+            controller.find(".//AlarmCondition[@Name='BitNotSet']").set('GroupOperExcluded', 'true')
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.memory.write('AcknowledgeBitAlarm', True)
+        engine.step(10)
+        self.assertTrue(read(engine, 'StatusWord.@Alarms.BitNotSet.ProgAck', '')[1])
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        engine.memory.write('AcknowledgeBitAlarm', False)
+        engine.step(10)
+        self.assertFalse(read(engine, 'StatusWord.@Alarms.BitNotSet.ProgAck', '')[1])
+        engine.step(480)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+        self.assertFalse(self.state(engine, 'PumpRunning')['acked'])
+        engine.memory.write('AcknowledgeBitAlarm', True)
+        engine.memory.write('StatusWord', 4)
+        engine.step(500)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        engine.memory.write('AcknowledgeBitAlarm', False)
+        engine.step(500)
+        engine.memory.write('AcknowledgeBitAlarm', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+
+    def test_st_program_enable_and_unsuppress_win_over_opposite_commands(self):
+        def edit(controller):
+            content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            for number, (command, value) in enumerate((
+                ('ProgEnable', 'PumpRunSignal'), ('ProgDisable', 'TRUE'),
+                ('ProgUnsuppress', 'PumpRunSignal'), ('ProgSuppress', 'TRUE'),
+            ), 6):
+                ET.SubElement(content, 'Line', Number=str(number)).text = (
+                    f'StatusWord.@Alarms.BitNotSet.{command} := {value};')
+            controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent/Rung/Text").text = (
+                'XIC(AcknowledgeAlarms)ASO(StatusWord.@AlarmSet,AcknowledgeControl,3);')
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['disabled'])
+        self.assertTrue(self.state(engine, 'BitNotSet')['suppressed'])
+        engine.memory.write('PumpRunSignal', True)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        alarm = self.state(engine, 'BitNotSet')
+        self.assertTrue(alarm['in_alarm'])
+        self.assertFalse(alarm['disabled'])
+        self.assertFalse(alarm['suppressed'])
+
+    def test_latched_program_command_coils_and_reset_use_the_existing_alarm_state(self):
+        def edit(controller):
+            controller.find(".//AlarmCondition[@Name='BitNotSet']").set('Latched', 'true')
+            main = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
+            for number, text in enumerate((
+                'XIC(PumpRunSignal)OTL(StatusWord.@Alarms.BitNotSet.ProgReset);',
+                'XIC(PumpAcknowledge)OTU(StatusWord.@Alarms.BitNotSet.ProgReset);',
+            ), 9):
+                ET.SubElement(ET.SubElement(main, 'Rung', Number=str(number), Type='N'), 'Text').text = text
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.memory.write('PumpRunSignal', False)
+        engine.memory.write('StatusWord', 4)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        engine.memory.write('PumpAcknowledge', True)
+        engine.step(500)
+        engine.memory.write('PumpAcknowledge', False)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+
+    def test_program_acknowledge_bit_and_pending_edge_roll_back_together(self):
+        from logixlab.alarm_operands import read
+
+        def edit(controller):
+            main = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
+            rung = ET.SubElement(main, 'Rung', Number='9', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(AcknowledgeBitAlarm)CPT(BitAlarmActivations,1/0);'
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        engine.memory.write('AcknowledgeBitAlarm', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(10)
+        self.assertFalse(read(engine, 'StatusWord.@Alarms.BitNotSet.ProgAck', '')[1])
+        engine.memory.write('AcknowledgeBitAlarm', False)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
 
     def test_periodic_logic_precedes_coincident_sample(self):
         def edit(controller):

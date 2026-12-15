@@ -229,3 +229,22 @@ In **Tag-based alarm lab**, set `TestLevel` to 77 and step 500 ms.
 `ApplyAlarmTune` true and step another 500 ms. Ladder writes the
 `RequestedHighLimit` of 75 and ST writes an on-delay of zero.
 `ActiveHighLimit` shows 75 and Coverage shows `LevelHigh` active.
+
+## Command an individual alarm
+
+Ladder `OTE`, `OTL`, and `OTU` and Structured Text assignments
+can write `ProgAck`, `ProgReset`, `ProgEnable`, `ProgDisable`,
+`ProgSuppress`, `ProgUnsuppress`, and `ProgUnshelve`. These Boolean
+operands address one condition even when it is excluded from ASO.
+
+`ProgAck` and `ProgReset` queue on a rising edge and take effect at
+the next evaluation. A pulse can end before the evaluation. A held bit
+requires a new low-to-high transition to issue another request. The
+other program bits participate in each evaluation while set. Enable
+and Unsuppress take precedence over their opposites, and Unshelve
+takes precedence over a pending operator shelf. [Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+In **Tag-based alarm lab**, set `StatusWord` to zero and advance 500 ms.
+Set `AcknowledgeBitAlarm` true, step, and clear it. The ladder coil
+addresses `StatusWord.@Alarms.BitNotSet.ProgAck`. Coverage shows that
+alarm acknowledged at its next evaluation.

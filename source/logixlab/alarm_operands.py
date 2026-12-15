@@ -6,7 +6,7 @@ from operator import attrgetter
 
 from . import alarm_set, numeric_storage
 from .model import ModelError, coerce
-from .tag_alarms import INITIAL_STATE, Level
+from .tag_alarms import INITIAL_STATE, PROGRAM_CODES, Level
 
 
 OWNER = alarm_set.OWNER_PATTERN
@@ -66,6 +66,11 @@ def setting(condition, attribute):
 def individual(engine, owner, name, attribute, scope, type_only):
     identity, condition = condition_at(engine, owner, name, scope)
     attribute = attribute.casefold()
+    if attribute in PROGRAM_CODES:
+        if type_only:
+            return 'BOOL', None
+        state = engine.last_timer.get(identity, INITIAL_STATE)
+        return 'BOOL', PROGRAM_CODES[attribute] in state.program_bits
     if attribute in SETTINGS:
         field, dtype = setting(condition, attribute)
         if type_only:
@@ -91,16 +96,26 @@ def destination(engine, ref, scope):
     if engine.mode != 'project':
         raise ModelError('Alarm operands require scheduled project logic')
     match = ALARM.fullmatch(ref)
-    if match is None or match[3].casefold() not in SETTINGS:
-        raise ModelError('Alarm destination requires a writable Limit, Deadband, OnDelay or OffDelay attribute')
+    if match is None:
+        raise ModelError('Alarm destination requires an individual writable attribute')
     owner, name, attribute = match.groups()
+    attribute = attribute.casefold()
+    if attribute not in SETTINGS and attribute not in PROGRAM_CODES:
+        raise ModelError(f'Alarm attribute {attribute} is read-only or unsupported for writing')
     identity, condition = condition_at(engine, owner, name, scope)
-    field, dtype = setting(condition, attribute.casefold())
+    if attribute in PROGRAM_CODES:
+        return identity, condition, attribute, 'BOOL'
+    field, dtype = setting(condition, attribute)
     return identity, condition, field, dtype
 
 
 def write(engine, ref, scope, value, *, source_type=None):
     identity, original, field, dtype = destination(engine, ref, scope)
+    if dtype == 'BOOL':
+        if type(value) is not bool and (type(value) is not int or value not in (0, 1)):
+            raise ModelError('Alarm command requires BOOL or literal 0/1')
+        engine.tag_alarms.write_program_bit(identity, PROGRAM_CODES[field], bool(value))
+        return bool(value)
     if type(value) not in (int, float) or not math.isfinite(value):
         raise ModelError('Alarm settings require a finite numeric value')
     if field != 'limit' and value < 0:
@@ -120,6 +135,17 @@ def write(engine, ref, scope, value, *, source_type=None):
     if updated != current:
         engine.set_instruction_state(identity, replace(state, configured=updated))
     return value
+
+
+def validate_coil(engine, ref, scope):
+    if destination(engine, ref, scope)[3] != 'BOOL':
+        raise ModelError('Alarm coil requires a Boolean program command')
+
+
+def execute_coil(engine, name, ref, scope, power):
+    if name == 'OTE' or power:
+        write(engine, ref, scope, power and name != 'OTU')
+    return power
 
 
 def rollup(engine, ref, attribute, scope, type_only):

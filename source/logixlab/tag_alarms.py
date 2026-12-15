@@ -31,6 +31,13 @@ COMMANDS = (
     'ProgEnable', 'OperEnable', 'ProgSuppress', 'OperSuppress', 'ProgUnsuppress',
     'OperUnsuppress', 'ProgUnshelve', 'OperUnshelve', 'OperShelve', 'AlarmCountReset',
 )
+# Codes are shared with ASO. Ack and Reset consume a rising edge; the
+# remaining program bits participate in each evaluation while asserted.
+PROGRAM_CODES = {
+    'progack': 0, 'progreset': 1, 'progenable': 2, 'progdisable': 3,
+    'progunshelve': alarm_set.UNSHELVE, 'progsuppress': 5, 'progunsuppress': 6,
+}
+EDGE_COMMANDS = frozenset((0, 1))
 
 
 @dataclass(frozen=True)
@@ -99,6 +106,8 @@ class State:
     shelf_until: int | None = None
     requests: frozenset[int] = frozenset()
     configured: Condition | None = None
+    program_bits: frozenset[int] = frozenset()
+    program_edges: frozenset[int] = frozenset()
 
 
 INITIAL_STATE = State()
@@ -459,12 +468,13 @@ def evaluate_signal(condition, current, now, *, reset):
 
 
 def sample(condition, previous, now, signal, target=None, *, shelve=False):
-    requests = previous.requests
+    requests = previous.requests | previous.program_edges | (previous.program_bits - EDGE_COMMANDS)
     deadline = _shelf_deadline(
         now, previous.shelf_until, minutes=condition.shelve_minutes if shelve else None,
         cancel=alarm_set.UNSHELVE in requests,
     )
-    current = replace(previous, sampled_at=now, signal=signal, target=target, requests=frozenset(),
+    current = replace(previous, sampled_at=now, signal=signal, target=target,
+                      requests=frozenset(), program_edges=frozenset(),
                       shelf_until=deadline,
                       disabled=(previous.disabled or 3 in requests) and 2 not in requests,
                       suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
@@ -550,6 +560,18 @@ class TagAlarms:
             previous = self.engine.last_timer.get(identity, INITIAL_STATE)
             requests = (previous.requests - {opposite}) | {code}
             self.engine.set_instruction_state(identity, replace(previous, requests=requests))
+
+    def write_program_bit(self, identity, code, value):
+        previous = self.engine.last_timer.get(identity, INITIAL_STATE)
+        if value == (code in previous.program_bits):
+            return
+        if value:
+            bits = previous.program_bits | {code}
+            edges = previous.program_edges | {code} if code in EDGE_COMMANDS else previous.program_edges
+        else:
+            bits = previous.program_bits - {code}
+            edges = previous.program_edges
+        self.engine.set_instruction_state(identity, replace(previous, program_bits=bits, program_edges=edges))
 
     def advance_through(self, start, end, before_sample):
         if not self.active_conditions:

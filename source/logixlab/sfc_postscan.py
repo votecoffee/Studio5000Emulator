@@ -15,7 +15,7 @@ from . import (
 )
 from .model import ModelError, Op, operand_problem, operations
 from .alarm_instructions import MODELS as ALARM_MODELS
-from . import alarm_set
+from . import alarm_operands, alarm_set
 from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
 from .numeric_copy import static_reference
 from .structured import walk
@@ -83,8 +83,11 @@ def plan(engine, body, scope):
                 raise ModelError(f'SFC Automatic Reset requires a fixed {label} for {ref}')
 
         def reset(ref, timer=None):
-            require_fixed(ref, 'destination')
-            memory.check_writable(ref, scope)
+            if timer is None and alarm_operands.is_operand(ref):
+                alarm_operands.destination(engine, ref, scope)
+            else:
+                require_fixed(ref, 'destination')
+                memory.check_writable(ref, scope)
             steps.append((ref, timer))
 
         def reset_enables(ref):

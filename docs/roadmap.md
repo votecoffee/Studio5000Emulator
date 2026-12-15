@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.132813` runs [individual alarm program commands](tag-based-alarms.md#command-an-individual-alarm)
+from ladder coils and Structured Text assignments. Acknowledgment and reset consume a rising edge.
+
 Version `26.1215.132408` [tunes tag-based alarm settings from logic](tag-based-alarms.md#tune-an-alarm-from-logic)
 with ladder MOV and Structured Text assignments. A failed advance restores the prior settings.
 

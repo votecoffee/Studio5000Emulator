@@ -625,8 +625,12 @@ class Engine:
         if n in st_mmc.INSTRUCTIONS:st_mmc.validate(self,op,scope);return
         if n in st_bit_moves.INSTRUCTIONS:st_bit_moves.validate(self,op,scope);return
         if n not in ARITIES or len(a) != ARITIES[n]: return
+        if n in bit_logic.STATUS_COILS and alarm_operands.is_operand(a[0]):
+            alarm_operands.validate_coil(self, a[0], scope)
+            return
         if n == 'MOV' and alarm_operands.is_operand(a[1]):
-            alarm_operands.destination(self, a[1], scope)
+            if alarm_operands.destination(self, a[1], scope)[3] not in numeric_storage.TYPES:
+                raise ModelError('MOV alarm destination requires a numeric attribute')
             if alarm_operands.is_operand(a[0]):
                 dtype, _ = alarm_operands.read(self, a[0], scope, type_only=True)
                 if dtype not in numeric_storage.TYPES:
@@ -905,6 +909,8 @@ class Engine:
                         if not bit_logic.available(self.project):
                             raise
                 elif n=='DTR':data_transition.prescan(self.memory,op,scope)
+                elif n == 'OTE' and alarm_operands.is_operand(a[0]):
+                    alarm_operands.write(self, a[0], scope, False)
                 elif n in bit_logic.PRESCAN_WRITES and bit_logic.available(self.project):
                     bit_logic.prescan(self.memory, op, scope)
                 elif n=='OTE':w('',False)
@@ -1479,6 +1485,8 @@ class Engine:
             routine = self._executing_routine
             recover_prescan = self.addons.prescan_recovery and routine is not None and routine.kind == 'RLL'
             return self.addons.call(op, p, scope, depth+1, recover_prescan=recover_prescan)
+        if n in bit_logic.STATUS_COILS and alarm_operands.is_operand(a[0]):
+            return alarm_operands.execute_coil(self, n, a[0], scope, p)
         if n == 'MOV' and alarm_operands.is_operand(a[1]):
             if not p:
                 return False
