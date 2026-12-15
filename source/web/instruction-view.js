@@ -50,6 +50,7 @@
   add('FAL', 'File Arithmetic and Logic', 'Control|Length|Position|Mode|Dest|Expression');
   for (const op of ['FBC', 'DDT']) add(op, op === 'FBC' ? 'File Bit Compare' : 'Diagnostic Detect', 'Source|Reference|Result|Cmp Control|Cmp Length|Cmp Position|Result Control|Result Length|Result Position');
   add('DTR', 'Data Transition', 'Source|Mask|Reference');
+  add('HMIBC', 'HMI Button Control', 'Button');
   add('ALMD', 'Digital Alarm', 'ALMD|ProgAck|ProgReset|ProgDisable|ProgEnable|MinDurationPRE|MinDurationACC');
   add('ALMA', 'Analog Alarm', 'ALMA|In|ProgAckAll|ProgDisable|ProgEnable');
   add('PID', 'PID', 'PID|Process Variable|Tieback|Control Variable|PID Master Loop|Inhold Bit|Inhold Value');

@@ -34,12 +34,13 @@ whose members were written earlier in the same scan.
 Prioritize the major language gaps and mixed-language projects before finer
 implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
-The current model has 115 built-in ladder instruction entries, a bounded
+The current model has 116 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
 with sequences, default and user-defined selection priorities, shared BOOL
 transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
+[HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

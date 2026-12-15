@@ -30,15 +30,15 @@ CLEAR_ENABLES = (st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS | st_oneshot.I
                  | st_process_alarm.INSTRUCTIONS
                  | {'DEDT'})
 FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
-# The v35 SEL table specifies no postscan action, unlike MUX.
+# The v35 SEL and HMIBC tables specify no postscan action.
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
-                   | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL'})
+                    | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL', 'HMIBC'})
 LADDER_TIMERS = ('TON', 'TOF')
 LADDER_ALARMS = ('ALMD', 'ALMA')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'FLL', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
-                         'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE', 'IOT', 'MSG'})
+                         'GSV', 'SSV', 'SFP', 'SFR', 'EVENT', 'UID', 'UIE', 'IOT', 'MSG', 'HMIBC'})
 ST_NO_POSTSCAN = SHARED_NO_POSTSCAN | {'SBR', 'RET', 'TND', 'EOT', 'SWPB'}
 LADDER_NO_POSTSCAN = (
     (bit_logic.INSTRUCTIONS - {'OTE'})

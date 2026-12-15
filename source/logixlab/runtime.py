@@ -32,6 +32,7 @@ from .calls import CallOperandBoundsError, Calls, BreakLoop, MAX_NESTING
 from .structured import Structured
 from .sequential_charts import SequentialCharts, description as sfc_description
 from . import __version__
+from . import hmi_button
 
 
 FAULT_HANDLER_OPS = frozenset(('XIC','XIO','OTE','OTL','OTU','AFI','NOP','EQU','NEQ','LES','LEQ','GRT',
@@ -606,6 +607,7 @@ class Engine:
         if n in ladder_pid.INSTRUCTIONS:ladder_pid.validate(self,op,scope);return
         if n=='ALMD':ladder_alarm.validate(self,op,scope);return
         if n=='ALMA':ladder_analog_alarm.validate(self,op,scope);return
+        if n=='HMIBC':hmi_button.validate(self,op,scope);return
         if n in st_pi.INSTRUCTIONS:st_pi.validate(self,op,scope);return
         if n in st_split_range.INSTRUCTIONS:st_split_range.validate(self,op,scope);return
         if n in st_position_proportional.INSTRUCTIONS:st_position_proportional.validate(self,op,scope);return
@@ -859,6 +861,7 @@ class Engine:
                 elif n in ladder_pid.INSTRUCTIONS:ladder_pid.prescan(self,op,scope)
                 elif n=='ALMD':ladder_alarm.prescan(self,op,scope)
                 elif n=='ALMA':ladder_analog_alarm.prescan(self,op,scope)
+                elif n=='HMIBC':hmi_button.prescan(self,op,scope)
                 elif n=='MSG':ladder_message.prescan(self,op,scope)
                 elif n in _CONTROL_PRESCAN:
                     # These handlers resolve all CONTROL addresses before changing any fields.
@@ -1436,6 +1439,7 @@ class Engine:
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
         if n=='ALMD':return ladder_alarm.execute(self,op,p,scope)
         if n=='ALMA':return ladder_analog_alarm.execute(self,op,p,scope)
+        if n=='HMIBC':return hmi_button.execute(self,op,scope,enabled=p)
         if n=='DTR':return data_transition.execute(self.memory,op,p,scope)
         if n in file_bit_compare.INSTRUCTIONS:return file_bit_compare.execute(self,op,p,scope)
         if n=='SSV':return system_values.execute_set(self,op,p,scope)
@@ -1710,6 +1714,7 @@ class Engine:
                 'st_timers':st_timers.description(),
                 'st_counter':st_counter.description(),
                 'st_oneshot':st_oneshot.description(),
+                'hmi_button':hmi_button.description(),
                 'st_scale':st_scale.description(),
                 'st_signal':st_signal.description(),
                 'st_rate':st_rate.description(),

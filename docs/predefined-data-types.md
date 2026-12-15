@@ -63,9 +63,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Internal model control, partial | 1 | [ST/FBD IMC](internal-model-control.md), first-order plant model, deadtime and CV limits |
 | Coordinated control, partial | 1 | [ST/FBD CC](coordinated-control.md), three first-order models and prioritized output allocation |
 | Multivariable control, partial | 1 | [ST/FBD MMC](multivariable-control.md), six model paths and prioritized two-PV allocation |
-| No dedicated model | 138 | No dedicated bounded named runtime model |
+| HMI button model, partial | 1 | [HMIBC](hmi-button.md) with an offline button state and shared ladder, ST and FBD execution |
+| No dedicated model | 137 | No dedicated bounded named runtime model |
 
-Thus **84 entries have dedicated bounded models**. Each entry retains its
+Thus **85 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -197,7 +198,7 @@ Every dedicated model status still requires the qualifications above.
 | 78 | `FLIP_FLOP_JK` | FBD state/logic | Boolean memory model (partial) | Listed |
 | 79 | `FUNCTION_GENERATOR` | Process/filter/drive | Curve/delay model (partial) | Listed |
 | 80 | `HL_LIMIT` | Process/filter/drive | HL_LIMIT model (partial) | Listed |
-| 81 | `HMIBC` | HMI button control | No dedicated model | Listed |
+| 81 | `HMIBC` | HMI button control | [HMI button model (partial)](hmi-button.md) | Listed |
 | 82 | `IMC` | Process/filter/drive | Internal model control (partial) | Listed |
 | 83 | `INT` | Atomic numeric/BOOL | Numeric model (bounded) | Listed |
 | 84 | `INTEGRATOR` | Process/filter/drive | Accumulation model (partial) | Listed |
@@ -370,7 +371,7 @@ Field storage alone does not complete an asynchronous or stateful type.
 | SFC state | D04/L04 | Define active steps/actions/stops, qualifiers, timers and chart execution lifecycle. |
 | Energy | D04/C04 | Define configuration/measurement/status and consumers; empty discovery is not execution. |
 | Data logging | D04/C03 | Define trigger/status, record buffering, timestamps, retention and file/storage behavior. |
-| HMI button control | D04/L05 | Define button/control state and linked HMIBC execution/handshakes. |
+| HMI button control | D04/L05 | Qualify PanelView registration, button handshakes and native timing. |
 | External routine | E08/D04 | Define ABI/parameters/lifecycle and an explicit supported code backend; descriptors do not execute code. |
 | Controller OPC UA | D04/I10 | Qualify firmware, then define controller-server configuration/status and runtime; separate from an external bridge. |
 

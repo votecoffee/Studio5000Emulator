@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
-The runtime registers **115 built-in ladder entries**,
-**78 Structured Text instruction calls** and **87 FBD blocks**. Core ladder,
+The runtime registers **116 built-in ladder entries**,
+**79 Structured Text instruction calls** and **88 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -46,11 +46,12 @@ records. [FGEN and DEDT in ST/FBD](st-curves-delay.md) add piecewise curves and 
 [ST and FBD IMC](internal-model-control.md) share a first-order nonintegrating model with deadtime.
 [ST and FBD CC](coordinated-control.md) coordinate three control variables using shared first-order models.
 [ST and FBD MMC](multivariable-control.md) allocate up to three CVs to two coupled process variables.
+[HMIBC](hmi-button.md) shares the same logical HMI button record across ladder, ST and FBD.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
 operations with logical records. These 47 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 87 blocks include 47 shared ST-call names, 34 common RLL names and six FBD-only forms. These forms
+The 88 blocks include 47 ST-only call names, 35 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two
@@ -81,7 +82,7 @@ with its existing integer, REAL and LREAL destination types.
 | Bit Instructions | `ONS`, `OSF`, `OSR`, `OTE`, `OTL`, `OTU`, `XIC`, `XIO`, `XRP`, `XRN` | — | — (ST/FBD OSRI/OSFI listed above) |
 | Compare Instructions | `CMP`, `EQU`, `GEQ`, `GRT`, [`ISINF` and `ISNAN`](numeric-comparisons.md#nan-and-infinity), `LEQ`, `LES`, `LIM`, `MEQ`, `NEQ` | — | — |
 | Compute/Math Instructions | `ABS`, `ADD`, `CPT`, `DIV`, `MOD`, `MUL`, `NEG`, `SQR`, `SUB` | `SQRT` | — |
-| Drives Instructions | — | — | `HMIBC` (ST/FBD PI, SOC, INTG/UPDN, PMUL and SCRV listed above) |
+| Drives Instructions | [`HMIBC`](hmi-button.md) | — | — (ST/FBD PI, SOC, INTG/UPDN, PMUL and SCRV listed above) |
 | Drive Safety Instructions | — | — | `SBC`, `SDI`, `SFX`, `SLP`, `SLS`, `SOS`, `SS1`, `SS2` |
 | Equipment Phase Instructions | — | — | `PATT`, `PCLF`, `PCMD`, `PDET`, `PFL`, `POVR`, `PPD`, `PRNP`, `PSC`, `PXRQ` |
 | Equipment Sequence Instructions | — | — | `SASI`, `SATT`, `SCLF`, `SCMD`, `SDET`, `SOVR` |

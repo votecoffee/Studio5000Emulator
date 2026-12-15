@@ -5,7 +5,7 @@ The v35 ControlLogix 5580 software profile executes a limited FBD graph containi
 [timer/counter/one-shot blocks](fbd-stateful.md). Choose **FBD selector lab** for
 manual/automatic selection or **FBD signal lab** for a scale/limit/negate/sum chain.
 [Boolean logic/memory](fbd-boolean.md), [rate limiting/extrema](fbd-rate-capture.md)
-and [accumulation and totalization](st-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2/LDLG](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [curves and delay](st-curves-delay.md#fbd-function-generator) plus [D2SD and D3SD](discrete-device.md) and [PMUL](pulse-multiplier.md) and [SCRV](s-curve.md) plus [SOC](second-order-controller.md) and [SRTP](split-range.md) and [POSP](position-proportional.md) plus [RMPS](ramp-soak.md) and [ALM](process-alarm.md) plus [PIDE](enhanced-pid.md) and [IMC](internal-model-control.md) plus [CC](coordinated-control.md) and [MMC](multivariable-control.md) bring the inventory to 87 blocks. Other FBD instructions and complete native
+and [accumulation and totalization](st-accumulation.md) with [process signals](fbd-process-signals.md) and [basic arithmetic](fbd-arithmetic.md) plus [comparisons/limits](fbd-comparisons.md) and [bitwise/masked operations](fbd-bitwise.md) plus [advanced math](fbd-advanced-math.md) and [conversions/remainder](fbd-conversions.md) plus [target bit moves](target-bit-moves.md) and the shared [LPF/HPF/NTCH/LDL2/LDLG](st-low-pass-filter.md) and [PI](st-pi-regulation.md) solvers plus [moving statistics](st-moving-statistics.md#function-block-diagram) and [curves and delay](st-curves-delay.md#fbd-function-generator) plus [D2SD and D3SD](discrete-device.md) and [PMUL](pulse-multiplier.md) and [SCRV](s-curve.md) plus [SOC](second-order-controller.md) and [SRTP](split-range.md) and [POSP](position-proportional.md) plus [RMPS](ramp-soak.md) and [ALM](process-alarm.md) plus [PIDE](enhanced-pid.md) and [IMC](internal-model-control.md) plus [CC](coordinated-control.md), [MMC](multivariable-control.md) and [HMIBC](hmi-button.md) bring the inventory to 88 blocks. Other FBD instructions and complete native
 graph semantics remain unfinished.
 
 ## Supported graph
@@ -444,9 +444,9 @@ scaled output and asserts BOOL diagnostics; invalid LimitMode asserts ModeInvali
 BlockEnable gates all four blocks; ExecuteGraph skips the routine; FaultDivisor
 zero demonstrates whole-advance rollback. Restore it to 1 to retry.
 
-These four adapters add FBD forms to existing models; the 222-type inventory
-now contains 84 bounded models. There are 87 FBD blocks: 47 names shared with
-existing ST calls, 34 common RLL names and six FBD-only forms.
+These four adapters add FBD forms to existing models. The
+[222-type inventory](predefined-data-types.md) tracks record coverage.
+There are 88 FBD blocks, including [HMIBC](hmi-button.md), which also runs in ladder and ST.
 ST-only dispatch has 47 entries. The full [instruction inventory](emulation-instructions.md) lists the ladder and ST totals.
 Native startup/output-write/disabled/postscan behavior, intermediate precision
 and full controller fault/status parity remain unqualified.

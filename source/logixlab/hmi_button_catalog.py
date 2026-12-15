@@ -1,7 +1,7 @@
 """Empty HMI Button Control discovery backed by complete L5X source.
 
 HMIBC tags use Data@Format="HMIBC" / HMIBCParameters (1756-RM014, chapter 6).
-Nonempty catalogs and HMI button configuration/execution are not implemented.
+Nonempty catalogs and native PanelView communications are outside this service.
 """
 from dataclasses import dataclass
 from .tag_catalog import complete_tag_source

@@ -1,13 +1,14 @@
 """Qualified FBD block adapters sharing existing logical instruction models."""
 from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_discrete,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi,st_split_range,st_position_proportional,st_ramp_soak,st_process_alarm,st_pide,st_imc,st_cc,st_mmc,st_moving,st_curves
 from .model import ModelError,Op
+from . import hmi_button
 
-TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,
+TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,'HMIBC':hmi_button.TYPE,
        **dict.fromkeys(st_timers.INSTRUCTIONS,'FBD_TIMER'),'CTUD':'FBD_COUNTER',
        **dict.fromkeys(st_oneshot.INSTRUCTIONS,'FBD_ONESHOT'),**st_digital.TYPES,**fbd_boolean.TYPES,
        **st_rate.TYPES,**st_capture.TYPES,**st_accumulate.TYPES,**st_discrete.TYPES,
        'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,**st_pi.TYPES,'SRTP':'SPLIT_RANGE','POSP':'POSITION_PROP','RMPS':'RAMP_SOAK','ALM':'ALARM','PIDE':'PID_ENHANCED','IMC':'IMC','CC':'CC','MMC':'MMC',**st_curves.TYPES,**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
-SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,
+SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,hmi_button.TYPE:hmi_button.FIELDS,
          'FBD_TIMER':st_timers.FIELDS,'FBD_COUNTER':st_counter.FIELDS,'FBD_ONESHOT':st_oneshot.FIELDS,**st_digital.SCHEMAS,**fbd_boolean.SCHEMAS,
          **st_rate.SCHEMAS,**dict.fromkeys(st_capture.TYPES.values(),st_capture.FIELDS),
          **st_accumulate.SCHEMAS,**st_discrete.SCHEMAS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
@@ -64,6 +65,7 @@ OUTPUTS={**fbd_select.OUTPUTS,**dict.fromkeys(st_bit_moves.SCHEMAS,('EnableOut',
     'FBD_TIMER':('EnableOut','ACC','EN','TT','DN','Status'),
     'FBD_COUNTER':('EnableOut','ACC','CU','CD','DN','OV','UN'),
     'FBD_ONESHOT':('EnableOut','OutputBit'),
+    hmi_button.TYPE:hmi_button.OUTPUTS,
     'FLIP_FLOP_D':('EnableOut','Q','QNot'),'FLIP_FLOP_JK':('EnableOut','Q','QNot'),
     'DOMINANT_RESET':('EnableOut','Out','OutNot'),'DOMINANT_SET':('EnableOut','Out','OutNot'),
     **dict.fromkeys(fbd_boolean.SCHEMAS,('EnableOut','Out'))}
@@ -71,7 +73,7 @@ OUTPUTS={kind:(*pins,*ALIASES.get(kind,{})) for kind,pins in OUTPUTS.items()}
 PINS={kind:fields|dict.fromkeys(ALIASES.get(kind,{}),'BOOL') for kind,fields in SCHEMAS.items()}
 
 
-ADAPTERS={'SCL':st_scale,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
+ADAPTERS={'SCL':st_scale,'HMIBC':hmi_button,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
           **dict.fromkeys(st_timers.INSTRUCTIONS,st_timers),'CTUD':st_counter,
           **dict.fromkeys(st_oneshot.INSTRUCTIONS,st_oneshot),
           **dict.fromkeys(st_digital.INSTRUCTIONS,st_digital),**dict.fromkeys(fbd_boolean.INSTRUCTIONS,fbd_boolean),
@@ -125,6 +127,9 @@ def execute(engine,node,scope,*,wired_enable):
     _,_,obj=validate(engine,node,scope)
     enabled=obj['EnableIn'] if wired_enable else True
     if type(enabled) is not bool:raise ModelError(name+' EnableIn is unknown or not BOOL')
+    if name == 'HMIBC':
+        hmi_button.execute(engine, block_op(node), scope, enabled=enabled)
+        return
     if not enabled:
         obj.update(EnableIn=False,EnableOut=False);return
     # Reuse the numerical/status model; FBD enable gating belongs to this adapter.
@@ -136,7 +141,7 @@ def description():
                 status_aliases={kind:{name:f'{bit[0]}.{bit[1]}' if isinstance(bit,tuple) else f'Status.{bit}'
                                       for name,bit in fields.items()} for kind,fields in ALIASES.items()},
                 shared_models='Signal blocks, timers, counters, one-shots, digital memory, rate limiting, captures, moving statistics, curve interpolation, sampled delay, accumulation, enhanced selection, derivatives, LPF, HPF, NTCH, LDL2, LDLG and PI share existing ST profiles',
-                enable='Connected EnableIn gates each block; disabled outputs/alarms/status retain; unwired enable is true',
+                enable='Connected EnableIn gates each block; disabled outputs/alarms/status retain except HMIBC Out; unwired enable is true',
                 prescan='Math/comparison/conversion and AND/OR/XOR/NOT/MEQ blocks retain enables/Dest; MVMT/BTDT and other qualified blocks clear enables; do not copy wires or publish references',
                 unknowns='Unknown input values propagate on wires; required reads and published outputs must be known',
                 timing='Disabled FBD calls retain timer history; re-enabled active timers include elapsed simulated time since the last reached enabled call',
@@ -146,6 +151,7 @@ def description():
                 accumulation='UPDN shares its per-call total; INTG and TOT share trapezoidal integration and timing with ST; TOT adds scaled time, control requests, cutoff and target flags',
                 process='ESEL shares Program/Operator arbitration; DERV shares reached input, output and simulated clock history with ST',
                 discrete_device=st_discrete.description(),
+                hmi_button=hmi_button.description(),
                 requests='Wired request inputs are reapplied before every reached block; internal request resets do not clear their source tags',
                 filter=st_filter.description() | {'language': 'FBD'},
                 high_pass_filter=st_filter.description('HPF') | {'language': 'FBD'},
