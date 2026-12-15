@@ -1,4 +1,4 @@
-"""Alarm Set Operation for the discrete tag-based alarm evaluator."""
+"""Alarm Set Operation for the tag-based alarm evaluator."""
 import re
 
 from .integer_math import CONTROLLERS
@@ -8,7 +8,8 @@ from .model import ModelError
 TYPE = 'ALARM_SET_CONTROL'
 FIELDS = dict.fromkeys(('EnableIn', 'EnableOut', 'LastState'), 'BOOL')
 OPERATIONS = {0: 'Acknowledge', 1: 'Reset', 2: 'Enable', 3: 'Disable',
-              5: 'Suppress', 6: 'Unsuppress', 7: 'ResetAlarmCount'}
+              4: 'Unshelve', 5: 'Suppress', 6: 'Unsuppress', 7: 'ResetAlarmCount'}
+UNSHELVE = 4
 SET_SUFFIX = '.@alarmset'
 
 
@@ -54,8 +55,6 @@ def validate(engine, op, scope):
     control(engine, op.args[1], scope)
     if not re.fullmatch(r'[0-7]', op.args[2]):
         raise ModelError('ASO operation requires an immediate decimal 0..7')
-    if int(op.args[2]) not in OPERATIONS:
-        raise ModelError('ASO Unshelve requires the unmodeled shelving lifecycle')
 
 
 def execute(engine, op, scope, *, power=None):

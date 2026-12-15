@@ -6,6 +6,7 @@ let moduleFormGeneration, modulePending = false;
 let sfcForcePending = false;
 let sfcForceEditPending = false;
 let sfcStepThroughPending = false;
+let shelfRequestPending = false;
 const moduleStatusLabels = {4096:'Faulted',16384:'Running',24576:'Inhibited',28672:'Waiting'};
 const moduleInputLabels = {clear:'Cleared',running:'Running',faulted:'Faulted'};
 let locatorTimer = null, locatorRequest = null, locatorDeadline = 0;
@@ -703,9 +704,16 @@ function renderCoverage() {
   const alarms=state.tag_based_alarms || [];
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
+  const shelfDisabled=shelfRequestPending || blocked || !!state.fault || !!state.controller?.module_major_fault ||
+    !!state.connectivity?.native_programming_lease?.scan_inhibited;
+  const alarmRow=a=>{
+    const shelved=a.shelved_until_ms!=null;
+    const button=a.shelve_minutes>0 ? ` <button type="button" data-shelve-owner="${escapeHtml(a.owner)}" data-shelve-name="${escapeHtml(a.name)}"${shelfDisabled||a.shelve_pending?' disabled':''}>${a.shelve_pending?'Shelf pending':`${shelved?'Reshelve':'Shelve'} for ${escapeHtml(a.shelve_minutes)} min`}</button>`:'';
+    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${button}</div>`;
+  };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
-  ${alarms.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}</div>`).join('')}
+  ${alarms.map(alarmRow).join('')}
   ${alarmIssues.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${escapeHtml(a.reason)}</div>`).join('')}` : '';
   $('coverage-body').innerHTML=`<div class="coverage-result ${blocked?'blocked':''}">${blocked ? `${state.blockers.length} blockers prevent execution in this scope.` : 'This scope can execute in the current software model.'}</div>
   ${state.blockers.map(b=>`<div class="issue">${escapeHtml(b)}</div>`).join('')}
@@ -720,6 +728,23 @@ function renderCoverage() {
   <h3>OTHER ROUTINE FINDINGS</h3>${Object.entries(report.project_routine_issues).map(([k,v])=>`<div class="issue"><b>${escapeHtml(k)}</b><br>${v.map(escapeHtml).join('<br>')}</div>`).join('') || '<p class="limits">No parser or instruction findings.</p>'}
   <h3>SOURCE HASH</h3><div class="issue">${escapeHtml(report.source_l5x_sha256)}</div>`;
 }
+$('coverage-body').addEventListener('click', async event => {
+  const button=event.target.closest('button[data-shelve-owner]');
+  if (!button || button.disabled || shelfRequestPending) return;
+  const project_generation=state.project_generation;
+  shelfRequestPending=true;
+  renderCoverage();
+  try {
+    const result=await api('tag-alarm-shelve', {project_generation,
+      owner:button.dataset.shelveOwner, name:button.dataset.shelveName});
+    if (state.project_generation===project_generation && result.scan>=state.scan) await accept(result);
+  } catch (e) {
+    error(e);
+  } finally {
+    shelfRequestPending=false;
+    renderCoverage();
+  }
+});
 function renderChanges() {
   $('changes-body').innerHTML=state.changes.slice(0,500).map(c=>`<tr><td>${c.scan} / ${c.ms}</td><td>${escapeHtml(c.tag)}</td><td>${escapeHtml(c.before)} → ${escapeHtml(c.after)}</td></tr>`).join('');
 }

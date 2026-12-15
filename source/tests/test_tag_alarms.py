@@ -240,10 +240,75 @@ class TagAlarmTests(unittest.TestCase):
 
     def test_unsupported_operation_is_visible(self):
         def edit(controller):
-            controller.find('.//Rung/Text').text = 'ASO(::THIS.@AlarmSet,AcknowledgeControl,4);'
+            controller.find('.//Rung/Text').text = 'ASO(::THIS.@AlarmSet,AcknowledgeControl,8);'
 
         engine = self.engine(edit, check=False)
-        self.assertIn('ASO Unshelve', ' '.join(engine.blockers))
+        self.assertIn('ASO operation requires an immediate decimal 0..7', ' '.join(engine.blockers))
+
+    def test_shelf_tracks_active_state_and_expires_on_alarm_clock(self):
+        engine = self.engine()
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        shelved = self.state(engine, 'BitNotSet')
+        self.assertEqual(shelved['shelved_until_ms'], 60_500)
+        self.assertTrue(shelved['in_alarm'])
+        self.assertTrue(shelved['acked'])
+        self.assertFalse(shelved['shelve_pending'])
+        engine.step(59_999)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 60_500)
+        engine.step(1)
+        expired = self.state(engine, 'BitNotSet')
+        self.assertIsNone(expired['shelved_until_ms'])
+        self.assertTrue(expired['in_alarm'])
+        self.assertFalse(expired['acked'])
+        self.assertEqual(expired['alarm_count'], 1)
+
+    def test_st_unshelve_beats_same_boundary_shelve_and_retains_pending_ack(self):
+        engine = self.engine()
+        engine.memory.write('StatusWord', 0)
+        engine.tag_alarms.request_shelve('statusword', 'bitnotset')
+        engine.step(500)
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.memory.write('UnshelveControl.EnableIn', True)
+        engine.step(10)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 60_500)
+        engine.step(490)
+        state = self.state(engine, 'BitNotSet')
+        self.assertIsNone(state['shelved_until_ms'])
+        self.assertFalse(state['shelve_pending'])
+        self.assertTrue(state['in_alarm'])
+        self.assertFalse(state['acked'])
+
+    def test_reshelve_clamps_duration_and_prescan_preserves_state(self):
+        def edit(controller):
+            condition = controller.find(".//AlarmCondition[@Name='BitNotSet']")
+            condition.set('ShelveDuration', '8')
+            condition.set('MaxShelveDuration', '2')
+
+        engine = self.engine(edit)
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 120_500)
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        engine.enter_run()
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 120_500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['shelve_pending'])
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'BitNotSet')['shelved_until_ms'], 121_000)
+
+    def test_failed_advance_restores_an_operator_shelf_request(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = 'CPT(StatusWord,1/0);'
+
+        engine = self.engine(edit)
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(1500)
+        state = self.state(engine, 'BitNotSet')
+        self.assertTrue(state['shelve_pending'])
+        self.assertIsNone(state['shelved_until_ms'])
+        self.assertEqual(engine.time_ms, 0)
 
     def test_sfc_postscan_clears_control_and_preserves_queued_request(self):
         def edit(root, body):

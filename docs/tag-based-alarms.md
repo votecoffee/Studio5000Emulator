@@ -99,7 +99,7 @@ clear the control bits.
 Unused conditions and conditions marked as excluded from group operations
 skip the request. The immediate operation can be 0 (acknowledge), 1 (reset
 a latched condition after its input returns to normal), 2 (enable), 3
-(disable), 5 (suppress), 6 (unsuppress), or 7 (clear activation count).
+(disable), 4 (unshelve), 5 (suppress), 6 (unsuppress), or 7 (clear activation count).
 Suppression preserves detection and counts. Unsuppressing an active alarm
 can require acknowledgment again.
 [Rockwell alarm-set reference syntax](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-alarm-set-attributes.html)
@@ -110,6 +110,22 @@ and step to the next sample to acknowledge it from ladder. To clear
 activation counts through ST, set `ResetCountControl.EnableIn` true
 and advance to the next sample.
 
+## Timed shelving
+
+In **Coverage**, choose **Shelve** beside a used alarm with a configured
+duration. The next 500 ms evaluation starts the shelf using the imported
+`ShelveDuration`, capped by `MaxShelveDuration`. **Reshelve** restarts that
+timer. Shelving preserves detection and activation counts. An already
+acknowledged alarm stays acknowledged during the shelf. An active alarm
+that requires acknowledgment becomes unacknowledged when the shelf ends,
+unless it is still suppressed or the same sample acknowledges it.
+[Rockwell shelving behavior](https://www.rockwellautomation.com/en-us/docs/studio-5000-view-designer/10-00/studio-5000-view-designer-help-ditamap/use-the-runtime-application/interact-with-alarms/perform-basic-alarm-functions/shelve-an-alarm.html)
+
+In **Tag-based alarm lab**, shelve `BitNotSet`, then step 500 ms to start
+its one-minute timer. Set `UnshelveControl.EnableIn` true and advance
+to the next evaluation to end the shelf through ST. If a shelve request
+and an ASO unshelve reach the same evaluation, unshelve takes precedence.
+
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes inherited data type and AOI definitions,
-shelving and `ASO` operation 4, and native event delivery and runtime parity.
+includes inherited data type and AOI definitions, native event delivery,
+and native runtime parity.

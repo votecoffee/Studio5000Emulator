@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 
 from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .integer_math import CONTROLLERS
+from .ladder_alarm import _shelf_deadline
 from .model import ModelError, UnknownValueError, coerce
 from .numeric_copy import static_reference
 from .real_math import SOURCE_TYPES
@@ -70,6 +71,7 @@ class Condition:
     off_delay: int
     group_oper_excluded: bool
     target: str | None = None
+    shelve_minutes: int = 0
 
     @property
     def identity(self):
@@ -90,6 +92,7 @@ class State:
     rate_sample: RocSample | None = None
     disabled: bool = False
     suppressed: bool = False
+    shelf_until: int | None = None
     requests: frozenset[int] = frozenset()
 
 
@@ -103,10 +106,10 @@ def boolean(node, field, default):
     return raw in ('true', '1')
 
 
-def delay(node, field):
+def nonnegative_dint(node, field):
     raw = node.get(field, '0')
     if not re.fullmatch(r'[0-9]{1,10}', raw) or int(raw) > MAX_COUNT:
-        raise ModelError(f'{field} requires a nonnegative DINT in milliseconds')
+        raise ModelError(f'{field} requires a nonnegative DINT')
     return int(raw)
 
 
@@ -219,9 +222,11 @@ def read_condition(project, memory, owner, scope, node):
         raise ModelError('Saved alarm input fault is outside this profile')
     display_owner = project.tags[key].key
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
+    shelf_minutes = min(nonnegative_dint(node, 'ShelveDuration'), nonnegative_dint(node, 'MaxShelveDuration'))
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
-                     delay(node, 'DelayOn'), delay(node, 'DelayOff'), excluded, target)
+                     nonnegative_dint(node, 'DelayOn'), nonnegative_dint(node, 'DelayOff'),
+                     excluded, target, shelf_minutes)
 
 
 def load(project, controller):
@@ -291,14 +296,21 @@ def evaluate_signal(condition, current, now, *, reset):
     delay_ms = condition.on_delay if demand else condition.off_delay
     if now - since < delay_ms:
         return replace(current, pending_since=since)
-    return replace(current, active=demand, pending_since=None, changed_at=now,
-                   acked=(not condition.ack_required or current.suppressed) if demand else current.acked,
+    acked = current.acked
+    if demand and current.shelf_until is None:
+        acked = not condition.ack_required or current.suppressed
+    return replace(current, active=demand, pending_since=None, changed_at=now, acked=acked,
                    count=min(MAX_COUNT, current.count + int(demand)))
 
 
-def sample(condition, previous, now, signal, target=None):
+def sample(condition, previous, now, signal, target=None, *, shelve=False):
     requests = previous.requests
+    deadline = _shelf_deadline(
+        now, previous.shelf_until, minutes=condition.shelve_minutes if shelve else None,
+        cancel=alarm_set.UNSHELVE in requests,
+    )
     current = replace(previous, sampled_at=now, signal=signal, target=target, requests=frozenset(),
+                      shelf_until=deadline,
                       disabled=(previous.disabled or 3 in requests) and 2 not in requests,
                       suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
     if condition.kind in RATES:
@@ -307,7 +319,9 @@ def sample(condition, previous, now, signal, target=None):
         rate = rate_sample.rate if rate_sample is not None and prior is not None else None
         current = replace(current, rate=rate, rate_sample=rate_sample)
     current = evaluate_signal(condition, current, now, reset=1 in requests)
-    if previous.suppressed and not current.suppressed and current.active and condition.ack_required:
+    was_masked = previous.suppressed or previous.shelf_until is not None
+    unmasked = was_masked and not current.suppressed and current.shelf_until is None
+    if unmasked and current.active and condition.ack_required:
         current = replace(current, acked=False)
     if 0 in requests or 7 in requests:
         current = replace(current, acked=current.acked or 0 in requests,
@@ -328,6 +342,9 @@ class TagAlarms:
         self.engine = engine
         self.active_conditions = tuple(condition for condition in engine.project.tag_alarm_conditions
                                        if engine.mode == 'project' and condition.used)
+        self.shelvable = frozenset(condition.identity for condition in self.active_conditions
+                                  if condition.shelve_minutes > 0)
+        self.pending_shelves = set()
         self.owner_members = {condition.owner.casefold(): [] for condition in engine.project.tag_alarm_conditions}
         self.controller_members = []
         self.program_members = {}
@@ -339,6 +356,19 @@ class TagAlarms:
             self.controller_members.append(identity)
             if condition.scope:
                 self.program_members.setdefault(condition.scope.casefold(), []).append(identity)
+
+    def request_shelve(self, owner, name):
+        if not isinstance(owner, str) or not isinstance(name, str):
+            raise ModelError('Specify the owning tag and alarm condition to shelve')
+        identity = ('tag-alarm', owner.casefold(), name.casefold())
+        if identity not in self.shelvable:
+            raise ModelError('Shelving requires a used alarm with a configured duration')
+        self.engine.set_instruction_flag(self.pending_shelves, identity, True)
+
+    @staticmethod
+    def preserve_on_prescan(history):
+        return {key: value for key, value in history.items()
+                if isinstance(key, tuple) and key and key[0] == 'tag-alarm'}
 
     def enqueue(self, members, code):
         self.engine.budget -= len(members)
@@ -364,7 +394,11 @@ class TagAlarms:
                 target = (sampled_value(engine.memory, condition.target, condition.scope)
                           if condition.target is not None else None)
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
-                engine.set_instruction_state(condition.identity, sample(condition, old, due, signal, target))
+                shelve = condition.identity in self.pending_shelves
+                updated = sample(condition, old, due, signal, target, shelve=shelve)
+                engine.set_instruction_state(condition.identity, updated)
+                if shelve:
+                    engine.set_instruction_flag(self.pending_shelves, condition.identity, False)
 
     def state(self):
         rows = []
@@ -374,6 +408,9 @@ class TagAlarms:
                 'owner': condition.owner, 'name': condition.name, 'kind': condition.kind, 'used': condition.used,
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
+                'shelved_until_ms': state.shelf_until,
+                'shelve_minutes': condition.shelve_minutes if condition.identity in self.shelvable else 0,
+                'shelve_pending': condition.identity in self.pending_shelves,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
                 **({'target_tag': condition.target, 'target': state.target} if condition.target is not None else {}),
                 **({'rate': state.rate} if condition.kind in RATES else {}),

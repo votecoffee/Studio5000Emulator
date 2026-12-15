@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.123919` adds [timed shelving for tag-based alarms](tag-based-alarms.md#timed-shelving)
+with an operator control in Coverage and ASO operation 4 for unshelving.
+
 Version `26.1215.123331` evaluates [tag-based rate-of-change alarms](tag-based-alarms.md#rate-of-change-conditions)
 from successive 500 ms samples and reports the signed rate.
 

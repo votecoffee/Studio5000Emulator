@@ -398,7 +398,8 @@ class Engine:
              self._st_counter_edges, self._st_oneshot_edges, self.memory.message_cache) = before
 
         self.budget=self.instruction_limit
-        self.last_timer={}
+        # Tag-based conditions run on the controller clock outside routine prescan.
+        self.last_timer=self.tag_alarms.preserve_on_prescan(self.last_timer)
         self._st_counter_edges={}
         self._st_oneshot_edges={}
         self.memory.first_scan=True

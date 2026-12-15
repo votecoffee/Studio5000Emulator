@@ -15,7 +15,8 @@
       <Tag Name="StatusWord" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <AlarmConditions>
           <AlarmCondition Name="BitNotSet" Input=".2" ConditionType="TRIP" Used="true" AckRequired="true"
-                          Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond" />
+                          Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond"
+                          ShelveDuration="1" MaxShelveDuration="5" />
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>
@@ -73,6 +74,15 @@
           </Structure>
         </Data>
       </Tag>
+      <Tag Name="UnshelveControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="ALARM_SET_CONTROL">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LastState" DataType="BOOL" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard">
@@ -85,7 +95,10 @@
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
-            <STContent><Line Number="0">ASO(::THIS.@AlarmSet,ResetCountControl,7);</Line></STContent>
+            <STContent>
+              <Line Number="0">ASO(::THIS.@AlarmSet,ResetCountControl,7);</Line>
+              <Line Number="1">ASO(::THIS.@AlarmSet,UnshelveControl,4);</Line>
+            </STContent>
           </Routine>
         </Routines>
       </Program>
