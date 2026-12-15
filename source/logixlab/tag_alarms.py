@@ -3,7 +3,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from itertools import product
+from itertools import groupby, product
 
 from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .integer_math import CONTROLLERS
@@ -186,7 +186,7 @@ def read_rate(node, kind):
     return Rate(abs(limit), increasing=kind == 'ROC_POS')
 
 
-def read_condition(project, memory, tag_name, scope, node, *, element=''):
+def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
     if not re.fullmatch(NAME, node.get('Name', '')):
@@ -196,7 +196,7 @@ def read_condition(project, memory, tag_name, scope, node, *, element=''):
         raise ModelError('Only TRIP, level, deviation and rate conditions are evaluated')
     if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
         raise ModelError('Only the 500 millisecond evaluation group is supported')
-    owner = tag_name + element
+    owner = tag_name + suffix
     source = node.get('Input', '').strip()
     if source == '.':
         source = owner
@@ -223,7 +223,7 @@ def read_condition(project, memory, tag_name, scope, node, *, element=''):
         raise ModelError('Saved alarm commands are outside this profile')
     if boolean(node, 'InFault', False):
         raise ModelError('Saved alarm input fault is outside this profile')
-    display_owner = project.tags[key].key + element
+    display_owner = project.tags[key].key + suffix
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     shelf_minutes = min(nonnegative_dint(node, 'ShelveDuration'), nonnegative_dint(node, 'MaxShelveDuration'))
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
@@ -253,7 +253,7 @@ def index_definitions(controller, issues):
     return by_type
 
 
-def bind_definition(tag, instance, matches):
+def bind_definition(dtype, instance, matches):
     if not matches:
         raise ModelError('AlarmConditionDefinition does not match a definition on the owning data type')
     if len(matches) != 1:
@@ -269,10 +269,9 @@ def bind_definition(tag, instance, matches):
     # Limit and DelayOn are copies that can differ between instances.
     for field in ('Name', 'Input', 'ConditionType', 'Expression', 'TargetTag'):
         attributes[field] = definition.get(field, '')
-    dtype = tag.get('DataType', '')
     for field in ('Input', 'TargetTag'):
         reference = attributes[field].strip()
-        attributes[field] = reference[len(dtype):] if reference.casefold().startswith(dtype.casefold() + '.') else reference
+        attributes[field] = reference[len(dtype):] if reference.casefold().startswith(dtype + '.') else reference
     if not re.fullmatch(rf'\.{NAME}(?:\.(?:{NAME}|[0-9]+))*', attributes['Input']):
         raise ModelError('Alarm definition Input requires a fixed scalar member of the owning data type')
     required = boolean(definition, 'Required', False)
@@ -285,52 +284,101 @@ def element_suffix(indices):
     return '[' + ','.join(map(str, indices)) + ']'
 
 
-def instance_element(owner, node, shape):
+def member_suffix(parts):
+    """Render fixed storage selectors in the same form as alarm owner paths."""
+    return ''.join(element_suffix(run) if kind is int else ''.join('.' + name for name in run)
+                   for kind, run in groupby(parts, type))
+
+
+def nested_schema(project, definitions):
+    # Follow only types that own an alarm or contain another relevant type.
+    parents = defaultdict(set)
+    for dtype, schema in project.udts.items():
+        for member in schema.findall('Members/Member'):
+            parents[member.get('DataType', '').casefold()].add(dtype)
+    relevant = set(definitions)
+    pending = list(relevant)
+    while pending:
+        new = parents[pending.pop()] - relevant
+        relevant.update(new)
+        pending.extend(new)
+    return {dtype: [member for member in schema.findall('Members/Member')
+                    if member.get('DataType', '').casefold() in relevant]
+            for dtype, schema in project.udts.items() if dtype in relevant}
+
+
+def alarm_owners(dtype, shape, suffix, definitions, schema, parents=()):
+    if dtype in parents:
+        return
+    children = schema.get(dtype, ())
+    if dtype not in definitions and not children:
+        return
+    elements = (suffix + element_suffix(indices)
+                for indices in product(*(range(size) for size in shape))) if shape else (suffix,)
+    for path in elements:
+        if dtype in definitions:
+            yield path, dtype
+        for member in children:
+            yield from alarm_owners(member.get('DataType').casefold(), dimensions(member.get('Dimension', '')),
+                                    path + '.' + member.get('Name'), definitions, schema, (*parents, dtype))
+
+
+def instance_owner(owner, node, owners, definitions):
     ref = node.get('Input', '').strip()
-    if ref.casefold().startswith(owner.casefold() + '['):
+    if ref.casefold().startswith((owner.casefold() + '[', owner.casefold() + '.')):
         ref = ref[len(owner):]
-    match = ELEMENT.match(ref.removeprefix('.'))
-    if match is None:
-        raise ModelError('Saved inherited alarm requires a fixed owning array element in Input')
-    indices = tuple(int(index) for index in match[1].split(','))
-    if len(indices) != len(shape) or any(index >= size for index, size in zip(indices, shape)):
-        raise ModelError('Saved inherited alarm Input is outside the owning array bounds')
-    return element_suffix(indices)
+    ref = ref.removeprefix('.') if ref.startswith('.[') else ref
+    ref = ELEMENT.sub(lambda match: element_suffix(map(int, match[1].split(','))), ref.casefold())
+    link = node.get('AlarmConditionDefinition').casefold()
+    # A scalar owner may omit Input or save an ordinary member (possibly a bit).
+    scalar_input = not ref or re.fullmatch(rf'\.?{NAME}(?:\.[0-9]+)?', ref) is not None
+    nearest = None
+    while '.' in ref:
+        ref = ref.rpartition('.')[0]
+        if ref in owners:
+            if nearest is None:
+                nearest = ref
+            if link in definitions[owners[ref][1]]:
+                return ref
+    if nearest is not None:
+        return nearest
+    if '' in owners and scalar_input:
+        return ''
+    raise ModelError('Saved inherited alarm Input does not identify an owning instance within its bounds')
 
 
-def alarm_entries(tag, definitions, location, issues):
-    by_element = defaultdict(list)
-    shape = ()
+def alarm_entries(tag, definitions, schema, location, issues):
+    by_owner = defaultdict(list)
+    dtype = tag.get('DataType', '').casefold()
     try:
-        shape = dimensions(tag.get('Dimensions', ''))
+        owners = {path.casefold(): (path, owner_type) for path, owner_type in
+                  alarm_owners(dtype, dimensions(tag.get('Dimensions', '')), '', definitions, schema)}
     except ModelError as error:
         issues.append(dict(owner=location, name='Alarm definitions', reason=str(error)))
+        owners = {}
     for node in tag.findall('./AlarmConditions/AlarmCondition'):
         name = node.get('Name', '')
         link = node.get('AlarmConditionDefinition', '').casefold()
         try:
-            element = instance_element(tag.get('Name', ''), node, shape) if link and shape else ''
-            by_element[element].append((name, node, link))
+            path = instance_owner(tag.get('Name', ''), node, owners, definitions) if link and owners else ''
+            by_owner[path].append((name, node, link))
         except ModelError as error:
             issues.append(dict(owner=location, name=name, reason=str(error)))
-    if shape and '' in by_element:
-        yield '', by_element.pop('')
-    if not definitions:
-        yield from by_element.items()
-        return
-    elements = (element_suffix(indices) for indices in product(*(range(size) for size in shape))) if shape else ('',)
-    for element in elements:
-        entries = by_element.get(element, [])
+    if '' not in owners and '' in by_owner:
+        yield '', dtype, by_owner['']
+    for key, (path, owner_type) in owners.items():
+        entries = by_owner.get(key, [])
         linked = {link for _, _, link in entries}
         entries.extend((members[0].get('Name'), None, name)
-                       for name, members in definitions.items() if name not in linked)
-        yield element, entries
+                       for name, members in definitions[owner_type].items() if name not in linked)
+        yield path, owner_type, entries
 
 
 def load(project, controller):
     memory = None
     conditions, issues = [], []
     definitions = index_definitions(controller, issues)
+    schema = nested_schema(project, definitions) if definitions else {}
     containers = [(controller, '')] + [(program, program.get('Name', ''))
                                         for program in controller.findall('./Programs/Program')]
     for container, scope in containers:
@@ -340,15 +388,16 @@ def load(project, controller):
             eligible = (tag.get('TagType', 'Base') == 'Base' and not tag.get('AliasFor')
                         and tag.get('Class', 'Standard') == 'Standard'
                         and tag.get('Usage') != 'InOut' and container.get('Class', 'Standard') == 'Standard')
-            inherited = definitions.get(tag.get('DataType', '').casefold(), {}) if eligible else {}
-            if not direct and not inherited:
+            dtype = tag.get('DataType', '').casefold()
+            if not direct and not (eligible and (dtype in definitions or dtype in schema)):
                 continue
             location = f'{scope}/{owner}' if scope else owner
             if memory is None:
                 # Read initial storage without making a second copy of project tags.
                 from .model import Memory
                 memory = Memory(project, _borrow_initial_values=True)
-            for element, entries in alarm_entries(tag, inherited, location, issues):
+            for suffix, owner_type, entries in alarm_entries(tag, definitions if eligible else {},
+                                                            schema if eligible else {}, location, issues):
                 counts = Counter(name.casefold() for name, _, _ in entries)
                 for name, node, link in entries:
                     try:
@@ -356,10 +405,11 @@ def load(project, controller):
                             raise ModelError('Duplicate alarm name on the owning tag')
                         if not eligible:
                             raise ModelError('Requires a Standard base tag')
-                        attributes = bind_definition(tag, node, inherited.get(link)) if link else node.attrib
-                        conditions.append(read_condition(project, memory, owner, scope, attributes, element=element))
+                        matches = definitions.get(owner_type, {}).get(link)
+                        attributes = bind_definition(owner_type, node, matches) if link else node.attrib
+                        conditions.append(read_condition(project, memory, owner, scope, attributes, suffix=suffix))
                     except ModelError as error:
-                        issues.append(dict(owner=location + element, name=name, reason=str(error)))
+                        issues.append(dict(owner=location + suffix, name=name, reason=str(error)))
     return tuple(conditions), tuple(issues)
 
 
@@ -441,7 +491,8 @@ class TagAlarms:
         self.pending_shelves = set()
         self.owner_members = {condition.owner.casefold(): [] for condition in engine.project.tag_alarm_conditions}
         for owner in tuple(self.owner_members):
-            self.owner_members.setdefault(owner.partition('[')[0], [])
+            if owner.endswith(']'):
+                self.owner_members.setdefault(owner.rpartition('[')[0], [])
         self.controller_members = []
         self.program_members = {}
         for condition in self.active_conditions:
@@ -450,8 +501,8 @@ class TagAlarms:
             identity = condition.identity
             owner = condition.owner.casefold()
             self.owner_members[owner].append(identity)
-            if '[' in owner:
-                self.owner_members[owner.partition('[')[0]].append(identity)
+            if owner.endswith(']'):
+                self.owner_members[owner.rpartition('[')[0]].append(identity)
             self.controller_members.append(identity)
             if condition.scope:
                 self.program_members.setdefault(condition.scope.casefold(), []).append(identity)

@@ -7,6 +7,12 @@
           <Member Name="Pressure" DataType="REAL" Dimension="0" Radix="Float" Hidden="false" ExternalAccess="Read/Write" />
         </Members>
       </DataType>
+      <DataType Name="LabPumpStation" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Primary" DataType="LabPumpStatus" Dimension="0" Hidden="false" ExternalAccess="Read/Write" />
+          <Member Name="Backup" DataType="LabPumpStatus" Dimension="0" Hidden="false" ExternalAccess="Read/Write" />
+        </Members>
+      </DataType>
     </DataTypes>
     <Modules />
     <AddOnInstructionDefinitions>
@@ -71,6 +77,22 @@
             <Element Index="[0]"><Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure></Element>
             <Element Index="[1]"><Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure></Element>
           </Array>
+        </Data>
+      </Tag>
+      <Tag Name="PumpStation" TagType="Base" DataType="LabPumpStation" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="PressureHigh" AlarmConditionDefinition="PressureHigh"
+                          Input="PumpStation.Backup.Pressure" Used="true" Limit="95.0" />
+        </AlarmConditions>
+        <Data Format="Decorated">
+          <Structure DataType="LabPumpStation">
+            <StructureMember Name="Primary" DataType="LabPumpStatus">
+              <DataValueMember Name="Pressure" DataType="REAL" Value="50.0" />
+            </StructureMember>
+            <StructureMember Name="Backup" DataType="LabPumpStatus">
+              <DataValueMember Name="Pressure" DataType="REAL" Value="50.0" />
+            </StructureMember>
+          </Structure>
         </Data>
       </Tag>
       <Tag Name="PumpMonitor" TagType="Base" DataType="LabPumpWatch" ExternalAccess="Read/Write">

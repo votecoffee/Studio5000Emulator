@@ -98,7 +98,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 11)
+        self.assertEqual(report['evaluated'], 13)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -261,6 +261,77 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(500)
         self.assertFalse(self.state(engine, 'PumpRunning', owner='PumpMonitor[0]')['in_alarm'])
         self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor[1]')['in_alarm'])
+
+    def test_nested_udt_alarms_keep_instance_settings_and_target_one_owner(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(PumpStation.Primary.@AlarmSet,AcknowledgeControl,0);')
+
+        engine = self.engine(edit)
+        primary, backup = 'PumpStation.Primary', 'PumpStation.Backup'
+        for owner in (primary, backup):
+            engine.memory.write(f'{owner}.Pressure', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=primary)['in_alarm'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=backup)['in_alarm'])
+        engine.memory.write(f'{backup}.Pressure', 96)
+        engine.step(500)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=primary)['acked'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=backup)['acked'])
+
+    def test_nested_aoi_alarm_samples_local_instance_after_routine_execution(self):
+        def edit(controller):
+            aois = controller.find('AddOnInstructionDefinitions')
+            wrapper = deepcopy(aois[0])
+            wrapper.set('Name', 'LabPumpWrapper')
+            ET.SubElement(wrapper.find('LocalTags'), 'LocalTag', Name='Child', DataType='LabPumpWatch')
+            wrapper.find('.//STContent/Line').text = 'LabPumpWatch(Child, RunSignal);'
+            aois.append(wrapper)
+            tag = controller.find("./Tags/Tag[@Name='PumpMonitor']")
+            tag.set('DataType', 'LabPumpWrapper')
+            tag.find('Data/Structure').set('DataType', 'LabPumpWrapper')
+            controller.find(".//Rung[@Number='2']/Text").text = 'LabPumpWrapper(PumpMonitor,PumpRunSignal);'
+
+        engine = self.engine(edit)
+        self.assertEqual(engine.project.tag_alarm_issues, ())
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor.Child')['in_alarm'])
+
+    def test_nested_array_alarm_sets_use_the_full_member_path(self):
+        def edit(controller):
+            member = controller.find("./DataTypes/DataType[@Name='LabPumpStation']/Members/Member[@Name='Backup']")
+            member.set('Dimension', '2')
+            station = controller.find("./Tags/Tag[@Name='PumpStation']")
+            station.find('AlarmConditions/AlarmCondition').set('Input', 'PumpStation.Backup[01].Pressure')
+            structure = station.find('Data/Structure')
+            backup = structure.find("StructureMember[@Name='Backup']")
+            structure.remove(backup)
+            array = ET.SubElement(structure, 'ArrayMember', Name='Backup', DataType='LabPumpStatus', Dimensions='2')
+            for index in range(2):
+                element = ET.SubElement(array, 'Element', Index=f'[{index}]')
+                record = ET.SubElement(element, 'Structure', DataType='LabPumpStatus')
+                record.append(deepcopy(backup[0]))
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(PumpStation.Backup.@AlarmSet,AcknowledgeControl,0);')
+
+        engine = self.engine(edit)
+        self.assertEqual(engine.project.tag_alarm_issues, ())
+        primary, first, second = 'PumpStation.Primary', 'PumpStation.Backup[0]', 'PumpStation.Backup[1]'
+        for owner in (primary, first, second):
+            engine.memory.write(f'{owner}.Pressure', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=first)['in_alarm'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=second)['in_alarm'])
+        engine.memory.write(f'{second}.Pressure', 96)
+        engine.step(500)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=first)['acked'])
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=second)['acked'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=primary)['acked'])
 
     def test_unknown_input_restarts_delay_at_next_known_sample(self):
         engine = self.engine()
@@ -552,7 +623,7 @@ class TagAlarmTests(unittest.TestCase):
             levels[1].set('Deadband', '-1')
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 11)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 13)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
         self.assertIn('nonnegative', issues['LevelLow'])
@@ -619,7 +690,7 @@ class TagAlarmTests(unittest.TestCase):
                     alarm.set('TargetTag', bad_target)
 
                 engine = self.engine(edit)
-                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 12)
+                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 14)
                 issues = engine.project.tag_alarm_issues
                 self.assertEqual([row['name'] for row in issues], ['DeviationHigh'])
                 self.assertIn('TargetTag', issues[0]['reason'])

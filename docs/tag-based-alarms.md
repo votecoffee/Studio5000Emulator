@@ -55,6 +55,20 @@ uses its saved limit of 95. ASO with `PumpBank[1].@AlarmSet` targets
 element 1, and `PumpBank.@AlarmSet` targets the array's alarm instances.
 [Rockwell indexed alarm-set addressing](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-attributes-from-add-on-instruction-alarm-se.html)
 
+### Alarms on nested records
+
+A nested UDT or AOI uses the alarm definitions on its own data type.
+The saved `AlarmCondition` identifies the nested owner through its
+`Input` path, for example `PumpStation.Backup.Pressure`. Relative
+deviation targets use that same nested owner. [Rockwell nested alarm definitions](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/alarm-definition-list/alarm-definition-list-settings.html)
+
+In the lab, set `PumpStation.Primary.Pressure` and
+`PumpStation.Backup.Pressure` to 90. After 500 ms only `Primary`
+trips because `Backup` has a saved limit of 95. In program logic,
+`PumpStation.Primary.@AlarmSet` addresses the primary record's alarms.
+For a nested array such as `Station.Pumps`, ASO can address that array
+or one fixed element. [Rockwell nested AOI alarm set addressing](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-attributes-from-add-on-instruction-alarm-se.html)
+
 ## Analog level conditions
 
 Numeric level conditions accept SINT, INT, DINT, or REAL samples. They
@@ -158,5 +172,5 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes inheritance on nested instances, alarm
-operands inside AOI logic, native event delivery, and native runtime parity.
+includes alarm operands inside AOI logic, native event delivery, and
+native runtime parity.

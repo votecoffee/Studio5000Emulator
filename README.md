@@ -47,7 +47,9 @@ share their alarm logic across ladder, Structured Text and FBD.
 deviation, and [rate-of-change alarms](docs/tag-based-alarms.md#rate-of-change-conditions)
 from L5X, with ASO commands from ladder and ST and [timed shelving](docs/tag-based-alarms.md#timed-shelving) in Coverage.
 [UDT and Add-On Instruction instances](docs/tag-based-alarms.md#inherited-definitions)
-can inherit these alarms as scalar tags or array elements, each with its own settings and runtime state.
+can inherit these alarms as scalar tags, array elements, or
+[nested records](docs/tag-based-alarms.md#alarms-on-nested-records).
+Each instance keeps its own settings and runtime state.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
