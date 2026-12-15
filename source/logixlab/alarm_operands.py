@@ -6,7 +6,7 @@ from operator import attrgetter
 
 from . import alarm_set, numeric_storage
 from .model import ModelError, coerce
-from .tag_alarms import INITIAL_STATE, PROGRAM_CODES, STATUS_BITS, Level, Rate
+from .tag_alarms import INITIAL_STATE, OPERATOR_CODES, PROGRAM_CODES, STATUS_BITS, Level, Rate
 
 
 OWNER = alarm_set.OWNER_PATTERN
@@ -104,6 +104,13 @@ def individual(engine, owner, name, attribute, scope, type_only):
             return 'BOOL', None
         state = engine.last_timer.get(identity, INITIAL_STATE)
         return 'BOOL', PROGRAM_CODES[attribute] in state.program_bits
+    if attribute in OPERATOR_CODES or attribute == 'opershelve':
+        if type_only:
+            return 'BOOL', None
+        if attribute == 'opershelve':
+            return 'BOOL', identity in engine.tag_alarms.pending_shelves
+        state = engine.last_timer.get(identity, INITIAL_STATE)
+        return 'BOOL', OPERATOR_CODES[attribute] in state.operator_requests
     if attribute in SETTINGS:
         field, dtype = setting(condition, attribute)
         if type_only:

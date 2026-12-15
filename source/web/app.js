@@ -6,7 +6,7 @@ let moduleFormGeneration, modulePending = false;
 let sfcForcePending = false;
 let sfcForceEditPending = false;
 let sfcStepThroughPending = false;
-let shelfRequestPending = false;
+let alarmRequestPending = false;
 const moduleStatusLabels = {4096:'Faulted',16384:'Running',24576:'Inhibited',28672:'Waiting'};
 const moduleInputLabels = {clear:'Cleared',running:'Running',faulted:'Faulted'};
 let locatorTimer = null, locatorRequest = null, locatorDeadline = 0;
@@ -704,14 +704,25 @@ function renderCoverage() {
   const alarms=state.tag_based_alarms || [];
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
-  const shelfDisabled=shelfRequestPending || blocked || !!state.fault || !!state.controller?.module_major_fault ||
+  const alarmCommandsDisabled=alarmRequestPending || blocked || !!state.fault || !!state.controller?.module_major_fault ||
     !!state.connectivity?.native_programming_lease?.scan_inhibited;
   const diagnosticLabels=[[2,'Input fault'],[4,'Invalid severity'],[8,'Invalid rate limit'],[16,'Invalid deadband'],[32,'Overflow']];
   const alarmRow=a=>{
     const shelved=a.shelved_until_ms!=null;
     const diagnostics=diagnosticLabels.filter(([mask])=>(a.status & mask)!==0).map(([,label])=>label);
-    const button=a.shelve_minutes>0 ? ` <button type="button" data-shelve-owner="${escapeHtml(a.owner)}" data-shelve-name="${escapeHtml(a.name)}"${shelfDisabled||a.shelve_pending?' disabled':''}>${a.shelve_pending?'Shelf pending':`${shelved?'Reshelve':'Shelve'} for ${escapeHtml(a.shelve_minutes)} min`}</button>`:'';
-    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${diagnostics.length?`<br>${diagnostics.join(' · ')}`:''}${button}</div>`;
+    const button=(command,label,pending=(a.operator_pending || []).includes(command)) =>
+      ` <button type="button" data-alarm-command="${command}" data-alarm-owner="${escapeHtml(a.owner)}" data-alarm-name="${escapeHtml(a.name)}"${alarmCommandsDisabled||pending?' disabled':''}>${escapeHtml(pending ? label+' (pending)' : label)}</button>`;
+    const actions = [];
+    if (a.used && state.mode === 'project') {
+      if (!a.acked) actions.push(button('operack','Acknowledge'));
+      if (a.latched && a.in_alarm) actions.push(button('operreset','Reset latch'));
+      actions.push(a.disabled ? button('operenable','Enable') : button('operdisable','Disable'));
+      actions.push(a.suppressed ? button('operunsuppress','Unsuppress') : button('opersuppress','Suppress'));
+      if (a.shelve_minutes > 0) actions.push(button('opershelve', `${shelved?'Reshelve':'Shelve'} for ${a.shelve_minutes} min`, a.shelve_pending));
+      if (shelved || a.shelve_pending) actions.push(button('operunshelve','Unshelve'));
+      if (a.alarm_count) actions.push(button('alarmcountreset','Reset count'));
+    }
+    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${diagnostics.length?`<br>${diagnostics.join(' · ')}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
   };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
@@ -731,19 +742,20 @@ function renderCoverage() {
   <h3>SOURCE HASH</h3><div class="issue">${escapeHtml(report.source_l5x_sha256)}</div>`;
 }
 $('coverage-body').addEventListener('click', async event => {
-  const button=event.target.closest('button[data-shelve-owner]');
-  if (!button || button.disabled || shelfRequestPending) return;
+  const button=event.target.closest('button[data-alarm-command]');
+  if (!button || button.disabled || alarmRequestPending) return;
   const project_generation=state.project_generation;
-  shelfRequestPending=true;
+  alarmRequestPending=true;
   renderCoverage();
   try {
-    const result=await api('tag-alarm-shelve', {project_generation,
-      owner:button.dataset.shelveOwner, name:button.dataset.shelveName});
+    const command=button.dataset.alarmCommand;
+    const result=await api(command==='opershelve' ? 'tag-alarm-shelve' : 'tag-alarm-command', {project_generation,
+      owner:button.dataset.alarmOwner, name:button.dataset.alarmName, command});
     if (state.project_generation===project_generation && result.scan>=state.scan) await accept(result);
   } catch (e) {
     error(e);
   } finally {
-    shelfRequestPending=false;
+    alarmRequestPending=false;
     renderCoverage();
   }
 });

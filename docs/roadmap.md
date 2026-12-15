@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.142611` adds [individual alarm operator controls](tag-based-alarms.md#operate-an-individual-alarm-from-coverage)
+in Coverage, with pending command reads available to PLC logic.
+
 Version `26.1215.142028` lets PLC logic [change a digital alarm's trip value](tag-based-alarms.md#change-the-digital-trip-value)
 using the shared tag-based alarm evaluator.
 

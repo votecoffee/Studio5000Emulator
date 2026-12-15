@@ -38,6 +38,11 @@ PROGRAM_CODES = {
     'progack': 0, 'progreset': 1, 'progenable': 2, 'progdisable': 3,
     'progunshelve': alarm_set.UNSHELVE, 'progsuppress': 5, 'progunsuppress': 6,
 }
+OPERATOR_CODES = {
+    'operack': 0, 'operreset': 1, 'operenable': 2, 'operdisable': 3,
+    'operunshelve': alarm_set.UNSHELVE, 'opersuppress': 5, 'operunsuppress': 6,
+    'alarmcountreset': 7,
+}
 EDGE_COMMANDS = frozenset((0, 1))
 STATUS_BITS = {
     'alarmfault': 1, 'infaulted': 2, 'severityinv': 4, 'limitinv': 8,
@@ -134,6 +139,7 @@ class State:
     configured: Condition | None = None
     program_bits: frozenset[int] = frozenset()
     program_edges: frozenset[int] = frozenset()
+    operator_requests: frozenset[int] = frozenset()
     detected_at: int = 0
     times: AlarmTimes = AlarmTimes()
     status: int = 0
@@ -514,14 +520,15 @@ def evaluate_signal(condition, current, now, *, reset, timestamp):
 
 
 def sample(condition, previous, now, signal, target=None, *, shelve=False, timestamp):
-    requests = previous.requests | previous.program_edges | (previous.program_bits - EDGE_COMMANDS)
+    requests = (previous.requests | previous.operator_requests | previous.program_edges
+                | (previous.program_bits - EDGE_COMMANDS))
     minutes = condition.shelve_minutes if shelve else 0
     deadline = _shelf_deadline(
         now, previous.shelf_until, minutes=minutes or None,
         cancel=alarm_set.UNSHELVE in requests,
     )
     current = replace(previous, sampled_at=now, signal=signal, target=target,
-                      requests=frozenset(), program_edges=frozenset(),
+                      requests=frozenset(), operator_requests=frozenset(), program_edges=frozenset(),
                       shelf_until=deadline,
                       disabled=(previous.disabled or 3 in requests) and 2 not in requests,
                       suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
@@ -602,16 +609,27 @@ class TagAlarms:
                     self.program_rollup.setdefault(condition.scope.casefold(), []).append(identity)
 
     def request_shelve(self, owner, name):
-        if not isinstance(owner, str) or not isinstance(name, str):
-            raise ModelError('Specify the owning tag and alarm condition to shelve')
-        identity = ('tag-alarm', owner.casefold(), name.casefold())
-        original = self.conditions.get(identity)
-        state = self.engine.last_timer.get(identity, INITIAL_STATE)
-        configured = state.configured or original
-        if (self.engine.mode != 'project' or configured is None
-                or not configured.used or not configured.shelve_minutes):
+        condition = self.operator_condition(owner, name)
+        state = self.engine.last_timer.get(condition.identity, INITIAL_STATE)
+        if not (state.configured or condition).shelve_minutes:
             raise ModelError('Shelving requires a used alarm with a configured duration')
-        self.engine.set_instruction_flag(self.pending_shelves, identity, True)
+        self.engine.set_instruction_flag(self.pending_shelves, condition.identity, True)
+
+    def request_operator(self, owner, name, command):
+        if not isinstance(command, str) or command.casefold() not in OPERATOR_CODES:
+            raise ModelError('Unsupported tag alarm operator command')
+        identity = self.operator_condition(owner, name).identity
+        state = self.engine.last_timer.get(identity, INITIAL_STATE)
+        requests = state.operator_requests | {OPERATOR_CODES[command.casefold()]}
+        self.engine.set_instruction_state(identity, replace(state, operator_requests=requests))
+
+    def operator_condition(self, owner, name):
+        if not isinstance(owner, str) or not isinstance(name, str):
+            raise ModelError('Specify the owning tag and alarm condition')
+        condition = self.conditions.get(('tag-alarm', owner.casefold(), name.casefold()))
+        if self.engine.mode != 'project' or condition is None or not condition.used:
+            raise ModelError('Operator commands require a used alarm in scheduled project logic')
+        return condition
 
     @staticmethod
     def preserve_on_prescan(history):
@@ -682,6 +700,9 @@ class TagAlarms:
                 'shelved_until_ms': state.shelf_until,
                 'shelve_minutes': configured.shelve_minutes if condition.used and self.engine.mode == 'project' else 0,
                 'shelve_pending': condition.identity in self.pending_shelves,
+                'operator_pending': [name for name, code in OPERATOR_CODES.items()
+                                     if code in state.operator_requests],
+                'latched': configured.latched,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
                 **({'target_tag': condition.target, 'target': state.target} if condition.target is not None else {}),
                 **({'rate': state.rate} if condition.kind in RATES else {}),

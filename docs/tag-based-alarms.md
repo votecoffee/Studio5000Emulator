@@ -186,6 +186,21 @@ its one-minute timer. Set `UnshelveControl.EnableIn` true and advance
 to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
+### Operate an individual alarm from Coverage
+
+Coverage offers **Acknowledge**, **Reset latch**, **Enable** or **Disable**,
+**Suppress** or **Unsuppress**, **Shelve** or **Unshelve**, and **Reset count**
+for individual alarms. Available actions follow the alarm's state.
+For example, trip `BitNotSet` by writing 0 to `StatusWord` in the lab,
+then advance 500 ms. Choose **Acknowledge** beside `BitNotSet` and
+advance to the next alarm evaluation.
+
+The simulator queues each action for the next 500 ms evaluation. The
+read-only `Oper*` and `AlarmCountReset` operands show pending operator
+requests and clear when the evaluator consumes them. An individual
+request can target an alarm excluded from alarm-set operations.
+[Rockwell operator alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
 ### Change how long an alarm is shelved
 
 Ladder `MOV`, Structured Text assignments, and FBD output references

@@ -717,13 +717,16 @@ class Application:
             elif action == "write":
                 e.memory.write(data["tag"], data["value"])
                 self._io_dirty = True
-            elif action == 'tag-alarm-shelve':
+            elif action in ('tag-alarm-shelve', 'tag-alarm-command'):
                 generation = data.get('project_generation') if isinstance(data, dict) else None
                 if type(generation) is not int or generation != self.generation:
-                    raise ModelError('Shelf request requires the current project generation')
+                    raise ModelError('Alarm request requires the current project generation')
                 if self.scan_inhibited() or e.blockers or e.fault or e.module_major_fault:
-                    raise ModelError('Shelving requires an executable project without an active fault or scan inhibit')
-                e.tag_alarms.request_shelve(data.get('owner'), data.get('name'))
+                    raise ModelError('Alarm commands require an executable project without an active fault or scan inhibit')
+                if action == 'tag-alarm-shelve':
+                    e.tag_alarms.request_shelve(data.get('owner'), data.get('name'))
+                else:
+                    e.tag_alarms.request_operator(data.get('owner'), data.get('name'), data.get('command'))
             elif action == "reset":
                 self.set_controller_mode('Program')
                 self.engine = Engine(e.project, e.mode, e.selected,defer_prescan=True,coordinated_clock=self.coordinated_clock,

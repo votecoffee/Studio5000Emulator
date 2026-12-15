@@ -995,6 +995,42 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(expired['acked'])
         self.assertEqual(expired['alarm_count'], 1)
 
+    def test_operator_requests_are_readable_until_the_next_alarm_sample(self):
+        from logixlab.alarm_operands import read, write
+
+        engine = self.engine()
+        owner, name = 'StatusWord', 'BitNotSet'
+        engine.memory.write(owner, 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, name)['acked'])
+        engine.tag_alarms.request_operator(owner, name, 'OperAck')
+        engine.tag_alarms.request_operator(owner, name, 'AlarmCountReset')
+        ack = f'{owner}.@Alarms.{name}.OperAck'
+        self.assertEqual(read(engine, ack, ''), ('BOOL', True))
+        with self.assertRaisesRegex(ModelError, 'read-only'):
+            write(engine, ack, '', True)
+        engine.step(499)
+        self.assertFalse(self.state(engine, name)['acked'])
+        engine.step(1)
+        self.assertTrue(self.state(engine, name)['acked'])
+        self.assertEqual(self.state(engine, name)['alarm_count'], 0)
+        self.assertEqual(read(engine, ack, ''), ('BOOL', False))
+        self.assertEqual(self.state(engine, name)['operator_pending'], [])
+
+    def test_operator_enable_and_unshelve_follow_shared_alarm_precedence(self):
+        engine = self.engine()
+        owner, name = 'StatusWord', 'BitNotSet'
+        engine.tag_alarms.request_shelve(owner, name)
+        engine.tag_alarms.request_operator(owner, name, 'OperUnshelve')
+        engine.tag_alarms.request_operator(owner, name, 'OperEnable')
+        engine.tag_alarms.request_operator(owner, name, 'OperDisable')
+        engine.step(500)
+        state = self.state(engine, name)
+        self.assertIsNone(state['shelved_until_ms'])
+        self.assertFalse(state['disabled'])
+        self.assertFalse(state['shelve_pending'])
+        self.assertEqual(state['operator_pending'], [])
+
     def test_st_unshelve_beats_same_boundary_shelve_and_retains_pending_ack(self):
         engine = self.engine()
         engine.memory.write('StatusWord', 0)
