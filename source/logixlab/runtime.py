@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
 from .alarm_instructions import MODELS as ALARM_MODELS
+from .tag_alarms import TagAlarms
 from .bitwise import BITWISE_BINARY
 from .relations import INSTRUCTION_RELATIONS, within_limits
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
@@ -182,6 +183,7 @@ class Engine:
         self.structured = Structured(self)
         self.function_blocks = FunctionBlocks(self)
         self.sequential_charts = SequentialCharts(self)
+        self.tag_alarms = TagAlarms(self)
         self._program_timings = {}
         self._timing_advance = None
         self._task_measurements = None
@@ -1095,9 +1097,18 @@ class Engine:
                     self.memory.minor_fault = previous_minor
                     self._executing_program = previous_program
             self._event_dispatch=event_tasks.Dispatch(self,batch,run_task) if batch else None
+            alarm_cursor = self.time_ms
+            if batch and self.tag_alarms.active_conditions:
+                def service_alarms(through):
+                    nonlocal alarm_cursor
+                    self.tag_alarms.advance_through(alarm_cursor, through, self._event_dispatch.drain_timeouts_through)
+                    alarm_cursor = through
+            else:
+                service_alarms = None
             for position,(due,task,entries) in enumerate(runs):
                 index=batch.releases[position][1] if batch else None
                 if batch:
+                    if service_alarms is not None and due-1 > alarm_cursor:service_alarms(due-1)
                     self._event_dispatch.drain_timeouts_through(due-1)
                     self._event_dispatch.drain(batch.priorities[index],timeout_at=due)
                 if not batch or not self._task_scheduler.inhibitions[index]:
@@ -1107,6 +1118,7 @@ class Engine:
                     following=batch.releases[position+1] if position+1<len(batch.releases) else None
                     if following is None or following[0]!=due:
                         self._event_dispatch.drain(timeout_at=due)
+            if service_alarms is not None:service_alarms(end_ms)
             if batch:self._event_dispatch.drain_timeouts_through(end_ms)
             self.time_ms=end_ms;self._executing_task=None
             measured=(task_timings.pop(self._measured_task).record(task_start,task_runtime.perf_counter_ns(),start_time_us=task_wall_time)
@@ -1665,6 +1677,7 @@ class Engine:
                 "active_routines": sorted(self.active),
                 'entry_routines':self.entries,
                 'task_schedule':self.scheduler_description(),
+                'tag_based_alarms':self.tag_alarms.description(),
                 'program_control':program_control.description(self),
                 'ladder_loops':self.calls.loop_description(),
                 "instructions": dict(sorted(self.project.instruction_counts.items())),

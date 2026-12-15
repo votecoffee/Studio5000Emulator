@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="TagAlarmLab" TargetType="Controller" ContainsContext="false">
+  <Controller Name="TagAlarmLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+    <DataTypes />
+    <Modules />
+    <AddOnInstructionDefinitions />
+    <Tags>
+      <Tag Name="TestSignal" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="SignalHigh" Input="TestSignal" ConditionType="TRIP" Used="true" AckRequired="false"
+                          Expression="Input = 1" EvaluationGroup="500 millisecond" DelayOn="500" DelayOff="500" />
+        </AlarmConditions>
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="StatusWord" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="BitNotSet" Input=".2" ConditionType="TRIP" Used="true" AckRequired="true"
+                          Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond" />
+        </AlarmConditions>
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
+      </Tag>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard">
+        <Tags />
+        <Routines>
+          <Routine Name="MainRoutine" Type="RLL">
+            <RLLContent><Rung Number="0" Type="N"><Text>NOP();</Text></Rung></RLLContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+    <Tasks>
+      <Task Name="MainTask" Type="CONTINUOUS" Priority="10" Watchdog="500" Class="Standard" InhibitTask="false">
+        <ScheduledPrograms><ScheduledProgram Name="MainProgram" /></ScheduledPrograms>
+      </Task>
+    </Tasks>
+  </Controller>
+</RSLogix5000Content>

@@ -1,0 +1,201 @@
+"""Offline evaluation of discrete, tag-owned L5X alarm conditions."""
+import re
+from dataclasses import dataclass, replace
+
+from .integer_math import CONTROLLERS
+from .model import ModelError, UnknownValueError
+
+
+PERIOD_MS = 500
+MAX_COUNT = (1 << 31) - 1
+NAME = r'[A-Za-z_][A-Za-z_0-9]*'
+SELECTORS = rf'(?:\.(?:{NAME}|[0-9]+)|\[[0-9]+(?:,[0-9]+){{0,2}}\])*'
+EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IGNORECASE)
+COMMANDS = (
+    'ProgAck', 'OperAck', 'ProgReset', 'OperReset', 'ProgDisable', 'OperDisable',
+    'ProgEnable', 'OperEnable', 'ProgSuppress', 'OperSuppress', 'ProgUnsuppress',
+    'OperUnsuppress', 'ProgUnshelve', 'OperUnshelve', 'OperShelve', 'AlarmCountReset',
+)
+
+
+@dataclass(frozen=True)
+class Condition:
+    owner: str
+    name: str
+    source: str
+    scope: str
+    used: bool
+    polarity: bool
+    ack_required: bool
+    latched: bool
+    on_delay: int
+    off_delay: int
+
+    @property
+    def identity(self):
+        return 'tag-alarm', self.owner.casefold(), self.name.casefold()
+
+
+@dataclass(frozen=True)
+class State:
+    active: bool = False
+    acked: bool = True
+    count: int = 0
+    pending_since: int | None = None
+    sampled_at: int | None = None
+    changed_at: int | None = None
+    signal: bool | None = None
+
+
+INITIAL_STATE = State()
+
+
+def boolean(node, field, default):
+    raw = node.get(field, str(default)).lower()
+    if raw not in ('true', 'false', '0', '1'):
+        raise ModelError(f'{field} requires a Boolean value')
+    return raw in ('true', '1')
+
+
+def delay(node, field):
+    raw = node.get(field, '0')
+    if not re.fullmatch(r'[0-9]{1,10}', raw) or int(raw) > MAX_COUNT:
+        raise ModelError(f'{field} requires a nonnegative DINT in milliseconds')
+    return int(raw)
+
+
+def read_condition(project, memory, owner, scope, node):
+    if project.version != '35' or project.processor.upper() not in CONTROLLERS:
+        raise ModelError('Requires a v35 ControlLogix 5580 software profile')
+    if node.tag != 'AlarmCondition' or not re.fullmatch(NAME, node.get('Name', '')):
+        raise ModelError('Expected a named AlarmCondition')
+    if node.get('ConditionType') != 'TRIP' or node.get('AlarmConditionDefinition'):
+        raise ModelError('Only directly declared TRIP conditions are evaluated')
+    if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
+        raise ModelError('Only the 500 millisecond evaluation group is supported')
+    expression = EXPRESSION.fullmatch(node.get('Expression', '').strip())
+    if expression is None:
+        raise ModelError('TRIP Expression requires Input = 0, Input = 1 or the corresponding inequality')
+    operator, operand = expression.groups()
+    if operand.casefold() == 'limit':
+        operand = node.get('Limit', '')
+    if not re.fullmatch(r'[01](?:\.0+)?', operand.strip()):
+        raise ModelError('TRIP Limit requires zero or one')
+    operand = operand.strip()
+    polarity = (operand[0] == '1') == (operator == '=')
+    source = node.get('Input', '').strip()
+    if source == '.':
+        source = owner
+    elif source.startswith('.'):
+        source = owner + source
+    if not re.fullmatch(re.escape(owner) + SELECTORS, source, re.IGNORECASE):
+        raise ModelError('TRIP Input must select its owning tag or a fixed member, element or bit')
+    key, parts, dtype = memory.resolve(source, scope)
+    owner_key = f'Program:{scope}.{owner}'.casefold() if scope else owner.casefold()
+    if (key != owner_key or dtype != 'BOOL'
+            or (not any(isinstance(part, tuple) for part in parts)
+                and isinstance(memory.at(key, parts, mutable=False), list))):
+        raise ModelError('TRIP Input requires a scalar BOOL or integer bit')
+    if any(boolean(node, command, False) for command in COMMANDS):
+        raise ModelError('Saved alarm commands are outside this profile')
+    if boolean(node, 'InFault', False):
+        raise ModelError('Saved alarm input fault is outside this profile')
+    display_owner = project.tags[key].key
+    return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
+                     polarity, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
+                     delay(node, 'DelayOn'), delay(node, 'DelayOff'))
+
+
+def load(project, controller):
+    memory = None
+    conditions, issues = [], []
+    for definition in controller.findall('./AlarmDefinitions/*'):
+        issues.append(dict(owner=definition.get('Name', 'AlarmDefinitions'), name='Alarm definition',
+                           reason='Inherited alarm definitions are outside this profile'))
+    containers = [(controller, '')] + [(program, program.get('Name', ''))
+                                        for program in controller.findall('./Programs/Program')]
+    for container, scope in containers:
+        for tag in container.findall('./Tags/Tag'):
+            owner = tag.get('Name', '')
+            nodes = tag.findall('./AlarmConditions/AlarmCondition')
+            if not nodes:
+                continue
+            if memory is None:
+                # Read initial storage without making a second copy of project tags.
+                from .model import Memory
+                memory = Memory(project, _borrow_initial_values=True)
+            seen = set()
+            duplicates = set()
+            for node in nodes:
+                name = node.get('Name', '').casefold()
+                if name in seen:
+                    duplicates.add(name)
+                seen.add(name)
+            for node in nodes:
+                name = node.get('Name', '')
+                location = f'{scope}/{owner}' if scope else owner
+                try:
+                    if name.casefold() in duplicates:
+                        raise ModelError('Duplicate alarm name on the owning tag')
+                    if (tag.get('TagType', 'Base') != 'Base' or tag.get('Class', 'Standard') != 'Standard'
+                            or container.get('Class', 'Standard') != 'Standard'):
+                        raise ModelError('Requires a Standard base tag')
+                    conditions.append(read_condition(project, memory, owner, scope, node))
+                except ModelError as error:
+                    issues.append(dict(owner=location, name=name, reason=str(error)))
+    return tuple(conditions), tuple(issues)
+
+
+def sample(condition, previous, now, signal):
+    current = replace(previous, sampled_at=now, signal=signal)
+    if signal is None:
+        return replace(current, pending_since=None)
+    demand = signal == condition.polarity
+    if current.active == demand or current.active and condition.latched:
+        return replace(current, pending_since=None)
+    since = now if current.pending_since is None else current.pending_since
+    delay_ms = condition.on_delay if demand else condition.off_delay
+    if now - since < delay_ms:
+        return replace(current, pending_since=since)
+    return replace(current, active=demand, pending_since=None, changed_at=now,
+                   acked=not condition.ack_required if demand else current.acked,
+                   count=min(MAX_COUNT, current.count + int(demand)))
+
+
+class TagAlarms:
+    def __init__(self, engine):
+        self.engine = engine
+        self.active_conditions = tuple(condition for condition in engine.project.tag_alarm_conditions
+                                       if engine.mode == 'project' and condition.used)
+
+    def advance_through(self, start, end, before_sample):
+        if not self.active_conditions:
+            return
+        engine = self.engine
+        for due in range((start // PERIOD_MS + 1) * PERIOD_MS, end + 1, PERIOD_MS):
+            before_sample(due)
+            engine.budget -= len(self.active_conditions)
+            if engine.budget < 0:
+                raise ModelError('Tag-based alarm evaluation exceeds the advance budget')
+            for condition in self.active_conditions:
+                try:
+                    signal = engine.memory.read(condition.source, condition.scope, mutable=False)
+                except UnknownValueError:
+                    signal = None
+                old = engine.last_timer.get(condition.identity, INITIAL_STATE)
+                engine.set_instruction_state(condition.identity, sample(condition, old, due, signal))
+
+    def state(self):
+        rows = []
+        for condition in self.engine.project.tag_alarm_conditions:
+            state = self.engine.last_timer.get(condition.identity, INITIAL_STATE)
+            rows.append({
+                'owner': condition.owner, 'name': condition.name, 'used': condition.used,
+                'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
+                'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
+            })
+        return rows
+
+    def description(self):
+        return dict(period_ms=PERIOD_MS, conditions=len(self.engine.project.tag_alarm_conditions),
+                    evaluated=len(self.active_conditions), unsupported=self.engine.project.tag_alarm_issues)

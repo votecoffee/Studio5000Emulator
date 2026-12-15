@@ -700,8 +700,16 @@ function renderCoverage() {
   if (!report) return;
   const priority=t=>t.priority===t.source_priority?String(t.priority):t.priority+' (source '+t.source_priority+')';
   const blocked=state.blockers.length>0;
+  const alarms=state.tag_based_alarms || [];
+  const alarmIssues=report.tag_based_alarms?.unsupported || [];
+  const alarmStatus=alarm=>!alarm.used?'Unused':alarm.sampled_at_ms===null?'Not sampled':alarm.input===null?'Input unknown':alarm.in_alarm?'Active':'Normal';
+  const alarmSection=alarms.length || alarmIssues.length ? `
+  <h3>TAG-BASED ALARMS</h3>
+  ${alarms.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}</div>`).join('')}
+  ${alarmIssues.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${escapeHtml(a.reason)}</div>`).join('')}` : '';
   $('coverage-body').innerHTML=`<div class="coverage-result ${blocked?'blocked':''}">${blocked ? `${state.blockers.length} blockers prevent execution in this scope.` : 'This scope can execute in the current software model.'}</div>
   ${state.blockers.map(b=>`<div class="issue">${escapeHtml(b)}</div>`).join('')}
+  ${alarmSection}
   <h3>TASK SCHEDULING</h3><p class="limits">${escapeHtml(state.task_schedule?.policy || '')}</p><div class="chips">${(state.task_schedule?.tasks || []).map(t=>`<span class="chip">${escapeHtml(t.name)} · ${t.inhibited?'inhibited':t.kind==='Continuous'?'background':t.kind==='Event'?`EVENT · priority ${priority(t)} · ${t.event_instruction_overlaps} modeled overlaps · ${t.event_pending_requests_coalesced} pending duplicates merged`:`${t.rate_ms} ms${t.rate_ms===t.source_rate_ms?'':` (source ${t.source_rate_ms} ms)`} · priority ${priority(t)}`} · ${t.executions} executions · next ${t.next_release_ms??'—'}</span>`).join('') || '<span class="limits">No executable task schedule in this scope.</span>'}</div>
   <h3>FUNCTION BLOCKS</h3><p class="limits">${escapeHtml(report.function_blocks?.graph || '')}<br>${escapeHtml(report.function_blocks?.ordering || '')}</p>
   <h3>STRUCTURED TEXT</h3><p class="limits">${escapeHtml(report.structured_text?.policy || '')}</p><div class="chips">${Object.entries(report.structured_text?.constructs || {}).map(([n,c])=>`<span class="chip">${escapeHtml(n)} × ${c}</span>`).join('') || '<span class="limits">No ST statements in program routines.</span>'}</div>
@@ -824,6 +832,7 @@ $('aoi-queue-demo').onclick=()=>loadDemo('AOIQueueLab');
 $('aoi-file-demo').onclick=()=>loadDemo('AOIFileLab');
 $('pid-demo').onclick=()=>loadDemo('PIDLab');
 $('alarm-demo').onclick=()=>loadDemo('AlarmLab');
+$('tag-alarm-demo').onclick=()=>loadDemo('TagAlarmLab');
 $('aoi-alarm-demo').onclick=()=>loadDemo('AOIAlarmLab');
 $('aoi-pid-demo').onclick=()=>loadDemo('AOIPIDLab');
 $('aoi-sequencer-demo').onclick=()=>loadDemo('AOISequencerLab');

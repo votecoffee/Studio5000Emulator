@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.120850` imports [discrete tag-based alarms](tag-based-alarms.md)
+from L5X and evaluates them every 500 ms in project simulation.
+
 Version `26.1215.115854` runs [digital and analog alarms in ST and FBD](ladder-alarm.md#structured-text-and-function-block-diagram),
 using the ladder alarm evaluators and exposing the documented inputs for each language.
 

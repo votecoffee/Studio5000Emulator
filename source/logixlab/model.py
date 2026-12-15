@@ -765,6 +765,8 @@ class Project:
         self.initial = {k: copy.deepcopy(t.value) for k, t in self.tags.items()}
         from .pseudo_operands import initialize_ladder_operands
         initialize_ladder_operands(self)
+        from .tag_alarms import load as load_tag_alarms
+        self.tag_alarm_conditions, self.tag_alarm_issues = load_tag_alarms(self, c)
 
     def _program_fault_routines(self, controller):
         from .integer_math import CONTROLLERS
@@ -1202,10 +1204,11 @@ class Project:
 
 
 class Memory:
-    def __init__(self, project, *, starting_values=None):
+    def __init__(self, project, *, starting_values=None, _borrow_initial_values=False):
         self.project = project
         # Use store(), read() or at() for mutable access during a scan.
-        self.values = copy.deepcopy(project.initial if starting_values is None else starting_values)
+        values = project.initial if starting_values is None else starting_values
+        self.values = values if _borrow_initial_values else copy.deepcopy(values)
         self.value_order = {key: index for index, key in enumerate(self.values)}
         self._before = None
         self._before_cells = None
