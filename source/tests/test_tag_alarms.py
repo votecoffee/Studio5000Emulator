@@ -97,7 +97,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 4)
+        self.assertEqual(report['evaluated'], 6)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -332,7 +332,7 @@ class TagAlarmTests(unittest.TestCase):
             levels[1].set('Deadband', '-1')
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 4)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 6)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
         self.assertIn('nonnegative', issues['LevelLow'])
@@ -399,7 +399,7 @@ class TagAlarmTests(unittest.TestCase):
                     alarm.set('TargetTag', bad_target)
 
                 engine = self.engine(edit)
-                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 5)
+                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 7)
                 issues = engine.project.tag_alarm_issues
                 self.assertEqual([row['name'] for row in issues], ['DeviationHigh'])
                 self.assertIn('TargetTag', issues[0]['reason'])
@@ -422,3 +422,108 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(high['target'], 45)
         self.assertTrue(high['in_alarm'])
         self.assertEqual(engine.memory.read('DeviationTarget'), 50)
+
+    def test_rate_needs_two_samples_and_trips_at_inclusive_signed_limits(self):
+        engine = self.engine()
+        engine.step(500)
+        first = self.state(engine, 'FastRise')
+        self.assertIsNone(first['rate'])
+        self.assertFalse(first['in_alarm'])
+        engine.memory.write('RateInput', 55)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['rate'], 10)
+        self.assertTrue(self.state(engine, 'FastRise')['in_alarm'])
+        self.assertFalse(self.state(engine, 'FastFall')['in_alarm'])
+        engine.memory.write('RateInput', 50)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastFall')['rate'], -10)
+        self.assertFalse(self.state(engine, 'FastRise')['in_alarm'])
+        self.assertTrue(self.state(engine, 'FastFall')['in_alarm'])
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastFall')['rate'], 0)
+        self.assertFalse(self.state(engine, 'FastFall')['in_alarm'])
+
+    def test_invalid_sample_discards_rate_baseline_and_cancels_pending_delay(self):
+        def edit(controller):
+            alarm = controller.find(".//AlarmCondition[@Name='FastRise']")
+            alarm.set('DelayOn', '500')
+
+        engine = self.engine(edit)
+        engine.step(500)
+        engine.memory.write('RateInput', 55)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['rate'], 10)
+        self.assertFalse(self.state(engine, 'FastRise')['in_alarm'])
+        engine.memory.values['rateinput'] = None
+        engine.step(500)
+        self.assertIsNone(self.state(engine, 'FastRise')['rate'])
+        engine.memory.write('RateInput', 80)
+        engine.step(500)
+        self.assertIsNone(self.state(engine, 'FastRise')['rate'])
+        engine.memory.write('RateInput', 85)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'FastRise')['in_alarm'])
+        engine.memory.write('RateInput', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'FastRise')['in_alarm'])
+
+    def test_rate_uses_each_release_inside_one_advance_and_supports_aso(self):
+        def edit(controller):
+            task = controller.find('Tasks/Task')
+            task.attrib.update(Type='PERIODIC', Rate='250')
+            controller.find('.//Rung/Text').text = 'ADD(RateInput,3.0,RateInput);'
+            ET.SubElement(controller.find('Tasks'), 'Task', Name='Secondary', Type='CONTINUOUS',
+                          Priority='10', Class='Standard', InhibitTask='false')
+
+        engine = self.engine(edit)
+        engine.step(1500)
+        rise = self.state(engine, 'FastRise')
+        self.assertEqual(rise['rate'], 12)
+        self.assertEqual(rise['changed_at_ms'], 1000)
+        self.assertEqual(rise['input'], 68)
+        engine.memory.write('ResetCountControl.EnableIn', True)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['alarm_count'], 0)
+        self.assertTrue(self.state(engine, 'FastRise')['in_alarm'])
+
+    def test_rate_limit_profiles_and_signed_fall_import(self):
+        def edit(controller):
+            rise = controller.find(".//AlarmCondition[@Name='FastRise']")
+            rise.set('Limit', '-1.0')
+            fall = controller.find(".//AlarmCondition[@Name='FastFall']")
+            fall.set('Limit', '-10.0')
+
+        engine = self.engine(edit)
+        warning = engine.project.tag_alarm_issues[0]
+        self.assertEqual(warning['name'], 'FastRise')
+        self.assertIn('nonnegative', warning['reason'])
+        engine.step(500)
+        engine.memory.write('RateInput', 45)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'FastFall')['in_alarm'])
+
+    def test_disable_and_enable_require_a_fresh_rate_baseline(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(RateInput.@AlarmSet,AcknowledgeControl,3);')
+            controller.find('.//STContent/Line').text = 'ASO(RateInput.@AlarmSet,ResetCountControl,2);'
+
+        engine = self.engine(edit)
+        memory = engine.memory
+        engine.step(500)
+        memory.write('RateInput', 55)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'FastRise')['in_alarm'])
+        memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'FastRise')['disabled'])
+        self.assertIsNone(self.state(engine, 'FastRise')['rate'])
+        memory.write('ResetCountControl.EnableIn', True)
+        memory.write('RateInput', 90)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'FastRise')['disabled'])
+        self.assertIsNone(self.state(engine, 'FastRise')['rate'])
+        self.assertFalse(self.state(engine, 'FastRise')['in_alarm'])
+        memory.write('RateInput', 95)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'FastRise')['in_alarm'])

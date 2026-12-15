@@ -702,10 +702,10 @@ function renderCoverage() {
   const blocked=state.blockers.length>0;
   const alarms=state.tag_based_alarms || [];
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
-  const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':a.in_alarm?'Active':'Normal';
+  const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
-  ${alarms.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}</div>`).join('')}
+  ${alarms.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}</div>`).join('')}
   ${alarmIssues.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${escapeHtml(a.reason)}</div>`).join('')}` : '';
   $('coverage-body').innerHTML=`<div class="coverage-result ${blocked?'blocked':''}">${blocked ? `${state.blockers.length} blockers prevent execution in this scope.` : 'This scope can execute in the current software model.'}</div>
   ${state.blockers.map(b=>`<div class="issue">${escapeHtml(b)}</div>`).join('')}

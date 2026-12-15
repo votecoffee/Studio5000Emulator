@@ -46,6 +46,15 @@
       <Tag Name="DeviationTarget" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
       </Tag>
+      <Tag Name="RateInput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="FastRise" Input="RateInput" ConditionType="ROC_POS" Used="true"
+                          Limit="10.0" Expression="Input &gt;= Limit" EvaluationGroup="500 millisecond" />
+          <AlarmCondition Name="FastFall" Input="RateInput" ConditionType="ROC_NEG" Used="true"
+                          Limit="10.0" Expression="Input &lt;= Limit" EvaluationGroup="500 millisecond" />
+        </AlarmConditions>
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
+      </Tag>
       <Tag Name="AcknowledgeControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
         <Data Format="Decorated">
           <Structure DataType="ALARM_SET_CONTROL">

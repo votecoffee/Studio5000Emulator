@@ -3,7 +3,7 @@ import math
 import re
 from dataclasses import dataclass, replace
 
-from .analog_conditions import level_condition
+from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .integer_math import CONTROLLERS
 from .model import ModelError, UnknownValueError, coerce
 from .numeric_copy import static_reference
@@ -19,6 +19,7 @@ TRIP_EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IG
 LEVEL_EXPRESSION = re.compile(r'Input\s*(>=|<=|>|<)\s*Limit', re.IGNORECASE)
 LEVELS = frozenset(('HI', 'HIHI', 'LO', 'LOLO'))
 DEVIATIONS = {'DEV_HI': ('>=', '+'), 'DEV_LO': ('<=', '-')}
+RATES = {'ROC_POS': '>=', 'ROC_NEG': '<='}
 DEVIATION_EXPRESSION = re.compile(r'Input\s*(>=|<=)\s*TargetTag\s*([+-])\s*Limit', re.IGNORECASE)
 REAL_DECIMAL = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 COMMANDS = (
@@ -45,6 +46,16 @@ class Level:
 
 
 @dataclass(frozen=True)
+class Rate:
+    magnitude: float
+    increasing: bool
+
+    def demand(self, rate):
+        positive, negative = roc_conditions(rate, self.magnitude, self.magnitude)
+        return positive if self.increasing else negative
+
+
+@dataclass(frozen=True)
 class Condition:
     owner: str
     name: str
@@ -52,7 +63,7 @@ class Condition:
     scope: str
     used: bool
     kind: str
-    predicate: bool | Level
+    predicate: bool | Level | Rate
     ack_required: bool
     latched: bool
     on_delay: int
@@ -75,6 +86,8 @@ class State:
     changed_at: int | None = None
     signal: bool | int | float | None = None
     target: int | float | None = None
+    rate: float | None = None
+    rate_sample: RocSample | None = None
     disabled: bool = False
     suppressed: bool = False
     requests: frozenset[int] = frozenset()
@@ -154,14 +167,28 @@ def read_deviation(node, kind, memory, owner, scope):
     return numeric_predicate(node, high=kind == 'DEV_HI', inclusive=True), target
 
 
+def read_rate(node, kind):
+    expression = LEVEL_EXPRESSION.fullmatch(node.get('Expression', '').strip())
+    if expression is None or expression.group(1) != RATES[kind]:
+        raise ModelError(f'{kind} requires Input {RATES[kind]} Limit')
+    limit = real_setting(node, 'Limit', '')
+    if kind == 'ROC_POS' and limit < 0.0:
+        raise ModelError('ROC_POS Limit requires a nonnegative rate')
+    if real_setting(node, 'Deadband', '0') != 0.0:
+        raise ModelError('Rate-of-change Deadband must be zero in this profile')
+    # Normalize falling limits represented as magnitudes or signed slopes.
+    return Rate(abs(limit), increasing=kind == 'ROC_POS')
+
+
 def read_condition(project, memory, owner, scope, node):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
     if node.tag != 'AlarmCondition' or not re.fullmatch(NAME, node.get('Name', '')):
         raise ModelError('Expected a named AlarmCondition')
     kind = node.get('ConditionType')
-    if (kind != 'TRIP' and kind not in LEVELS and kind not in DEVIATIONS) or node.get('AlarmConditionDefinition'):
-        raise ModelError('Only directly declared TRIP, level and deviation conditions are evaluated')
+    if (kind != 'TRIP' and kind not in LEVELS and kind not in DEVIATIONS and kind not in RATES
+            or node.get('AlarmConditionDefinition')):
+        raise ModelError('Only directly declared TRIP, level, deviation and rate conditions are evaluated')
     if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
         raise ModelError('Only the 500 millisecond evaluation group is supported')
     source = node.get('Input', '').strip()
@@ -173,14 +200,17 @@ def read_condition(project, memory, owner, scope, node):
         raise ModelError('Alarm Input must select its owning tag or a fixed member, element or bit')
     key, parts, dtype = memory.resolve(source, scope)
     owner_key = f'Program:{scope}.{owner}'.casefold() if scope else owner.casefold()
-    numeric = dtype in SOURCE_TYPES and (kind in LEVELS or kind in DEVIATIONS)
-    if (key != owner_key or not (numeric or (dtype == 'BOOL' and kind not in DEVIATIONS))
+    numeric = dtype in SOURCE_TYPES and kind != 'TRIP'
+    boolean_input = dtype == 'BOOL' and (kind == 'TRIP' or kind in LEVELS)
+    if (key != owner_key or not (numeric or boolean_input)
             or (not any(isinstance(part, tuple) for part in parts)
                 and isinstance(memory.at(key, parts, mutable=False), list))):
         raise ModelError(f'{kind} Input requires a supported scalar BOOL, integer bit or numeric value')
     target = None
     if kind in DEVIATIONS:
         predicate, target = read_deviation(node, kind, memory, owner, scope)
+    elif kind in RATES:
+        predicate = read_rate(node, kind)
     else:
         predicate = read_level(node) if numeric else trip_polarity(node)
     if any(boolean(node, command, False) for command in COMMANDS):
@@ -234,15 +264,25 @@ def load(project, controller):
     return tuple(conditions), tuple(issues)
 
 
+def demand_for(condition, current):
+    predicate = condition.predicate
+    if current.signal is None or (condition.target is not None and current.target is None):
+        return None
+    if isinstance(predicate, Rate):
+        return None if current.rate is None else predicate.demand(current.rate)
+    if isinstance(predicate, Level):
+        return predicate.demand(current.signal, active=current.active and not condition.latched,
+                                target=current.target)
+    return current.signal == predicate
+
+
 def evaluate_signal(condition, current, now, *, reset):
     if current.disabled:
         return replace(current, active=False, pending_since=None,
                        changed_at=now if current.active else current.changed_at)
-    if current.signal is None or (condition.target is not None and current.target is None):
+    demand = demand_for(condition, current)
+    if demand is None:
         return replace(current, pending_since=None)
-    demand = (condition.predicate.demand(current.signal, active=current.active and not condition.latched,
-                                         target=current.target)
-              if isinstance(condition.predicate, Level) else current.signal == condition.predicate)
     if reset and current.active and condition.latched and not demand:
         return replace(current, active=False, pending_since=None, changed_at=now)
     if current.active == demand or current.active and condition.latched:
@@ -261,6 +301,11 @@ def sample(condition, previous, now, signal, target=None):
     current = replace(previous, sampled_at=now, signal=signal, target=target, requests=frozenset(),
                       disabled=(previous.disabled or 3 in requests) and 2 not in requests,
                       suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
+    if condition.kind in RATES:
+        prior = previous.rate_sample
+        rate_sample = None if signal is None or current.disabled else sample_roc(prior, PERIOD_MS / 1000, signal, now)
+        rate = rate_sample.rate if rate_sample is not None and prior is not None else None
+        current = replace(current, rate=rate, rate_sample=rate_sample)
     current = evaluate_signal(condition, current, now, reset=1 in requests)
     if previous.suppressed and not current.suppressed and current.active and condition.ack_required:
         current = replace(current, acked=False)
@@ -331,6 +376,7 @@ class TagAlarms:
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
                 **({'target_tag': condition.target, 'target': state.target} if condition.target is not None else {}),
+                **({'rate': state.rate} if condition.kind in RATES else {}),
             })
         return rows
 

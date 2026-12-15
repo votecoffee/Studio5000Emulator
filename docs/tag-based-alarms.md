@@ -1,6 +1,7 @@
 # Tag-based alarms
 
-LogixLab imports directly declared `TRIP`, `HI`, `HIHI`, `LO`, `LOLO`, `DEV_HI`, and `DEV_LO`
+LogixLab imports directly declared `TRIP`, `HI`, `HIHI`, `LO`, `LOLO`,
+`DEV_HI`, `DEV_LO`, `ROC_POS`, and `ROC_NEG`
 conditions from a controller or Standard program tag's L5X
 `AlarmConditions` collection. The input can be the owning tag or a fixed
 member, element, or integer bit. BOOL and bit conditions test equality
@@ -57,6 +58,24 @@ Raise the target to 55 to activate `DeviationLow` at the next sample.
 The high condition clears after its off-delay. **Coverage** shows the
 sampled input and target.
 
+## Rate-of-change conditions
+
+`ROC_POS` and `ROC_NEG` compare the rate of change of a SINT, INT, DINT, or
+REAL input to the saved limit in units per second. The first sample sets
+the baseline. Every subsequent 500 ms sample supplies a signed rate from
+the change since the previous sample. The model accepts a falling limit
+as a signed slope or as a magnitude. The threshold is inclusive, and
+zero disables its direction. A missing sample or a disabled alarm
+discards the baseline. On/off delays, latching, and `ASO` commands use the
+shared alarm evaluator. Rate-of-change conditions require zero deadband
+in this profile.
+[Rockwell tag-based alarm configuration help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/alarm-properties-dialog-box/alarm-properties-dialog-box---general-tab-settings.html)
+
+In **Tag-based alarm lab**, advance 500 ms at `RateInput = 50`. Change
+`RateInput` to 55 and advance 500 ms to trigger `FastRise` at 10 units/s.
+Return the input to 50 and advance 500 ms to trigger `FastFall` at
+−10 units/s. **Coverage** displays the calculated rate.
+
 ## Alarm Set Operation
 
 `ASO` queues a request on a rising enable edge. The request takes effect
@@ -92,5 +111,5 @@ activation counts through ST, set `ResetCountControl.EnableIn` true
 and advance to the next sample.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes rate-of-change conditions, inherited data type and AOI definitions,
+includes inherited data type and AOI definitions,
 shelving and `ASO` operation 4, and native event delivery and runtime parity.
