@@ -54,6 +54,7 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
     if not available(memory.project):
         raise ModelError(precision+' expressions require the v35 ControlLogix 5580 profile')
     condition = consumer == 'CMP' or (consumer == 'ST' and destination_type in (None, 'BOOL'))
+    st_condition = st and condition
     if not condition and consumer != 'CASE' and destination_type not in NUMERIC:
         raise ModelError(f'{precision} {consumer} requires a numeric scalar destination')
     functions = frozenset(FUNCTIONS) if precision == 'REAL' else MATH
@@ -67,14 +68,16 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
             memory.string(ref, scope)
             types[ref] = 'string'
             continue
-        if dtype not in NUMERIC and not (condition and dtype == 'BOOL'):
+        string = st_condition and memory.project.string_capacity(dtype) is not None
+        if dtype not in NUMERIC and not string and not (condition and dtype == 'BOOL'):
             if st:
-                raise ModelError(precision+' ST requires numeric scalar operands or BOOL tags in conditions')
+                raise ModelError(precision+' ST requires scalar numeric operands or BOOL/string tags in conditions')
             raise ModelError(precision+' expressions require numeric scalar operands or CMP BOOL/string tags')
         key, parts, _ = memory.resolve(ref, scope)
-        if isinstance(memory.at(key, parts), (dict, list)):
+        operand = memory.at(key, parts, mutable=False)
+        if isinstance(operand, list) or isinstance(operand, dict) and not string:
             raise ModelError(precision+' expressions require scalar operands')
-        types[ref] = 'bool' if dtype == 'BOOL' else 'number'
+        types[ref] = 'string' if string else 'bool' if dtype == 'BOOL' else 'number'
 
     def infer(node):
         kind, value = node[:2]
@@ -89,6 +92,8 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
         if kind == 'lreal_literal':
             coerce(value,'LREAL')
             return 'number'
+        if kind == 'string' and st_condition:
+            return 'string'
         if kind == 'ref':
             return types[value]
         if kind == 'call':
@@ -148,6 +153,8 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
 
     def visit(node, *, relation_operand=False):
         kind, value = node[:2]
+        if kind == 'string':
+            return value
         if kind == 'literal':
             return value if type(value) is bool else number(immediate(value))
         if kind == 'typed_literal':

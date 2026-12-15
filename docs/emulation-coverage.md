@@ -256,6 +256,7 @@ numerical/status/fault/lifecycle parity remain open.
   use DINT-width evaluation in the standard ST profile, including SFC transitions.
   [String relations](string-operations.md#structured-text-comparisons-with-partial-strings)
   can resolve partially exported strings from known lengths and decisive bytes.
+  The same condition can include mixed-width integer or floating-point relations.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

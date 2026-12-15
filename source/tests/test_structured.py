@@ -929,6 +929,36 @@ class StructuredTests(unittest.TestCase):
         engine.step()
         self.assertTrue(memory.read('Done'))
 
+    def test_string_conditions_share_wide_integer_and_floating_profiles(self):
+        for dtype, number, numeric_condition in (
+            ('LINT', 9007199254740993, 'Reading > 9007199254740992L'),
+            ('LINT', 16777217, 'Reading + 0.0 = 16777216.0'),
+            ('LREAL', 16777217, 'Reading > 16777216.0L'),
+        ):
+            with self.subTest(numeric_condition=numeric_condition):
+                self.root = E.parse(Path(__file__).resolve().parents[1] / 'samples/TextLab.L5X').getroot()
+                self.scalar_tags(dtype, Reading=number)
+                engine = self.engine(
+                    f"IF {numeric_condition} AND Message <> Shadow THEN State := 42; END_IF; "
+                    f"Done := 'Z' < Message AND ({numeric_condition});"
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write_string('Message', 'Za')
+                memory.write_string('Shadow', 'Z')
+                memory.values['message']['DATA'][1] = None
+                engine.step()
+                self.assertEqual(memory.read('State'), 42)
+                self.assertTrue(memory.read('Done'))
+
+    def test_wide_numeric_string_conditions_reject_category_mismatches(self):
+        self.scalar_tags('LINT', WideValue=1)
+        self.scalar_tags('LREAL', DoubleValue=1)
+        for operand in ('WideValue', 'DoubleValue'):
+            for text in (f'Done := Message = {operand};', f"State := 'X' + {operand};"):
+                with self.subTest(text=text):
+                    self.assertTrue(self.engine(text).blockers)
+
     def test_indeterminate_st_string_comparison_rolls_back_when_reached(self):
         engine = self.engine(
             "State := State + 1; IF Enable THEN Done := FALSE AND (Message = 'Za'); END_IF;"

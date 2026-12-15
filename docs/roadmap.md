@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.113032` combines [string and numeric relations](string-operations.md#structured-text-comparisons-with-partial-strings)
+in ST and SFC conditions that use wide integers, REAL or LREAL.
+
 Version `26.1215.112649` shares [partial string comparisons](string-operations.md#structured-text-comparisons-with-partial-strings)
 across ladder, Structured Text and SFC transitions.
 

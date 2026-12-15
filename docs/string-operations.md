@@ -100,6 +100,11 @@ length differs or if any known byte differs. Ordering uses case-sensitive,
 unsigned byte order and can finish when omitted bytes cannot change the
 result.
 
+Combine a string relation with a numeric relation in one condition, such as
+`Command <> 'Idle' AND BatchNumber > 9007199254740992L`. The string relation
+uses the shared byte comparison while the numeric relation keeps its selected
+integer, REAL or LREAL precision.
+
 Both tag lengths must be valid. If the saved bytes and lengths leave the
 outcome uncertain, the reached comparison faults and the scan rolls back.
 An unexecuted branch leaves its operands unread. Boolean operators still

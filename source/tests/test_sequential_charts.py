@@ -3889,10 +3889,14 @@ class SequentialChartTests(unittest.TestCase):
 
     def test_string_transition_uses_shared_st_comparison_with_partial_data(self):
         def add_string_condition(controller, chart):
-            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='CommandText', TagType='Base', DataType='STRING')
+            tags = controller.find('Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='CommandText', TagType='Base', DataType='STRING')
             ET.SubElement(tag, 'Data', Format='String', Length='4').text = "'Idle'"
+            count = ET.SubElement(tags, 'Tag', Name='BatchNumber', TagType='Base', DataType='LINT')
+            data = ET.SubElement(count, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='LINT', Value='9007199254740993')
             chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
-                "StartPermissive AND CommandText <> 'Idle';"
+                "StartPermissive AND CommandText <> 'Idle' AND BatchNumber > 9007199254740992L;"
             )
 
         engine = self.checked(add_string_condition)

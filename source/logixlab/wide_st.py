@@ -26,8 +26,9 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         raise ModelError(label+' requires the v35 ControlLogix 5580 profile')
     if assignment and narrow_sources:
         return None  # Evaluate at the normal DINT width before a wide assignment.
-    strings={ref for ref,kind in declared.items()
-             if consumer=='CMP' and memory.project.string_capacity(kind) is not None}
+    st_condition = consumer == 'ST' and destination_type in (None, 'BOOL')
+    strings = {ref for ref, kind in declared.items()
+               if (consumer == 'CMP' or st_condition) and memory.project.string_capacity(kind) is not None}
     numeric={kind for ref,kind in declared.items() if ref not in strings}-{'BOOL'}
     mixed=len(numeric)>1
     if mixed:
@@ -47,15 +48,15 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         raise ModelError(label+' supports ABS, qualified square roots and ladder FRD/TOD; other functions remain unqualified')
     types={ref:'string' if ref in strings else 'bool' if kind=='BOOL' else 'number' for ref,kind in declared.items()}
     for ref in declared:
-        if ref in strings:
+        if ref in strings and not st_condition:
             memory.string(ref,scope)
             continue
         if partial_integer_arithmetic:
             key, parts, _ = memory.resolve(ref, scope)
             value = memory.at(key, parts, mutable=False)
         else:
-            value = memory.read(ref, scope)
-        if isinstance(value, (list, dict)):
+            value = memory.read(ref, scope, mutable=False)
+        if isinstance(value, list) or isinstance(value, dict) and ref not in strings:
             raise ModelError(label+' operands must be scalar values')
     def immediate(value):
         if type(value) is not int or not -(1<<31)<=value<1<<31:
@@ -80,7 +81,9 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if kind=='typed_literal':
             coerce(value,node[2]);return 'number'
         if kind=='ref':return types[value]
-        if kind=='string':raise ModelError('Wide ST string forms remain unqualified')
+        if kind == 'string':
+            if st_condition:return 'string'
+            raise ModelError('Wide ST string forms remain unqualified')
         if kind=='unary':
             if value in ('+','-') and node[2][0] in ('literal','typed_literal') and type(node[2][1]) is int:
                 signed=node[2][1] if value=='+' else -node[2][1]
@@ -123,6 +126,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
 
     def visit(node):
         kind,value=node[:2]
+        if kind=='string':return value
         if kind=='literal':return value if type(value) is bool else number(value)
         if kind=='typed_literal':return number(value)
         if kind=='ref':
@@ -249,7 +253,7 @@ def description(project):
                 power='Integer exponent from zero to one less than the type width; exact checked result',
                 literals='Untyped signed DINT integers or matching decimal and binary/octal/hexadecimal L/U/UL literals within declared width',
                 arithmetic='Exact integers, quotient toward zero; every numeric intermediate must fit its declared type',
-                conditions='Wide comparisons with BOOL operands/logic; eager operand evaluation',
+                 conditions='Wide numeric and string comparisons with BOOL operands/logic; eager operand evaluation',
                 mixed_numeric_types=True,
                 mixed_integer_promotion='Highest-ranked actual source type covers every full source range; '
                                         'arithmetic subexpressions include a source of that type',

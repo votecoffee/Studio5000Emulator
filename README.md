@@ -1340,6 +1340,8 @@ The standard DINT expression profile also accepts [SINT and INT bitwise operands
 in ST and SFC conditions.
 [ST and SFC string comparisons](docs/string-operations.md#structured-text-comparisons-with-partial-strings)
 can resolve incomplete exports when known lengths or bytes determine the result.
+The same condition can combine a string comparison with a wide integer,
+REAL or LREAL comparison.
 **Integer lab** compares RLL/ST results and demonstrates exact
 [decimal, binary, octal and hexadecimal L/U/UL integer literals](docs/st-integer-literals.md).
 Enable `RunStDintRadix` to try a [signed DINT radix word](docs/st-integer-literals.md#signed-dint-radix-words)
