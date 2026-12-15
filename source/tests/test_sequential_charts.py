@@ -3870,6 +3870,23 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('WorkScans'), 3)
         self.assertTrue(memory.read('Complete.X'))
 
+    def test_transition_uses_shared_st_bitwise_rules_for_narrow_tags(self):
+        def add_mask(controller, chart):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='ByteMask', TagType='Base', DataType='SINT')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='SINT', Value='0')
+            chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
+                'StartPermissive AND ((ByteMask OR 256) = 511);'
+            )
+
+        engine = self.checked(add_mask)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        engine.memory.write('ByteMask', -1)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+
     def test_run_entry_uses_configured_restart_position(self):
         for setting, expected in (('InitialStep', '0'), ('MostRecent', '2')):
             with self.subTest(restart=setting):

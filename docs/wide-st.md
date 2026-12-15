@@ -47,6 +47,17 @@ Arithmetic subexpressions must contain a tag of the promoted type. For example,
 arithmetic. Typed constants must match the promoted type.
 [Rockwell data conversion reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
+## Narrow signed bitwise operands
+
+The standard ST integer expression profile evaluates `AND`, `OR`, `XOR`
+and `NOT` at DINT width. Direct SINT and INT tags supply their stored bits
+and extend with zero bits. For example, a SINT `StatusByte` holding `-1`
+gives `StatusByte OR 256 = 511` and `NOT StatusByte = -256`.
+Arithmetic still reads `StatusByte` as `-1`, and calculated operands
+keep their DINT width. These rules also apply to CASE selectors and SFC
+transition expressions. Native v35 acceptance remains unverified.
+[Rockwell data conversion reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/data-conversions.html)
+
 ## Mixed-width bitwise expressions
 
 In an ST expression with a range-preserving common integer type, `AND`, `OR`,

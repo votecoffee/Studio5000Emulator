@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.111927` supports [SINT and INT bitwise operands](wide-st.md#narrow-signed-bitwise-operands)
+in DINT-width Structured Text expressions, including CASE and SFC transitions.
+
 Version `26.1211.232724` runs [mixed-width bitwise CASE selectors](st-case-selection.md#selectors-with-mixed-integer-widths)
 through the same evaluator as other Structured Text expressions.
 

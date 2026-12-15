@@ -1336,6 +1336,8 @@ model. ST also supports [range-preserving mixed integer arithmetic and compariso
 Assignments between integer types [check the destination range](docs/wide-st.md#integer-assignments).
 Mixed-width ST `AND`, `OR`, and `XOR` [zero-extend narrower tag patterns](docs/wide-st.md#mixed-width-bitwise-expressions),
 including in [CASE selectors](docs/st-case-selection.md#selectors-with-mixed-integer-widths).
+The standard DINT expression profile also accepts [SINT and INT bitwise operands](docs/wide-st.md#narrow-signed-bitwise-operands)
+in ST and SFC conditions.
 **Integer lab** compares RLL/ST results and demonstrates exact
 [decimal, binary, octal and hexadecimal L/U/UL integer literals](docs/st-integer-literals.md).
 Enable `RunStDintRadix` to try a [signed DINT radix word](docs/st-integer-literals.md#signed-dint-radix-words)

@@ -46,6 +46,30 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(e.memory.read('State'), 2)
         self.assertEqual(e.memory.read('DoubleDifference'), 1.0)
 
+    def test_narrow_bitwise_operands_zero_extend_in_dint_expressions(self):
+        self.scalar_tags('SINT', ByteMask=-1)
+        self.scalar_tags('INT', WordMask=-32768)
+        self.scalar_tags('DINT', Combined=0, Toggled=0, Complement=0, SignedSum=0, Computed=0)
+        engine = self.engine(
+            'Combined := ByteMask OR WordMask; Toggled := Combined XOR ByteMask; '
+            'Complement := NOT ByteMask; SignedSum := ByteMask + WordMask; '
+            'Computed := (ByteMask - 1) AND 65535; '
+            'CASE Toggled AND WordMask OF 32768: State := 7; ELSE State := -1; END_CASE;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(
+            [engine.memory.read(name) for name in ('Combined', 'Toggled', 'Complement', 'SignedSum', 'Computed', 'State')],
+            [33023, 32768, -256, -32769, 65534, 7],
+        )
+
+    def test_narrow_bitwise_rejects_real_operands(self):
+        self.scalar_tags('SINT', ByteMask=-1)
+        self.scalar_tags('REAL', RealMask=1)
+        engine = self.engine('IF FALSE THEN State := ByteMask AND RealMask; END_IF;')
+        self.assertTrue(any('bitwise expressions require integer operands' in item for item in engine.blockers),
+                        engine.blockers)
+
     def test_real_wide_integer_conversion_avoids_double_rounding_at_midpoint(self):
         self.scalar_tags('ULINT', IntegerSource=0)
         self.scalar_tags('REAL', Rounded=0)

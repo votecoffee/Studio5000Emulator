@@ -4,7 +4,7 @@ from .bitwise import BITWISE_BINARY, BOOLEAN_BINARY
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .comparisons import integer_condition_relation, ordering_type, INTEGER_RANK
 from .integer_math import (CONTROLLERS, WIDE_TYPES, SIGNED_WRAP_TYPES, OMITTED_SOURCE_OPERATORS,
-                           bit_pattern, bit_value, integer_expression_sources)
+                           bit_value, expression_bitwise_operand, integer_expression_sources)
 from .model import INT_BITS,ModelError,coerce
 from . import string_operations
 
@@ -121,13 +121,6 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
     dtype,_,types=profile
     def number(value):return coerce(value,dtype)
 
-    def bitwise_operand(node, value):
-        if node[0] == 'ref':
-            source_type = memory.resolve(node[1], scope)[2]
-            if INT_BITS[source_type] < INT_BITS[dtype]:
-                return bit_pattern(value, source_type)
-        return value
-
     def visit(node):
         kind,value=node[:2]
         if kind=='literal':return value if type(value) is bool else number(value)
@@ -173,8 +166,8 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
             result=integer_power_result(left,right,dtype)
         elif value in BITWISE_BINARY:
             if zero_extend_bitwise:
-                left = bitwise_operand(node[2], left)
-                right = bitwise_operand(node[3], right)
+                left = expression_bitwise_operand(memory, scope, node[2], left, dtype)
+                right = expression_bitwise_operand(memory, scope, node[3], right, dtype)
             result = bit_value(BITWISE_BINARY[value](left, right), dtype)
         else:raise ModelError('Unsupported wide ST operator '+value)
         return number(result)

@@ -21,6 +21,8 @@ inside a body takes effect at the next CASE execution.
 ## Numeric profiles and labels
 
 SINT, INT and DINT selector operands use the existing DINT expression profile.
+[Bitwise selectors](wide-st.md#narrow-signed-bitwise-operands) zero-extend
+direct SINT and INT tag patterns to that width.
 Labels for an integer expression must be integers within signed DINT range.
 Unsuffixed [binary, octal and hexadecimal words](st-integer-literals.md#signed-dint-radix-words)
 decode as signed DINT before comparison. REAL labels can also use decimal,

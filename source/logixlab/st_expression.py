@@ -2,6 +2,7 @@
 from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY
 from .expressions import Expression
+from .integer_math import expression_bitwise_operand
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
 from . import lreal_expressions, time_values, wide_st
@@ -24,12 +25,12 @@ class STExpression(Expression):
         return self.analyze_standard(memory, scope)
 
     def analyze_standard(self, memory, scope):
-        real=False;types={};numeric_refs={}
+        real=False;types={}
         for ref in self.refs:
             dtype=memory.resolve(ref,scope)[2]
             if dtype=='BOOL':types[ref]='bool'
             elif dtype in ('SINT','INT','DINT','REAL'):
-                types[ref]='number';numeric_refs[ref]=dtype;real|=dtype=='REAL'
+                types[ref]='number';real|=dtype=='REAL'
             elif memory.project.string_capacity(dtype) is not None:types[ref]='string'
             else:raise ModelError('Unsupported ST expression type '+dtype)
             value=memory.read(ref,scope)
@@ -58,8 +59,8 @@ class STExpression(Expression):
             if left!='number' or right!='number':raise ModelError('ST arithmetic requires numeric operands')
             bitwise|=value in BITWISE_BINARY;return 'number'
         result=infer(self.tree)
-        if bitwise and (real or any(t!='DINT' for t in numeric_refs.values())):
-            raise ModelError('Numeric ST bitwise expressions currently require DINT operands')
+        if bitwise and real:
+            raise ModelError('Numeric ST bitwise expressions require integer operands')
         return result,real,types
 
     def evaluate(self,memory,scope='',destination_type=None,*,assignment=False):
@@ -85,8 +86,10 @@ class STExpression(Expression):
             if kind=='unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2])
-                if value=='NOT' and isinstance(x,bool):return not x
-                return number(x if value=='+' else -x if value=='-' else ~x)
+                if value=='NOT':
+                    if isinstance(x,bool):return not x
+                    return number(~expression_bitwise_operand(memory, scope, node[2], x, 'DINT'))
+                return number(x if value=='+' else -x)
             x,y=visit(node[2]),visit(node[3])
             if value in RELATIONS:return RELATIONS[value](x,y)
             if value in ('/','MOD') and not y:raise ModelError('ST divide by zero')
@@ -94,7 +97,11 @@ class STExpression(Expression):
                 raise ModelError('ST exponent outside modeled range')
             if value in SYMBOLS:z = binary(value, x, y, integer=not real)
             elif value=='**':z=x**y
-            elif value in BITWISE_BINARY:z=BITWISE_BINARY[value](x,y)
+            elif value in BITWISE_BINARY:
+                if not isinstance(x, bool):
+                    x = expression_bitwise_operand(memory, scope, node[2], x, 'DINT')
+                    y = expression_bitwise_operand(memory, scope, node[3], y, 'DINT')
+                z = BITWISE_BINARY[value](x, y)
             else:raise ModelError('Unsupported ST operator '+value)
             if isinstance(z,complex):raise ModelError('Complex ST result')
             return z if isinstance(z,bool) else number(z)

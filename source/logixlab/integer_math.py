@@ -349,6 +349,15 @@ def bit_pattern(value, dtype):
     return value & ((1 << INT_BITS[dtype]) - 1)
 
 
+def expression_bitwise_operand(memory, scope, node, value, dtype):
+    """Zero-extend a direct integer tag, keeping computed operands at expression width."""
+    if node[0] == 'ref':
+        source_type = memory.resolve(node[1], scope)[2]
+        if INT_BITS[source_type] < INT_BITS[dtype]:
+            return bit_pattern(value, source_type)
+    return value
+
+
 def bit_value(value, dtype):
     """Interpret exactly the declared number of bits, including unsigned NOT."""
     bits = INT_BITS[dtype]
