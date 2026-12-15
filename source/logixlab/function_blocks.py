@@ -3,7 +3,7 @@ import heapq
 import re
 from functools import partial
 from graphlib import CycleError, TopologicalSorter
-from . import fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
+from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
 from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, Op, coerce
@@ -390,6 +390,7 @@ class FunctionBlocks:
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
         input_refs, output_refs, indexed_output_bases = [], [], []
+        alarm_outputs = set()
         fixed_inouts, indexed_inouts = {}, {}
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
         sources = {(wire['source'],wire['source_pin']) for wire in graph['wires']}
@@ -457,6 +458,18 @@ class FunctionBlocks:
                         pins[parameter] = self.transfer_operand(parameter,scope,writable=True).dtype
                 types[ident]=pins
             else:
+                if alarm_operands.is_operand(ref):
+                    if kind == 'IRef':
+                        dtype, _ = alarm_operands.read(self.engine, ref, scope, type_only=True)
+                        types[ident] = {'In': dtype}
+                    else:
+                        identity, _, field, dtype = alarm_operands.destination(self.engine, ref, scope)
+                        target = identity, field
+                        if target in alarm_outputs:
+                            raise ModelError('FBD ORef overlap at ' + ref)
+                        alarm_outputs.add(target)
+                        types[ident] = {'Out': dtype}
+                    continue
                 value = self.reference_operand(ref, scope, writable=kind == 'ORef')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
                 (input_refs if kind == 'IRef' else output_refs).append(value)
@@ -648,18 +661,26 @@ class FunctionBlocks:
     def publish_outputs(self, pending, scope, *, indexed, claimed):
         if indexed or claimed:
             destinations = []
+            resolved = []
             for ref, value in pending:
+                if alarm_operands.is_operand(ref):
+                    resolved.append((ref, value, scope))
+                    continue
                 dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
                 if any(overlaps(dest, previous) for previous in claimed):
                     raise ModelError(f'FBD ORef and InOut overlap at {dest.ref}')
                 if any(overlaps(dest, other) for other, _ in destinations):
                     raise ModelError(f'FBD ORef overlap at {dest.ref}')
                 destinations.append((dest, value))
+                resolved.append((dest.ref, value, ''))
             # Resolve the entire batch before any ORef can change another index.
-            pending = [(dest.ref, value) for dest, value in destinations]
-            scope = ''
-        for ref, value in pending:
-            self.memory.write(ref, value, scope)
+        else:
+            resolved = ((ref, value, scope) for ref, value in pending)
+        for ref, value, target_scope in resolved:
+            if alarm_operands.is_operand(ref):
+                alarm_operands.write(self.engine, ref, target_scope, value)
+            else:
+                self.memory.write(ref, value, target_scope)
 
     def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
@@ -688,7 +709,10 @@ class FunctionBlocks:
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
             self.charge();ref=node['operand']
-            value=constants[node['id']] if node['id'] in constants else self.raw(ref,scope)
+            if alarm_operands.is_operand(ref):
+                _, value = alarm_operands.read(self.engine, ref, scope)
+            else:
+                value=constants[node['id']] if node['id'] in constants else self.raw(ref,scope)
             values[(node['id'],'In')]=value
         for ident in graph['order']:
             node=nodes[ident];kind=node['kind']
@@ -773,7 +797,7 @@ def description():
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
                                inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
-                references='Scalar tags, including indexed IRefs and ORefs in programs and FBD AOI bodies; integer and floating-point wire conversion; emulator time/date moves from IRef to ORef; distinct outputs and backing records',
+                references='Scalar tags and tag-based alarm attributes, indexed tag references in programs and FBD AOI bodies, integer and floating-point wire conversion, time/date moves, and distinct output destinations',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and overlapping live bindings',

@@ -262,3 +262,20 @@ In **Tag-based alarm lab**, set `StatusWord` to zero and advance 500 ms.
 Set `AcknowledgeBitAlarm` true, step, and clear it. The ladder coil
 addresses `StatusWord.@Alarms.BitNotSet.ProgAck`. Coverage shows that
 alarm acknowledged at its next evaluation.
+
+## Wire alarms in Function Block Diagram
+
+An input reference (IRef) can read a supported alarm or alarm-set
+attribute. It latches the typed value at routine entry. An output
+reference (ORef) can write one alarm's supported settings or program
+bits. Output references publish after the blocks execute. A graph that
+reads and writes the same alarm setting sees its entry value until the
+next invocation. The next 500 ms alarm evaluation processes requests
+and uses the new settings. [Rockwell FBD input and output references](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/function-block-attributes/choose-the-function-block-elements.html)
+
+In **Tag-based alarm lab**, enable `UseAlarmFbd` and set
+`PumpRunSignal` true. Step 500 ms to evaluate the alarm and then step
+again to see `FbdPumpNeedsAttention` and `FbdUnackedAlarmCount`.
+Set `AcknowledgePumpFromFbd` true to write the pump's `ProgAck`
+through the `AlarmSignals` diagram. The attention output clears
+after an invocation reads the acknowledged sample.

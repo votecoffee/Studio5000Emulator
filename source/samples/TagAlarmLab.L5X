@@ -139,6 +139,18 @@
       <Tag Name="AcknowledgeBitAlarm" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="UseAlarmFbd" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="AcknowledgePumpFromFbd" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="FbdPumpNeedsAttention" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="FbdUnackedAlarmCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="RequestedHighLimit" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="REAL" Value="75.0" /></Data>
       </Tag>
@@ -229,6 +241,7 @@
               <Rung Number="6" Type="N"><Text>XIC(ApplyAlarmTune)MOV(RequestedHighLimit,TestLevel.@Alarms.LevelHigh.Limit);</Text></Rung>
               <Rung Number="7" Type="N"><Text>MOV(TestLevel.@Alarms.LevelHigh.Limit,ActiveHighLimit);</Text></Rung>
               <Rung Number="8" Type="N"><Text>XIC(AcknowledgeBitAlarm)OTE(StatusWord.@Alarms.BitNotSet.ProgAck);</Text></Rung>
+              <Rung Number="12" Type="N"><Text>XIC(UseAlarmFbd)JSR(AlarmSignals,0);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -242,6 +255,21 @@
               <Line Number="6">AlarmNeedsAttention := ::THIS.@AlarmSet.InAlarmUnackedCount &gt; 0;</Line>
               <Line Number="7">BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + 1;</Line>
             </STContent>
+          </Routine>
+          <Routine Name="AlarmSignals" Type="FBD">
+            <FBDContent SheetSize="A3" SheetOrientation="Landscape">
+              <Sheet Number="1">
+                <IRef ID="1" X="40" Y="40" Operand="PumpMonitor.@Alarms.PumpRunning.InAlarmUnack" />
+                <ORef ID="2" X="640" Y="40" Operand="FbdPumpNeedsAttention" />
+                <Wire FromID="1" ToID="2" />
+                <IRef ID="3" X="40" Y="130" Operand="::THIS.@AlarmSet.InAlarmUnackedCount" />
+                <ORef ID="4" X="640" Y="130" Operand="FbdUnackedAlarmCount" />
+                <Wire FromID="3" ToID="4" />
+                <IRef ID="5" X="40" Y="220" Operand="AcknowledgePumpFromFbd" />
+                <ORef ID="6" X="640" Y="220" Operand="PumpMonitor.@Alarms.PumpRunning.ProgAck" />
+                <Wire FromID="5" ToID="6" />
+              </Sheet>
+            </FBDContent>
           </Routine>
         </Routines>
       </Program>

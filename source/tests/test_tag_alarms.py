@@ -90,6 +90,54 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(500)
         self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
 
+    def test_fbd_iref_latches_alarm_state_and_oref_queues_acknowledgment(self):
+        engine = self.engine()
+        for tag in ('UseAlarmFbd', 'PumpRunSignal'):
+            engine.memory.write(tag, True)
+        engine.step(500)
+        self.assertFalse(engine.memory.read('FbdPumpNeedsAttention'))
+        engine.memory.write('AcknowledgePumpFromFbd', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('FbdPumpNeedsAttention'))
+        self.assertEqual(engine.memory.read('FbdUnackedAlarmCount'), 1)
+        self.assertFalse(self.state(engine, 'PumpRunning')['acked'])
+        engine.step(490)
+        self.assertTrue(self.state(engine, 'PumpRunning')['acked'])
+        self.assertTrue(engine.memory.read('FbdPumpNeedsAttention'))
+        engine.step(1)
+        self.assertFalse(engine.memory.read('FbdPumpNeedsAttention'))
+        self.assertEqual(engine.memory.read('FbdUnackedAlarmCount'), 0)
+
+    def test_fbd_publishes_alarm_tuning_after_latching_irefs(self):
+        def edit(controller):
+            sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+            operands = ('TestLevel.@Alarms.LevelHigh.Limit', 'ActiveHighLimit',
+                        'RequestedHighLimit', 'TestLevel.@Alarms.LevelHigh.Limit')
+            for ident, operand in enumerate(operands, 1):
+                sheet.find(f"*[@ID='{ident}']").set('Operand', operand)
+            ladder = controller.find(".//Routine[@Name='MainRoutine']/RLLContent")
+            ladder.remove(ladder.find("Rung[@Number='7']"))
+
+        engine = self.engine(edit)
+        engine.memory.write('UseAlarmFbd', True)
+        engine.step(500)
+        self.assertEqual(engine.memory.read('ActiveHighLimit'), 80)
+        engine.step(1)
+        self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
+
+    def test_fbd_rejects_duplicate_alarm_destinations_and_read_only_outputs(self):
+        for target, diagnostic in (
+            ('PUMPMONITOR.@Alarms.PumpRunning.PROGACK', 'FBD ORef overlap'),
+            ('PumpMonitor.@Alarms.PumpRunning.InAlarm', 'read-only'),
+        ):
+            with self.subTest(target=target):
+                def edit(controller):
+                    sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+                    sheet.find("ORef[@ID='2']").set('Operand', target)
+
+                engine = self.engine(edit, check=False)
+                self.assertIn(diagnostic, ' '.join(engine.blockers))
+
     def test_alarm_setting_rolls_back_when_a_later_rung_faults(self):
         from logixlab.alarm_operands import read
 
@@ -501,6 +549,9 @@ class TagAlarmTests(unittest.TestCase):
                 ET.SubElement(array, 'Element', Index=f'[{index}]').append(deepcopy(structure))
             controller.find(".//Rung[@Number='2']/Text").text = (
                 'LabPumpWatch(PumpMonitor[1],PumpRunSignal,PumpAcknowledge);')
+            sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+            for node in (sheet.find("IRef[@ID='1']"), sheet.find("ORef[@ID='6']")):
+                node.set('Operand', node.get('Operand').replace('PumpMonitor.', 'PumpMonitor[1].'))
 
         engine = self.engine(edit)
         engine.memory.write('PumpRunSignal', True)
@@ -546,6 +597,9 @@ class TagAlarmTests(unittest.TestCase):
             tag.find('Data/Structure').set('DataType', 'LabPumpWrapper')
             controller.find(".//Rung[@Number='2']/Text").text = (
                 'LabPumpWrapper(PumpMonitor,PumpRunSignal,PumpAcknowledge);')
+            sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+            for node in (sheet.find("IRef[@ID='1']"), sheet.find("ORef[@ID='6']")):
+                node.set('Operand', node.get('Operand').replace('PumpMonitor.', 'PumpMonitor.Child.'))
 
         engine = self.engine(edit)
         self.assertEqual(engine.project.tag_alarm_issues, ())
