@@ -11,7 +11,8 @@ OPERATIONS = {0: 'Acknowledge', 1: 'Reset', 2: 'Enable', 3: 'Disable',
               4: 'Unshelve', 5: 'Suppress', 6: 'Unsuppress', 7: 'ResetAlarmCount'}
 UNSHELVE = 4
 SET_SUFFIX = '.@alarmset'
-OWNER = re.compile(r'[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*|\[[0-9]+(?:,[0-9]+){0,2}\])*')
+OWNER_PATTERN = r'[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*|\[[0-9]+(?:,[0-9]+){0,2}\])*'
+OWNER = re.compile(OWNER_PATTERN)
 
 
 def default():
@@ -28,43 +29,47 @@ def control(engine, ref, scope):
     return key, parts, fields
 
 
-def members(engine, ref, scope):
+def members(engine, ref, scope, *, rollup=False):
     if not ref.casefold().endswith(SET_SUFFIX):
         raise ModelError('ASO requires an @AlarmSet reference')
     owner = ref[:-len(SET_SUFFIX)]
-    folded = owner.casefold()
     memory = engine.memory
+    alarms = engine.tag_alarms
+    if scope not in memory.frames:
+        if owner.casefold() == '::this':
+            return alarms.controller_rollup if rollup else alarms.controller_members
+        if owner.casefold() == '\\this':
+            programs = alarms.program_rollup if rollup else alarms.program_members
+            return programs.get(scope.casefold(), ())
+    key = owner_path(memory, owner, scope)
+    groups = alarms.owner_rollup if rollup else alarms.owner_members
+    result = groups.get(key)
+    if result is None:
+        raise ModelError('No modeled tag-based alarm set for ' + owner)
+    return result
+
+
+def owner_path(memory, owner, scope):
     if scope in memory.frames:
         instance_key, instance_parts, _ = memory.resolve(scope.removeprefix('@AOI:'))
-        if folded == 'this':
+        if owner.casefold() == 'this':
             key, parts = instance_key, instance_parts
         elif OWNER.fullmatch(owner):
             key, parts, _ = memory.resolve(owner, scope)
             if key != instance_key or len(parts) <= len(instance_parts) or parts[:len(instance_parts)] != instance_parts:
-                raise ModelError('ASO in an Add-On Instruction requires its own alarm set or a nested instance')
+                raise ModelError('An alarm operand in an Add-On Instruction requires its own or a nested instance')
         else:
-            raise ModelError('ASO in an Add-On Instruction requires THIS or a fixed nested instance')
-        return members_at(engine, owner, key, parts)
-    if folded == '::this':
-        return engine.tag_alarms.controller_members
-    if folded == '\\this':
-        return engine.tag_alarms.program_members.get(scope.casefold(), ())
-    if not OWNER.fullmatch(owner):
-        raise ModelError('ASO requires a direct tag, fixed member, fixed array element or THIS alarm-set reference')
-    key, parts, _ = memory.resolve(owner, scope)
-    if parts and owner.isidentifier():
-        raise ModelError('ASO requires a tag-owned alarm set')
-    return members_at(engine, owner, key, parts)
-
-
-def members_at(engine, owner, key, parts):
+            raise ModelError('An alarm operand in an Add-On Instruction requires THIS or a fixed nested instance')
+    else:
+        if not OWNER.fullmatch(owner):
+            raise ModelError('An alarm operand requires a direct tag, fixed member or fixed array element')
+        key, parts, _ = memory.resolve(owner, scope)
+        if parts and owner.isidentifier():
+            raise ModelError('An alarm operand requires a tag-owned alarm')
     if key is None or any(type(part) not in (int, str) for part in parts):
-        raise ModelError('ASO requires a tag-owned alarm set')
+        raise ModelError('An alarm operand requires a tag-owned alarm')
     from .tag_alarms import member_suffix
-    result = engine.tag_alarms.owner_members.get(key + member_suffix(parts).casefold())
-    if result is None:
-        raise ModelError('No modeled tag-based alarm set for ' + owner)
-    return result
+    return key + member_suffix(parts).casefold()
 
 
 def validate(engine, op, scope):

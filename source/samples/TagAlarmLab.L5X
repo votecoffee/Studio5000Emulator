@@ -118,6 +118,15 @@
       <Tag Name="PumpAcknowledge" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="BitAlarmActive" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmActivations" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="UnackedAlarmCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="TestLevel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <AlarmConditions>
           <AlarmCondition Name="LevelHigh" Input="TestLevel" ConditionType="HI" Used="true" AckRequired="true"
@@ -197,12 +206,15 @@
               <Rung Number="0" Type="N"><Text>XIC(AcknowledgeAlarms)ASO(::THIS.@AlarmSet,AcknowledgeControl,0);</Text></Rung>
               <Rung Number="1" Type="N"><Text>JSR(ResetCounts,0);</Text></Rung>
               <Rung Number="2" Type="N"><Text>LabPumpWatch(PumpMonitor,PumpRunSignal,PumpAcknowledge);</Text></Rung>
+              <Rung Number="4" Type="N"><Text>XIC(StatusWord.@Alarms.BitNotSet.InAlarm)OTE(BitAlarmActive);</Text></Rung>
+              <Rung Number="5" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.AlarmCount,BitAlarmActivations);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
             <STContent>
               <Line Number="0">ASO(::THIS.@AlarmSet,ResetCountControl,7);</Line>
               <Line Number="1">ASO(::THIS.@AlarmSet,UnshelveControl,4);</Line>
+              <Line Number="2">UnackedAlarmCount := ::THIS.@AlarmSet.InAlarmUnackedCount;</Line>
             </STContent>
           </Routine>
         </Routines>

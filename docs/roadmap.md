@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.131755` reads [tag-based alarm status and set counts](tag-based-alarms.md#read-alarm-state-from-logic)
+from ladder contacts and MOV, and direct Structured Text operands including AOI-local reads.
+
 Version `26.1215.131022` runs [ASO inside Add-On Instructions](tag-based-alarms.md#aso-inside-add-on-instructions)
 in ladder and Structured Text. The instruction can target the current instance or a nested alarm set.
 

@@ -187,5 +187,28 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes individual alarm attribute operands, alarm-set count operands,
-native event delivery, and native runtime parity.
+includes writable alarm attributes, more operand consumers, compound
+expressions, native event delivery, and native runtime parity.
+
+## Read alarm state from logic
+
+Ladder contacts can read Boolean alarm attributes. Ladder `MOV` can
+read numeric attributes. Structured Text supports direct assignments
+and single Boolean conditions. Logic reads the last completed alarm
+evaluation. If a task and an alarm sample are due together, that task
+reads the previous sample.
+
+- `StatusWord.@Alarms.BitNotSet.InAlarm` reads one alarm. Also supported
+  are `Acked`, `InAlarmUnack`, `Suppressed`, `Shelved`, `Disabled`,
+  `AlarmCount`, `AckRequired`, `Latched`, and `Used`.
+- `::THIS.@AlarmSet.InAlarmUnackedCount` reads a controller-wide count.
+  Sets also expose `InAlarmAckedCount`, `NormalUnackedCount`,
+  `SuppressedCount`, `ShelvedCount`, `DisabledCount`, and
+  `HasUnackedAlarms`. Set reads count used alarms that participate in
+  rollups, independent of their participation in ASO operations.
+- Inside an AOI, use `THIS` for its own alarms and a fixed member
+  reference for a nested instance.
+
+Set `StatusWord` to zero in the lab. Advance 500 ms and then execute
+one more scan. Tag Watch shows `BitAlarmActive`, `BitAlarmActivations`,
+and `UnackedAlarmCount`. [Rockwell alarm attribute operands](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic.html)

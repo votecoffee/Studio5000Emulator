@@ -260,6 +260,11 @@ def execute(engine, op, power, scope):
             and not math.isfinite(value) and dtype not in UNSIGNED_BITS):
         write_exceptional_result(memory, op.args[-1], value, scope, instruction=op.name)
         return True
+    store_move_result(memory, key, parts, dtype, source, value)
+    return True
+
+
+def store_move_result(memory, key, parts, dtype, source, value):
     if source == 'REAL' and dtype in NARROW_RESULT_TYPES:
         result, overflow = round_real_to_narrow_signed(coerce(value, source), dtype)
     else:
@@ -267,7 +272,6 @@ def execute(engine, op, power, scope):
         overflow = source in INT_BITS and dtype in INT_BITS and result != value
     memory.store(key, parts, result)
     memory.record_math_result(result, overflow=overflow)
-    return True
 
 
 def description(project):

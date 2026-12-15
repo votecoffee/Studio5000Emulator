@@ -52,6 +52,8 @@ can inherit these alarms as scalar tags, array elements, or
 Each instance keeps its own settings and runtime state.
 [ASO inside Add-On Instructions](docs/tag-based-alarms.md#aso-inside-add-on-instructions)
 uses the calling instance's alarm set and local edge state.
+[Alarm status and counts](docs/tag-based-alarms.md#read-alarm-state-from-logic)
+are available to ladder and Structured Text from the last completed evaluation.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

@@ -55,6 +55,76 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['in_alarm'])
         self.assertEqual(self.state(engine)['changed_at_ms'], 2000)
 
+    def test_ladder_and_st_read_the_last_published_alarm_sample(self):
+        engine = self.engine()
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(engine.memory.read('BitAlarmActive'))
+        self.assertEqual(engine.memory.read('BitAlarmActivations'), 0)
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 0)
+        engine.step(1)
+        self.assertTrue(engine.memory.read('BitAlarmActive'))
+        self.assertEqual(engine.memory.read('BitAlarmActivations'), 1)
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 1)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(499)
+        engine.step(1)
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 0)
+        self.assertTrue(engine.memory.read('BitAlarmActive'))
+
+    def test_set_reads_respect_rollup_exclusion_independently_of_aso(self):
+        def edit(controller):
+            condition = controller.find(".//AlarmCondition[@Name='BitNotSet']")
+            condition.set('GroupRollupExcluded', 'true')
+            controller.find(".//MemberAlarmDefinition[@Name='PumpRunning']").set('GroupOperExcluded', 'true')
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.step(1)
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 1)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(499)
+        engine.step(1)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+        self.assertFalse(self.state(engine, 'PumpRunning')['acked'])
+        self.assertEqual(engine.memory.read('UnackedAlarmCount'), 1)
+
+    def test_aoi_reads_its_own_nested_alarm_status(self):
+        def edit(controller):
+            definition = controller.find(".//AddOnInstructionDefinition[@Name='LabPumpWatch']")
+            ET.SubElement(definition.find('LocalTags'), 'LocalTag', Name='SeenAlarm', DataType='BOOL')
+            content = definition.find('.//STContent')
+            ET.SubElement(content, 'Line', Number='3').text = 'SeenAlarm := THIS.@Alarms.PumpRunning.InAlarm;'
+            tags = controller.find('Tags')
+            standby = deepcopy(tags.find("Tag[@Name='PumpMonitor']"))
+            standby.set('Name', 'StandbyMonitor')
+            tags.append(standby)
+            content = controller.find('.//RLLContent')
+            rung = ET.SubElement(content, 'Rung', Number='3', Type='N')
+            ET.SubElement(rung, 'Text').text = 'LabPumpWatch(StandbyMonitor,0,0);'
+
+        engine = self.engine(edit)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.step(1)
+        self.assertTrue(engine.memory.read('PumpMonitor.SeenAlarm'))
+        self.assertFalse(engine.memory.read('StandbyMonitor.SeenAlarm'))
+
+    def test_invalid_alarm_operands_report_type_and_access_errors(self):
+        for text, reason in (
+            ('XIC(StatusWord.@Alarms.BitNotSet.AlarmCount);', 'requires a BOOL'),
+            ('XIC(StatusWord.@Alarms.Unknown.InAlarm);', 'No modeled tag-based alarm'),
+            ('OTE(StatusWord.@Alarms.BitNotSet.InAlarm);', 'Invalid member'),
+            ('MOV(StatusWord.@Alarms.BitNotSet.InAlarm,BitAlarmActivations);', 'requires a numeric'),
+        ):
+            with self.subTest(text=text):
+                def edit(controller):
+                    controller.find('.//Rung/Text').text = text
+                engine = self.engine(edit, check=False)
+                self.assertIn(reason, ' '.join(engine.blockers))
+
     def test_periodic_logic_precedes_coincident_sample(self):
         def edit(controller):
             task = controller.find('Tasks/Task')
@@ -92,6 +162,10 @@ class TagAlarmTests(unittest.TestCase):
             alarm.set('Used', 'false')
             other = controller.findall('.//AlarmCondition')[1]
             other.set('ConditionType', 'ROC_POS')
+            routine = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
+            for rung in routine.findall("Rung"):
+                if 'StatusWord.@Alarms.' in rung.findtext('Text', ''):
+                    routine.remove(rung)
 
         engine = self.engine(edit)
         engine.step(1000)

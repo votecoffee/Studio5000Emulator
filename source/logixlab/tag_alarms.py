@@ -75,6 +75,7 @@ class Condition:
     group_oper_excluded: bool
     target: str | None = None
     shelve_minutes: int = 0
+    group_rollup_excluded: bool = False
 
     @property
     def identity(self):
@@ -225,11 +226,12 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
         raise ModelError('Saved alarm input fault is outside this profile')
     display_owner = project.tags[key].key + suffix
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
+    rollup_excluded = boolean(node, 'GroupRollupExcluded', False) or not boolean(node, 'AlarmSetRollupIncluded', True)
     shelf_minutes = min(nonnegative_dint(node, 'ShelveDuration'), nonnegative_dint(node, 'MaxShelveDuration'))
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
                      nonnegative_dint(node, 'DelayOn'), nonnegative_dint(node, 'DelayOff'),
-                     excluded, target, shelf_minutes)
+                     excluded, target, shelf_minutes, rollup_excluded)
 
 
 def index_definitions(controller, issues):
@@ -497,19 +499,33 @@ class TagAlarms:
         self.shelvable = frozenset(condition.identity for condition in self.active_conditions
                                   if condition.shelve_minutes > 0)
         self.pending_shelves = set()
+        self.conditions = {condition.identity: condition for condition in engine.project.tag_alarm_conditions}
         self.owner_members = {}
         self.controller_members = []
         self.program_members = {}
+        self.owner_rollup = {}
+        self.controller_rollup = []
+        self.program_rollup = {}
         for condition in engine.project.tag_alarm_conditions:
-            eligible = engine.mode == 'project' and condition.used and not condition.group_oper_excluded
+            identity = condition.identity
+            enabled = engine.mode == 'project' and condition.used
+            eligible = enabled and not condition.group_oper_excluded
+            counted = enabled and not condition.group_rollup_excluded
             for path in alarm_set_paths(condition.owner.casefold()):
                 members = self.owner_members.setdefault(path, [])
+                rollup = self.owner_rollup.setdefault(path, [])
                 if eligible:
-                    members.append(condition.identity)
+                    members.append(identity)
+                if counted:
+                    rollup.append(identity)
             if eligible:
-                self.controller_members.append(condition.identity)
+                self.controller_members.append(identity)
                 if condition.scope:
-                    self.program_members.setdefault(condition.scope.casefold(), []).append(condition.identity)
+                    self.program_members.setdefault(condition.scope.casefold(), []).append(identity)
+            if counted:
+                self.controller_rollup.append(identity)
+                if condition.scope:
+                    self.program_rollup.setdefault(condition.scope.casefold(), []).append(identity)
 
     def request_shelve(self, owner, name):
         if not isinstance(owner, str) or not isinstance(name, str):

@@ -9,6 +9,7 @@ from .arithmetic import binary
 from .alarm_instructions import MODELS as ALARM_MODELS
 from . import alarm_set
 from .tag_alarms import TagAlarms
+from . import alarm_operands
 from .bitwise import BITWISE_BINARY
 from .relations import INSTRUCTION_RELATIONS, within_limits
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
@@ -624,6 +625,20 @@ class Engine:
         if n in st_mmc.INSTRUCTIONS:st_mmc.validate(self,op,scope);return
         if n in st_bit_moves.INSTRUCTIONS:st_bit_moves.validate(self,op,scope);return
         if n not in ARITIES or len(a) != ARITIES[n]: return
+        if n in ('XIC', 'XIO', 'MOV') and alarm_operands.is_operand(a[0]):
+            dtype, _ = alarm_operands.read(self, a[0], scope, type_only=True)
+            if n == 'MOV':
+                if dtype != 'DINT':
+                    raise ModelError('MOV alarm source requires a numeric attribute')
+                previous = self.memory.structural
+                self.memory.structural = True
+                try:
+                    numeric_storage.destination(self.memory, a[1], scope)
+                finally:
+                    self.memory.structural = previous
+            elif dtype != 'BOOL':
+                raise ModelError('An alarm contact requires a BOOL attribute')
+            return
         if n in ('XRP', 'XRN'):
             if kind != 'RLL':
                 raise ModelError(f'{n} is supported only in ladder AOI logic')
@@ -1450,6 +1465,15 @@ class Engine:
             routine = self._executing_routine
             recover_prescan = self.addons.prescan_recovery and routine is not None and routine.kind == 'RLL'
             return self.addons.call(op, p, scope, depth+1, recover_prescan=recover_prescan)
+        if n in ('XIC', 'XIO', 'MOV') and alarm_operands.is_operand(a[0]):
+            if not p:
+                return False
+            _, value = alarm_operands.read(self, a[0], scope)
+            if n != 'MOV':
+                return value == (n == 'XIC')
+            key, parts, dtype = numeric_storage.destination(self.memory, a[1], scope)
+            numeric_storage.store_move_result(self.memory, key, parts, dtype, 'DINT', value)
+            return True
         if n=='MCR':return p
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
         if n in ALARM_MODELS:return ALARM_MODELS[n].execute(self,op,p,scope)
