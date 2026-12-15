@@ -599,10 +599,42 @@ class StructuredTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('State'), 12)
 
-    def test_temporal_comparisons_require_one_relation_and_matching_families(self):
+    def test_temporal_relations_compose_with_booleans_and_partial_strings(self):
+        self.time_tag('Delay', 'LTIME', 1001)
+        self.time_tag('Stamp', 'LDT', 1603623920123456789)
+        engine = self.engine(
+            "Done := Enable AND Message > 'Z' AND Delay > T#1us "
+            "AND NOT (Stamp >= LDT#2020-10-25-11:05:20.123_456_790) AND TRUE;"
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Enable', True)
+        memory.write_string('Message', 'Za')
+        memory.values['message']['DATA'][1] = None
+        engine.step()
+        self.assertTrue(memory.read('Done'))
+        memory.write('Delay', 1000)
+        engine.step()
+        self.assertFalse(memory.read('Done'))
+
+    def test_composed_temporal_condition_requires_eager_operands_and_rolls_back(self):
+        self.time_tag('Delay', 'LTIME', 1001)
+        engine = self.engine(
+            "State := 42; IF FALSE AND Delay > T#1us AND Message = 'Za' THEN State := 9; END_IF;"
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('State', 7)
+        engine.memory.write_string('Message', 'Za')
+        engine.memory.values['message']['DATA'][1] = None
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(engine.memory.read('State'), 7)
+
+    def test_temporal_comparisons_require_direct_operands_and_matching_families(self):
         self.time_tag('Stamp', 'LDT', 1)
         self.time_tag('Delay', 'TIME', 0)
-        for condition in ('Stamp>Delay', 'Stamp=1', '(Stamp>Stamp) OR Enable', 'Stamp+Delay>Stamp'):
+        for condition in ('Stamp>Delay', 'Stamp=1', 'Stamp+Delay>Stamp', '-Delay=Delay',
+                          'Stamp=Message', '(Stamp>Stamp) OR Delay'):
             with self.subTest(condition=condition):
                 e = self.engine(f'IF FALSE THEN IF {condition} THEN State:=1; END_IF; END_IF;')
                 self.assertTrue(e.blockers)

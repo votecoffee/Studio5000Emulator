@@ -257,6 +257,8 @@ numerical/status/fault/lifecycle parity remain open.
   [String relations](string-operations.md#structured-text-comparisons-with-partial-strings)
   can resolve partially exported strings from known lengths and decisive bytes.
   The same condition can include mixed-width integer or floating-point relations.
+  [Time and date comparisons](time-date-conditions.md#structured-text-time-and-date-comparisons)
+  support BOOL and string composition in ST and SFC.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

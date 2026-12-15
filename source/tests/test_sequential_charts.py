@@ -3909,6 +3909,23 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(self.active(engine), '2')
 
+    def test_transition_combines_exact_time_comparison_and_boolean_permissive(self):
+        def edit(controller, chart):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='Elapsed', TagType='Base', DataType='LTIME')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='LTIME', Value='1000')
+            chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
+                'StartPermissive AND Elapsed > T#1us;'
+            )
+
+        engine = self.checked(edit)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        engine.memory.write('Elapsed', 1001)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+
     def test_run_entry_uses_configured_restart_position(self):
         for setting, expected in (('InitialStep', '0'), ('MostRecent', '2')):
             with self.subTest(restart=setting):

@@ -86,15 +86,20 @@ See [temporal storage](time-date-storage.md), [condition parser](../source/logix
 ## Structured Text time and date comparisons
 
 In the v35 ControlLogix 5580 emulator profile, a Structured Text Boolean
-assignment or condition can use one time/date comparison with `=`, `<>`,
+assignment or condition can use direct time/date comparisons with `=`, `<>`,
 `<`, `<=`, `>` or `>=`. It accepts scalar tags, aliases, indexed elements
 or typed literals. Duration types compare with other durations and timestamp
 types with other timestamps. Both operands use exact integer nanoseconds
 during the comparison, so one-nanosecond differences survive.
 
+ST conditions and SFC transitions can combine those comparisons with BOOL
+tags, BOOL literals and [string relations](string-operations.md#structured-text-comparisons-with-partial-strings).
+For example, `Ready AND Delay > T#1s AND Command <> 'Idle'` evaluates each
+operand of the condition. Each time/date relation takes direct operands.
+
 Preflight checks the operands even in a skipped branch. A skipped condition
 leaves live indices and values unevaluated. The same omitted-value rules apply
-to its one relation between direct operands. Invalid selections and missing
+to each relation between direct operands. Invalid selections and missing
 values that can affect the result roll back the advance.
 Rockwell documents [single-operator ST time/date expressions](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/37-01/contents-ditamap/instruction-set/time-and-date-data-types.html).
 Native v35 comparison behavior remains unverified.

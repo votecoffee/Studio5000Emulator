@@ -296,22 +296,20 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
         # The temporal operand has already selected the profile. Write LDT ticks into LINT.
         destination_type = 'LDT'
     condition = consumer == 'CMP' or (consumer == 'ST' and destination_type not in TYPES)
-    if consumer == 'ST':
+    st_condition = consumer == 'ST' and condition
+    direct_operands = ('ref', 'time_literal')
+    if consumer == 'ST' and not condition:
         tree = expression.tree
-        operands = ('ref', 'time_literal')
-        if not condition and tree[0] in operands:
+        if tree[0] in direct_operands:
             source_type = declared[tree[1]] if tree[0] == 'ref' else tree[2]
             if not same_family('LDT' if source_type == 'LINT' else source_type, destination_type):
                 raise ModelError('ST time/date assignment requires a source from the same time/date family')
         else:
-            operators = RELATIONS if condition else ('+', '-')
-            single_binary = (tree[0] == 'binary' and tree[1] in operators
-                             and all(operand[0] in operands for operand in tree[2:]))
-            duration_sign = (not condition and tree[0] == 'unary' and tree[1] in ('+', '-')
-                             and tree[2][0] in operands)
+            single_binary = (tree[0] == 'binary' and tree[1] in ('+', '-')
+                             and all(operand[0] in direct_operands for operand in tree[2:]))
+            duration_sign = (tree[0] == 'unary' and tree[1] in ('+', '-')
+                             and tree[2][0] in direct_operands)
             if not (single_binary or duration_sign):
-                if condition:
-                    raise ModelError('ST time/date expressions require one comparison of scalar tags or typed literals')
                 raise ModelError('ST time/date assignment requires a temporal tag or typed literal, or one + or - operation')
     if not condition and destination_type not in TYPES:raise ModelError('Temporal CPT/FAL requires a temporal scalar destination')
     types={};previous=memory.structural
@@ -336,10 +334,12 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
         kind,value=node[:2]
         if kind=='ref':return types[value]
         if kind=='time_literal':return 'date' if node[2] in DATE_TYPES else 'duration'
+        if st_condition and kind == 'string':return 'string'
+        if st_condition and kind == 'literal' and type(value) is bool:return 'bool'
         if kind=='unary':
             operand=infer(node[2])
             if condition and value in ('!','NOT') and operand=='bool':return 'bool'
-            if value in ('+','-') and operand=='duration':return 'duration'
+            if not st_condition and value in ('+','-') and operand=='duration':return 'duration'
             raise ModelError('Temporal unary operators require a duration, or condition BOOL negation')
         if kind!='binary':raise ModelError('Temporal expressions require declared temporal tags/literals; numeric constants and functions remain unqualified')
         left,right=infer(node[2]),infer(node[3])
@@ -347,6 +347,8 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
             if left!=right or left=='bool' and value not in ('=','<>'):raise ModelError('Temporal comparison families and operand categories must match')
             return 'bool'
         if condition and value in BOOLEAN_BINARY and left==right=='bool':return 'bool'
+        if st_condition:
+            raise ModelError('ST time/date conditions require direct comparisons and Boolean composition')
         if value=='+':
             if left==right=='duration':return 'duration'
             if (left,right) in (('date','duration'),('duration','date')):return 'date'
@@ -460,13 +462,16 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .comparisons import bool_condition_relation, exact_relation
     from .model import ModelError, UnknownValueError, coerce
+    from .string_operations import compare_condition_relation
     tree = expression.tree
     dtype = profile['destination_type']
+    st_condition = profile['consumer'] == 'ST' and profile['condition']
 
     def bounded(value,category):return coerce(value,'LDT' if category=='date' else 'LTIME')
     def visit(node):
         kind,value=node[:2];category=profile['nodes'][id(node)]
         if kind=='time_literal':return bounded(value*ns_per_tick(node[2]),category)
+        if kind in ('literal','string'):return value
         if kind=='ref':
             source_type=profile['declared'][value]
             if category in ('date','duration'):return bounded(read_operand(memory,value,scope)*ns_per_tick(source_type),category)
@@ -477,6 +482,10 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
         left_node, right_node = node[2:]
+        if st_condition and value in RELATIONS:
+            result = compare_condition_relation(memory, scope, profile['types'], node, RELATIONS[value])
+            if result is not None:
+                return result
         if partial_bool_relations and value in RELATIONS:
             result = bool_condition_relation(memory, scope, profile['types'], RELATIONS[value], (left_node, right_node), visit)
             if result is not None:
@@ -550,8 +559,8 @@ def expression_description(project):
                 legacy_timestamp_destination='A temporal tag or typed literal selects a scalar LINT destination for timestamp results stored as UTC nanoseconds in LDT range.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
-                st_comparisons='One relation between same-family temporal scalar tags or typed literals',
+                st_comparisons='Direct same-family temporal relations combine with Boolean and string relations in ST conditions and SFC transitions.',
                 st_arithmetic='One + or - between temporal scalar tags or typed literals; exact destination ticks and declared range required',
                 st_duration_signs='Unary + and - apply to one duration tag or typed duration literal. An omitted duration may propagate when every result fits exactly.',
-                excluded='Numeric mixtures, multiplication/division/functions, date + date, duration - date, compound ST expressions, FBD/SFC and native numerical/status/fault/layout parity',
+                excluded='Numeric mixtures, multiplication/division/functions, date + date, duration - date, compound ST temporal arithmetic, FBD and native numerical/status/fault/layout parity',
                 native_runtime_parity=False)
