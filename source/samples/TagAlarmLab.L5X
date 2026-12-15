@@ -22,6 +22,16 @@
       <Tag Name="AcknowledgeAlarms" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="TestLevel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="LevelHigh" Input="TestLevel" ConditionType="HI" Used="true" AckRequired="true"
+                          Expression="Input &gt; Limit" Limit="80.0" Deadband="2.0" DelayOn="500" DelayOff="500"
+                          EvaluationGroup="500 millisecond" />
+          <AlarmCondition Name="LevelLow" Input="TestLevel" ConditionType="LO" Used="true" AckRequired="true"
+                          Expression="Input &lt;= Limit" Limit="20.0" Deadband="2.0" EvaluationGroup="500 millisecond" />
+        </AlarmConditions>
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
+      </Tag>
       <Tag Name="AcknowledgeControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
         <Data Format="Decorated">
           <Structure DataType="ALARM_SET_CONTROL">

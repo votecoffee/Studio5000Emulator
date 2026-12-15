@@ -43,8 +43,8 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
 [Digital and analog alarms](docs/ladder-alarm.md#structured-text-and-function-block-diagram)
 share their alarm logic across ladder, Structured Text and FBD.
-[Tag-based alarm lab](docs/tag-based-alarms.md) shows discrete L5X alarm
-conditions evaluated on the simulation clock and [ASO commands](docs/tag-based-alarms.md#alarm-set-operation) from ladder and ST.
+[Tag-based alarm lab](docs/tag-based-alarms.md) shows discrete and analog
+level alarms from L5X, including deadband and [ASO commands](docs/tag-based-alarms.md#alarm-set-operation) from ladder and ST.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

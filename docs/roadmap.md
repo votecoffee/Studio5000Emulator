@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.122458` evaluates [analog level conditions from L5X](tag-based-alarms.md#analog-level-conditions)
+on the existing tag-based alarm schedule, including deadband and ASO.
+
 Version `26.1215.121700` adds [Alarm Set Operation in ladder and ST](tag-based-alarms.md#alarm-set-operation)
 for modeled discrete conditions. The next alarm evaluation consumes queued requests.
 

@@ -27,8 +27,11 @@ def sample_roc(previous, period, sample, now):
 
 
 
-def level_condition(sample, limit, band, *, high):
-    return sample >= limit - band if high else sample <= limit + band
+def level_condition(sample, limit, band, *, high, inclusive=True):
+    threshold = limit - band if high else limit + band
+    if sample == threshold:
+        return inclusive
+    return sample > threshold if high else sample < threshold
 
 
 def roc_conditions(rate, positive, negative):

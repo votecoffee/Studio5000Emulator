@@ -1,4 +1,4 @@
-"""Tests for imported TRIP conditions and their simulated release boundaries."""
+"""Tests for imported tag-based conditions and their simulated release boundaries."""
 from copy import deepcopy
 from pathlib import Path
 import tempfile
@@ -90,14 +90,14 @@ class TagAlarmTests(unittest.TestCase):
             alarm = controller.find('.//AlarmCondition')
             alarm.set('Used', 'false')
             other = controller.findall('.//AlarmCondition')[1]
-            other.set('ConditionType', 'HI')
+            other.set('ConditionType', 'ROC_POS')
 
         engine = self.engine(edit)
         engine.step(1000)
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 0)
+        self.assertEqual(report['evaluated'], 2)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -272,3 +272,80 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
         engine.step(480)
         self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+
+    def test_strict_pickup_and_high_deadband_with_on_and_off_delays(self):
+        engine = self.engine()
+        memory = engine.memory
+        memory.write('TestLevel', 80)
+        engine.step(1000)
+        self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
+        memory.write('TestLevel', 81)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'LevelHigh')['in_alarm'])
+        self.assertEqual(self.state(engine, 'LevelHigh')['changed_at_ms'], 2000)
+        memory.write('TestLevel', 79)
+        engine.step(1000)
+        self.assertTrue(self.state(engine, 'LevelHigh')['in_alarm'])
+        memory.write('TestLevel', 78)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'LevelHigh')['in_alarm'])
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
+        self.assertEqual(self.state(engine, 'LevelHigh')['changed_at_ms'], 4000)
+
+    def test_inclusive_low_deadband_and_alarm_set_acknowledge(self):
+        engine = self.engine()
+        memory = engine.memory
+        memory.write('TestLevel', 20)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'LevelLow')['in_alarm'])
+        self.assertFalse(self.state(engine, 'LevelLow')['acked'])
+        memory.write('AcknowledgeAlarms', True)
+        memory.write('TestLevel', 22)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'LevelLow')['in_alarm'])
+        self.assertTrue(self.state(engine, 'LevelLow')['acked'])
+        memory.write('TestLevel', 22.25)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'LevelLow')['in_alarm'])
+
+    def test_integer_sample_keeps_low_bit_and_publishes_exact_input(self):
+        def edit(controller):
+            tag = controller.find("./Tags/Tag[@Name='TestLevel']")
+            tag.set('DataType', 'DINT')
+            tag.find('.//DataValue').attrib.update(DataType='DINT', Value='16777216')
+            tag.find('.//AlarmCondition').set('Limit', '16777216')
+
+        engine = self.engine(edit)
+        engine.memory.write('TestLevel', 16777217)
+        engine.step(1000)
+        alarm = self.state(engine, 'LevelHigh')
+        self.assertEqual(alarm['input'], 16777217)
+        self.assertTrue(alarm['in_alarm'])
+
+    def test_invalid_level_configuration_does_not_hide_valid_alarms(self):
+        def edit(controller):
+            levels = controller.find("./Tags/Tag[@Name='TestLevel']/AlarmConditions")
+            levels[0].set('Limit', '1e50')
+            levels[1].set('Deadband', '-1')
+
+        engine = self.engine(edit)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 2)
+        issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
+        self.assertIn('finite REAL', issues['LevelHigh'])
+        self.assertIn('nonnegative', issues['LevelLow'])
+
+    def test_nonfinite_analog_sample_restarts_unfinished_delay(self):
+        engine = self.engine()
+        engine.memory.write('TestLevel', 82)
+        engine.step(500)
+        engine.memory.values['testlevel'] = float('nan')
+        engine.step(500)
+        self.assertIsNone(self.state(engine, 'LevelHigh')['input'])
+        engine.memory.write('TestLevel', 82)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'LevelHigh')['in_alarm'])

@@ -1,9 +1,12 @@
-"""Offline evaluation of discrete, tag-owned L5X alarm conditions."""
+"""Offline evaluation of tag-owned L5X alarm conditions."""
+import math
 import re
 from dataclasses import dataclass, replace
 
+from .analog_conditions import level_condition
 from .integer_math import CONTROLLERS
-from .model import ModelError, UnknownValueError
+from .model import ModelError, UnknownValueError, coerce
+from .real_math import SOURCE_TYPES
 from . import alarm_set
 
 
@@ -11,12 +14,27 @@ PERIOD_MS = 500
 MAX_COUNT = (1 << 31) - 1
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 SELECTORS = rf'(?:\.(?:{NAME}|[0-9]+)|\[[0-9]+(?:,[0-9]+){{0,2}}\])*'
-EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IGNORECASE)
+TRIP_EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IGNORECASE)
+LEVEL_EXPRESSION = re.compile(r'Input\s*(>=|<=|>|<)\s*Limit', re.IGNORECASE)
+LEVELS = frozenset(('HI', 'HIHI', 'LO', 'LOLO'))
+REAL_DECIMAL = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 COMMANDS = (
     'ProgAck', 'OperAck', 'ProgReset', 'OperReset', 'ProgDisable', 'OperDisable',
     'ProgEnable', 'OperEnable', 'ProgSuppress', 'OperSuppress', 'ProgUnsuppress',
     'OperUnsuppress', 'ProgUnshelve', 'OperUnshelve', 'OperShelve', 'AlarmCountReset',
 )
+
+
+@dataclass(frozen=True)
+class Level:
+    limit: float
+    deadband: float
+    high: bool
+    inclusive: bool
+
+    def demand(self, value, *, active):
+        return level_condition(value, self.limit, self.deadband if active else 0.0,
+                               high=self.high, inclusive=self.inclusive)
 
 
 @dataclass(frozen=True)
@@ -26,7 +44,8 @@ class Condition:
     source: str
     scope: str
     used: bool
-    polarity: bool
+    kind: str
+    predicate: bool | Level
     ack_required: bool
     latched: bool
     on_delay: int
@@ -46,7 +65,7 @@ class State:
     pending_since: int | None = None
     sampled_at: int | None = None
     changed_at: int | None = None
-    signal: bool | None = None
+    signal: bool | int | float | None = None
     disabled: bool = False
     suppressed: bool = False
     requests: frozenset[int] = frozenset()
@@ -69,38 +88,65 @@ def delay(node, field):
     return int(raw)
 
 
+def real_setting(node, field, default):
+    raw = node.get(field, default).strip()
+    try:
+        if REAL_DECIMAL.fullmatch(raw) is None:
+            raise ValueError(raw)
+        return coerce(float(raw), 'REAL')
+    except (ValueError, ModelError, OverflowError) as error:
+        raise ModelError(f'{field} requires a finite REAL decimal') from error
+
+
+def trip_polarity(node):
+    expression = TRIP_EXPRESSION.fullmatch(node.get('Expression', '').strip())
+    if expression is None:
+        raise ModelError('TRIP Expression requires Input = 0, Input = 1 or the corresponding inequality')
+    operator, operand = expression.groups()
+    if operand.casefold() == 'limit':
+        operand = node.get('Limit', '').strip()
+    if not re.fullmatch(r'[01](?:\.0+)?', operand):
+        raise ModelError('TRIP Limit requires zero or one')
+    return (operand[0] == '1') == (operator == '=')
+
+
+def read_level(node):
+    expression = LEVEL_EXPRESSION.fullmatch(node.get('Expression', '').strip())
+    if expression is None:
+        raise ModelError('Level Expression requires Input compared with Limit using >, >=, < or <=')
+    operator = expression.group(1)
+    limit = real_setting(node, 'Limit', '')
+    deadband = real_setting(node, 'Deadband', '0')
+    if deadband < 0.0:
+        raise ModelError('Level Deadband must be nonnegative')
+    return Level(limit, deadband, operator.startswith('>'), len(operator) == 2)
+
+
 def read_condition(project, memory, owner, scope, node):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
     if node.tag != 'AlarmCondition' or not re.fullmatch(NAME, node.get('Name', '')):
         raise ModelError('Expected a named AlarmCondition')
-    if node.get('ConditionType') != 'TRIP' or node.get('AlarmConditionDefinition'):
-        raise ModelError('Only directly declared TRIP conditions are evaluated')
+    kind = node.get('ConditionType')
+    if (kind != 'TRIP' and kind not in LEVELS) or node.get('AlarmConditionDefinition'):
+        raise ModelError('Only directly declared TRIP and level conditions are evaluated')
     if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
         raise ModelError('Only the 500 millisecond evaluation group is supported')
-    expression = EXPRESSION.fullmatch(node.get('Expression', '').strip())
-    if expression is None:
-        raise ModelError('TRIP Expression requires Input = 0, Input = 1 or the corresponding inequality')
-    operator, operand = expression.groups()
-    if operand.casefold() == 'limit':
-        operand = node.get('Limit', '')
-    if not re.fullmatch(r'[01](?:\.0+)?', operand.strip()):
-        raise ModelError('TRIP Limit requires zero or one')
-    operand = operand.strip()
-    polarity = (operand[0] == '1') == (operator == '=')
     source = node.get('Input', '').strip()
     if source == '.':
         source = owner
     elif source.startswith('.'):
         source = owner + source
     if not re.fullmatch(re.escape(owner) + SELECTORS, source, re.IGNORECASE):
-        raise ModelError('TRIP Input must select its owning tag or a fixed member, element or bit')
+        raise ModelError('Alarm Input must select its owning tag or a fixed member, element or bit')
     key, parts, dtype = memory.resolve(source, scope)
     owner_key = f'Program:{scope}.{owner}'.casefold() if scope else owner.casefold()
-    if (key != owner_key or dtype != 'BOOL'
+    numeric = kind in LEVELS and dtype in SOURCE_TYPES
+    if (key != owner_key or (dtype != 'BOOL' and not numeric)
             or (not any(isinstance(part, tuple) for part in parts)
                 and isinstance(memory.at(key, parts, mutable=False), list))):
-        raise ModelError('TRIP Input requires a scalar BOOL or integer bit')
+        raise ModelError(f'{kind} Input requires a supported scalar BOOL, integer bit or numeric value')
+    predicate = read_level(node) if numeric else trip_polarity(node)
     if any(boolean(node, command, False) for command in COMMANDS):
         raise ModelError('Saved alarm commands are outside this profile')
     if boolean(node, 'InFault', False):
@@ -108,7 +154,7 @@ def read_condition(project, memory, owner, scope, node):
     display_owner = project.tags[key].key
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
-                     polarity, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
+                     kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
                      delay(node, 'DelayOn'), delay(node, 'DelayOff'), excluded)
 
 
@@ -158,7 +204,8 @@ def evaluate_signal(condition, current, now, signal, *, reset):
                        changed_at=now if current.active else current.changed_at)
     if signal is None:
         return replace(current, pending_since=None)
-    demand = signal == condition.polarity
+    demand = (condition.predicate.demand(signal, active=current.active and not condition.latched)
+              if isinstance(condition.predicate, Level) else signal == condition.predicate)
     if reset and current.active and condition.latched and not demand:
         return replace(current, active=False, pending_since=None, changed_at=now)
     if current.active == demand or current.active and condition.latched:
@@ -227,6 +274,8 @@ class TagAlarms:
                     signal = engine.memory.read(condition.source, condition.scope, mutable=False)
                 except UnknownValueError:
                     signal = None
+                if isinstance(signal, float) and not math.isfinite(signal):
+                    signal = None
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
                 engine.set_instruction_state(condition.identity, sample(condition, old, due, signal))
 
@@ -235,7 +284,7 @@ class TagAlarms:
         for condition in self.engine.project.tag_alarm_conditions:
             state = self.engine.last_timer.get(condition.identity, INITIAL_STATE)
             rows.append({
-                'owner': condition.owner, 'name': condition.name, 'used': condition.used,
+                'owner': condition.owner, 'name': condition.name, 'kind': condition.kind, 'used': condition.used,
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,

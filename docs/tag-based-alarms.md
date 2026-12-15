@@ -1,10 +1,11 @@
 # Tag-based alarms
 
-LogixLab imports directly declared `TRIP` conditions from a controller or
-Standard program tag's L5X `AlarmConditions` collection. The input can be
-the owning BOOL tag or a fixed BOOL member, element, or integer bit. The
-expression can test equality or inequality against zero or one, either
-directly or through the saved `Limit`. [Rockwell Import/Export Reference Manual, chapter 7](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=180)
+LogixLab imports directly declared `TRIP`, `HI`, `HIHI`, `LO`, and `LOLO`
+conditions from a controller or Standard program tag's L5X
+`AlarmConditions` collection. The input can be the owning tag or a fixed
+member, element, or integer bit. BOOL and bit conditions test equality
+or inequality against zero or one, either directly or through the saved
+`Limit`. [Rockwell Import/Export Reference Manual, chapter 7](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=180)
 
 The project evaluates used conditions every 500 ms of simulated time,
 including when one advance crosses multiple sample boundaries. PLC tasks
@@ -21,6 +22,22 @@ and advance another 1,000 ms for the return to normal. Set `StatusWord`
 to zero to trip the active-low condition on bit 2 at the next sample.
 The simulation state endpoint includes the same rows under
 `tag_based_alarms`.
+
+## Analog level conditions
+
+Numeric level conditions accept SINT, INT, DINT, or REAL samples. They
+compare the sample to the saved REAL limit using `>`, `>=`, `<`, or
+`<=` from the L5X expression. A strict comparison stays strict at the
+release threshold. Once a condition activates, its deadband lowers a
+high alarm's release threshold or raises a low alarm's release threshold.
+Nonfinite samples are treated as unknown. Level conditions use the same
+on/off delays, counts, latching and `ASO` requests as discrete conditions.
+[Rockwell tag-based alarm configuration help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/alarm-properties-dialog-box/alarm-properties-dialog-box---general-tab-settings.html)
+
+In **Tag-based alarm lab**, set `TestLevel` to 81 and step 1,000 ms.
+`LevelHigh` trips after the 500 ms on-delay. It stays active at 79.
+At 78, the 500 ms off-delay starts on the next sample. `LevelLow` trips
+at 20 and stays active through 22.
 
 ## Alarm Set Operation
 
@@ -57,5 +74,5 @@ activation counts through ST, set `ResetCountControl.EnableIn` true
 and advance to the next sample.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes analog conditions, inherited data type and AOI definitions,
+includes deviation and rate-of-change conditions, inherited data type and AOI definitions,
 shelving and `ASO` operation 4, and native event delivery and runtime parity.
