@@ -193,7 +193,7 @@ native event delivery, and native runtime parity.
 ## Read alarm state from logic
 
 Ladder contacts can read Boolean alarm attributes. Ladder `MOV` can
-read numeric attributes. Structured Text supports direct reads and simple
+read numeric and string attributes. Structured Text supports direct reads and simple
 expressions. Logic reads the last completed alarm
 evaluation. If a task and an alarm sample are due together, that task
 reads the previous sample.
@@ -213,10 +213,27 @@ Set `StatusWord` to zero in the lab. Advance 500 ms and then execute
 one more scan. Tag Watch shows `BitAlarmActive`, `BitAlarmActivations`,
 and `UnackedAlarmCount`. [Rockwell alarm attribute operands](https://www.rockwellautomation.com/en-se/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic.html)
 
+### Read the highest-severity alarm
+
+`HighestSeverityAlarmName` and `HighestSeverityAlarmType` return STRING
+values for the active, unsuppressed member with the highest effective
+severity from the last alarm evaluation. If none qualifies, both values are
+empty. LogixLab resolves ties in project alarm order and returns the
+unqualified condition name and L5X condition code, such as `TRIP` or `HI`.
+These string formats and tie handling have yet to be checked on a native
+controller. [Rockwell alarm-set attributes](https://www.rockwellautomation.com/en-au/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-set-attributes-that-support-programmatic-acc.html)
+
+In **Tag-based alarm lab**, set `StatusWord` to zero and
+`PumpStation.Backup.Pressure` to 96. Advance 500 ms, then step once more.
+Tag Watch shows `TopAlarmName` set to `BitNotSet` by ladder and
+`TopAlarmType` set to `TRIP` by Structured Text. Restore `StatusWord` to 4
+and advance to the next evaluation, then step again to see `PressureHigh`
+and `HI`. FBD alarm references support scalar Boolean and numeric types.
+
 ### Use alarms in expressions
 
 Structured Text and SFC transitions use the same alarm reads. An expression
-can reference a Boolean or numeric alarm attribute directly or use one
+can reference a Boolean, numeric, or string alarm attribute directly or use one
 operator with scalar operands. Examples include
 `::THIS.@AlarmSet.InAlarmUnackedCount > 0`,
 `StatusWord.@Alarms.BitNotSet.AlarmCount + 1`, and

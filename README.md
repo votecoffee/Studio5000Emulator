@@ -61,6 +61,8 @@ can wire alarm status, settings, and program commands.
 record detection, acknowledgment, return to normal, count reset, and shelving.
 [Alarm diagnostics](docs/tag-based-alarms.md#diagnose-alarm-inputs-and-settings)
 report bad input quality and invalid configuration in Coverage and PLC logic.
+[Alarm sets](docs/tag-based-alarms.md#read-the-highest-severity-alarm)
+report the highest-severity active alarm's name and type to ladder and Structured Text.
 [Alarm tuning from logic](docs/tag-based-alarms.md#tune-an-alarm-from-logic)
 updates a condition's live limit, deadband, or delays.
 [Program command bits](docs/tag-based-alarms.md#command-an-individual-alarm)

@@ -461,6 +461,8 @@ class FunctionBlocks:
                 if alarm_operands.is_operand(ref):
                     if kind == 'IRef':
                         dtype, _ = alarm_operands.read(self.engine, ref, scope, type_only=True)
+                        if dtype not in SCALARS:
+                            raise ModelError(f'FBD alarm IRef does not support {dtype} operands')
                         types[ident] = {'In': dtype}
                     else:
                         identity, _, field, dtype = alarm_operands.destination(self.engine, ref, scope)

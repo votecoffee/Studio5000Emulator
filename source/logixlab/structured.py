@@ -345,8 +345,14 @@ class Structured:
                                 raise ModelError('Numeric assignment requires a numeric expression')
                         elif self.engine.project.string_capacity(dtype) is not None:
                             if result!='string':raise ModelError('String assignment requires a string expression')
-                            tree=self.expression(n.expr).tree
-                            if tree[0]=='ref' and self.memory.resolve(tree[1],scope)[2]!=dtype:raise ModelError('ST string tag assignment requires matching declared types')
+                            expression = self.expression(n.expr)
+                            tree = expression.tree
+                            if tree[0] == 'ref':
+                                ref = tree[1]
+                                source = (expression.read_alarm(ref, scope, type_only=True)[0]
+                                          if ref in expression.alarm_refs else self.memory.resolve(ref, scope)[2])
+                                if source != dtype:
+                                    raise ModelError('ST string tag assignment requires matching declared types')
                             if tree[0]=='string' and len(tree[1])>self.engine.project.string_capacity(dtype):raise ModelError('ST string literal exceeds destination capacity')
                         else:raise ModelError('Unsupported ST assignment type '+dtype)
                     elif n.kind=='call':
@@ -462,8 +468,9 @@ class Structured:
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
                         value = self.value(n.expr, scope, dtype, assignment=True)
                         if isinstance(value,str):
-                            tree=self.expression(n.expr).tree
-                            if tree[0]=='ref':
+                            expression = self.expression(n.expr)
+                            tree = expression.tree
+                            if tree[0]=='ref' and tree[1] not in expression.alarm_refs:
                                 sk,sp,st=self.memory.resolve(tree[1],scope)
                                 if st!=dtype:raise ModelError('ST string tag assignment currently requires matching declared types')
                                 self.memory.store(key,parts,copy.deepcopy(self.memory.read(tree[1],scope)))

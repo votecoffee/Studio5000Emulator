@@ -29,6 +29,7 @@ COUNTS = {
     'disabledcount': FLAGS['disabled'],
     'hasunackedalarms': lambda state: not state.acked,
 }
+HIGHEST_ALARM = {'highestseverityalarmname': 'name', 'highestseverityalarmtype': 'kind'}
 SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
             'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT'),
             'severity': ('severity', 'DINT'), 'infault': ('in_fault', 'BOOL')}
@@ -181,15 +182,32 @@ def execute_coil(engine, name, ref, scope, power):
 def rollup(engine, ref, attribute, scope, type_only):
     attribute = attribute.casefold()
     predicate = COUNTS.get(attribute)
-    if predicate is None:
+    field = HIGHEST_ALARM.get(attribute)
+    if predicate is None and field is None:
         raise ModelError(f'Unsupported alarm set attribute {attribute}')
     members = alarm_set.members(engine, ref, scope, rollup=True)
     boolean = attribute == 'hasunackedalarms'
-    dtype = 'BOOL' if boolean else 'DINT'
+    dtype = 'STRING' if field else 'BOOL' if boolean else 'DINT'
     if type_only:
         return dtype, None
     engine.budget -= len(members)
     if engine.budget < 0:
         raise ModelError('Alarm set read exceeds the advance budget')
+    if field:
+        return dtype, highest_alarm(engine, members, field)
     flags = (predicate(engine.last_timer.get(identity, INITIAL_STATE)) for identity in members)
     return dtype, any(flags) if boolean else sum(flags)
+
+
+def highest_alarm(engine, members, field):
+    highest = 0
+    winner = None
+    for identity in members:
+        state = engine.last_timer.get(identity, INITIAL_STATE)
+        if state.active and not state.suppressed and state.sampled_severity > highest:
+            highest = state.sampled_severity
+            winner = identity
+    if winner is None:
+        return ''
+    condition = engine.tag_alarms.conditions[winner]
+    return getattr(condition, field)[:engine.project.string_capacity('STRING')]

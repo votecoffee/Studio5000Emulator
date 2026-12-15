@@ -95,6 +95,10 @@ class Condition:
     def identity(self):
         return 'tag-alarm', self.owner.casefold(), self.name.casefold()
 
+    @property
+    def effective_severity(self):
+        return min(1000, max(1, self.severity))
+
 
 @dataclass(frozen=True)
 class AlarmTimes:
@@ -128,6 +132,7 @@ class State:
     detected_at: int = 0
     times: AlarmTimes = AlarmTimes()
     status: int = 0
+    sampled_severity: int = 0
 
 
 INITIAL_STATE = State()
@@ -518,7 +523,8 @@ def sample(condition, previous, now, signal, target=None, *, shelve=False, times
         rate_sample = None if signal is None or current.disabled else sample_roc(prior, PERIOD_MS / 1000, signal, now)
         rate = rate_sample.rate if rate_sample is not None and prior is not None else None
         current = replace(current, rate=rate, rate_sample=rate_sample)
-    current = replace(current, status=alarm_status(condition, current.rate_sample, previous.rate_sample))
+    current = replace(current, status=alarm_status(condition, current.rate_sample, previous.rate_sample),
+                      sampled_severity=condition.effective_severity)
     current = evaluate_signal(condition, current, now, reset=1 in requests, timestamp=timestamp)
     was_masked = previous.suppressed or previous.shelf_until is not None
     unmasked = was_masked and not current.suppressed and current.shelf_until is None
@@ -663,7 +669,7 @@ class TagAlarms:
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'status': state.status, 'severity': configured.severity,
-                'effective_severity': min(1000, max(1, configured.severity)),
+                'effective_severity': configured.effective_severity,
                 'shelved_until_ms': state.shelf_until,
                 'shelve_minutes': condition.shelve_minutes if condition.identity in self.shelvable else 0,
                 'shelve_pending': condition.identity in self.pending_shelves,

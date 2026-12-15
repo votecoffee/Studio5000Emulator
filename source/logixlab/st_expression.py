@@ -8,7 +8,7 @@ from .model import ModelError,coerce
 from . import alarm_operands, lreal_expressions, string_operations, time_values, wide_st
 
 
-ALARM_LEAF = frozenset(('ref', 'literal'))
+ALARM_LEAF = frozenset(('ref', 'literal', 'string'))
 ALARM_BINARY = SYMBOLS.keys() | RELATIONS.keys() | BITWISE_BINARY.keys()
 
 
@@ -123,7 +123,10 @@ class STExpression(Expression):
             if kind=='literal':return value if isinstance(value,bool) else number(value)
             if kind=='string':return value
             if kind=='ref':
-                if types[value]=='string':return memory.string(value,scope)
+                if types[value]=='string':
+                    if value in self.alarm_refs:
+                        return self.read_alarm(value, scope)[1]
+                    return memory.string(value,scope)
                 x = self.read_alarm(value, scope)[1] if value in self.alarm_refs else memory.read(value,scope)
                 return bool(x) if types[value]=='bool' else number(x)
             if kind=='call':return number(self.function_map[value](visit(node[2])))
@@ -136,6 +139,11 @@ class STExpression(Expression):
                 return number(x if value=='+' else -x)
             if value in RELATIONS:
                 relation = RELATIONS[value]
+                if self.alarm_refs and any(child[0] == 'ref' and child[1] in self.alarm_refs
+                                           and types[child[1]] == 'string' for child in node[2:]):
+                    # Keep the normal comparison path for a tag with omitted bytes.
+                    node = (*node[:2], *(('string', visit(child)) if child[0] == 'ref'
+                            and child[1] in self.alarm_refs else child for child in node[2:]))
                 result = string_operations.compare_condition_relation(memory, scope, types, node, relation)
                 if result is not None:
                     return result

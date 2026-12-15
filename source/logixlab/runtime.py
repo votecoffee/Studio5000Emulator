@@ -646,12 +646,16 @@ class Engine:
         if n in ('XIC', 'XIO', 'MOV') and alarm_operands.is_operand(a[0]):
             dtype, _ = alarm_operands.read(self, a[0], scope, type_only=True)
             if n == 'MOV':
-                if dtype not in numeric_storage.TYPES:
-                    raise ModelError('MOV alarm source requires a numeric attribute')
+                string_source = dtype == 'STRING'
+                if not string_source and dtype not in numeric_storage.TYPES:
+                    raise ModelError('MOV alarm source requires a numeric or STRING attribute')
                 previous = self.memory.structural
                 self.memory.structural = True
                 try:
-                    numeric_storage.destination(self.memory, a[1], scope)
+                    if string_source:
+                        string_operations.string_operand(self.memory, a[1], scope, destination=True)
+                    else:
+                        numeric_storage.destination(self.memory, a[1], scope)
                 finally:
                     self.memory.structural = previous
             elif dtype != 'BOOL':
@@ -1505,6 +1509,10 @@ class Engine:
             source, value = alarm_operands.read(self, a[0], scope)
             if n != 'MOV':
                 return value == (n == 'XIC')
+            if source == 'STRING':
+                capacity = string_operations.string_operand(self.memory, a[1], scope, destination=True)
+                numeric_storage.move_string(self.memory, a[1], scope, capacity, text=value)
+                return True
             key, parts, dtype = numeric_storage.destination(self.memory, a[1], scope)
             numeric_storage.store_move_result(self.memory, key, parts, dtype, source, value)
             return True

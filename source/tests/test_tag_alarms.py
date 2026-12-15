@@ -91,6 +91,59 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(500)
         self.assertEqual(engine.memory.read('ActiveHighLimit'), 75)
 
+    def test_highest_severity_name_and_type_follow_the_last_alarm_sample(self):
+        from logixlab.alarm_operands import read, write
+
+        engine = self.engine()
+
+        def selection():
+            return engine.memory.string('TopAlarmName'), engine.memory.string('TopAlarmType')
+
+        self.assertEqual(selection(), ('', ''))
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('PumpStation.Backup.Pressure', 96)
+        engine.step(500)
+        self.assertEqual(selection(), ('', ''))
+        engine.step(1)
+        self.assertEqual(selection(), ('BitNotSet', 'TRIP'))
+
+        write(engine, 'PumpStation.Backup.@Alarms.PressureHigh.Severity', '', 1200)
+        engine.step(499)
+        self.assertEqual(selection(), ('BitNotSet', 'TRIP'))
+        engine.step(1)
+        self.assertEqual(selection(), ('PressureHigh', 'HI'))
+        write(engine, 'PumpStation.Backup.@Alarms.PressureHigh.ProgSuppress', '', True)
+        engine.step(499)
+        engine.step(1)
+        self.assertEqual(selection(), ('BitNotSet', 'TRIP'))
+        self.assertEqual(read(engine, 'PumpStation.@AlarmSet.HighestSeverityAlarmName', ''),
+                         ('STRING', ''))
+
+        engine.memory.write('StatusWord', 4)
+        engine.step(499)
+        engine.step(1)
+        self.assertEqual(selection(), ('', ''))
+
+    def test_highest_severity_respects_membership_and_st_compares_strings(self):
+        def edit(controller):
+            condition = controller.find(".//AlarmCondition[@Name='BitNotSet']")
+            condition.set('GroupRollupExcluded', 'true')
+            content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            ET.SubElement(content, 'Line', Number=str(len(content))).text = (
+                "AlarmNeedsAttention := ::THIS.@AlarmSet.HighestSeverityAlarmName = 'PressureHigh';")
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('PumpStation.Backup.Pressure', 96)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.step(1)
+        # Both inherited alarms have severity 500. The earlier member wins.
+        self.assertTrue(self.state(engine, 'PumpRunning')['in_alarm'])
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        self.assertEqual(engine.memory.string('TopAlarmName'), 'PressureHigh')
+        self.assertTrue(engine.memory.read('AlarmNeedsAttention'))
+
     def test_fbd_iref_latches_alarm_state_and_oref_queues_acknowledgment(self):
         engine = self.engine()
         for tag in ('UseAlarmFbd', 'PumpRunSignal'):
@@ -234,6 +287,8 @@ class TagAlarmTests(unittest.TestCase):
             ('XIC(StatusWord.@Alarms.Unknown.InAlarm);', 'No modeled tag-based alarm'),
             ('OTE(StatusWord.@Alarms.BitNotSet.InAlarm);', 'read-only'),
             ('MOV(StatusWord.@Alarms.BitNotSet.InAlarm,BitAlarmActivations);', 'requires a numeric'),
+            ('MOV(::THIS.@AlarmSet.HighestSeverityAlarmName,BitAlarmActivations);',
+             'requires a scalar LEN/DATA string tag'),
         ):
             with self.subTest(text=text):
                 def edit(controller):
@@ -387,6 +442,8 @@ class TagAlarmTests(unittest.TestCase):
             st = controller.find(".//Routine[@Name='ResetCounts']/STContent")
             for number in ('7', '8'):
                 st.remove(st.find(f"Line[@Number='{number}']"))
+            for index, line in enumerate(st):
+                line.set('Number', str(index))
 
         engine = self.engine(edit)
         engine.step(1000)

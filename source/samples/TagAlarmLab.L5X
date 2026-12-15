@@ -62,7 +62,7 @@
         <AlarmConditions>
           <AlarmCondition Name="BitNotSet" Input=".2" ConditionType="TRIP" Used="true" AckRequired="true"
                           Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond"
-                          ShelveDuration="1" MaxShelveDuration="5" />
+                          ShelveDuration="1" MaxShelveDuration="5" Severity="700" />
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>
@@ -126,6 +126,12 @@
       </Tag>
       <Tag Name="UnackedAlarmCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="TopAlarmName" TagType="Base" DataType="STRING" ExternalAccess="Read/Write">
+        <Data Format="String" Length="0"><![CDATA['']]></Data>
+      </Tag>
+      <Tag Name="TopAlarmType" TagType="Base" DataType="STRING" ExternalAccess="Read/Write">
+        <Data Format="String" Length="0"><![CDATA['']]></Data>
       </Tag>
       <Tag Name="AlarmNeedsAttention" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
@@ -257,6 +263,7 @@
               <Rung Number="13" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.InAlarmTime,BitAlarmDetectedAt);</Text></Rung>
               <Rung Number="14" Type="N"><Text>XIC(BitAlarmInputBad)OTE(StatusWord.@Alarms.BitNotSet.InFault);</Text></Rung>
               <Rung Number="15" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.Status,BitAlarmStatus);</Text></Rung>
+              <Rung Number="16" Type="N"><Text>MOV(::THIS.@AlarmSet.HighestSeverityAlarmName,TopAlarmName);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -270,6 +277,7 @@
               <Line Number="6">AlarmNeedsAttention := ::THIS.@AlarmSet.InAlarmUnackedCount &gt; 0;</Line>
               <Line Number="7">BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + 1;</Line>
               <Line Number="8">BitAlarmAcknowledgedAt := StatusWord.@Alarms.BitNotSet.AckTime;</Line>
+              <Line Number="9">TopAlarmType := ::THIS.@AlarmSet.HighestSeverityAlarmType;</Line>
             </STContent>
           </Routine>
           <Routine Name="AlarmSignals" Type="FBD">
