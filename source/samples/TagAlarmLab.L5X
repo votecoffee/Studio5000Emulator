@@ -133,6 +133,12 @@
       <Tag Name="BitAlarmNextCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="BitAlarmInputBad" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmStatus" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="BitAlarmDetectedAt" TagType="Base" DataType="LINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data>
       </Tag>
@@ -249,6 +255,8 @@
               <Rung Number="8" Type="N"><Text>XIC(AcknowledgeBitAlarm)OTE(StatusWord.@Alarms.BitNotSet.ProgAck);</Text></Rung>
               <Rung Number="12" Type="N"><Text>XIC(UseAlarmFbd)JSR(AlarmSignals,0);</Text></Rung>
               <Rung Number="13" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.InAlarmTime,BitAlarmDetectedAt);</Text></Rung>
+              <Rung Number="14" Type="N"><Text>XIC(BitAlarmInputBad)OTE(StatusWord.@Alarms.BitNotSet.InFault);</Text></Rung>
+              <Rung Number="15" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.Status,BitAlarmStatus);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">

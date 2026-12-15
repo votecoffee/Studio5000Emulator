@@ -233,8 +233,9 @@ Ladder `MOV` and Structured Text assignments can read and write the
 `Limit` and `Deadband` of modeled numeric level and deviation alarms.
 They also support `OnDelay` and `OffDelay` in milliseconds on modeled
 conditions. A setting read returns the current runtime value. The next
-alarm sample uses the new setting. Invalid negative deadbands or delays
-fault the simulated advance. A failed advance restores prior settings,
+alarm sample uses the new setting. A negative deadband uses zero and
+raises `DeadbandInv`. A negative delay faults the simulated advance.
+A failed advance restores prior settings,
 and a Program-to-Run transition preserves committed settings.
 [Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
 
@@ -299,3 +300,24 @@ or an FBD input wire. [Rockwell alarm attributes](https://www.rockwellautomation
 
 In the lab, trip `BitNotSet`, then acknowledge it. After the next scan,
 Tag Watch shows `BitAlarmDetectedAt` and `BitAlarmAcknowledgedAt`.
+
+## Diagnose alarm inputs and settings
+
+PLC logic can write an alarm's `InFault` and `Severity` and read the
+last sampled `Status` word or its named Boolean attributes. Coverage
+shows the same diagnostic flags. [Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+| Bit | Attribute | Simulator behavior |
+| --- | --- | --- |
+| 0 | `AlarmFault` | At least one diagnostic is active. |
+| 1 | `InFaulted` | `InFault` reports bad input quality. A known input still evaluates normally. |
+| 2 | `SeverityInv` | Severity is outside 1–1000. The effective severity is clamped to that range. |
+| 3 | `LimitInv` | A negative live rate limit uses zero. A saved negative falling limit retains its signed-slope interpretation. |
+| 4 | `DeadbandInv` | A negative level or deviation deadband uses zero. |
+| 5 | `Overflow` | The calculated rate cannot be represented as REAL. A later finite rate clears the flag. |
+
+In the lab, set `StatusWord` to zero and turn on `BitAlarmInputBad`.
+Advance to the next 500 ms evaluation, then step once more. Coverage
+shows **Input fault**, and `BitAlarmStatus` reads 3 while the alarm
+remains active. Clearing `BitAlarmInputBad` clears that diagnostic at
+the next evaluation.

@@ -155,11 +155,11 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(read(engine, 'TestLevel.@Alarms.LevelHigh.OnDelay', '')[1], 500)
         self.assertIsNone(self.state(engine, 'LevelHigh')['sampled_at_ms'])
 
-    def test_alarm_settings_reject_negative_deadband_and_delay(self):
+    def test_alarm_settings_reject_negative_delays(self):
         from logixlab.alarm_operands import read, write
 
         engine = self.engine()
-        for setting, saved in (('Deadband', 2), ('OnDelay', 500), ('OffDelay', 500)):
+        for setting, saved in (('OnDelay', 500), ('OffDelay', 500)):
             with self.subTest(setting=setting):
                 ref = f'TestLevel.@Alarms.LevelHigh.{setting}'
                 with self.assertRaisesRegex(ModelError, 'nonnegative'):
@@ -1074,10 +1074,14 @@ class TagAlarmTests(unittest.TestCase):
                 text.remove(line)
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 13)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 14)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
-        self.assertIn('nonnegative', issues['LevelLow'])
+        engine.memory.write('TestLevel', 19)
+        engine.step(500)
+        low = self.state(engine, 'LevelLow')
+        self.assertEqual(low['status'], 17)
+        self.assertTrue(low['in_alarm'])
 
     def test_nonfinite_analog_sample_restarts_unfinished_delay(self):
         engine = self.engine()
@@ -1236,13 +1240,47 @@ class TagAlarmTests(unittest.TestCase):
             fall.set('Limit', '-10.0')
 
         engine = self.engine(edit)
-        warning = engine.project.tag_alarm_issues[0]
-        self.assertEqual(warning['name'], 'FastRise')
-        self.assertIn('nonnegative', warning['reason'])
+        self.assertEqual(engine.project.tag_alarm_issues, ())
         engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['status'], 9)
         engine.memory.write('RateInput', 45)
         engine.step(500)
         self.assertTrue(self.state(engine, 'FastFall')['in_alarm'])
+
+    def test_live_input_fault_and_severity_diagnostics_do_not_disable_alarm(self):
+        from logixlab.alarm_operands import read, write
+
+        engine = self.engine()
+        ref = 'StatusWord.@Alarms.BitNotSet.'
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('BitAlarmInputBad', True)
+        write(engine, ref + 'Severity', '', 1001)
+        engine.step(500)
+        condition = self.state(engine, 'BitNotSet')
+        self.assertTrue(condition['in_alarm'])
+        self.assertEqual(condition['effective_severity'], 1000)
+        self.assertTrue(read(engine, ref + 'AlarmFault', '')[1])
+        self.assertTrue(read(engine, ref + 'InFaulted', '')[1])
+        self.assertTrue(read(engine, ref + 'SeverityInv', '')[1])
+        engine.step(1)
+        self.assertEqual(engine.memory.read('BitAlarmStatus'), 7)
+        write(engine, ref + 'Severity', '', 500)
+        engine.memory.write('BitAlarmInputBad', False)
+        engine.step(499)
+        self.assertEqual(read(engine, ref + 'Status', '')[1], 0)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+
+    def test_rate_overflow_status_clears_after_a_finite_rate_sample(self):
+        engine = self.engine()
+        engine.memory.write('RateInput', -3e38)
+        engine.step(500)
+        engine.memory.write('RateInput', 3e38)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['status'], 33)
+        self.assertIsNone(self.state(engine, 'FastRise')['rate'])
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'FastRise')['status'], 0)
+        self.assertEqual(self.state(engine, 'FastRise')['rate'], 0)
 
     def test_disable_and_enable_require_a_fresh_rate_baseline(self):
         def edit(controller):

@@ -59,6 +59,8 @@ Structured Text and SFC transitions accept a single operator with an alarm opera
 can wire alarm status, settings, and program commands.
 [Alarm timestamps](docs/tag-based-alarms.md#read-alarm-timestamps)
 record detection, acknowledgment, return to normal, count reset, and shelving.
+[Alarm diagnostics](docs/tag-based-alarms.md#diagnose-alarm-inputs-and-settings)
+report bad input quality and invalid configuration in Coverage and PLC logic.
 [Alarm tuning from logic](docs/tag-based-alarms.md#tune-an-alarm-from-logic)
 updates a condition's live limit, deadband, or delays.
 [Program command bits](docs/tag-based-alarms.md#command-an-individual-alarm)

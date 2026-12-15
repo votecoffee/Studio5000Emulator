@@ -39,6 +39,10 @@ PROGRAM_CODES = {
     'progunshelve': alarm_set.UNSHELVE, 'progsuppress': 5, 'progunsuppress': 6,
 }
 EDGE_COMMANDS = frozenset((0, 1))
+STATUS_BITS = {
+    'alarmfault': 1, 'infaulted': 2, 'severityinv': 4, 'limitinv': 8,
+    'deadbandinv': 16, 'overflow': 32,
+}
 
 
 @dataclass(frozen=True)
@@ -53,7 +57,7 @@ class Level:
         if target is not None:
             value -= target
         limit = -self.limit if target is not None and not self.high else self.limit
-        return level_condition(value, limit, self.deadband if active else 0.0,
+        return level_condition(value, limit, max(0.0, self.deadband) if active else 0.0,
                                high=self.high, inclusive=self.inclusive)
 
 
@@ -84,6 +88,8 @@ class Condition:
     target: str | None = None
     shelve_minutes: int = 0
     group_rollup_excluded: bool = False
+    severity: int = 500
+    in_fault: bool = False
 
     @property
     def identity(self):
@@ -121,6 +127,7 @@ class State:
     program_edges: frozenset[int] = frozenset()
     detected_at: int = 0
     times: AlarmTimes = AlarmTimes()
+    status: int = 0
 
 
 INITIAL_STATE = State()
@@ -138,6 +145,13 @@ def nonnegative_dint(node, field):
     if not re.fullmatch(r'[0-9]{1,10}', raw) or int(raw) > MAX_COUNT:
         raise ModelError(f'{field} requires a nonnegative DINT')
     return int(raw)
+
+
+def read_severity(node):
+    raw = node.get('Severity', '500')
+    if not re.fullmatch(r'[+-]?[0-9]{1,10}', raw):
+        raise ModelError('Severity requires a DINT')
+    return coerce(int(raw), 'DINT')
 
 
 def real_setting(node, field, default):
@@ -173,8 +187,6 @@ def read_level(node):
 def numeric_predicate(node, *, high, inclusive):
     limit = real_setting(node, 'Limit', '')
     deadband = real_setting(node, 'Deadband', '0')
-    if deadband < 0.0:
-        raise ModelError('Level Deadband must be nonnegative')
     return Level(limit, deadband, high, inclusive)
 
 
@@ -202,12 +214,10 @@ def read_rate(node, kind):
     if expression is None or expression.group(1) != RATES[kind]:
         raise ModelError(f'{kind} requires Input {RATES[kind]} Limit')
     limit = real_setting(node, 'Limit', '')
-    if kind == 'ROC_POS' and limit < 0.0:
-        raise ModelError('ROC_POS Limit requires a nonnegative rate')
     if real_setting(node, 'Deadband', '0') != 0.0:
         raise ModelError('Rate-of-change Deadband must be zero in this profile')
     # Normalize falling limits represented as magnitudes or signed slopes.
-    return Rate(abs(limit), increasing=kind == 'ROC_POS')
+    return Rate(abs(limit) if kind == 'ROC_NEG' else limit, increasing=kind == 'ROC_POS')
 
 
 def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
@@ -245,8 +255,6 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
         predicate = read_level(node) if numeric else trip_polarity(node)
     if any(boolean(node, command, False) for command in COMMANDS):
         raise ModelError('Saved alarm commands are outside this profile')
-    if boolean(node, 'InFault', False):
-        raise ModelError('Saved alarm input fault is outside this profile')
     display_owner = project.tags[key].key + suffix
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     rollup_excluded = boolean(node, 'GroupRollupExcluded', False) or not boolean(node, 'AlarmSetRollupIncluded', True)
@@ -254,7 +262,8 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
                      nonnegative_dint(node, 'DelayOn'), nonnegative_dint(node, 'DelayOff'),
-                     excluded, target, shelf_minutes, rollup_excluded)
+                     excluded, target, shelf_minutes, rollup_excluded,
+                     read_severity(node), boolean(node, 'InFault', False))
 
 
 def index_definitions(controller, issues):
@@ -458,6 +467,17 @@ def demand_for(condition, current):
     return current.signal == predicate
 
 
+def alarm_status(condition, rate_sample, previous_rate):
+    predicate = condition.predicate
+    faulted = condition.in_fault
+    severity_invalid = not 1 <= condition.severity <= 1000
+    limit_invalid = isinstance(predicate, Rate) and predicate.magnitude < 0.0
+    deadband_invalid = isinstance(predicate, Level) and predicate.deadband < 0.0
+    overflow = rate_sample is not None and previous_rate is not None and rate_sample.rate is None
+    flags = (faulted, severity_invalid, limit_invalid, deadband_invalid, overflow)
+    return int(any(flags)) | sum(1 << bit for bit, flag in enumerate(flags, 1) if flag)
+
+
 def evaluate_signal(condition, current, now, *, reset, timestamp):
     if current.disabled:
         return replace(current, active=False, pending_since=None, detected_at=0,
@@ -498,6 +518,7 @@ def sample(condition, previous, now, signal, target=None, *, shelve=False, times
         rate_sample = None if signal is None or current.disabled else sample_roc(prior, PERIOD_MS / 1000, signal, now)
         rate = rate_sample.rate if rate_sample is not None and prior is not None else None
         current = replace(current, rate=rate, rate_sample=rate_sample)
+    current = replace(current, status=alarm_status(condition, current.rate_sample, previous.rate_sample))
     current = evaluate_signal(condition, current, now, reset=1 in requests, timestamp=timestamp)
     was_masked = previous.suppressed or previous.shelf_until is not None
     unmasked = was_masked and not current.suppressed and current.shelf_until is None
@@ -636,10 +657,13 @@ class TagAlarms:
         rows = []
         for condition in self.engine.project.tag_alarm_conditions:
             state = self.engine.last_timer.get(condition.identity, INITIAL_STATE)
+            configured = state.configured or condition
             rows.append({
                 'owner': condition.owner, 'name': condition.name, 'kind': condition.kind, 'used': condition.used,
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
+                'status': state.status, 'severity': configured.severity,
+                'effective_severity': min(1000, max(1, configured.severity)),
                 'shelved_until_ms': state.shelf_until,
                 'shelve_minutes': condition.shelve_minutes if condition.identity in self.shelvable else 0,
                 'shelve_pending': condition.identity in self.pending_shelves,

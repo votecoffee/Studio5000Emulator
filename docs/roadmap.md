@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.135205` exposes [tag-based alarm diagnostics](tag-based-alarms.md#diagnose-alarm-inputs-and-settings)
+in PLC logic and Coverage, with writable input quality and severity.
+
 Version `26.1215.134809` exposes [tag-based alarm timestamps](tag-based-alarms.md#read-alarm-timestamps)
 as LINT UTC microseconds. Delayed activation retains its first detection timestamp.
 
