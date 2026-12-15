@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.143041` shows [recent alarm events](tag-based-alarms.md#review-recent-alarm-events)
+in Coverage at the simulated times when changes committed.
+
 Version `26.1215.142611` adds [individual alarm operator controls](tag-based-alarms.md#operate-an-individual-alarm-from-coverage)
 in Coverage, with pending command reads available to PLC logic.
 

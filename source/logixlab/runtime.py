@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import operator
-from collections import Counter
+from collections import Counter, deque
 from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
@@ -1000,9 +1000,11 @@ class Engine:
 
     def _step(self, dt=10, *, running=False):
         self.prepare_step(dt)
+        alarm_events = deque(maxlen=self.tag_alarms.history.maxlen)
         with (self.memory.track_values() as (before, cells), self.addons.track_bindings(),
               self._track_instruction_history()):
-            self._advance(dt, running=running)
+            self._advance(dt, running=running, alarm_events=alarm_events)
+        self.tag_alarms.history.extend(alarm_events)
         return self._record_tag_changes(before, cells)
 
     @contextmanager
@@ -1064,7 +1066,7 @@ class Engine:
             else:
                 collection[identity] = state
 
-    def _advance(self, dt, *, running):
+    def _advance(self, dt, *, running, alarm_events):
         message_cache = self.memory.message_cache.copy()
         module_modes = self._module_modes.copy()
         previous = self.time_ms, self.memory.first_scan, self.trace
@@ -1144,7 +1146,8 @@ class Engine:
             if batch and self.tag_alarms.active_conditions:
                 def service_alarms(through):
                     nonlocal alarm_cursor
-                    self.tag_alarms.advance_through(alarm_cursor, through, self._event_dispatch.drain_timeouts_through)
+                    self.tag_alarms.advance_through(alarm_cursor, through,
+                                                   self._event_dispatch.drain_timeouts_through, alarm_events)
                     alarm_cursor = through
             else:
                 service_alarms = None

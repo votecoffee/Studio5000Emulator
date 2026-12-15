@@ -201,6 +201,18 @@ requests and clear when the evaluator consumes them. An individual
 request can target an alarm excluded from alarm-set operations.
 [Rockwell operator alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
 
+### Review recent alarm events
+
+Expand **Recent alarm events** under **Coverage** to see which alarms
+changed and at what simulated time. The log records activations, returns
+to normal, acknowledgment changes, enable and suppress changes, shelving
+and reshelving, and count resets. Changes to the same alarm in one
+evaluation share a row. A failed simulation advance adds no rows.
+
+LogixLab keeps the newest 256 rows in memory for the current simulation.
+Resetting or loading a project starts a new log. The local state response
+also includes the same rows in `tag_alarm_history`, newest first.
+
 ### Change how long an alarm is shelved
 
 Ladder `MOV`, Structured Text assignments, and FBD output references

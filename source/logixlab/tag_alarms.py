@@ -1,7 +1,7 @@
 """Offline evaluation of direct and inherited tag-based L5X alarms."""
 import math
 import re
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import groupby, product
@@ -16,6 +16,7 @@ from . import alarm_set
 
 
 PERIOD_MS = 500
+HISTORY_LIMIT = 256
 MAX_COUNT = (1 << 31) - 1
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 SELECTORS = rf'(?:\.(?:{NAME}|[0-9]+)|\[[0-9]+(?:,[0-9]+){{0,2}}\])*'
@@ -574,12 +575,34 @@ def sampled_value(memory, ref, scope):
     return None if isinstance(value, float) and not math.isfinite(value) else value
 
 
+def event_changes(previous, current):
+    changes = []
+    for field, set_label, clear_label in (
+        ('active', 'In alarm', 'Returned to normal'),
+        ('acked', 'Acknowledged', 'Unacknowledged'),
+        ('disabled', 'Disabled', 'Enabled'),
+        ('suppressed', 'Suppressed', 'Unsuppressed'),
+    ):
+        value = getattr(current, field)
+        if value != getattr(previous, field):
+            changes.append(set_label if value else clear_label)
+    if previous.shelf_until != current.shelf_until:
+        if current.shelf_until is None:
+            changes.append('Unshelved')
+        else:
+            changes.append('Shelved' if previous.shelf_until is None else 'Reshelved')
+    if previous.count and not current.count:
+        changes.append('Count reset')
+    return changes
+
+
 class TagAlarms:
     def __init__(self, engine):
         self.engine = engine
         self.active_conditions = tuple(condition for condition in engine.project.tag_alarm_conditions
                                        if engine.mode == 'project' and condition.used)
         self.pending_shelves = set()
+        self.history = deque(maxlen=HISTORY_LIMIT)
         self.conditions = {condition.identity: condition for condition in engine.project.tag_alarm_conditions}
         self.owner_members = {}
         self.controller_members = []
@@ -664,7 +687,7 @@ class TagAlarms:
             raise ModelError('Tag alarm event requires a nonnegative LINT WallClockTime timestamp')
         return stamp
 
-    def advance_through(self, start, end, before_sample):
+    def advance_through(self, start, end, before_sample, events):
         if not self.active_conditions:
             return
         engine = self.engine
@@ -683,6 +706,8 @@ class TagAlarms:
                 updated = sample(old.configured or condition, old, due, signal, target, shelve=shelve,
                                  timestamp=timestamp)
                 engine.set_instruction_state(condition.identity, updated)
+                if changes := event_changes(old, updated):
+                    events.append({'ms': due, 'owner': condition.owner, 'name': condition.name, 'changes': changes})
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)
 

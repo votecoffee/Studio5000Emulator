@@ -518,6 +518,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(engine.time_ms, 0)
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         self.assertEqual(self.state(engine)['alarm_count'], 0)
+        self.assertFalse(engine.tag_alarms.history)
 
     def test_reports_unsupported_and_skips_unused_or_harness(self):
         def edit(controller):
@@ -1030,6 +1031,22 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(state['disabled'])
         self.assertFalse(state['shelve_pending'])
         self.assertEqual(state['operator_pending'], [])
+
+    def test_alarm_history_records_committed_changes_in_sample_order(self):
+        engine = self.engine()
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        engine.tag_alarms.request_operator('StatusWord', 'BitNotSet', 'OperAck')
+        engine.step(500)
+        engine.step(500)
+        engine.memory.write('StatusWord', 4)
+        engine.step(500)
+        history = [event for event in engine.tag_alarms.history if event['name'] == 'BitNotSet']
+        self.assertEqual(history, [
+            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 500, 'changes': ['In alarm', 'Unacknowledged']},
+            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 1000, 'changes': ['Acknowledged']},
+            {'owner': 'StatusWord', 'name': 'BitNotSet', 'ms': 2000, 'changes': ['Returned to normal']},
+        ])
 
     def test_st_unshelve_beats_same_boundary_shelve_and_retains_pending_ack(self):
         engine = self.engine()

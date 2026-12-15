@@ -702,6 +702,14 @@ function renderCoverage() {
   const priority=t=>t.priority===t.source_priority?String(t.priority):t.priority+' (source '+t.source_priority+')';
   const blocked=state.blockers.length>0;
   const alarms=state.tag_based_alarms || [];
+  const history=state.tag_alarm_history || [];
+  const coverage=$('coverage-body');
+  const historyOpen=coverage.querySelector('#tag-alarm-history')?.open;
+  const historyPanel=alarms.length ? `<details id="tag-alarm-history"${historyOpen?' open':''}>
+    <summary>Recent alarm events (${history.length})</summary>
+    ${history.length ? `<table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th></tr></thead>
+      <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}</td><td>${escapeHtml(event.changes.join(' · '))}</td></tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
+  </details>` : '';
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
   const alarmCommandsDisabled=alarmRequestPending || blocked || !!state.fault || !!state.controller?.module_major_fault ||
@@ -726,9 +734,10 @@ function renderCoverage() {
   };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
+  ${historyPanel}
   ${alarms.map(alarmRow).join('')}
   ${alarmIssues.map(a=>`<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${escapeHtml(a.reason)}</div>`).join('')}` : '';
-  $('coverage-body').innerHTML=`<div class="coverage-result ${blocked?'blocked':''}">${blocked ? `${state.blockers.length} blockers prevent execution in this scope.` : 'This scope can execute in the current software model.'}</div>
+  coverage.innerHTML=`<div class="coverage-result ${blocked?'blocked':''}">${blocked ? `${state.blockers.length} blockers prevent execution in this scope.` : 'This scope can execute in the current software model.'}</div>
   ${state.blockers.map(b=>`<div class="issue">${escapeHtml(b)}</div>`).join('')}
   ${alarmSection}
   <h3>TASK SCHEDULING</h3><p class="limits">${escapeHtml(state.task_schedule?.policy || '')}</p><div class="chips">${(state.task_schedule?.tasks || []).map(t=>`<span class="chip">${escapeHtml(t.name)} · ${t.inhibited?'inhibited':t.kind==='Continuous'?'background':t.kind==='Event'?`EVENT · priority ${priority(t)} · ${t.event_instruction_overlaps} modeled overlaps · ${t.event_pending_requests_coalesced} pending duplicates merged`:`${t.rate_ms} ms${t.rate_ms===t.source_rate_ms?'':` (source ${t.source_rate_ms} ms)`} · priority ${priority(t)}`} · ${t.executions} executions · next ${t.next_release_ms??'—'}</span>`).join('') || '<span class="limits">No executable task schedule in this scope.</span>'}</div>

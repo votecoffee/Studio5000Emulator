@@ -284,6 +284,7 @@ class Application:
                 'entry_routines':e.entries,
                 "fault": e.fault, "tags": tags, "trace": e.trace,'connectivity':self.connectivity(),
                 'tag_based_alarms':e.tag_alarms.state(),
+                'tag_alarm_history':list(reversed(e.tag_alarms.history)),
                 'immediate_outputs':list(e.immediate_outputs.values()),
                 'task_outputs':list(e.task_outputs.values()),
                 "changes": time_values.display_changes(e.changes, tags), "provenance": self.provenance,
