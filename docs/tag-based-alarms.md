@@ -22,7 +22,40 @@ to zero to trip the active-low condition on bit 2 at the next sample.
 The simulation state endpoint includes the same rows under
 `tag_based_alarms`.
 
-Coverage lists unsupported conditions with their reasons. Analog
-conditions, alarms inherited from data type or AOI definitions, alarm
-commands including `ASO`, and native event delivery remain open. A
-latched alarm remains active until the project is reset in this profile.
+## Alarm Set Operation
+
+`ASO` queues a request on a rising enable edge. The request takes effect
+at the next 500 ms evaluation, including when logic requests it at the
+same simulated timestamp. A held enable issues a single request. If
+opposing enable/disable or suppress/unsuppress requests arrive before
+evaluation, the most recent request wins. Independent requests can be
+pending together.
+[Rockwell Alarm Set Operation help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/alarm-instructions/alarm-set-operation---aso.html)
+
+Use a separate scalar `ALARM_SET_CONTROL` tag for each invocation. Ladder
+uses rung power. ST reads the tag's `EnableIn` member on each reached call,
+so call it with that member false to rearm. `EnableOut` follows the sampled
+enable and `LastState` records the edge. Prescan and SFC Automatic Reset
+clear the control bits.
+
+- `::THIS.@AlarmSet` selects modeled tag-based conditions across the controller.
+- `\THIS.@AlarmSet` selects conditions owned by tags in the current program.
+- `StatusWord.@AlarmSet` selects the conditions on a single tag.
+
+Unused conditions and conditions marked as excluded from group operations
+skip the request. The immediate operation can be 0 (acknowledge), 1 (reset
+a latched condition after its input returns to normal), 2 (enable), 3
+(disable), 5 (suppress), 6 (unsuppress), or 7 (clear activation count).
+Suppression preserves detection and counts. Unsuppressing an active alarm
+can require acknowledgment again.
+[Rockwell alarm-set reference syntax](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-alarm-set-attributes.html)
+
+In **Tag-based alarm lab**, set `StatusWord` to zero and step 500 ms.
+`BitNotSet` appears as unacknowledged. Set `AcknowledgeAlarms` true
+and step to the next sample to acknowledge it from ladder. To clear
+activation counts through ST, set `ResetCountControl.EnableIn` true
+and advance to the next sample.
+
+Coverage lists unsupported conditions with their reasons. Remaining work
+includes analog conditions, inherited data type and AOI definitions,
+shelving and `ASO` operation 4, and native event delivery and runtime parity.

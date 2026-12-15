@@ -15,6 +15,7 @@ from . import (
 )
 from .model import ModelError, Op, operand_problem, operations
 from .alarm_instructions import MODELS as ALARM_MODELS
+from . import alarm_set
 from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
 from .numeric_copy import static_reference
 from .structured import walk
@@ -90,6 +91,12 @@ def plan(engine, body, scope):
             for field in ('EnableIn', 'EnableOut'):
                 reset(f'{ref}.{field}')
 
+        def reset_alarm_set(op):
+            if problem := operand_problem(op):
+                raise ModelError(problem)
+            for field in alarm_set.FIELDS:
+                reset(f'{op.args[1]}.{field}')
+
         def interpolate(op):
             for ref in op.args:
                 require_fixed(ref, 'FGEN operand')
@@ -140,6 +147,8 @@ def plan(engine, body, scope):
                     op = statement.op
                     if op.name == 'FGEN' and op.name not in engine.project.aois:
                         interpolate(op)
+                    elif op.name == 'ASO' and op.name not in engine.project.aois:
+                        reset_alarm_set(op)
                     elif op.name in ALARM_MODELS and op.name not in engine.project.aois:
                         if problem := operand_problem(op, kind='ST'):
                             raise ModelError(problem)
@@ -154,7 +163,9 @@ def plan(engine, body, scope):
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
-                    if op.name in ('OTE', 'PID', *LADDER_TIMERS, *ALARM_MODELS) and op.name not in engine.project.aois:
+                    if op.name == 'ASO' and op.name not in engine.project.aois:
+                        reset_alarm_set(op)
+                    elif op.name in ('OTE', 'PID', *LADDER_TIMERS, *ALARM_MODELS) and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
                             raise ModelError(problem)

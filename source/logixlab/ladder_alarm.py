@@ -262,4 +262,4 @@ def description(project):
                 false_rung_executes=True, native_runtime_parity=False,
                 aoi='Ladder AOIs with an exact scalar ALARM_DIGITAL InOut binding. '
                     'A reached omitted operand index in authored Prescan skips the rest of the AOI invocation.',
-                remaining=['Native packed layouts and alarm event services', 'ASO'])
+                remaining=['Native packed layouts and alarm event services'])

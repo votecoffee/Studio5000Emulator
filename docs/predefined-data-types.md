@@ -64,9 +64,10 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | Coordinated control, partial | 1 | [ST/FBD CC](coordinated-control.md), three first-order models and prioritized output allocation |
 | Multivariable control, partial | 1 | [ST/FBD MMC](multivariable-control.md), six model paths and prioritized two-PV allocation |
 | HMI button model, partial | 1 | [HMIBC](hmi-button.md) with an offline button state and shared ladder, ST and FBD execution |
-| No dedicated model | 137 | No dedicated bounded named runtime model |
+| Alarm set control model, partial | 1 | [ASO](tag-based-alarms.md#alarm-set-operation) uses BOOL enable and edge-state fields |
+| No dedicated model | 136 | No dedicated bounded named runtime model |
 
-Thus **85 entries have dedicated bounded models**. Each entry retains its
+Thus **86 entries have dedicated bounded models**. Each entry retains its
 specific scope and remaining work. UDTs, custom string types,
 AOIs and module-generated types have separate inventories and are not added to
 the supplied 222-entry count.
@@ -121,7 +122,7 @@ Every dedicated model status still requires the qualifications above.
 | 1 | `ALARM` | Alarms | Process alarm model (partial) | Listed |
 | 2 | `ALARM_ANALOG` | Alarms | [ALMA, partial](ladder-alarm.md#analog-level-alarms) | Listed |
 | 3 | `ALARM_DIGITAL` | Alarms | [ALMD, partial](ladder-alarm.md) | Listed |
-| 4 | `ALARM_SET_CONTROL` | Alarms | No dedicated model | Listed |
+| 4 | `ALARM_SET_CONTROL` | Alarms | [Alarm set control (partial)](tag-based-alarms.md#alarm-set-operation) | Listed |
 | 5 | `AUX_VALVE_CONTROL` | Metal forming/valves | No dedicated model | Listed |
 | 6 | `AXIS_CIP_DRIVE` | Motion/axis/reference | No dedicated model | Listed |
 | 7 | `AXIS_CONSUMED` | Motion/axis/reference | No dedicated model | Listed |
@@ -378,7 +379,7 @@ Field storage alone does not complete an asynchronous or stateful type.
 Safety structures need a separate logical simulation profile; their names do
 not imply a certified controller or CIP Safety implementation. Axis/reference
 types need identity/lifetime and deterministic motion state, not fabricated
-addresses. ALARM_SET_CONTROL and the remaining SFC/FBD records need their
+addresses. The remaining SFC/FBD records need their
 consumer instruction/chart state machines as well as fields. PlantPAx/RAC
 records may include private fields that cannot be reconstructed from a partial
 export. Unknown members and layouts must stay explicit.

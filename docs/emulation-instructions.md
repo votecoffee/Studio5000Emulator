@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
-The runtime registers **116 built-in ladder entries**,
-**81 Structured Text instruction calls** and **90 FBD blocks**. Core ladder,
+The runtime registers **117 built-in ladder entries**,
+**82 Structured Text instruction calls** and **90 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -74,7 +74,7 @@ with its existing integer, REAL and LREAL destination types.
 
 | Family | RLL model, limited forms | Expression only; standalone remains | Remaining names |
 | --- | --- | --- | --- |
-| Alarm Instructions | [`ALMD`](ladder-alarm.md), [`ALMA` levels and rate of change](ladder-alarm.md#analog-level-alarms) | — | `ASO` |
+| Alarm Instructions | [`ALMD`](ladder-alarm.md), [`ALMA` levels and rate of change](ladder-alarm.md#analog-level-alarms), [`ASO`](tag-based-alarms.md#alarm-set-operation) | — | — |
 | Advanced Math Instructions | `LN`, `LOG`, `XPY` | — | — |
 | Array (File)/Shift Instructions | `BSL`, `BSR`, `FFL`, `FFU`, `LFL`, `LFU` | — | — |
 | Array File/Misc. Instructions | `AVE`, `COP`, `CPS`, `FAL`, `FLL`, `FSC`, `SIZE`, `SRT`, `STD` | — | — |
@@ -114,10 +114,8 @@ with its existing integer, REAL and LREAL destination types.
 | Additional alphabetical entries | — | `TRUNC` | `BPT`, `PCE`, `TPT` |
 | Additional motion registration and homing | — | — | `MAAT`, `MAHD`, `MRAT`, `MRHD` |
 
-ASO is additionally confirmed in installed v35 instruction help for
-ALARM_SET_CONTROL; it is not implemented. The
-[predefined-type inventory](predefined-data-types.md) tracks its associated
-schema/behavior backlog separately from instruction names.
+[ASO](tag-based-alarms.md#alarm-set-operation) uses the logical
+`ALARM_SET_CONTROL` record in ladder and Structured Text.
 
 [WallClockTime GSV](wall-clock-gsv.md) adds UTC CurrentValue/DateTime and explicit
 UTC-local LocalDateTime reads to existing RLL/ST calls. Exact DT/LINT/two-DINT

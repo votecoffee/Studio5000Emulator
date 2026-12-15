@@ -19,13 +19,40 @@
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>
+      <Tag Name="AcknowledgeAlarms" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="AcknowledgeControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="ALARM_SET_CONTROL">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LastState" DataType="BOOL" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="ResetCountControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="ALARM_SET_CONTROL">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="LastState" DataType="BOOL" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard">
         <Tags />
         <Routines>
           <Routine Name="MainRoutine" Type="RLL">
-            <RLLContent><Rung Number="0" Type="N"><Text>NOP();</Text></Rung></RLLContent>
+            <RLLContent>
+              <Rung Number="0" Type="N"><Text>XIC(AcknowledgeAlarms)ASO(::THIS.@AlarmSet,AcknowledgeControl,0);</Text></Rung>
+              <Rung Number="1" Type="N"><Text>JSR(ResetCounts,0);</Text></Rung>
+            </RLLContent>
+          </Routine>
+          <Routine Name="ResetCounts" Type="ST">
+            <STContent><Line Number="0">ASO(::THIS.@AlarmSet,ResetCountControl,7);</Line></STContent>
           </Routine>
         </Routines>
       </Program>

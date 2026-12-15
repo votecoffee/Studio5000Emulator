@@ -52,6 +52,7 @@
   add('DTR', 'Data Transition', 'Source|Mask|Reference');
   add('HMIBC', 'HMI Button Control', 'Button');
   add('ALMD', 'Digital Alarm', 'ALMD|ProgAck|ProgReset|ProgDisable|ProgEnable|MinDurationPRE|MinDurationACC');
+  add('ASO', 'Alarm Set Operation', 'Alarm Set|Alarm Set Control|Operation');
   add('ALMA', 'Analog Alarm', 'ALMA|In|ProgAckAll|ProgDisable|ProgEnable');
   add('PID', 'PID', 'PID|Process Variable|Tieback|Control Variable|PID Master Loop|Inhold Bit|Inhold Value');
   add('IOT', 'Immediate Output', 'Update Tag');

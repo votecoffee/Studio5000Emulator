@@ -315,8 +315,9 @@ alarm results and pending operator requests.
 
 ## Scope
 
-Native alarm messages, event delivery, packed records and ASO remain open. The
-native alarm discovery services still expose only verified empty catalogs.
+Native alarm messages, event delivery and packed records remain open.
+[ASO](tag-based-alarms.md#alarm-set-operation) operates on tag-based conditions.
+The native alarm discovery services still expose only verified empty catalogs.
 Runtime behavior is based on the installed v35 alarm instruction help and
 the import/export record description. Native execution and transfer parity
 remain unverified. [ALMD reference](https://www.rockwellautomation.com/en-hu/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/alarm-instructions/digital-alarm---almd.html) · [Import/export manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf)

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
 from .alarm_instructions import MODELS as ALARM_MODELS
+from . import alarm_set
 from .tag_alarms import TagAlarms
 from .bitwise import BITWISE_BINARY
 from .relations import INSTRUCTION_RELATIONS, within_limits
@@ -609,6 +610,7 @@ class Engine:
         if n in st_curves.INSTRUCTIONS:st_curves.validate(self,op,scope);return
         if n in ladder_pid.INSTRUCTIONS:ladder_pid.validate(self,op,scope);return
         if n in ALARM_MODELS:ALARM_MODELS[n].validate(self,op,scope,kind=kind);return
+        if n == 'ASO':alarm_set.validate(self,op,scope);return
         if n=='HMIBC':hmi_button.validate(self,op,scope);return
         if n in st_pi.INSTRUCTIONS:st_pi.validate(self,op,scope);return
         if n in st_split_range.INSTRUCTIONS:st_split_range.validate(self,op,scope);return
@@ -862,6 +864,7 @@ class Engine:
                             raise
                 elif n in ladder_pid.INSTRUCTIONS:ladder_pid.prescan(self,op,scope)
                 elif n in ALARM_MODELS:ALARM_MODELS[n].prescan(self,op,scope)
+                elif n == 'ASO':alarm_set.prescan(self,op,scope)
                 elif n=='HMIBC':hmi_button.prescan(self,op,scope)
                 elif n=='MSG':ladder_message.prescan(self,op,scope)
                 elif n in _CONTROL_PRESCAN:
@@ -1449,6 +1452,7 @@ class Engine:
         if n=='MCR':return p
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
         if n in ALARM_MODELS:return ALARM_MODELS[n].execute(self,op,p,scope)
+        if n == 'ASO':return alarm_set.execute(self,op,scope,power=p)
         if n=='HMIBC':return hmi_button.execute(self,op,scope,enabled=p)
         if n=='DTR':return data_transition.execute(self.memory,op,p,scope)
         if n in file_bit_compare.INSTRUCTIONS:return file_bit_compare.execute(self,op,p,scope)

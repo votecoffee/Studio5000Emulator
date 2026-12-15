@@ -1,4 +1,5 @@
 """Tests for imported TRIP conditions and their simulated release boundaries."""
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -6,13 +7,14 @@ from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+import test_sfc_action_instructions
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples/TagAlarmLab.L5X'
 
 
 class TagAlarmTests(unittest.TestCase):
-    def engine(self, edit=None, **kwargs):
+    def engine(self, edit=None, *, check=True, **kwargs):
         path = SAMPLE
         if edit is not None:
             document = ET.parse(SAMPLE)
@@ -20,7 +22,8 @@ class TagAlarmTests(unittest.TestCase):
             path = Path(self.enterContext(tempfile.TemporaryDirectory())) / SAMPLE.name
             document.write(path, encoding='utf-8')
         engine = Engine(Project(path), **kwargs)
-        self.assertEqual(engine.blockers, [])
+        if check:
+            self.assertEqual(engine.blockers, [])
         return engine
 
     @staticmethod
@@ -96,7 +99,12 @@ class TagAlarmTests(unittest.TestCase):
         report = engine.report()['tag_based_alarms']
         self.assertEqual(report['evaluated'], 0)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
-        harness = self.engine(mode='routine', routine='MainProgram/MainRoutine')
+        def plain_routine(controller):
+            content = controller.find('.//RLLContent')
+            content.remove(content.findall('Rung')[1])
+            content.find('Rung/Text').text = 'NOP();'
+
+        harness = self.engine(plain_routine, mode='routine', routine='MainProgram/MainRoutine')
         harness.step(1000)
         self.assertIsNone(self.state(harness)['sampled_at_ms'])
 
@@ -125,3 +133,142 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(1501)
         self.assertTrue(self.state(engine)['in_alarm'])
         self.assertEqual(self.state(engine)['sampled_at_ms'], 3000)
+
+    def test_ladder_acknowledge_and_st_count_reset_wait_for_next_sample(self):
+        engine = self.engine()
+        memory = engine.memory
+        memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        self.assertEqual(self.state(engine, 'BitNotSet')['alarm_count'], 1)
+        memory.write('AcknowledgeAlarms', True)
+        memory.write('ResetCountControl.EnableIn', True)
+        engine.step(10)
+        self.assertTrue(memory.read('AcknowledgeControl.EnableOut'))
+        self.assertTrue(memory.read('ResetCountControl.EnableOut'))
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        self.assertEqual(self.state(engine, 'BitNotSet')['alarm_count'], 1)
+        engine.step(490)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+        self.assertEqual(self.state(engine, 'BitNotSet')['alarm_count'], 0)
+        memory.write('StatusWord', 4)
+        engine.step(500)
+        memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        self.assertEqual(self.state(engine, 'BitNotSet')['alarm_count'], 1)
+
+    def test_program_membership_and_excluded_condition(self):
+        def edit(controller, excluded):
+            program = controller.find('./Programs/Program')
+            tag = controller.find("./Tags/Tag[@Name='StatusWord']")
+            controller.find('Tags').remove(tag)
+            program.find('Tags').append(tag)
+            tag.find('.//AlarmCondition').set('GroupOperExcluded', str(excluded).lower())
+            program.find('.//STContent/Line').text = r'ASO(\THIS.@AlarmSet,ResetCountControl,3);'
+            controller.find('.//Rung/Text').text = 'XIC(AcknowledgeAlarms)ASO(TestSignal.@AlarmSet,AcknowledgeControl,3);'
+
+        for excluded in (False, True):
+            with self.subTest(excluded=excluded):
+                engine = self.engine(lambda root: edit(root, excluded))
+                memory = engine.memory
+                memory.write('Program:MainProgram.StatusWord', 0)
+                memory.write('TestSignal', True)
+                memory.write('ResetCountControl.EnableIn', True)
+                engine.step(1000)
+                self.assertTrue(self.state(engine)['in_alarm'])
+                self.assertEqual(self.state(engine, 'BitNotSet')['in_alarm'], excluded)
+                self.assertEqual(self.state(engine, 'BitNotSet')['disabled'], not excluded)
+                memory.write('AcknowledgeAlarms', True)
+                engine.step(500)
+                self.assertTrue(self.state(engine)['disabled'])
+                self.assertEqual(self.state(engine, 'BitNotSet')['disabled'], not excluded)
+
+    def test_last_queued_enable_and_suppression_operations_win(self):
+        def configure(controller, first, last):
+            controller.find('.//Rung/Text').text = (
+                f'XIC(AcknowledgeAlarms)ASO(StatusWord.@AlarmSet,AcknowledgeControl,{first});')
+            controller.find('.//STContent/Line').text = f'ASO(StatusWord.@AlarmSet,ResetCountControl,{last});'
+
+        for first, last, status in ((2, 3, 'disabled'), (3, 2, 'disabled'),
+                                    (5, 6, 'suppressed'), (6, 5, 'suppressed')):
+            with self.subTest(first=first, last=last):
+                engine = self.engine(lambda root: configure(root, first, last))
+                engine.memory.write('AcknowledgeAlarms', True)
+                engine.memory.write('ResetCountControl.EnableIn', True)
+                engine.step(500)
+                self.assertEqual(self.state(engine, 'BitNotSet')[status], last in (3, 5))
+
+    def test_reset_latched_alarm_requires_normal_input(self):
+        def edit(controller):
+            controller.find('.//AlarmCondition').set('Latched', 'true')
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(TestSignal.@AlarmSet,AcknowledgeControl,1);')
+
+        engine = self.engine(edit)
+        memory = engine.memory
+        memory.write('TestSignal', True)
+        engine.step(1000)
+        memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine)['in_alarm'])
+        memory.write('TestSignal', False)
+        memory.write('AcknowledgeAlarms', False)
+        engine.step(500)
+        self.assertTrue(self.state(engine)['in_alarm'])
+        memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine)['in_alarm'])
+        self.assertEqual(self.state(engine)['changed_at_ms'], 2500)
+
+    def test_queued_request_and_edge_roll_back_when_a_later_rung_faults(self):
+        def edit(controller):
+            controller.find('.//Rung[@Number="1"]/Text').text = (
+                'XIC(AcknowledgeAlarms)CPT(StatusWord,1/0);')
+
+        engine = self.engine(edit)
+        memory = engine.memory
+        memory.write('StatusWord', 0)
+        engine.step(500)
+        memory.write('AcknowledgeAlarms', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step(100)
+        self.assertFalse(memory.read('AcknowledgeControl.LastState'))
+        memory.write('AcknowledgeAlarms', False)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+
+    def test_unsupported_operation_is_visible(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = 'ASO(::THIS.@AlarmSet,AcknowledgeControl,4);'
+
+        engine = self.engine(edit, check=False)
+        self.assertIn('ASO Unshelve', ' '.join(engine.blockers))
+
+    def test_sfc_postscan_clears_control_and_preserves_queued_request(self):
+        def edit(root, body):
+            source = ET.parse(SAMPLE).find('Controller/Tags')
+            target = root.find('Controller/Tags')
+            for name in ('StatusWord', 'AcknowledgeControl'):
+                target.append(deepcopy(source.find(f"Tag[@Name='{name}']")))
+            ET.SubElement(body, 'Line', Number=str(len(body))).text = (
+                'ASO(StatusWord.@AlarmSet,AcknowledgeControl,0);')
+
+        engine = test_sfc_action_instructions.ActionInstructionTests.lab(self, edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        memory.write('AcknowledgeControl.EnableIn', True)
+        engine.step(10)
+        self.assertTrue(memory.read('AcknowledgeControl.LastState'))
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('AcknowledgeControl.EnableIn'))
+        self.assertFalse(memory.read('AcknowledgeControl.EnableOut'))
+        self.assertFalse(memory.read('AcknowledgeControl.LastState'))
+        self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
+        engine.step(480)
+        self.assertTrue(self.state(engine, 'BitNotSet')['acked'])

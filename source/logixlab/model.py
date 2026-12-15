@@ -109,7 +109,7 @@ class Branch:
 
 
 ARITIES = {"XIC": 1, "XIO": 1, "XRP": 1, "XRN": 1, "OTE": 1, "OTL": 1, "OTU": 1,
-            "ONS": 1, "OSR": 2, "OSF": 2, "AFI": 0, "NOP": 0, "HMIBC": 1,
+            "ONS": 1, "OSR": 2, "OSF": 2, "AFI": 0, "NOP": 0, "HMIBC": 1, "ASO": 3,
            "EQU": 2, "NEQ": 2, "LES": 2, "LEQ": 2, "GRT": 2, "GEQ": 2, "ISNAN": 1, "ISINF": 1,
            "LIM": 3, "MOV": 2, "CLR": 1, "ADD": 3, "SUB": 3, "MUL": 3,
            "DIV": 3, "MOD": 3, "NEG": 2, "ABS": 2,
@@ -699,7 +699,7 @@ class Project:
             if 'logic' not in aoi.routines:aoi.problems.append('Logic is missing or protected')
             for mode,enabled in aoi.modes.items():
                 if enabled and mode.lower() not in aoi.routines:aoi.problems.append(mode+' routine is missing or protected')
-        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','PID_ENHANCED','IMC','CC','MMC','ALARM','ALARM_DIGITAL','ALARM_ANALOG','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','HMIBC','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SEC_ORDER_CONTROLLER','SPLIT_RANGE','POSITION_PROP','RAMP_SOAK','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
+        builtin={'BOOL',*INT_BITS,*time_values.TYPES,'REAL','LREAL','PID','PID_ENHANCED','IMC','CC','MMC','ALARM','ALARM_DIGITAL','ALARM_ANALOG','ALARM_SET_CONTROL','TIMER','COUNTER','CONTROL','STRING','FBD_TIMER','FBD_COUNTER','FBD_ONESHOT','HMIBC','SCALE','HL_LIMIT','SELECTABLE_NEGATE','SELECTED_SUMMER','PULSE_MULTIPLIER','RATE_LIMITER','S_CURVE','MOVING_AVERAGE','MOVING_STD_DEV','MAXIMUM_CAPTURE','MINIMUM_CAPTURE','FILTER_LOW_PASS','FILTER_HIGH_PASS','FILTER_NOTCH','LEAD_LAG_SEC_ORDER','LEAD_LAG','FLIP_FLOP_D','FLIP_FLOP_JK','DOMINANT_RESET','DOMINANT_SET','UP_DOWN_ACCUM','INTEGRATOR','TOTALIZER','DISCRETE_2STATE','DISCRETE_3STATE','SELECT_ENHANCED','DERIVATIVE','FUNCTION_GENERATOR','DEADTIME','PROP_INT','SEC_ORDER_CONTROLLER','SPLIT_RANGE','POSITION_PROP','RAMP_SOAK','SELECT','MULTIPLEXER','FBD_BOOLEAN_AND','FBD_BOOLEAN_OR','FBD_BOOLEAN_NOT','FBD_BOOLEAN_XOR','FBD_MATH','FBD_MATH_ADVANCED','FBD_COMPARE','FBD_LIMIT','FBD_LOGICAL','FBD_CONVERT','FBD_MASK_EQUAL','FBD_MASKED_MOVE','FBD_TRUNCATE','FBD_BIT_FIELD_DISTRIBUTE'}
         builtin.update(self.predefined_string_capacities)
         # Decorated structures explicitly describe stored fields, even where an
         # instruction's executable definition is unavailable. Never infer code.
@@ -880,6 +880,9 @@ class Project:
             return 0
         if upper in INT_BITS or upper in ("REAL","LREAL"): return 0.0 if upper in ("REAL","LREAL") else 0
         if upper == "BOOL": return False
+        if upper == 'ALARM_SET_CONTROL':
+            from .alarm_set import default
+            return default()
         if upper=='FBD_BIT_FIELD_DISTRIBUTE':
             from .st_bit_moves import default
             return default(upper)
@@ -1598,6 +1601,9 @@ class Memory:
                     elif dtype.upper()=='HMIBC':
                         from .hmi_button import FIELDS
                         dtype=FIELDS[actual]
+                    elif dtype.upper() == 'ALARM_SET_CONTROL':
+                        from .alarm_set import FIELDS
+                        dtype = FIELDS[actual]
                     elif dtype.upper()=='FBD_ONESHOT':
                         from .st_oneshot import FIELDS
                         dtype=FIELDS[actual]

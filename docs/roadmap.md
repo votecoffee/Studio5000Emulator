@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.121700` adds [Alarm Set Operation in ladder and ST](tag-based-alarms.md#alarm-set-operation)
+for modeled discrete conditions. The next alarm evaluation consumes queued requests.
+
 Version `26.1215.120850` imports [discrete tag-based alarms](tag-based-alarms.md)
 from L5X and evaluates them every 500 ms in project simulation.
 

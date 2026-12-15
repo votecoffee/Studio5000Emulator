@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 from .integer_math import CONTROLLERS
 from .model import ModelError, UnknownValueError
+from . import alarm_set
 
 
 PERIOD_MS = 500
@@ -30,6 +31,7 @@ class Condition:
     latched: bool
     on_delay: int
     off_delay: int
+    group_oper_excluded: bool
 
     @property
     def identity(self):
@@ -45,6 +47,9 @@ class State:
     sampled_at: int | None = None
     changed_at: int | None = None
     signal: bool | None = None
+    disabled: bool = False
+    suppressed: bool = False
+    requests: frozenset[int] = frozenset()
 
 
 INITIAL_STATE = State()
@@ -101,9 +106,10 @@ def read_condition(project, memory, owner, scope, node):
     if boolean(node, 'InFault', False):
         raise ModelError('Saved alarm input fault is outside this profile')
     display_owner = project.tags[key].key
+    excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      polarity, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
-                     delay(node, 'DelayOn'), delay(node, 'DelayOff'))
+                     delay(node, 'DelayOn'), delay(node, 'DelayOff'), excluded)
 
 
 def load(project, controller):
@@ -146,11 +152,15 @@ def load(project, controller):
     return tuple(conditions), tuple(issues)
 
 
-def sample(condition, previous, now, signal):
-    current = replace(previous, sampled_at=now, signal=signal)
+def evaluate_signal(condition, current, now, signal, *, reset):
+    if current.disabled:
+        return replace(current, active=False, pending_since=None,
+                       changed_at=now if current.active else current.changed_at)
     if signal is None:
         return replace(current, pending_since=None)
     demand = signal == condition.polarity
+    if reset and current.active and condition.latched and not demand:
+        return replace(current, active=False, pending_since=None, changed_at=now)
     if current.active == demand or current.active and condition.latched:
         return replace(current, pending_since=None)
     since = now if current.pending_since is None else current.pending_since
@@ -158,8 +168,22 @@ def sample(condition, previous, now, signal):
     if now - since < delay_ms:
         return replace(current, pending_since=since)
     return replace(current, active=demand, pending_since=None, changed_at=now,
-                   acked=not condition.ack_required if demand else current.acked,
+                   acked=(not condition.ack_required or current.suppressed) if demand else current.acked,
                    count=min(MAX_COUNT, current.count + int(demand)))
+
+
+def sample(condition, previous, now, signal):
+    requests = previous.requests
+    current = replace(previous, sampled_at=now, signal=signal, requests=frozenset(),
+                      disabled=(previous.disabled or 3 in requests) and 2 not in requests,
+                      suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
+    current = evaluate_signal(condition, current, now, signal, reset=1 in requests)
+    if previous.suppressed and not current.suppressed and current.active and condition.ack_required:
+        current = replace(current, acked=False)
+    if 0 in requests or 7 in requests:
+        current = replace(current, acked=current.acked or 0 in requests,
+                          count=0 if 7 in requests else current.count)
+    return current
 
 
 class TagAlarms:
@@ -167,6 +191,27 @@ class TagAlarms:
         self.engine = engine
         self.active_conditions = tuple(condition for condition in engine.project.tag_alarm_conditions
                                        if engine.mode == 'project' and condition.used)
+        self.owner_members = {condition.owner.casefold(): [] for condition in engine.project.tag_alarm_conditions}
+        self.controller_members = []
+        self.program_members = {}
+        for condition in self.active_conditions:
+            if condition.group_oper_excluded:
+                continue
+            identity = condition.identity
+            self.owner_members[condition.owner.casefold()].append(identity)
+            self.controller_members.append(identity)
+            if condition.scope:
+                self.program_members.setdefault(condition.scope.casefold(), []).append(identity)
+
+    def enqueue(self, members, code):
+        self.engine.budget -= len(members)
+        if self.engine.budget < 0:
+            raise ModelError('ASO exceeds the advance budget')
+        opposite = {2: 3, 3: 2, 5: 6, 6: 5}.get(code)
+        for identity in members:
+            previous = self.engine.last_timer.get(identity, INITIAL_STATE)
+            requests = (previous.requests - {opposite}) | {code}
+            self.engine.set_instruction_state(identity, replace(previous, requests=requests))
 
     def advance_through(self, start, end, before_sample):
         if not self.active_conditions:
@@ -192,10 +237,12 @@ class TagAlarms:
             rows.append({
                 'owner': condition.owner, 'name': condition.name, 'used': condition.used,
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
+                'disabled': state.disabled, 'suppressed': state.suppressed,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
             })
         return rows
 
     def description(self):
         return dict(period_ms=PERIOD_MS, conditions=len(self.engine.project.tag_alarm_conditions),
-                    evaluated=len(self.active_conditions), unsupported=self.engine.project.tag_alarm_issues)
+                    evaluated=len(self.active_conditions), unsupported=self.engine.project.tag_alarm_issues,
+                    alarm_set_operations=alarm_set.OPERATIONS)

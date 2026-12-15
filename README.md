@@ -34,7 +34,7 @@ whose members were written earlier in the same scan.
 Prioritize the major language gaps and mixed-language projects before finer
 implementation details. Full emulation remains ahead of further Studio 5000
 connectivity work.
-The current model has 116 built-in ladder instruction entries, a bounded
+The current model has 117 built-in ladder instruction entries, a bounded
 Structured Text subset, multi-sheet FBD signal graphs with feedback and typed subroutine transfers, and SFC execution
 with sequences, default and user-defined selection priorities, shared BOOL
 transition result tags, nested simultaneous
@@ -44,7 +44,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 [Digital and analog alarms](docs/ladder-alarm.md#structured-text-and-function-block-diagram)
 share their alarm logic across ladder, Structured Text and FBD.
 [Tag-based alarm lab](docs/tag-based-alarms.md) shows discrete L5X alarm
-conditions evaluated on the simulation clock.
+conditions evaluated on the simulation clock and [ASO commands](docs/tag-based-alarms.md#alarm-set-operation) from ladder and ST.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.
