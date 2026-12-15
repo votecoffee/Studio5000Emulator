@@ -1,9 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.01" TargetName="TagAlarmLab" TargetType="Controller" ContainsContext="false">
   <Controller Name="TagAlarmLab" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
-    <DataTypes />
+    <DataTypes>
+      <DataType Name="LabPumpStatus" Family="NoFamily" Class="User">
+        <Members>
+          <Member Name="Pressure" DataType="REAL" Dimension="0" Radix="Float" Hidden="false" ExternalAccess="Read/Write" />
+        </Members>
+      </DataType>
+    </DataTypes>
     <Modules />
-    <AddOnInstructionDefinitions />
+    <AddOnInstructionDefinitions>
+      <AddOnInstructionDefinition Name="LabPumpWatch" Revision="1.0" Vendor="Studio5000Emulator">
+        <Parameters>
+          <Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Required="false" Visible="false" />
+          <Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Required="false" Visible="false" />
+          <Parameter Name="RunSignal" TagType="Base" DataType="BOOL" Usage="Input" Required="true" Visible="true" />
+          <Parameter Name="Running" TagType="Base" DataType="BOOL" Usage="Output" Required="false" Visible="false" />
+        </Parameters>
+        <LocalTags />
+        <Routines>
+          <Routine Name="Logic" Type="ST">
+            <STContent><Line Number="0">Running := RunSignal;</Line></STContent>
+          </Routine>
+        </Routines>
+      </AddOnInstructionDefinition>
+    </AddOnInstructionDefinitions>
+    <AlarmDefinitions>
+      <DataTypeAlarmDefinition Name="LabPumpStatus">
+        <MemberAlarmDefinition Name="PressureHigh" Input=".Pressure" ConditionType="HI"
+                               Expression="Input &gt; Limit" Limit="80.0" Required="true" />
+        <MemberAlarmDefinition Name="PressureLow" Input=".Pressure" ConditionType="LO"
+                               Expression="Input &lt; Limit" Limit="20.0" Required="false" />
+      </DataTypeAlarmDefinition>
+      <DataTypeAlarmDefinition Name="LabPumpWatch">
+        <MemberAlarmDefinition Name="PumpRunning" Input=".Running" ConditionType="TRIP"
+                               Expression="Input = Limit" Limit="1.0" Required="true" />
+      </DataTypeAlarmDefinition>
+    </AlarmDefinitions>
     <Tags>
       <Tag Name="TestSignal" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <AlarmConditions>
@@ -21,6 +54,24 @@
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>
       <Tag Name="AcknowledgeAlarms" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="FeedPump" TagType="Base" DataType="LabPumpStatus" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure>
+        </Data>
+      </Tag>
+      <Tag Name="PumpMonitor" TagType="Base" DataType="LabPumpWatch" ExternalAccess="Read/Write">
+        <Data Format="Decorated">
+          <Structure DataType="LabPumpWatch">
+            <DataValueMember Name="EnableIn" DataType="BOOL" Value="0" />
+            <DataValueMember Name="EnableOut" DataType="BOOL" Value="0" />
+            <DataValueMember Name="RunSignal" DataType="BOOL" Value="0" />
+            <DataValueMember Name="Running" DataType="BOOL" Value="0" />
+          </Structure>
+        </Data>
+      </Tag>
+      <Tag Name="PumpRunSignal" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
       <Tag Name="TestLevel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
@@ -86,12 +137,22 @@
     </Tags>
     <Programs>
       <Program Name="MainProgram" MainRoutineName="MainRoutine" Class="Standard">
-        <Tags />
+        <Tags>
+          <Tag Name="StandbyPump" TagType="Base" DataType="LabPumpStatus" ExternalAccess="Read/Write">
+            <AlarmConditions>
+              <AlarmCondition Name="PressureHigh" AlarmConditionDefinition="PressureHigh" Used="true" Limit="95.0" />
+            </AlarmConditions>
+            <Data Format="Decorated">
+              <Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure>
+            </Data>
+          </Tag>
+        </Tags>
         <Routines>
           <Routine Name="MainRoutine" Type="RLL">
             <RLLContent>
               <Rung Number="0" Type="N"><Text>XIC(AcknowledgeAlarms)ASO(::THIS.@AlarmSet,AcknowledgeControl,0);</Text></Rung>
               <Rung Number="1" Type="N"><Text>JSR(ResetCounts,0);</Text></Rung>
+              <Rung Number="2" Type="N"><Text>LabPumpWatch(PumpMonitor,PumpRunSignal);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">

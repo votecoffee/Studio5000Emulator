@@ -24,6 +24,23 @@ to zero to trip the active-low condition on bit 2 at the next sample.
 The simulation state endpoint includes the same rows under
 `tag_based_alarms`.
 
+## Inherited definitions
+
+The controller's L5X `AlarmDefinitions` can supply `MemberAlarmDefinition`
+records for scalar Standard UDT and Add-On Instruction tags. A tag uses its
+data type's fixed member reference. Each instance gets its own alarm state.
+`Required` enables every instance. Optional alarms participate when a linked
+`AlarmCondition` saves `Used="true"`. Saved settings such as `Limit` and
+`DelayOn` apply to that instance. Input, condition type, expression and
+target come from the definition. [Rockwell L5X alarm definition structure](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=189), [Rockwell alarm instance properties](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/behavior-for-alarm-properties-defined-by-alarm-def.html)
+
+In **Tag-based alarm lab**, set both `FeedPump.Pressure` and
+`Program:MainProgram.StandbyPump.Pressure` to 90. After 500 ms, only
+`FeedPump` trips. `StandbyPump` uses its saved limit of 95. Set
+`PumpRunSignal` true to trigger the alarm on the `PumpMonitor` AOI's
+`Running` output at the next sample. The inherited alarms use the same
+500 ms evaluation, ASO and shelving rules as directly declared alarms.
+
 ## Analog level conditions
 
 Numeric level conditions accept SINT, INT, DINT, or REAL samples. They
@@ -127,5 +144,5 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes inherited data type and AOI definitions, native event delivery,
-and native runtime parity.
+includes inheritance on structured arrays and nested instances, alarm
+operands inside AOI logic, native event delivery, and native runtime parity.

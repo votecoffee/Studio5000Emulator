@@ -1,4 +1,4 @@
-"""Offline evaluation of tag-owned L5X alarm conditions."""
+"""Offline evaluation of direct and inherited tag-based L5X alarms."""
 import math
 import re
 from dataclasses import dataclass, replace
@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .integer_math import CONTROLLERS
 from .ladder_alarm import _shelf_deadline
-from .model import ModelError, UnknownValueError, coerce
+from .model import ModelError, UnknownValueError, coerce, dimensions
 from .numeric_copy import static_reference
 from .real_math import SOURCE_TYPES
 from . import alarm_set
@@ -186,12 +186,11 @@ def read_rate(node, kind):
 def read_condition(project, memory, owner, scope, node):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
-    if node.tag != 'AlarmCondition' or not re.fullmatch(NAME, node.get('Name', '')):
+    if not re.fullmatch(NAME, node.get('Name', '')):
         raise ModelError('Expected a named AlarmCondition')
     kind = node.get('ConditionType')
-    if (kind != 'TRIP' and kind not in LEVELS and kind not in DEVIATIONS and kind not in RATES
-            or node.get('AlarmConditionDefinition')):
-        raise ModelError('Only directly declared TRIP, level, deviation and rate conditions are evaluated')
+    if kind != 'TRIP' and kind not in LEVELS and kind not in DEVIATIONS and kind not in RATES:
+        raise ModelError('Only TRIP, level, deviation and rate conditions are evaluated')
     if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
         raise ModelError('Only the 500 millisecond evaluation group is supported')
     source = node.get('Input', '').strip()
@@ -229,41 +228,98 @@ def read_condition(project, memory, owner, scope, node):
                      excluded, target, shelf_minutes)
 
 
+def index_definitions(controller, issues):
+    by_type = {}
+    for group in controller.findall('./AlarmDefinitions/*'):
+        dtype = group.get('Name', '')
+        if group.tag != 'DataTypeAlarmDefinition' or not re.fullmatch(NAME, dtype):
+            issues.append(dict(owner=dtype or 'AlarmDefinitions', name='Alarm definition',
+                               reason='Expected a named DataTypeAlarmDefinition'))
+            continue
+        members = by_type.setdefault(dtype.casefold(), {})
+        for definition in group:
+            name = definition.get('Name', '')
+            if definition.tag != 'MemberAlarmDefinition' or not re.fullmatch(NAME, name):
+                issues.append(dict(owner=dtype, name=name, reason='Expected a named MemberAlarmDefinition'))
+                continue
+            matches = members.setdefault(name.casefold(), [])
+            matches.append(definition)
+            if len(matches) == 2:
+                issues.append(dict(owner=dtype, name=name, reason='Duplicate alarm definition on the data type'))
+    return by_type
+
+
+def bind_definition(tag, instance, matches):
+    if not matches:
+        raise ModelError('AlarmConditionDefinition does not match a definition on the owning data type')
+    if len(matches) != 1:
+        raise ModelError('Ambiguous alarm definition on the owning data type')
+    if dimensions(tag.get('Dimensions', '')):
+        raise ModelError('Inherited alarms on arrays of structured tags are outside this profile')
+    definition = matches[0]
+    name = definition.get('Name')
+    if instance is not None and name.casefold() != instance.get('Name', '').casefold():
+        raise ModelError('Inherited alarm name must match its definition')
+    attributes = dict(definition.attrib)
+    if instance is not None:
+        attributes.update(instance.attrib)
+    # Rebase fields owned by the definition. Saved instance settings such as
+    # Limit and DelayOn are copies that can differ between instances.
+    for field in ('Name', 'Input', 'ConditionType', 'Expression', 'TargetTag'):
+        attributes[field] = definition.get(field, '')
+    dtype = tag.get('DataType', '')
+    for field in ('Input', 'TargetTag'):
+        reference = attributes[field].strip()
+        attributes[field] = reference[len(dtype):] if reference.casefold().startswith(dtype.casefold() + '.') else reference
+    if not re.fullmatch(rf'\.{NAME}(?:\.(?:{NAME}|[0-9]+))*', attributes['Input']):
+        raise ModelError('Alarm definition Input requires a fixed scalar member of the owning data type')
+    required = boolean(definition, 'Required', False)
+    used = boolean(instance, 'Used', False) if instance is not None else False
+    attributes['Used'] = str(required or used)
+    return attributes
+
+
 def load(project, controller):
     memory = None
     conditions, issues = [], []
-    for definition in controller.findall('./AlarmDefinitions/*'):
-        issues.append(dict(owner=definition.get('Name', 'AlarmDefinitions'), name='Alarm definition',
-                           reason='Inherited alarm definitions are outside this profile'))
+    definitions = index_definitions(controller, issues)
     containers = [(controller, '')] + [(program, program.get('Name', ''))
                                         for program in controller.findall('./Programs/Program')]
     for container, scope in containers:
         for tag in container.findall('./Tags/Tag'):
             owner = tag.get('Name', '')
-            nodes = tag.findall('./AlarmConditions/AlarmCondition')
-            if not nodes:
+            direct = tag.findall('./AlarmConditions/AlarmCondition')
+            eligible = (tag.get('TagType', 'Base') == 'Base' and not tag.get('AliasFor')
+                        and tag.get('Class', 'Standard') == 'Standard'
+                        and tag.get('Usage') != 'InOut' and container.get('Class', 'Standard') == 'Standard')
+            inherited = definitions.get(tag.get('DataType', '').casefold(), {}) if eligible else {}
+            if not direct and not inherited:
                 continue
+            location = f'{scope}/{owner}' if scope else owner
+            linked = {node.get('AlarmConditionDefinition', '').casefold() for node in direct}
+            entries = [(node.get('Name', ''), node, node.get('AlarmConditionDefinition', '').casefold())
+                       for node in direct]
+            entries.extend((members[0].get('Name'), None, name)
+                           for name, members in inherited.items() if name not in linked)
             if memory is None:
                 # Read initial storage without making a second copy of project tags.
                 from .model import Memory
                 memory = Memory(project, _borrow_initial_values=True)
             seen = set()
             duplicates = set()
-            for node in nodes:
-                name = node.get('Name', '').casefold()
-                if name in seen:
-                    duplicates.add(name)
-                seen.add(name)
-            for node in nodes:
-                name = node.get('Name', '')
-                location = f'{scope}/{owner}' if scope else owner
+            for name, _, _ in entries:
+                key = name.casefold()
+                if key in seen:
+                    duplicates.add(key)
+                seen.add(key)
+            for name, node, link in entries:
                 try:
                     if name.casefold() in duplicates:
                         raise ModelError('Duplicate alarm name on the owning tag')
-                    if (tag.get('TagType', 'Base') != 'Base' or tag.get('Class', 'Standard') != 'Standard'
-                            or container.get('Class', 'Standard') != 'Standard'):
+                    if not eligible:
                         raise ModelError('Requires a Standard base tag')
-                    conditions.append(read_condition(project, memory, owner, scope, node))
+                    attributes = bind_definition(tag, node, inherited.get(link)) if link else node.attrib
+                    conditions.append(read_condition(project, memory, owner, scope, attributes))
                 except ModelError as error:
                     issues.append(dict(owner=location, name=name, reason=str(error)))
     return tuple(conditions), tuple(issues)

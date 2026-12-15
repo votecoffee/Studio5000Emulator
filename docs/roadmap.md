@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.125229` runs [inherited tag-based alarms](tag-based-alarms.md#inherited-definitions)
+on scalar UDT and AOI tags with independent instance settings and state.
+
 Version `26.1215.123919` adds [timed shelving for tag-based alarms](tag-based-alarms.md#timed-shelving)
 with an operator control in Coverage and ASO operation 4 for unshelving.
 

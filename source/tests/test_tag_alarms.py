@@ -27,8 +27,9 @@ class TagAlarmTests(unittest.TestCase):
         return engine
 
     @staticmethod
-    def state(engine, name='SignalHigh'):
-        return next(row for row in engine.tag_alarms.state() if row['name'] == name)
+    def state(engine, name='SignalHigh', *, owner=None):
+        return next(row for row in engine.tag_alarms.state()
+                    if row['name'] == name and (owner is None or row['owner'] == owner))
 
     def test_pickup_release_and_active_low_bit(self):
         engine = self.engine()
@@ -97,7 +98,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 6)
+        self.assertEqual(report['evaluated'], 9)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -107,6 +108,85 @@ class TagAlarmTests(unittest.TestCase):
         harness = self.engine(plain_routine, mode='routine', routine='MainProgram/MainRoutine')
         harness.step(1000)
         self.assertIsNone(self.state(harness)['sampled_at_ms'])
+
+    def test_udt_instances_use_independent_state_and_saved_limits(self):
+        engine = self.engine()
+        self.assertEqual(engine.project.tag_alarm_issues, ())
+        feed, standby = 'FeedPump', 'Program:MainProgram.StandbyPump'
+        engine.memory.write(f'{feed}.Pressure', 90)
+        engine.memory.write(f'{standby}.Pressure', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=feed)['in_alarm'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=standby)['in_alarm'])
+        engine.memory.write(f'{standby}.Pressure', 96)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'PressureHigh', owner=standby)['changed_at_ms'], 1000)
+        engine.memory.write(f'{feed}.Pressure', 10)
+        engine.step(500)
+        optional = self.state(engine, 'PressureLow', owner=feed)
+        self.assertFalse(optional['used'])
+        self.assertIsNone(optional['sampled_at_ms'])
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=standby)['in_alarm'])
+
+    def test_aoi_alarm_samples_instruction_output_and_responds_to_aso(self):
+        engine = self.engine()
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertTrue(engine.memory.read('PumpMonitor.Running'))
+        alarm = self.state(engine, 'PumpRunning', owner='PumpMonitor')
+        self.assertTrue(alarm['in_alarm'])
+        self.assertFalse(alarm['acked'])
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor')['acked'])
+
+    def test_inherited_participation_and_fixed_definition_fields(self):
+        def edit(controller):
+            definition = controller.find(".//MemberAlarmDefinition[@Name='PressureHigh']")
+            definition.set('Input', 'LabPumpStatus.Pressure')
+            tag = controller.find(".//Tag[@Name='StandbyPump']")
+            tag.find('.//AlarmCondition').attrib.update(Input='StandbyPump.BadMember', Used='false')
+            ET.SubElement(tag.find('AlarmConditions'), 'AlarmCondition',
+                          Name='PressureLow', AlarmConditionDefinition='pressurelow', Used='true')
+
+        engine = self.engine(edit)
+        self.assertEqual(engine.project.tag_alarm_issues, ())
+        standby = 'Program:MainProgram.StandbyPump'
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=standby)['used'])
+        engine.memory.write(f'{standby}.Pressure', 10)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureLow', owner=standby)['in_alarm'])
+        self.assertIsNone(self.state(engine, 'PressureLow', owner='FeedPump')['sampled_at_ms'])
+
+    def test_bad_inherited_records_report_their_owner_and_keep_other_alarms(self):
+        def edit(controller):
+            tag = controller.find(".//Tag[@Name='StandbyPump']")
+            node = tag.find('.//AlarmCondition')
+            node.set('AlarmConditionDefinition', 'UnknownDefinition')
+            node.set('Name', 'UnresolvedLink')
+            definitions = controller.find(".//DataTypeAlarmDefinition[@Name='LabPumpStatus']")
+            definitions.append(deepcopy(definitions[0]))
+            ET.SubElement(definitions, 'MemberAlarmDefinition', Name='BadMember', Input='.Missing',
+                          Required='true', ConditionType='TRIP', Expression='Input = 1')
+            ET.SubElement(controller.find('Tags'), 'Tag', Name='FeedAlias', AliasFor='FeedPump',
+                          DataType='LabPumpStatus', TagType='Alias')
+            array_tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='FeedArray', DataType='LabPumpStatus',
+                                      TagType='Base', Dimensions='1')
+            data = ET.SubElement(array_tag, 'Data', Format='Decorated')
+            array = ET.SubElement(data, 'Array', DataType='LabPumpStatus', Dimensions='1')
+            element = ET.SubElement(array, 'Element', Index='[0]')
+            element.append(deepcopy(controller.find(".//Tag[@Name='FeedPump']/Data/Structure")))
+
+        engine = self.engine(edit)
+        issues = {(row['owner'], row['name']): row['reason'] for row in engine.project.tag_alarm_issues}
+        self.assertIn('Ambiguous', issues['FeedPump', 'PressureHigh'])
+        self.assertIn('Unknown member', issues['FeedPump', 'BadMember'])
+        self.assertIn('does not match', issues['MainProgram/StandbyPump', 'UnresolvedLink'])
+        self.assertIn('arrays', issues['FeedArray', 'PressureLow'])
+        self.assertFalse(any(row['owner'] == 'FeedAlias' for row in engine.tag_alarms.state()))
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PumpRunning')['in_alarm'])
 
     def test_unknown_input_restarts_delay_at_next_known_sample(self):
         engine = self.engine()
@@ -188,7 +268,8 @@ class TagAlarmTests(unittest.TestCase):
         def configure(controller, first, last):
             controller.find('.//Rung/Text').text = (
                 f'XIC(AcknowledgeAlarms)ASO(StatusWord.@AlarmSet,AcknowledgeControl,{first});')
-            controller.find('.//STContent/Line').text = f'ASO(StatusWord.@AlarmSet,ResetCountControl,{last});'
+            controller.find(".//Routine[@Name='ResetCounts']/STContent/Line").text = (
+                f'ASO(StatusWord.@AlarmSet,ResetCountControl,{last});')
 
         for first, last, status in ((2, 3, 'disabled'), (3, 2, 'disabled'),
                                     (5, 6, 'suppressed'), (6, 5, 'suppressed')):
@@ -397,7 +478,7 @@ class TagAlarmTests(unittest.TestCase):
             levels[1].set('Deadband', '-1')
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 6)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 9)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
         self.assertIn('nonnegative', issues['LevelLow'])
@@ -464,7 +545,7 @@ class TagAlarmTests(unittest.TestCase):
                     alarm.set('TargetTag', bad_target)
 
                 engine = self.engine(edit)
-                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 7)
+                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 10)
                 issues = engine.project.tag_alarm_issues
                 self.assertEqual([row['name'] for row in issues], ['DeviationHigh'])
                 self.assertIn('TargetTag', issues[0]['reason'])
@@ -571,7 +652,8 @@ class TagAlarmTests(unittest.TestCase):
         def edit(controller):
             controller.find('.//Rung/Text').text = (
                 'XIC(AcknowledgeAlarms)ASO(RateInput.@AlarmSet,AcknowledgeControl,3);')
-            controller.find('.//STContent/Line').text = 'ASO(RateInput.@AlarmSet,ResetCountControl,2);'
+            controller.find(".//Routine[@Name='ResetCounts']/STContent/Line").text = (
+                'ASO(RateInput.@AlarmSet,ResetCountControl,2);')
 
         engine = self.engine(edit)
         memory = engine.memory
