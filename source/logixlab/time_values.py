@@ -458,14 +458,15 @@ def compare_omitted_ranges(left, right, relation, compare, error):
     raise error
 
 
-def evaluate_expression(expression, memory, scope, profile, *, partial_bool_relations=False):
+def evaluate_expression(expression, memory, scope, profile, *, partial_bool_relations=False,
+                        partial_string_relations=False):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .comparisons import bool_condition_relation, exact_relation
     from .model import ModelError, UnknownValueError, coerce
     from .string_operations import compare_condition_relation
     tree = expression.tree
     dtype = profile['destination_type']
-    st_condition = profile['consumer'] == 'ST' and profile['condition']
+    partial_strings = partial_string_relations or (profile['consumer'] == 'ST' and profile['condition'])
 
     def bounded(value,category):return coerce(value,'LDT' if category=='date' else 'LTIME')
     def visit(node):
@@ -482,7 +483,7 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
             if value in ('!','NOT'):return not item
             return bounded(item if value=='+' else -item,category)
         left_node, right_node = node[2:]
-        if st_condition and value in RELATIONS:
+        if partial_strings and value in RELATIONS:
             result = compare_condition_relation(memory, scope, profile['types'], node, RELATIONS[value])
             if result is not None:
                 return result

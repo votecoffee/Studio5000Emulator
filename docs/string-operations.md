@@ -77,7 +77,8 @@ active string bytes, numeric conversions, positions and quantities. MID reads
 its source LEN and the selected DATA bytes. FIND uses the active suffix from
 Start and can use a confirmed match in a partially exported source. Ladder
 comparisons and [CMP string relations](#ladder-cmp-with-partial-strings) can
-finish once the known data determines the result. Identical references still
+finish once the known data determines the result, including comparisons
+in [time and date conditions](time-date-conditions.md). Identical references still
 require the bytes needed to establish equality. CMP consumes both logical
 operands even when one determines the result.
 

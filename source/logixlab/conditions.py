@@ -117,7 +117,8 @@ class Condition(Expression):
         temporal=time_values.condition_profile(self,memory,scope)
         if temporal is not None:
             return bool(time_values.evaluate_expression(
-                self, memory, scope, temporal, partial_bool_relations=partial_numeric))
+                self, memory, scope, temporal, partial_bool_relations=partial_numeric,
+                partial_string_relations=partial_string_relations))
         floating=self.floating_profile(memory,scope)
         if floating is not None:
             from . import lreal_expressions

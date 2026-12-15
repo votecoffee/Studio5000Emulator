@@ -84,6 +84,23 @@ class TimeConditionTests(unittest.TestCase):
             e=self.make([f'CMP({expression})OTE(RunLatch);']);e.memory.values['word']['DATA'][0]=None;self.fault(e,'unknown active')
             e.memory.write('Word.DATA[0]',66);e.memory.write('Word.LEN',13);self.fault(e,'LEN 13 exceeds DATA capacity 12 for Word')
 
+    def test_scheduled_cmp_with_time_uses_decisive_partial_string_data(self):
+        for relation, needle, expected in (('<>', 'B', True), ('=', 'AC', False), ('>', 'A', True)):
+            with self.subTest(relation=relation):
+                e = self.make([f'CMP((Source>Mask)&&(Word{relation}OtherWord))OTE(RunLatch);'])
+                e.memory.write_string('Word', 'BC')
+                e.memory.write_string('OtherWord', needle)
+                e.memory.values['word']['DATA'][1] = None
+                e.step()
+                self.assertIs(e.memory.read('RunLatch'), expected)
+
+    def test_scheduled_cmp_still_faults_when_the_reached_string_result_is_unknown(self):
+        e = self.make(['CMP((Source<Mask)&&(Word=OtherWord))OTE(RunLatch);'])
+        e.memory.write_string('Word', 'BC')
+        e.memory.write_string('OtherWord', 'BC')
+        e.memory.values['word']['DATA'][1] = None
+        self.fault(e, 'unknown active')
+
     def test_udt_members_and_late_fault_rollback(self):
         def record(root):
             dtype=E.SubElement(root.find('./Controller/DataTypes'),'DataType',Name='TimeRecord',Family='NoFamily',Class='User');members=E.SubElement(dtype,'Members')
@@ -120,6 +137,18 @@ class TimeConditionTests(unittest.TestCase):
             else:e.memory.values['codes'][1]['DATA'][0]=None
             self.fault(e,'Unknown|unknown active')
             e.memory.write('Queue[1]',4);e.memory.write('Codes[1].DATA[0]',66);e.step();self.assertTrue(e.memory.read('Ctl.FD'));self.assertEqual(e.memory.read('Ctl.POS'),1)
+
+    def test_fsc_uses_decisive_string_bytes_with_a_temporal_filter(self):
+        e = self.make(
+            ['FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]>Incoming)&&(Codes[Ctl.POS]<>Word));'],
+            file=True, queue=(0, 1, 2, 3, 99),
+        )
+        e.memory.write('Incoming', 0)
+        e.memory.write_string('Word', 'BCD')
+        e.memory.values['word']['DATA'][:3] = [None, None, None]
+        e.step()
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
 
     def test_numeric_false_continuation_uses_live_temporal_values(self):
         e=self.make(['XIC(StartPB)FSC(Ctl,?,?,1,(Queue[Ctl.POS]>Incoming)&&(Codes[Ctl.POS]=Word));'],file=True)

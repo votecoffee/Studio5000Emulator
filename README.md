@@ -1344,6 +1344,8 @@ The same condition can combine a string comparison with a wide integer,
 REAL or LREAL comparison.
 [Time and date conditions](docs/time-date-conditions.md#structured-text-time-and-date-comparisons)
 can combine exact temporal comparisons with BOOL and string operands.
+Ladder `CMP` and `FSC` also use [partial string comparisons](docs/time-date-conditions.md)
+when their condition includes a time or date comparison.
 **Integer lab** compares RLL/ST results and demonstrates exact
 [decimal, binary, octal and hexadecimal L/U/UL integer literals](docs/st-integer-literals.md).
 Enable `RunStDintRadix` to try a [signed DINT radix word](docs/st-integer-literals.md#signed-dint-radix-words)

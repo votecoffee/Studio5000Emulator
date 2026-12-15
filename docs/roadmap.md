@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.113951` uses [partial string comparisons in ladder time/date conditions](time-date-conditions.md)
+for scheduled CMP and FSC.
+
 Version `26.1215.113408` combines [exact time/date comparisons](time-date-conditions.md#structured-text-time-and-date-comparisons)
 with BOOL and string relations in Structured Text and SFC transitions.
 

@@ -64,8 +64,15 @@ element, even when that element's time value was omitted.
 The temporal expression profile requires at least one temporal tag or typed
 temporal literal. Constant-only conditions are supported. Bare numeric constants
 have no implicit time unit. Unsupported temporal operators, numeric mixtures,
-FBD/SFC execution, new controller profiles and native
+FBD execution, new controller profiles and native
 numerical/status/fault/layout/lifecycle parity remain separate.
+
+Scheduled ladder `CMP` and `FSC` use the shared string comparator when a
+time or date condition also compares string tags. For example,
+`(Elapsed>T#1s)&&(PartCode<>ExpectedCode)` can resolve the string relation
+from differing lengths or a known differing byte in an incomplete export.
+Both string lengths must be valid. A reached indeterminate relation faults
+the scan and rolls back the search cursor and other writes.
 
 In **Wide expression lab**, set TemporalIndex=1 and TemporalEnabled=true.
 TemporalDurationMatch, TemporalStampMatch and TemporalCombined become true:

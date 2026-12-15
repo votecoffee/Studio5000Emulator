@@ -259,6 +259,7 @@ numerical/status/fault/lifecycle parity remain open.
   The same condition can include mixed-width integer or floating-point relations.
   [Time and date comparisons](time-date-conditions.md#structured-text-time-and-date-comparisons)
   support BOOL and string composition in ST and SFC.
+  Ladder CMP and FSC also resolve decisive string comparisons in time/date conditions.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)
