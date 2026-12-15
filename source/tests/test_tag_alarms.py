@@ -66,10 +66,13 @@ class TagAlarmTests(unittest.TestCase):
         self.assertTrue(engine.memory.read('BitAlarmActive'))
         self.assertEqual(engine.memory.read('BitAlarmActivations'), 1)
         self.assertEqual(engine.memory.read('UnackedAlarmCount'), 1)
+        self.assertTrue(engine.memory.read('AlarmNeedsAttention'))
+        self.assertEqual(engine.memory.read('BitAlarmNextCount'), 2)
         engine.memory.write('AcknowledgeAlarms', True)
         engine.step(499)
         engine.step(1)
         self.assertEqual(engine.memory.read('UnackedAlarmCount'), 0)
+        self.assertFalse(engine.memory.read('AlarmNeedsAttention'))
         self.assertTrue(engine.memory.read('BitAlarmActive'))
 
     def test_ladder_and_st_tune_a_level_alarm_before_its_next_sample(self):
@@ -117,9 +120,9 @@ class TagAlarmTests(unittest.TestCase):
     def test_structured_text_tunes_only_one_nested_instance(self):
         def edit(controller):
             content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
-            ET.SubElement(content, 'Line', Number='6').text = 'PumpStation.Backup.@Alarms.PressureHigh.Limit := 85;'
-            ET.SubElement(content, 'Line', Number='7').text = 'PumpStation.Backup.@Alarms.PressureHigh.Deadband := 4;'
-            ET.SubElement(content, 'Line', Number='8').text = 'PumpStation.Backup.@Alarms.PressureHigh.OffDelay := 500;'
+            ET.SubElement(content, 'Line', Number=str(len(content))).text = 'PumpStation.Backup.@Alarms.PressureHigh.Limit := 85;'
+            ET.SubElement(content, 'Line', Number=str(len(content))).text = 'PumpStation.Backup.@Alarms.PressureHigh.Deadband := 4;'
+            ET.SubElement(content, 'Line', Number=str(len(content))).text = 'PumpStation.Backup.@Alarms.PressureHigh.OffDelay := 500;'
 
         engine = self.engine(edit)
         backup = 'PumpStation.Backup'
@@ -160,7 +163,7 @@ class TagAlarmTests(unittest.TestCase):
             definition = controller.find(".//AddOnInstructionDefinition[@Name='LabPumpWatch']")
             ET.SubElement(definition.find('LocalTags'), 'LocalTag', Name='SeenAlarm', DataType='BOOL')
             content = definition.find('.//STContent')
-            ET.SubElement(content, 'Line', Number='3').text = 'SeenAlarm := THIS.@Alarms.PumpRunning.InAlarm;'
+            ET.SubElement(content, 'Line', Number='3').text = 'SeenAlarm := THIS.@Alarms.PumpRunning.InAlarm AND RunSignal;'
             tags = controller.find('Tags')
             standby = deepcopy(tags.find("Tag[@Name='PumpMonitor']"))
             standby.set('Name', 'StandbyMonitor')
@@ -227,7 +230,7 @@ class TagAlarmTests(unittest.TestCase):
             for number, (command, value) in enumerate((
                 ('ProgEnable', 'PumpRunSignal'), ('ProgDisable', 'TRUE'),
                 ('ProgUnsuppress', 'PumpRunSignal'), ('ProgSuppress', 'TRUE'),
-            ), 6):
+            ), len(content)):
                 ET.SubElement(content, 'Line', Number=str(number)).text = (
                     f'StatusWord.@Alarms.BitNotSet.{command} := {value};')
             controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent/Rung/Text").text = (
@@ -332,6 +335,8 @@ class TagAlarmTests(unittest.TestCase):
             for rung in routine.findall("Rung"):
                 if 'StatusWord.@Alarms.' in rung.findtext('Text', ''):
                     routine.remove(rung)
+            st = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            st.remove(st.find("Line[@Number='7']"))
 
         engine = self.engine(edit)
         engine.step(1000)
@@ -859,6 +864,34 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
         engine.step(480)
         self.assertTrue(self.state(engine, 'BitNotSet')['acked'])
+
+    def test_sfc_transition_combines_alarm_state_and_a_sequence_permissive(self):
+        def edit(root, _):
+            source = ET.parse(SAMPLE).find("Controller/Tags/Tag[@Name='StatusWord']")
+            root.find('Controller/Tags').append(deepcopy(source))
+            transition = root.find('.//Transition/Condition/STContent/Line')
+            transition.text = 'StatusWord.@Alarms.BitNotSet.InAlarm AND FinishRequest;'
+
+        engine = test_sfc_action_instructions.ActionInstructionTests.lab(self, edit)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        self.assertFalse(engine.memory.read('Complete.X'))
+        engine.step(10)
+        self.assertFalse(engine.memory.read('Complete.X'))
+        engine.memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Complete.X'))
+
+    def test_complex_alarm_expression_is_rejected_with_a_specific_diagnostic(self):
+        def edit(controller):
+            content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            content.find("Line[@Number='7']").text = (
+                'BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + '
+                '::THIS.@AlarmSet.DisabledCount + 1;')
+
+        engine = self.engine(edit, check=False)
+        self.assertIn('single Structured Text operator', ' '.join(engine.blockers))
 
     def test_strict_pickup_and_high_deadband_with_on_and_off_delays(self):
         engine = self.engine()

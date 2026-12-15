@@ -54,6 +54,7 @@ Each instance keeps its own settings and runtime state.
 uses the calling instance's alarm set and local edge state.
 [Alarm status and counts](docs/tag-based-alarms.md#read-alarm-state-from-logic)
 are available to ladder and Structured Text from the last completed evaluation.
+Structured Text and SFC transitions accept a single operator with an alarm operand.
 [Alarm tuning from logic](docs/tag-based-alarms.md#tune-an-alarm-from-logic)
 updates a condition's live limit, deadband, or delays.
 [Program command bits](docs/tag-based-alarms.md#command-an-individual-alarm)

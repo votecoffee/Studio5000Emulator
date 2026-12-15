@@ -127,6 +127,12 @@
       <Tag Name="UnackedAlarmCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="AlarmNeedsAttention" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmNextCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="ApplyAlarmTune" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
@@ -233,6 +239,8 @@
               <Line Number="3">IF ApplyAlarmTune THEN</Line>
               <Line Number="4">    TestLevel.@Alarms.LevelHigh.OnDelay := 0;</Line>
               <Line Number="5">END_IF;</Line>
+              <Line Number="6">AlarmNeedsAttention := ::THIS.@AlarmSet.InAlarmUnackedCount &gt; 0;</Line>
+              <Line Number="7">BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + 1;</Line>
             </STContent>
           </Routine>
         </Routines>

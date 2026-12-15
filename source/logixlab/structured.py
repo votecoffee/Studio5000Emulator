@@ -204,18 +204,14 @@ class Structured:
     def __init__(self,engine):self.engine=engine;self.memory=engine.memory;self.expressions={}
 
     def expression(self,text):
-        if text not in self.expressions:self.expressions[text]=STExpression(text)
+        if text not in self.expressions:
+            self.expressions[text] = STExpression(text, alarm_reader=partial(alarm_operands.read, self.engine))
         return self.expressions[text]
 
     def type(self,text,scope,dtype=None,*,assignment=False):
-        if alarm_operands.is_operand(text):
-            alarm_type, _ = alarm_operands.read(self.engine, text, scope, type_only=True)
-            return 'bool' if alarm_type == 'BOOL' else 'number'
         return self.expression(text).analyze(self.memory,scope,dtype,assignment=assignment)[0]
 
     def value(self,text,scope,dtype=None,*,assignment=False):
-        if alarm_operands.is_operand(text):
-            return alarm_operands.read(self.engine, text, scope)[1]
         return self.expression(text).evaluate(self.memory,scope,dtype,assignment=assignment)
 
     def boolean(self,text,scope):
@@ -325,16 +321,13 @@ class Structured:
                         if alarm_operands.is_operand(n.target):
                             _, _, _, dtype = alarm_operands.destination(self.engine, n.target, scope)
                             result = self.type(n.expr, scope, dtype, assignment=True)
-                            if dtype == 'BOOL' and result != 'bool':
-                                if alarm_operands.is_operand(n.expr) or n.expr.strip() not in ('0', '1'):
-                                    raise ModelError('Alarm command assignment requires BOOL or literal 0/1')
+                            if dtype == 'BOOL' and result != 'bool' and n.expr.strip() not in ('0', '1'):
+                                raise ModelError('Alarm command assignment requires BOOL or literal 0/1')
                             if dtype != 'BOOL' and result != 'number':
                                 raise ModelError('Alarm setting assignment requires a numeric expression')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
                         if dtype in time_values.TYPES:
-                            if alarm_operands.is_operand(n.expr):
-                                raise ModelError('Alarm attribute assignment requires BOOL or numeric storage')
                             if not time_values.available(self.engine.project):
                                 raise ModelError('ST time/date assignment requires the v35 ControlLogix 5580 profile')
                             if isinstance(self.memory.at(key, parts), (list, dict)):
@@ -345,8 +338,6 @@ class Structured:
                         if isinstance(self.memory.read(n.target,scope),list):raise ModelError('Whole-array ST assignment is unsupported; use COP')
                         if dtype=='BOOL':
                             if result != 'bool':
-                                if alarm_operands.is_operand(n.expr):
-                                    raise ModelError('BOOL assignment requires a BOOL alarm attribute')
                                 tree=self.expression(n.expr).tree
                                 if not(tree[0]=='literal' and type(tree[1]) is int and tree[1] in (0,1)):raise ModelError('BOOL assignment requires BOOL or literal 0/1')
                         elif dtype in ('SINT','INT','DINT','REAL','LREAL',*WIDE_TYPES):

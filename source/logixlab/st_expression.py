@@ -5,15 +5,41 @@ from .expressions import Expression
 from .integer_math import expression_bitwise_operand
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
-from . import lreal_expressions, string_operations, time_values, wide_st
+from . import alarm_operands, lreal_expressions, string_operations, time_values, wide_st
+
+
+ALARM_LEAF = frozenset(('ref', 'literal'))
+ALARM_BINARY = SYMBOLS.keys() | RELATIONS.keys() | BITWISE_BINARY.keys()
 
 
 class STExpression(Expression):
-    def __init__(self,text):
-        try:super().__init__(text,condition=True,structured=True,temporal_literals=True,floating_literals=True)
+    def __init__(self,text, *, alarm_reader=None):
+        try:super().__init__(text,condition=True,structured=True,temporal_literals=True,floating_literals=True,
+                             extra_reference=alarm_operands.scan_operand if '@' in text else None)
         except (ValueError,IndexError) as e:raise ModelError('Malformed ST expression') from e
+        self.alarm_refs = frozenset(ref for ref in self.refs if alarm_operands.is_operand(ref))
+        self.alarm_reader = alarm_reader
+        if self.alarm_refs:
+            kind, operation, *operands = self.tree
+            if kind == 'binary' and operation in ALARM_BINARY:
+                simple = all(operand[0] in ALARM_LEAF for operand in operands)
+            elif kind == 'unary' and operation == 'NOT':
+                simple = operands[0][0] == 'ref'
+            else:
+                simple = kind == 'ref'
+            if not simple:
+                raise ModelError('Alarm operands require a direct read or a single Structured Text operator')
+
+    def read_alarm(self, ref, scope, *, type_only=False):
+        if self.alarm_reader is None:
+            raise ModelError('Alarm expressions require the scheduled project evaluator')
+        return self.alarm_reader(ref, scope, type_only=type_only)
 
     def analyze(self,memory,scope='',destination_type=None,*,assignment=False):
+        if self.alarm_refs:
+            if destination_type in time_values.TYPES:
+                raise ModelError('Alarm expressions require BOOL or numeric storage')
+            return self.analyze_standard(memory, scope)
         temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
         if temporal is not None:
             return ('bool' if temporal['condition'] else 'temporal'), False, {}
@@ -27,14 +53,15 @@ class STExpression(Expression):
     def analyze_standard(self, memory, scope):
         real=False;types={}
         for ref in self.refs:
-            dtype=memory.resolve(ref,scope)[2]
+            alarm = ref in self.alarm_refs
+            dtype = self.read_alarm(ref, scope, type_only=True)[0] if alarm else memory.resolve(ref,scope)[2]
             if dtype=='BOOL':types[ref]='bool'
             elif dtype in ('SINT','INT','DINT','REAL'):
                 types[ref]='number';real|=dtype=='REAL'
             elif memory.project.string_capacity(dtype) is not None:types[ref]='string'
             else:raise ModelError('Unsupported ST expression type '+dtype)
-            value=memory.read(ref,scope,mutable=False)
-            if isinstance(value,list):raise ModelError('ST expressions require scalar operands')
+            if not alarm and isinstance(memory.read(ref,scope,mutable=False),list):
+                raise ModelError('ST expressions require scalar operands')
         bitwise=False
         def infer(node):
             nonlocal real,bitwise
@@ -57,6 +84,8 @@ class STExpression(Expression):
                 return 'bool'
             if value in BITWISE_BINARY and left==right=='bool':return 'bool'
             if left!='number' or right!='number':raise ModelError('ST arithmetic requires numeric operands')
+            if self.alarm_refs and value in BITWISE_BINARY:
+                raise ModelError('Alarm expressions support AND, OR and XOR on BOOL operands')
             bitwise|=value in BITWISE_BINARY;return 'number'
         result=infer(self.tree)
         if bitwise and real:
@@ -64,16 +93,17 @@ class STExpression(Expression):
         return result,real,types
 
     def evaluate(self,memory,scope='',destination_type=None,*,assignment=False):
-        temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
-        if temporal is not None:
-            return time_values.evaluate_expression(self, memory, scope, temporal)
-        floating = lreal_expressions.analyze(self, memory, scope, destination_type, consumer='ST', precision=None)
-        if floating is not None:
-            return lreal_expressions.evaluate(self, memory, scope, floating, partial_string_relations=True)
-        wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
-        if wide is not None:
-            return wide_st.evaluate(self, memory, scope, wide, partial_string_relations=True,
-                                    zero_extend_bitwise=True)
+        if not self.alarm_refs:
+            temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
+            if temporal is not None:
+                return time_values.evaluate_expression(self, memory, scope, temporal)
+            floating = lreal_expressions.analyze(self, memory, scope, destination_type, consumer='ST', precision=None)
+            if floating is not None:
+                return lreal_expressions.evaluate(self, memory, scope, floating, partial_string_relations=True)
+            wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
+            if wide is not None:
+                return wide_st.evaluate(self, memory, scope, wide, partial_string_relations=True,
+                                        zero_extend_bitwise=True)
         _,real,types=self.analyze_standard(memory,scope)
         def number(x):return coerce(x,'REAL' if real else 'DINT')
         def visit(node):
@@ -82,7 +112,8 @@ class STExpression(Expression):
             if kind=='string':return value
             if kind=='ref':
                 if types[value]=='string':return memory.string(value,scope)
-                x=memory.read(value,scope);return bool(x) if types[value]=='bool' else number(x)
+                x = self.read_alarm(value, scope)[1] if value in self.alarm_refs else memory.read(value,scope)
+                return bool(x) if types[value]=='bool' else number(x)
             if kind=='call':return number(self.function_map[value](visit(node[2])))
             if kind=='unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])

@@ -46,7 +46,7 @@ def parse_subscript(text):
 
 
 class Expression:
-    def __init__(self, text, condition=False, structured=False, subscript=False, bcd=False, floating_literals=False, integer_literals=False, radix_literals=False, temporal_literals=False):
+    def __init__(self, text, condition=False, structured=False, subscript=False, bcd=False, floating_literals=False, integer_literals=False, radix_literals=False, temporal_literals=False, extra_reference=None):
         if len(text) > 4096: raise ModelError('Expression exceeds 4096 characters')
         if temporal_literals and subscript:
             raise ModelError('Time/date literals are unsupported in array subscripts')
@@ -88,6 +88,10 @@ class Expression:
                 pos+=1
                 from .model import ascii_bytes
                 self.tokens.append(('string',bytes(x&255 for x in ascii_bytes(text[start:pos].replace('$I','$L').replace('$i','$L'))).decode('latin-1')))
+                continue
+            if extra_reference and (ref := extra_reference(text, pos)):
+                self.tokens.append(('name', ref[0]))
+                pos = ref.end()
                 continue
             if structured and text[pos]=='&':self.tokens.append(('AND','AND'));pos+=1;continue
             if (structured or subscript or radix_literals and integer_literals) and text[pos].isdigit():

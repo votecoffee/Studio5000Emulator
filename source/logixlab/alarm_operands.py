@@ -37,6 +37,15 @@ def is_operand(ref):
     return ALARM.fullmatch(ref) is not None or SET.fullmatch(ref) is not None
 
 
+def scan_operand(text, pos):
+    """Recognize a fixed alarm reference within a Structured Text expression."""
+    for pattern in (ALARM, SET):
+        match = pattern.match(text, pos)
+        if match and (match.end() == len(text) or text[match.end()] not in '.['):
+            return match
+    return None
+
+
 def read(engine, ref, scope, *, type_only=False):
     if engine.mode != 'project':
         raise ModelError('Alarm operands require scheduled project logic')
