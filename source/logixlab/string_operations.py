@@ -138,11 +138,15 @@ def compare(engine, op, scope, relation):
 
 
 def compare_condition_relation(memory, scope, types, node, relation):
-    """Evaluate a tag-to-tag string relation or leave a non-string node to its evaluator."""
+    """Evaluate a string relation without reading bytes that cannot affect it."""
     _, symbol, left, right = node
-    if not all(operand[0] == 'ref' and types[operand[1]] == 'string' for operand in (left, right)):
+    operands = (left, right)
+    if not all(kind == 'string' or (kind == 'ref' and types[value] == 'string')
+               for kind, value, *_ in operands):
         return None
-    return memory.compare_strings((left[1], right[1]), (None, None), scope, relation,
+    refs = tuple(operand[1] for operand in operands)
+    literals = tuple(value if kind == 'string' else None for kind, value, *_ in operands)
+    return memory.compare_strings(refs, literals, scope, relation,
                                   equality_only=symbol in ('=', '<>'), unsigned_length=False)
 
 

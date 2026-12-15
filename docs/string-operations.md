@@ -91,6 +91,22 @@ Other errors follow scan rollback, which restores earlier writes, AOI bindings
 and the modeled advance. AOI call-argument binding retains its separate contract.
 The software profile uses single-byte strings. Native fault and status handling remains separate.
 
+## Structured Text comparisons with partial strings
+
+Structured Text and SFC transition expressions share the string comparison
+code used by ladder. The six relations accept string tags and single-quoted
+literals. For example, `Command <> 'Idle'` can return true if the stored
+length differs or if any known byte differs. Ordering uses case-sensitive,
+unsigned byte order and can finish when omitted bytes cannot change the
+result.
+
+Both tag lengths must be valid. If the saved bytes and lengths leave the
+outcome uncertain, the reached comparison faults and the scan rolls back.
+An unexecuted branch leaves its operands unread. Boolean operators still
+evaluate both operands when reached. This is emulator behavior for incomplete
+exports.
+[Rockwell Structured Text string relations](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm007_-en-p.pdf#page=16)
+
 ## FIND search suffixes
 
 FIND searches active source bytes beginning at Start. Source bytes before

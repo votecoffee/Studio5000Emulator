@@ -5,7 +5,7 @@ from .expressions import Expression
 from .integer_math import expression_bitwise_operand
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
-from . import lreal_expressions, time_values, wide_st
+from . import lreal_expressions, string_operations, time_values, wide_st
 
 
 class STExpression(Expression):
@@ -33,7 +33,7 @@ class STExpression(Expression):
                 types[ref]='number';real|=dtype=='REAL'
             elif memory.project.string_capacity(dtype) is not None:types[ref]='string'
             else:raise ModelError('Unsupported ST expression type '+dtype)
-            value=memory.read(ref,scope)
+            value=memory.read(ref,scope,mutable=False)
             if isinstance(value,list):raise ModelError('ST expressions require scalar operands')
         bitwise=False
         def infer(node):
@@ -90,8 +90,13 @@ class STExpression(Expression):
                     if isinstance(x,bool):return not x
                     return number(~expression_bitwise_operand(memory, scope, node[2], x, 'DINT'))
                 return number(x if value=='+' else -x)
+            if value in RELATIONS:
+                relation = RELATIONS[value]
+                result = string_operations.compare_condition_relation(memory, scope, types, node, relation)
+                if result is not None:
+                    return result
+                return relation(visit(node[2]), visit(node[3]))
             x,y=visit(node[2]),visit(node[3])
-            if value in RELATIONS:return RELATIONS[value](x,y)
             if value in ('/','MOD') and not y:raise ModelError('ST divide by zero')
             if value=='**' and (abs(y)>1024 or not real and (not isinstance(y,int) or not 0<=y<=31)):
                 raise ModelError('ST exponent outside modeled range')

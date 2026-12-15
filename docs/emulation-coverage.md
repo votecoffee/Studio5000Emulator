@@ -254,6 +254,8 @@ numerical/status/fault/lifecycle parity remain open.
   including in [CASE selectors](st-case-selection.md#selectors-with-mixed-integer-widths).
   [SINT and INT bitwise operands](wide-st.md#narrow-signed-bitwise-operands)
   use DINT-width evaluation in the standard ST profile, including SFC transitions.
+  [String relations](string-operations.md#structured-text-comparisons-with-partial-strings)
+  can resolve partially exported strings from known lengths and decisive bytes.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 87 blocks and 36 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

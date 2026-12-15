@@ -3887,6 +3887,24 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(self.active(engine), '2')
 
+    def test_string_transition_uses_shared_st_comparison_with_partial_data(self):
+        def add_string_condition(controller, chart):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='CommandText', TagType='Base', DataType='STRING')
+            ET.SubElement(tag, 'Data', Format='String', Length='4').text = "'Idle'"
+            chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
+                "StartPermissive AND CommandText <> 'Idle';"
+            )
+
+        engine = self.checked(add_string_condition)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        memory.write_string('CommandText', 'Run')
+        memory.values['commandtext']['DATA'][0] = None
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+
     def test_run_entry_uses_configured_restart_position(self):
         for setting, expected in (('InitialStep', '0'), ('MostRecent', '2')):
             with self.subTest(restart=setting):

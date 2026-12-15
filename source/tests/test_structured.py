@@ -911,6 +911,45 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(e.blockers,[]);e.step();self.assertEqual(e.memory.string('Message'),"A'B$C\n");self.assertTrue(e.memory.read('Done'))
         e.memory.write('Message.DATA[1]',90);self.assertEqual(e.memory.string('Shadow'),"A'B$C\n")
 
+    def test_string_relations_use_saved_lengths_and_decisive_bytes(self):
+        engine = self.engine(
+            "Done := Message <> Shadow AND 'Z' < Message AND Message > 'Z' "
+            "AND Message <> 'X' AND 'a' < '$FF';"
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write_string('Message', 'Za')
+        memory.write_string('Shadow', 'Zb')
+        memory.values['shadow']['DATA'][0] = None
+        engine.step()
+        self.assertTrue(memory.read('Done'))
+
+        memory.values['message']['DATA'][1] = None
+        memory.write_string('Shadow', 'Z')
+        engine.step()
+        self.assertTrue(memory.read('Done'))
+
+    def test_indeterminate_st_string_comparison_rolls_back_when_reached(self):
+        engine = self.engine(
+            "State := State + 1; IF Enable THEN Done := FALSE AND (Message = 'Za'); END_IF;"
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('State', 0)
+        memory.write('Enable', False)
+        memory.write_string('Message', 'Za')
+        memory.values['message']['DATA'][1] = None
+        engine.step()
+        memory.write('Enable', True)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(memory.read('State'), 1)
+        memory.write('Message.DATA[1]', ord('a'))
+        engine.step()
+        self.assertEqual(memory.read('State'), 2)
+        self.assertFalse(memory.read('Done'))
+
     def test_comment_markers_inside_strings_are_data(self):
         e=self.engine("Message:='// (* /* '; ");e.step();self.assertEqual(e.memory.string('Message'),'// (* /* ')
 
