@@ -279,3 +279,23 @@ again to see `FbdPumpNeedsAttention` and `FbdUnackedAlarmCount`.
 Set `AcknowledgePumpFromFbd` true to write the pump's `ProgAck`
 through the `AlarmSignals` diagram. The attention output clears
 after an invocation reads the acknowledged sample.
+
+## Read alarm timestamps
+
+Alarm timestamps are read-only LINT values in UTC microseconds from the
+emulator's WallClockTime. An unset timestamp reads as zero. Copy these
+values to LINT tags through ladder MOV, direct Structured Text assignment,
+or an FBD input wire. [Rockwell alarm attributes](https://www.rockwellautomation.com/en-fi/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+- `InAlarmTime` records the first detecting sample for the activation
+  once its on-delay qualifies. For alarms without an acknowledgment
+  requirement, `AckTime` equals that detection time. Other acknowledgments
+  record the time of the sample that processes them.
+- `RetToNormalTime` and `AlarmCountResetTime` record the samples that
+  return the alarm to normal or clear its activation count.
+- `ShelveTime` records when shelving begins. `UnShelveTime` records
+  its scheduled end or the sample that unshelves it early. Shelf expiry
+  uses simulated time.
+
+In the lab, trip `BitNotSet`, then acknowledge it. After the next scan,
+Tag Watch shows `BitAlarmDetectedAt` and `BitAlarmAcknowledgedAt`.

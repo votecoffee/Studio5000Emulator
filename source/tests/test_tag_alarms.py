@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
@@ -384,7 +385,8 @@ class TagAlarmTests(unittest.TestCase):
                 if 'StatusWord.@Alarms.' in rung.findtext('Text', ''):
                     routine.remove(rung)
             st = controller.find(".//Routine[@Name='ResetCounts']/STContent")
-            st.remove(st.find("Line[@Number='7']"))
+            for number in ('7', '8'):
+                st.remove(st.find(f"Line[@Number='{number}']"))
 
         engine = self.engine(edit)
         engine.step(1000)
@@ -936,6 +938,65 @@ class TagAlarmTests(unittest.TestCase):
         engine.memory.write('FinishRequest', True)
         engine.step(10)
         self.assertTrue(engine.memory.read('Complete.X'))
+
+    def test_alarm_timestamps_keep_first_detection_and_exact_lint_reads(self):
+        from logixlab.alarm_operands import read
+
+        engine = self.engine()
+        def alarm_time(owner, name, field):
+            return read(engine, f'{owner}.@Alarms.{name}.{field}', '')[1]
+
+        base = (1 << 53) + 17
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write('TestSignal', True)
+        with patch.object(engine, 'wall_time', return_value=base):
+            engine.step(500)
+        self.assertEqual(alarm_time('TestSignal', 'SignalHigh', 'InAlarmTime'), 0)
+        self.assertEqual(engine.memory.read('BitAlarmDetectedAt'), 0)
+        engine.memory.write('AcknowledgeBitAlarm', True)
+        with patch.object(engine, 'wall_time', return_value=base + 1000):
+            engine.step(500)
+            engine.step(1)
+        self.assertEqual(alarm_time('TestSignal', 'SignalHigh', 'InAlarmTime'), base)
+        self.assertEqual(alarm_time('TestSignal', 'SignalHigh', 'AckTime'), base)
+        self.assertEqual(engine.memory.read('BitAlarmDetectedAt'), base)
+        self.assertEqual(engine.memory.read('BitAlarmAcknowledgedAt'), base + 1000)
+        engine.memory.write('StatusWord', 4)
+        engine.memory.write('ResetCountControl.EnableIn', True)
+        with patch.object(engine, 'wall_time', return_value=base + 2000):
+            engine.step(499)
+        self.assertEqual(alarm_time('StatusWord', 'BitNotSet', 'RetToNormalTime'), base + 2000)
+        self.assertEqual(alarm_time('StatusWord', 'BitNotSet', 'AlarmCountResetTime'), base + 2000)
+
+    def test_shelf_timestamps_record_schedule_and_early_unshelve(self):
+        from logixlab.alarm_operands import read
+
+        engine = self.engine()
+        engine.tag_alarms.request_shelve('StatusWord', 'BitNotSet')
+        with patch.object(engine, 'wall_time', return_value=1000):
+            engine.step(500)
+        self.assertEqual(read(engine, 'StatusWord.@Alarms.BitNotSet.ShelveTime', '')[1], 1000)
+        self.assertEqual(read(engine, 'StatusWord.@Alarms.BitNotSet.UnShelveTime', '')[1], 60_001_000)
+        engine.memory.write('UnshelveControl.EnableIn', True)
+        with patch.object(engine, 'wall_time', return_value=3000):
+            engine.step(500)
+        self.assertEqual(read(engine, 'StatusWord.@Alarms.BitNotSet.UnShelveTime', '')[1], 3000)
+
+    def test_alarm_timestamps_roll_back_if_a_later_release_faults(self):
+        from logixlab.alarm_operands import read
+
+        def edit(controller):
+            controller.find('Tasks/Task').attrib.update(Type='PERIODIC', Rate='1500')
+            controller.find('.//Rung/Text').text = 'CPT(StatusWord,1/0);'
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        with patch.object(engine.tag_alarms, 'timestamp', return_value=1234) as stamp:
+            with self.assertRaisesRegex(ModelError, 'zero'):
+                engine.step(1500)
+        stamp.assert_called_once()
+        self.assertEqual(read(engine, 'StatusWord.@Alarms.BitNotSet.InAlarmTime', '')[1], 0)
+        self.assertIsNone(self.state(engine, 'BitNotSet')['sampled_at_ms'])
 
     def test_complex_alarm_expression_is_rejected_with_a_specific_diagnostic(self):
         def edit(controller):

@@ -133,6 +133,12 @@
       <Tag Name="BitAlarmNextCount" TagType="Base" DataType="DINT" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="DINT" Value="0" /></Data>
       </Tag>
+      <Tag Name="BitAlarmDetectedAt" TagType="Base" DataType="LINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data>
+      </Tag>
+      <Tag Name="BitAlarmAcknowledgedAt" TagType="Base" DataType="LINT" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="LINT" Value="0" /></Data>
+      </Tag>
       <Tag Name="ApplyAlarmTune" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
@@ -242,6 +248,7 @@
               <Rung Number="7" Type="N"><Text>MOV(TestLevel.@Alarms.LevelHigh.Limit,ActiveHighLimit);</Text></Rung>
               <Rung Number="8" Type="N"><Text>XIC(AcknowledgeBitAlarm)OTE(StatusWord.@Alarms.BitNotSet.ProgAck);</Text></Rung>
               <Rung Number="12" Type="N"><Text>XIC(UseAlarmFbd)JSR(AlarmSignals,0);</Text></Rung>
+              <Rung Number="13" Type="N"><Text>MOV(StatusWord.@Alarms.BitNotSet.InAlarmTime,BitAlarmDetectedAt);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">
@@ -254,6 +261,7 @@
               <Line Number="5">END_IF;</Line>
               <Line Number="6">AlarmNeedsAttention := ::THIS.@AlarmSet.InAlarmUnackedCount &gt; 0;</Line>
               <Line Number="7">BitAlarmNextCount := StatusWord.@Alarms.BitNotSet.AlarmCount + 1;</Line>
+              <Line Number="8">BitAlarmAcknowledgedAt := StatusWord.@Alarms.BitNotSet.AckTime;</Line>
             </STContent>
           </Routine>
           <Routine Name="AlarmSignals" Type="FBD">

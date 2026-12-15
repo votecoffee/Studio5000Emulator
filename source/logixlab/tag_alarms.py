@@ -3,11 +3,12 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from itertools import groupby, product
 
 from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
 from .integer_math import CONTROLLERS
-from .ladder_alarm import _shelf_deadline
+from .ladder_alarm import MAX_LINT, _shelf_deadline
 from .model import ModelError, UnknownValueError, coerce, dimensions
 from .numeric_copy import static_reference
 from .real_math import SOURCE_TYPES
@@ -90,6 +91,16 @@ class Condition:
 
 
 @dataclass(frozen=True)
+class AlarmTimes:
+    in_alarm_time: int = 0
+    ack_time: int = 0
+    return_time: int = 0
+    count_reset_time: int = 0
+    shelve_time: int = 0
+    unshelve_time: int = 0
+
+
+@dataclass(frozen=True)
 class State:
     active: bool = False
     acked: bool = True
@@ -108,6 +119,8 @@ class State:
     configured: Condition | None = None
     program_bits: frozenset[int] = frozenset()
     program_edges: frozenset[int] = frozenset()
+    detected_at: int = 0
+    times: AlarmTimes = AlarmTimes()
 
 
 INITIAL_STATE = State()
@@ -445,29 +458,31 @@ def demand_for(condition, current):
     return current.signal == predicate
 
 
-def evaluate_signal(condition, current, now, *, reset):
+def evaluate_signal(condition, current, now, *, reset, timestamp):
     if current.disabled:
-        return replace(current, active=False, pending_since=None,
+        return replace(current, active=False, pending_since=None, detected_at=0,
                        changed_at=now if current.active else current.changed_at)
     demand = demand_for(condition, current)
     if demand is None:
-        return replace(current, pending_since=None)
+        return replace(current, pending_since=None, detected_at=0)
     if reset and current.active and condition.latched and not demand:
-        return replace(current, active=False, pending_since=None, changed_at=now)
+        return replace(current, active=False, pending_since=None, changed_at=now, detected_at=0)
     if current.active == demand or current.active and condition.latched:
-        return replace(current, pending_since=None)
+        return replace(current, pending_since=None, detected_at=0)
     since = now if current.pending_since is None else current.pending_since
+    detected_at = (timestamp() if current.pending_since is None else current.detected_at) if demand else 0
     delay_ms = condition.on_delay if demand else condition.off_delay
     if now - since < delay_ms:
-        return replace(current, pending_since=since)
+        return replace(current, pending_since=since, detected_at=detected_at)
     acked = current.acked
     if demand and current.shelf_until is None:
         acked = not condition.ack_required or current.suppressed
-    return replace(current, active=demand, pending_since=None, changed_at=now, acked=acked,
+    return replace(current, active=demand, pending_since=None, changed_at=now, acked=acked, detected_at=0,
+                   times=replace(current.times, in_alarm_time=detected_at) if demand else current.times,
                    count=min(MAX_COUNT, current.count + int(demand)))
 
 
-def sample(condition, previous, now, signal, target=None, *, shelve=False):
+def sample(condition, previous, now, signal, target=None, *, shelve=False, timestamp):
     requests = previous.requests | previous.program_edges | (previous.program_bits - EDGE_COMMANDS)
     deadline = _shelf_deadline(
         now, previous.shelf_until, minutes=condition.shelve_minutes if shelve else None,
@@ -483,15 +498,31 @@ def sample(condition, previous, now, signal, target=None, *, shelve=False):
         rate_sample = None if signal is None or current.disabled else sample_roc(prior, PERIOD_MS / 1000, signal, now)
         rate = rate_sample.rate if rate_sample is not None and prior is not None else None
         current = replace(current, rate=rate, rate_sample=rate_sample)
-    current = evaluate_signal(condition, current, now, reset=1 in requests)
+    current = evaluate_signal(condition, current, now, reset=1 in requests, timestamp=timestamp)
     was_masked = previous.suppressed or previous.shelf_until is not None
     unmasked = was_masked and not current.suppressed and current.shelf_until is None
     if unmasked and current.active and condition.ack_required:
         current = replace(current, acked=False)
+    ack_requested = 0 in requests and not current.acked
     if 0 in requests or 7 in requests:
         current = replace(current, acked=current.acked or 0 in requests,
                           count=0 if 7 in requests else current.count)
-    return current
+    times = {}
+    if current.active and not previous.active and not condition.ack_required:
+        times['ack_time'] = current.times.in_alarm_time
+    elif ack_requested:
+        times['ack_time'] = timestamp()
+    if previous.active and not current.active:
+        times['return_time'] = timestamp()
+    if 7 in requests:
+        times['count_reset_time'] = timestamp()
+    if shelve and deadline is not None:
+        stamp = timestamp()
+        times['shelve_time'] = stamp
+        times['unshelve_time'] = coerce(stamp + (deadline - now) * 1000, 'LINT')
+    elif previous.shelf_until is not None and alarm_set.UNSHELVE in requests:
+        times['unshelve_time'] = timestamp()
+    return replace(current, times=replace(current.times, **times)) if times else current
 
 
 def sampled_value(memory, ref, scope):
@@ -573,6 +604,12 @@ class TagAlarms:
             edges = previous.program_edges
         self.engine.set_instruction_state(identity, replace(previous, program_bits=bits, program_edges=edges))
 
+    def timestamp(self):
+        stamp = self.engine.wall_time()
+        if type(stamp) is not int or not 0 <= stamp <= MAX_LINT:
+            raise ModelError('Tag alarm event requires a nonnegative LINT WallClockTime timestamp')
+        return stamp
+
     def advance_through(self, start, end, before_sample):
         if not self.active_conditions:
             return
@@ -582,13 +619,15 @@ class TagAlarms:
             engine.budget -= len(self.active_conditions)
             if engine.budget < 0:
                 raise ModelError('Tag-based alarm evaluation exceeds the advance budget')
+            timestamp = lru_cache(maxsize=1)(self.timestamp)
             for condition in self.active_conditions:
                 signal = sampled_value(engine.memory, condition.source, condition.scope)
                 target = (sampled_value(engine.memory, condition.target, condition.scope)
                           if condition.target is not None else None)
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
                 shelve = condition.identity in self.pending_shelves
-                updated = sample(old.configured or condition, old, due, signal, target, shelve=shelve)
+                updated = sample(old.configured or condition, old, due, signal, target, shelve=shelve,
+                                 timestamp=timestamp)
                 engine.set_instruction_state(condition.identity, updated)
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)

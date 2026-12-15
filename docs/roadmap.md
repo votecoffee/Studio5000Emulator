@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.134809` exposes [tag-based alarm timestamps](tag-based-alarms.md#read-alarm-timestamps)
+as LINT UTC microseconds. Delayed activation retains its first detection timestamp.
+
 Version `26.1215.133732` wires [alarm inputs and outputs in Function Block Diagram](tag-based-alarms.md#wire-alarms-in-function-block-diagram)
 through the same attribute model used by ladder and Structured Text.
 

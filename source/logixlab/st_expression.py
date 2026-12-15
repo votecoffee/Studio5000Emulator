@@ -35,8 +35,18 @@ class STExpression(Expression):
             raise ModelError('Alarm expressions require the scheduled project evaluator')
         return self.alarm_reader(ref, scope, type_only=type_only)
 
+    def lint_alarm_read(self, scope, destination_type):
+        kind, ref = self.tree[:2]
+        if kind != 'ref' or ref not in self.alarm_refs or self.read_alarm(ref, scope, type_only=True)[0] != 'LINT':
+            return None
+        if destination_type != 'LINT':
+            raise ModelError('Alarm timestamp requires a direct assignment to LINT')
+        return ref
+
     def analyze(self,memory,scope='',destination_type=None,*,assignment=False):
         if self.alarm_refs:
+            if self.lint_alarm_read(scope, destination_type) is not None:
+                return 'number', False, {self.tree[1]: 'number'}
             if destination_type in time_values.TYPES:
                 raise ModelError('Alarm expressions require BOOL or numeric storage')
             return self.analyze_standard(memory, scope)
@@ -93,6 +103,8 @@ class STExpression(Expression):
         return result,real,types
 
     def evaluate(self,memory,scope='',destination_type=None,*,assignment=False):
+        if self.alarm_refs and (ref := self.lint_alarm_read(scope, destination_type)) is not None:
+            return self.read_alarm(ref, scope)[1]
         if not self.alarm_refs:
             temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
             if temporal is not None:

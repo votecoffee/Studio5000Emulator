@@ -31,6 +31,10 @@ COUNTS = {
 }
 SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
             'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT')}
+TIMESTAMPS = {
+    'inalarmtime': 'in_alarm_time', 'acktime': 'ack_time', 'rettonormaltime': 'return_time',
+    'alarmcountresettime': 'count_reset_time', 'shelvetime': 'shelve_time', 'unshelvetime': 'unshelve_time',
+}
 
 
 def is_operand(ref):
@@ -75,6 +79,11 @@ def setting(condition, attribute):
 def individual(engine, owner, name, attribute, scope, type_only):
     identity, condition = condition_at(engine, owner, name, scope)
     attribute = attribute.casefold()
+    if attribute in TIMESTAMPS:
+        if type_only:
+            return 'LINT', None
+        state = engine.last_timer.get(identity, INITIAL_STATE)
+        return 'LINT', getattr(state.times, TIMESTAMPS[attribute])
     if attribute in PROGRAM_CODES:
         if type_only:
             return 'BOOL', None
