@@ -97,7 +97,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 2)
+        self.assertEqual(report['evaluated'], 4)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -332,7 +332,7 @@ class TagAlarmTests(unittest.TestCase):
             levels[1].set('Deadband', '-1')
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 2)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 4)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
         self.assertIn('nonnegative', issues['LevelLow'])
@@ -349,3 +349,76 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine, 'LevelHigh')['in_alarm'])
         engine.step(500)
         self.assertTrue(self.state(engine, 'LevelHigh')['in_alarm'])
+
+    def test_deviation_follows_live_target_with_independent_delays(self):
+        engine = self.engine()
+        memory = engine.memory
+        memory.write('DeviationTarget', 45)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'DeviationHigh')['in_alarm'])
+        engine.step(500)
+        high = self.state(engine, 'DeviationHigh')
+        self.assertTrue(high['in_alarm'])
+        self.assertEqual((high['input'], high['target']), (50, 45))
+        memory.write('DeviationTarget', 46)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'DeviationHigh')['in_alarm'])
+        memory.write('DeviationTarget', 55)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'DeviationHigh')['in_alarm'])
+        self.assertTrue(self.state(engine, 'DeviationLow')['in_alarm'])
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'DeviationHigh')['in_alarm'])
+        memory.write('DeviationTarget', 54)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'DeviationLow')['in_alarm'])
+        memory.write('DeviationTarget', 53)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'DeviationLow')['in_alarm'])
+
+    def test_unknown_target_cancels_pending_deviation(self):
+        engine = self.engine()
+        engine.memory.write('DeviationTarget', 44)
+        engine.step(500)
+        engine.memory.values['deviationtarget'] = None
+        engine.step(500)
+        current = self.state(engine, 'DeviationHigh')
+        self.assertEqual(current['input'], 50)
+        self.assertIsNone(current['target'])
+        engine.memory.write('DeviationTarget', 44)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'DeviationHigh')['in_alarm'])
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'DeviationHigh')['in_alarm'])
+
+    def test_deviation_rejects_invalid_targets_without_blocking_other_alarms(self):
+        for bad_target in ('UnknownTag', 'TestSignal', 'StatusWord[OtherIndex]'):
+            with self.subTest(target=bad_target):
+                def edit(controller):
+                    alarm = controller.find(".//AlarmCondition[@Name='DeviationHigh']")
+                    alarm.set('TargetTag', bad_target)
+
+                engine = self.engine(edit)
+                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 5)
+                issues = engine.project.tag_alarm_issues
+                self.assertEqual([row['name'] for row in issues], ['DeviationHigh'])
+                self.assertIn('TargetTag', issues[0]['reason'])
+
+    def test_program_deviation_reads_local_target_before_controller_tag(self):
+        def edit(controller):
+            tags = controller.find('Tags')
+            local = controller.find('Programs/Program/Tags')
+            monitored = tags.find("Tag[@Name='DeviationInput']")
+            tags.remove(monitored)
+            local.append(monitored)
+            target = deepcopy(tags.find("Tag[@Name='DeviationTarget']"))
+            target.find('.//DataValue').set('Value', '45.0')
+            local.append(target)
+
+        engine = self.engine(edit)
+        engine.step(1000)
+        high = self.state(engine, 'DeviationHigh')
+        self.assertEqual(high['owner'], 'Program:MainProgram.DeviationInput')
+        self.assertEqual(high['target'], 45)
+        self.assertTrue(high['in_alarm'])
+        self.assertEqual(engine.memory.read('DeviationTarget'), 50)

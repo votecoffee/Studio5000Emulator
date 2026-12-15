@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.122848` evaluates [tag-based deviation alarms](tag-based-alarms.md#deviation-conditions)
+against a live target on the shared alarm schedule.
+
 Version `26.1215.122458` evaluates [analog level conditions from L5X](tag-based-alarms.md#analog-level-conditions)
 on the existing tag-based alarm schedule, including deadband and ASO.
 

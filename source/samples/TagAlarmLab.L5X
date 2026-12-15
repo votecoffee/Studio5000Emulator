@@ -32,6 +32,20 @@
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
       </Tag>
+      <Tag Name="DeviationInput" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="DeviationHigh" Input="DeviationInput" ConditionType="DEV_HI" Used="true"
+                          TargetTag="DeviationTarget" Limit="5.0" Deadband="1.0" DelayOn="500" DelayOff="500"
+                          Expression="Input &gt;= TargetTag + Limit" EvaluationGroup="500 millisecond" />
+          <AlarmCondition Name="DeviationLow" Input="DeviationInput" ConditionType="DEV_LO" Used="true"
+                          TargetTag="DeviationTarget" Limit="5.0" Deadband="1.0"
+                          Expression="Input &lt;= TargetTag - Limit" EvaluationGroup="500 millisecond" />
+        </AlarmConditions>
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
+      </Tag>
+      <Tag Name="DeviationTarget" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="REAL" Value="50.0" /></Data>
+      </Tag>
       <Tag Name="AcknowledgeControl" TagType="Base" DataType="ALARM_SET_CONTROL" ExternalAccess="Read/Write">
         <Data Format="Decorated">
           <Structure DataType="ALARM_SET_CONTROL">

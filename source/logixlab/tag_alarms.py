@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from .analog_conditions import level_condition
 from .integer_math import CONTROLLERS
 from .model import ModelError, UnknownValueError, coerce
+from .numeric_copy import static_reference
 from .real_math import SOURCE_TYPES
 from . import alarm_set
 
@@ -17,6 +18,8 @@ SELECTORS = rf'(?:\.(?:{NAME}|[0-9]+)|\[[0-9]+(?:,[0-9]+){{0,2}}\])*'
 TRIP_EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IGNORECASE)
 LEVEL_EXPRESSION = re.compile(r'Input\s*(>=|<=|>|<)\s*Limit', re.IGNORECASE)
 LEVELS = frozenset(('HI', 'HIHI', 'LO', 'LOLO'))
+DEVIATIONS = {'DEV_HI': ('>=', '+'), 'DEV_LO': ('<=', '-')}
+DEVIATION_EXPRESSION = re.compile(r'Input\s*(>=|<=)\s*TargetTag\s*([+-])\s*Limit', re.IGNORECASE)
 REAL_DECIMAL = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?')
 COMMANDS = (
     'ProgAck', 'OperAck', 'ProgReset', 'OperReset', 'ProgDisable', 'OperDisable',
@@ -32,8 +35,12 @@ class Level:
     high: bool
     inclusive: bool
 
-    def demand(self, value, *, active):
-        return level_condition(value, self.limit, self.deadband if active else 0.0,
+    def demand(self, value, *, active, target=None):
+        # Compare the difference so integer tag deltas retain their precision.
+        if target is not None:
+            value -= target
+        limit = -self.limit if target is not None and not self.high else self.limit
+        return level_condition(value, limit, self.deadband if active else 0.0,
                                high=self.high, inclusive=self.inclusive)
 
 
@@ -51,6 +58,7 @@ class Condition:
     on_delay: int
     off_delay: int
     group_oper_excluded: bool
+    target: str | None = None
 
     @property
     def identity(self):
@@ -66,6 +74,7 @@ class State:
     sampled_at: int | None = None
     changed_at: int | None = None
     signal: bool | int | float | None = None
+    target: int | float | None = None
     disabled: bool = False
     suppressed: bool = False
     requests: frozenset[int] = frozenset()
@@ -115,11 +124,34 @@ def read_level(node):
     if expression is None:
         raise ModelError('Level Expression requires Input compared with Limit using >, >=, < or <=')
     operator = expression.group(1)
+    return numeric_predicate(node, high=operator.startswith('>'), inclusive=len(operator) == 2)
+
+
+def numeric_predicate(node, *, high, inclusive):
     limit = real_setting(node, 'Limit', '')
     deadband = real_setting(node, 'Deadband', '0')
     if deadband < 0.0:
         raise ModelError('Level Deadband must be nonnegative')
-    return Level(limit, deadband, operator.startswith('>'), len(operator) == 2)
+    return Level(limit, deadband, high, inclusive)
+
+
+def read_deviation(node, kind, memory, owner, scope):
+    expression = DEVIATION_EXPRESSION.fullmatch(node.get('Expression', '').strip())
+    if expression is None or expression.groups() != DEVIATIONS[kind]:
+        raise ModelError(f'{kind} requires its TargetTag and Limit expression')
+    target = node.get('TargetTag', '').strip()
+    if target.startswith('.'):
+        target = owner + target
+    if not re.fullmatch(rf'{NAME}{SELECTORS}', target, re.IGNORECASE):
+        raise ModelError(f'{kind} TargetTag requires a fixed numeric tag, member or element')
+    if not static_reference(memory, target, scope, follow_aliases=True):
+        raise ModelError(f'{kind} TargetTag requires fixed storage in scope')
+    key, parts, dtype = memory.resolve(target, scope)
+    tag = memory.project.tags.get(key)
+    if (tag is None or tag.tag_class != 'Standard' or tag.scope not in ('', scope)
+            or dtype not in SOURCE_TYPES or isinstance(memory.at(key, parts, mutable=False), list)):
+        raise ModelError(f'{kind} TargetTag requires a scalar SINT, INT, DINT or REAL in scope')
+    return numeric_predicate(node, high=kind == 'DEV_HI', inclusive=True), target
 
 
 def read_condition(project, memory, owner, scope, node):
@@ -128,8 +160,8 @@ def read_condition(project, memory, owner, scope, node):
     if node.tag != 'AlarmCondition' or not re.fullmatch(NAME, node.get('Name', '')):
         raise ModelError('Expected a named AlarmCondition')
     kind = node.get('ConditionType')
-    if (kind != 'TRIP' and kind not in LEVELS) or node.get('AlarmConditionDefinition'):
-        raise ModelError('Only directly declared TRIP and level conditions are evaluated')
+    if (kind != 'TRIP' and kind not in LEVELS and kind not in DEVIATIONS) or node.get('AlarmConditionDefinition'):
+        raise ModelError('Only directly declared TRIP, level and deviation conditions are evaluated')
     if node.get('EvaluationGroup', '500 millisecond') != '500 millisecond':
         raise ModelError('Only the 500 millisecond evaluation group is supported')
     source = node.get('Input', '').strip()
@@ -141,12 +173,16 @@ def read_condition(project, memory, owner, scope, node):
         raise ModelError('Alarm Input must select its owning tag or a fixed member, element or bit')
     key, parts, dtype = memory.resolve(source, scope)
     owner_key = f'Program:{scope}.{owner}'.casefold() if scope else owner.casefold()
-    numeric = kind in LEVELS and dtype in SOURCE_TYPES
-    if (key != owner_key or (dtype != 'BOOL' and not numeric)
+    numeric = dtype in SOURCE_TYPES and (kind in LEVELS or kind in DEVIATIONS)
+    if (key != owner_key or not (numeric or (dtype == 'BOOL' and kind not in DEVIATIONS))
             or (not any(isinstance(part, tuple) for part in parts)
                 and isinstance(memory.at(key, parts, mutable=False), list))):
         raise ModelError(f'{kind} Input requires a supported scalar BOOL, integer bit or numeric value')
-    predicate = read_level(node) if numeric else trip_polarity(node)
+    target = None
+    if kind in DEVIATIONS:
+        predicate, target = read_deviation(node, kind, memory, owner, scope)
+    else:
+        predicate = read_level(node) if numeric else trip_polarity(node)
     if any(boolean(node, command, False) for command in COMMANDS):
         raise ModelError('Saved alarm commands are outside this profile')
     if boolean(node, 'InFault', False):
@@ -155,7 +191,7 @@ def read_condition(project, memory, owner, scope, node):
     excluded = boolean(node, 'GroupOperExcluded', False) or not boolean(node, 'AlarmSetOperIncluded', True)
     return Condition(display_owner, node.get('Name'), source, scope, boolean(node, 'Used', True),
                      kind, predicate, boolean(node, 'AckRequired', True), boolean(node, 'Latched', False),
-                     delay(node, 'DelayOn'), delay(node, 'DelayOff'), excluded)
+                     delay(node, 'DelayOn'), delay(node, 'DelayOff'), excluded, target)
 
 
 def load(project, controller):
@@ -198,14 +234,15 @@ def load(project, controller):
     return tuple(conditions), tuple(issues)
 
 
-def evaluate_signal(condition, current, now, signal, *, reset):
+def evaluate_signal(condition, current, now, *, reset):
     if current.disabled:
         return replace(current, active=False, pending_since=None,
                        changed_at=now if current.active else current.changed_at)
-    if signal is None:
+    if current.signal is None or (condition.target is not None and current.target is None):
         return replace(current, pending_since=None)
-    demand = (condition.predicate.demand(signal, active=current.active and not condition.latched)
-              if isinstance(condition.predicate, Level) else signal == condition.predicate)
+    demand = (condition.predicate.demand(current.signal, active=current.active and not condition.latched,
+                                         target=current.target)
+              if isinstance(condition.predicate, Level) else current.signal == condition.predicate)
     if reset and current.active and condition.latched and not demand:
         return replace(current, active=False, pending_since=None, changed_at=now)
     if current.active == demand or current.active and condition.latched:
@@ -219,18 +256,26 @@ def evaluate_signal(condition, current, now, signal, *, reset):
                    count=min(MAX_COUNT, current.count + int(demand)))
 
 
-def sample(condition, previous, now, signal):
+def sample(condition, previous, now, signal, target=None):
     requests = previous.requests
-    current = replace(previous, sampled_at=now, signal=signal, requests=frozenset(),
+    current = replace(previous, sampled_at=now, signal=signal, target=target, requests=frozenset(),
                       disabled=(previous.disabled or 3 in requests) and 2 not in requests,
                       suppressed=(previous.suppressed or 5 in requests) and 6 not in requests)
-    current = evaluate_signal(condition, current, now, signal, reset=1 in requests)
+    current = evaluate_signal(condition, current, now, reset=1 in requests)
     if previous.suppressed and not current.suppressed and current.active and condition.ack_required:
         current = replace(current, acked=False)
     if 0 in requests or 7 in requests:
         current = replace(current, acked=current.acked or 0 in requests,
                           count=0 if 7 in requests else current.count)
     return current
+
+
+def sampled_value(memory, ref, scope):
+    try:
+        value = memory.read(ref, scope, mutable=False)
+    except UnknownValueError:
+        return None
+    return None if isinstance(value, float) and not math.isfinite(value) else value
 
 
 class TagAlarms:
@@ -270,14 +315,11 @@ class TagAlarms:
             if engine.budget < 0:
                 raise ModelError('Tag-based alarm evaluation exceeds the advance budget')
             for condition in self.active_conditions:
-                try:
-                    signal = engine.memory.read(condition.source, condition.scope, mutable=False)
-                except UnknownValueError:
-                    signal = None
-                if isinstance(signal, float) and not math.isfinite(signal):
-                    signal = None
+                signal = sampled_value(engine.memory, condition.source, condition.scope)
+                target = (sampled_value(engine.memory, condition.target, condition.scope)
+                          if condition.target is not None else None)
                 old = engine.last_timer.get(condition.identity, INITIAL_STATE)
-                engine.set_instruction_state(condition.identity, sample(condition, old, due, signal))
+                engine.set_instruction_state(condition.identity, sample(condition, old, due, signal, target))
 
     def state(self):
         rows = []
@@ -288,6 +330,7 @@ class TagAlarms:
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'sampled_at_ms': state.sampled_at, 'changed_at_ms': state.changed_at, 'input': state.signal,
+                **({'target_tag': condition.target, 'target': state.target} if condition.target is not None else {}),
             })
         return rows
 

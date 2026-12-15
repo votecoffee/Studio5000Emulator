@@ -1,6 +1,6 @@
 # Tag-based alarms
 
-LogixLab imports directly declared `TRIP`, `HI`, `HIHI`, `LO`, and `LOLO`
+LogixLab imports directly declared `TRIP`, `HI`, `HIHI`, `LO`, `LOLO`, `DEV_HI`, and `DEV_LO`
 conditions from a controller or Standard program tag's L5X
 `AlarmConditions` collection. The input can be the owning tag or a fixed
 member, element, or integer bit. BOOL and bit conditions test equality
@@ -39,6 +39,24 @@ In **Tag-based alarm lab**, set `TestLevel` to 81 and step 1,000 ms.
 At 78, the 500 ms off-delay starts on the next sample. `LevelLow` trips
 at 20 and stays active through 22.
 
+## Deviation conditions
+
+`DEV_HI` picks up when the input reaches the live `TargetTag` plus the
+saved limit. `DEV_LO` picks up when the input reaches the target minus
+the limit. Both sample the input and target on the same 500 ms boundary.
+The target can be a fixed SINT, INT, DINT, or REAL tag, member, or array
+element in the alarm's scope. An unknown target cancels an unfinished
+delay and preserves the current alarm state. Active conditions apply
+their deadband to the moving threshold and accept the same alarm-set
+commands as level alarms.
+[Rockwell tag-based alarm configuration help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/alarm-properties-dialog-box/alarm-properties-dialog-box---general-tab-settings.html)
+
+In **Tag-based alarm lab**, leave `DeviationInput` at 50 and lower
+`DeviationTarget` to 45. Advance 1,000 ms to activate `DeviationHigh`.
+Raise the target to 55 to activate `DeviationLow` at the next sample.
+The high condition clears after its off-delay. **Coverage** shows the
+sampled input and target.
+
 ## Alarm Set Operation
 
 `ASO` queues a request on a rising enable edge. The request takes effect
@@ -74,5 +92,5 @@ activation counts through ST, set `ResetCountControl.EnableIn` true
 and advance to the next sample.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes deviation and rate-of-change conditions, inherited data type and AOI definitions,
+includes rate-of-change conditions, inherited data type and AOI definitions,
 shelving and `ASO` operation 4, and native event delivery and runtime parity.
