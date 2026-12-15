@@ -129,7 +129,7 @@ ROUTINE_PARAMETER_LIMIT = 40
 ALMD_OPERAND_COUNTS = (ARITIES['ALMD'], 7)
 
 
-def operand_problem(op):
+def operand_problem(op, *, kind='RLL'):
     if op.name=='JSR':
         if len(op.args)<2:return 'JSR requires routine name and literal input count'
         if not re.fullmatch(r'[A-Za-z_][\w]*',op.args[0]):return 'Invalid JSR routine name'
@@ -142,7 +142,9 @@ def operand_problem(op):
     elif op.name=='FGEN':
         if len(op.args) not in (3,5):return 'FGEN requires record/X1/Y1 and an optional complete X2/Y2 pair'
     elif op.name=='ALMD':
-        if len(op.args) not in ALMD_OPERAND_COUNTS:return 'ALMD requires five operands or a legacy preset and accumulator pair'
+        if kind == 'ST':
+            if len(op.args) != 6:return 'ST ALMD requires six operands including In'
+        elif len(op.args) not in ALMD_OPERAND_COUNTS:return 'ALMD requires five operands or a legacy preset and accumulator pair'
     elif op.name in ('SBR','RET'):
         if len(op.args)>ROUTINE_PARAMETER_LIMIT:return f'{op.name} permits at most {ROUTINE_PARAMETER_LIMIT} operands'
     elif len(op.args)!=ARITIES.get(op.name,ST_ONLY_ARITIES.get(op.name)):return f'{op.name} operand count {len(op.args)} unsupported'

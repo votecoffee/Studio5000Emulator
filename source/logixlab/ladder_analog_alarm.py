@@ -1,4 +1,4 @@
-"""Ladder ALMA for the v35 ControlLogix 5580 software model."""
+"""ALMA for the v35 ControlLogix 5580 software model."""
 from typing import NamedTuple
 
 from .analog_conditions import RocSample, level_condition, roc_conditions, sample_roc
@@ -20,7 +20,8 @@ SHELF_REQUESTS = ('ProgUnshelveAll',) + tuple(
     level + suffix for level in CONDITIONS for suffix in ('OperShelve', 'OperUnshelve'))
 OPERATOR = ('OperAckAll', 'OperDisable', 'OperEnable', 'OperSuppress', 'OperUnsuppress',
             'AlarmCountReset') + tuple(level + 'OperAck' for level in CONDITIONS) + SHELF_REQUESTS[1:]
-PROGRAM = ('ProgAckAll', 'ProgDisable', 'ProgEnable', 'ProgSuppress', 'ProgUnsuppress')
+COMMANDS = ('ProgAckAll', 'ProgDisable', 'ProgEnable')
+PROGRAM = COMMANDS + ('ProgSuppress', 'ProgUnsuppress')
 COUNT_FIELDS = {level: level+'AlarmCount' for level in LEVELS} | {
     'ROCPos': 'ROCPosInAlarmCount', 'ROCNeg': 'ROCNegAlarmCount'}
 CONDITION_TIMES = {level: level+'InAlarmTime' for level in CONDITIONS}
@@ -86,11 +87,14 @@ def _input(memory, ref, scope):
     return real(value)
 
 
-def validate(engine, op, scope):
+def validate(engine, op, scope, *, kind='RLL'):
     if not available(engine.project):
         raise ModelError('ALMA requires the v35 ControlLogix 5580 software profile')
+    if kind == 'FBD':
+        _record(engine.memory, op.args[0], scope, dtype=TYPE, instruction='ALMA')
+        return
     if len(op.args) != 5:
-        raise ModelError('ALMA requires five ladder operands')
+        raise ModelError('ALMA requires five operands')
     memory = engine.memory
     previous = memory.structural
     memory.structural = True
@@ -148,9 +152,10 @@ def _direction(obj, levels, enabled, sample, band, timing, now, preset, high):
     return active, DirectionTiming(started, qualified), tripped
 
 
-def execute(engine, op, power, scope):
+def execute(engine, op, power, scope, *, kind='RLL'):
     memory = engine.memory
-    key, obj = _record(memory, op.args[0], scope, dtype=TYPE, instruction='ALMA')
+    instance = op.args[0]
+    key, obj = _record(memory, instance, scope, dtype=TYPE, instruction='ALMA')
     identity = ('ALMA', key)
     history = engine.last_timer.get(identity, AlarmHistory())
     if not power:
@@ -168,8 +173,10 @@ def execute(engine, op, power, scope):
     preset = obj['MinDurationPRE']
     if not 0 <= preset <= MAX_DINT:
         raise ModelError('ALMA MinDurationPRE must be a nonnegative DINT')
-    sample = _input(memory, op.args[1], scope)
-    ack_all, disable, enable = (_command(memory, ref, scope, instruction='ALMA') for ref in op.args[2:])
+    refs = (instance + '.' + field for field in ('In', *COMMANDS)) if kind == 'FBD' else op.args[1:]
+    source, *commands = refs
+    sample = _input(memory, source, scope)
+    ack_all, disable, enable = (_command(memory, ref, scope, instruction='ALMA') for ref in commands)
     disabled = (obj['Disabled'] or disable or obj['OperDisable']) and not (enable or obj['OperEnable'])
     was_suppressed = obj['Suppressed']
     suppressed = (was_suppressed or obj['ProgSuppress'] or obj['OperSuppress']) and not (
@@ -271,7 +278,7 @@ def execute(engine, op, power, scope):
 
 
 def description(project):
-    return dict(available=available(project), instruction='ALMA', language='RLL', data_type=TYPE,
+    return dict(available=available(project), instruction='ALMA', language='RLL', languages=['RLL', 'ST', 'FBD'], data_type=TYPE,
                 levels=['LL', 'L', 'H', 'HH'],
                 timing='Shared qualification time per direction; inclusive pickup and deadband release; '
                        'a false rung interrupts unfinished timing',
@@ -280,5 +287,5 @@ def description(project):
                 timestamps='UTC WallClockTime detection and state-change microseconds',
                 aoi='Ladder AOIs with an exact scalar ALARM_ANALOG InOut binding. '
                     'A reached omitted operand index in authored Prescan skips the rest of the AOI invocation.',
-                remaining=['ST and FBD', 'Native layout and alarm event services'],
+                remaining=['Native layout and alarm event services'],
                 native_runtime_parity=False)

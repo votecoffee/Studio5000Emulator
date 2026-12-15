@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.115854` runs [digital and analog alarms in ST and FBD](ladder-alarm.md#structured-text-and-function-block-diagram),
+using the ladder alarm evaluators and exposing the documented inputs for each language.
+
 Version `26.1215.114549` loads [HMI Button Control](hmi-button.md) tags from
 L5X and shares simulated button execution across ladder, Structured Text and FBD.
 

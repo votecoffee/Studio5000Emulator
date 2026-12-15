@@ -48,8 +48,8 @@ the execution engine. The [full emulation checklist](emulation-coverage.md) and
 | FBD conversion models, bounded | 2 | [TRN/TOD/FRD](fbd-conversions.md) and existing NOT, logical FBD_TRUNCATE/FBD_CONVERT records; native overflow/saturation/flags remain unfinished |
 | Target bit move model, bounded | 1 | [ST/FBD BTDT](target-bit-moves.md), DINT field distribution from explicit Target; MVMT shares its existing mask record |
 | PID software model, bounded | 1 | [Ladder P/PI/PID](ladder-pid.md), unsmoothed derivative/deadband, integer operands, tieback manual, PVT/inhold, [one-way cascade](pid-cascade.md) and [ladder AOI records](aoi-pid.md); smoothing/cascade feedback/module restart and native solver/layout parity remain unfinished |
-| ALARM_DIGITAL model, partial | 1 | [Ladder ALMD](ladder-alarm.md), Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
-| ALARM_ANALOG model, partial | 1 | [Ladder ALMA](ladder-alarm.md#analog-level-alarms), Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
+| ALARM_DIGITAL model, partial | 1 | [ALMD](ladder-alarm.md) in ladder, ST and FBD, Alarm-format records, timed alarm state, suppression, shelving and UTC timestamps |
+| ALARM_ANALOG model, partial | 1 | [ALMA](ladder-alarm.md#analog-level-alarms) in ladder, ST and FBD, Alarm-format records, level delay, deadband, rate of change, timed shelving and UTC event timestamps |
 | MESSAGE model, partial | 1 | [Ladder MSG](ladder-message.md) unconnected THIS typed numeric transfers, asynchronous logical status and cancellation |
 | Discrete device models, partial | 2 | [ST/FBD D2SD and D3SD](discrete-device.md), two- and three-state commands and feedback |
 | Pulse multiplier model, partial | 1 | [ST/FBD PMUL](pulse-multiplier.md), signed rollover and fractional carry |
@@ -119,8 +119,8 @@ Every dedicated model status still requires the qualifications above.
 | # | Supplied name | Family | Current model | Installed v35 index |
 | --- | --- | --- | --- | --- |
 | 1 | `ALARM` | Alarms | Process alarm model (partial) | Listed |
-| 2 | `ALARM_ANALOG` | Alarms | [Ladder ALMA, partial](ladder-alarm.md#analog-level-alarms) | Listed |
-| 3 | `ALARM_DIGITAL` | Alarms | [Ladder ALMD, partial](ladder-alarm.md) | Listed |
+| 2 | `ALARM_ANALOG` | Alarms | [ALMA, partial](ladder-alarm.md#analog-level-alarms) | Listed |
+| 3 | `ALARM_DIGITAL` | Alarms | [ALMD, partial](ladder-alarm.md) | Listed |
 | 4 | `ALARM_SET_CONTROL` | Alarms | No dedicated model | Listed |
 | 5 | `AUX_VALVE_CONTROL` | Metal forming/valves | No dedicated model | Listed |
 | 6 | `AXIS_CIP_DRIVE` | Motion/axis/reference | No dedicated model | Listed |

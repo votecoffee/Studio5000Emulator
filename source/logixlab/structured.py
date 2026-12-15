@@ -11,8 +11,9 @@ from . import ladder_message, lreal_expressions, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 from . import hmi_button
+from .alarm_instructions import MODELS as ALARM_MODELS
 
-ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','IOT','MSG','SWPB','HMIBC','SRT',*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
+ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','IOT','MSG','SWPB','HMIBC','SRT',*ALARM_MODELS,*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
 
 
 @dataclass
@@ -287,6 +288,10 @@ class Structured:
                     writes.append(op.args[0])
                     for p,arg in zip(self.engine.project.aois[op.name].required,op.args[1:]):
                         if p.get('Usage') in ('Output','InOut'):writes.append(arg)
+                elif op.name in ALARM_MODELS:
+                    if problem := operand_problem(op, kind='ST'):
+                        raise ModelError(problem)
+                    writes.append(op.args[0])
                 else:
                     positions={'COP':[1],'CPS':[1],'FLL':[1],'SIZE':[2],'CONCAT':[2],'MID':[3],'DTOS':[1],'STOD':[1],'LOWER':[1],'UPPER':[1],'STOR':[1],'RTOS':[1],'FIND':[3],'INSERT':[3],'DELETE':[3],
                                'SWPB':[2],'MSG':[0],'SBR':list(range(len(op.args)))}.get(op.name,[])
@@ -332,8 +337,8 @@ class Structured:
                         else:raise ModelError('Unsupported ST assignment type '+dtype)
                     elif n.kind=='call':
                         if n.op.name not in ST_CALLS and n.op.name not in self.engine.project.aois:raise ModelError('Unsupported ST instruction '+n.op.name)
-                        if n.op.name in ST_CALLS:
-                            problem=operand_problem(n.op)
+                        if n.op.name in ST_CALLS and n.op.name not in self.engine.project.aois:
+                            problem=operand_problem(n.op, kind='ST')
                             if problem:raise ModelError(problem)
                         # MID values are runtime-checked; structural validation must
                         # not mistake a placeholder start value for an actual start.
@@ -459,6 +464,8 @@ class Structured:
                             elif n.op.name in st_counter.INSTRUCTIONS:st_counter.execute(self.engine,n.op,scope)
                             elif n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.execute(self.engine,n.op,scope)
                             elif n.op.name=='HMIBC':hmi_button.execute(self.engine,n.op,scope)
+                            elif n.op.name in ALARM_MODELS and n.op.name not in self.engine.project.aois:
+                                ALARM_MODELS[n.op.name].execute(self.engine, n.op, True, scope, kind='ST')
                             elif n.op.name in st_scale.INSTRUCTIONS:st_scale.execute(self.engine,n.op,scope)
                             elif n.op.name in st_signal.INSTRUCTIONS:st_signal.execute(self.engine,n.op,scope)
                             elif n.op.name in st_rate.INSTRUCTIONS:st_rate.execute(self.engine,n.op,scope)
@@ -576,6 +583,8 @@ class Structured:
             elif n.kind=='call' and n.op.name in st_counter.INSTRUCTIONS:st_counter.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name=='HMIBC' and n.op.name not in self.engine.project.aois:hmi_button.prescan(self.engine,n.op,scope)
+            elif n.kind == 'call' and n.op.name in ALARM_MODELS and n.op.name not in self.engine.project.aois:
+                ALARM_MODELS[n.op.name].prescan(self.engine, n.op, scope)
             elif n.kind=='call' and n.op.name in st_scale.INSTRUCTIONS:st_scale.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_signal.INSTRUCTIONS:st_signal.prescan(self.engine,n.op,scope)
             elif n.kind=='call' and n.op.name in st_rate.INSTRUCTIONS:st_rate.prescan(self.engine,n.op,scope)

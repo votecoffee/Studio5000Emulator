@@ -14,6 +14,7 @@ from . import (
     string_conversions, string_operations,
 )
 from .model import ModelError, Op, operand_problem, operations
+from .alarm_instructions import MODELS as ALARM_MODELS
 from .numeric_conversions import INSTRUCTIONS as LADDER_CONVERSIONS
 from .numeric_copy import static_reference
 from .structured import walk
@@ -34,7 +35,6 @@ FBD_CLEAR_ENABLES = CLEAR_ENABLES | fbd_boolean.INSTRUCTIONS | {'MUX'}
 FBD_NO_POSTSCAN = (fbd_math.INSTRUCTIONS | fbd_compare.INSTRUCTIONS | fbd_convert.INSTRUCTIONS
                     | (fbd_bitwise.INSTRUCTIONS - FBD_CLEAR_ENABLES) | {'SEL', 'HMIBC'})
 LADDER_TIMERS = ('TON', 'TOF')
-LADDER_ALARMS = ('ALMD', 'ALMA')
 SHARED_NO_POSTSCAN = (string_operations.INSTRUCTIONS | string_conversions.INSTRUCTIONS
                       | array_sort.INSTRUCTIONS
                       | {'COP', 'CPS', 'FLL', 'SIZE', 'CONCAT', 'MID', 'DTOS', 'STOD',
@@ -140,6 +140,10 @@ def plan(engine, body, scope):
                     op = statement.op
                     if op.name == 'FGEN' and op.name not in engine.project.aois:
                         interpolate(op)
+                    elif op.name in ALARM_MODELS and op.name not in engine.project.aois:
+                        if problem := operand_problem(op, kind='ST'):
+                            raise ModelError(problem)
+                        reset(op.args[0] + '.EnableOut')
                     elif op.name in CLEAR_ENABLES and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
@@ -150,13 +154,13 @@ def plan(engine, body, scope):
         elif routine.kind == 'RLL':
             for rung in routine.rungs:
                 for op in operations(rung['nodes']):
-                    if op.name in ('OTE', 'PID', *LADDER_TIMERS, *LADDER_ALARMS) and op.name not in engine.project.aois:
+                    if op.name in ('OTE', 'PID', *LADDER_TIMERS, *ALARM_MODELS) and op.name not in engine.project.aois:
                         problem = operand_problem(op)
                         if problem:
                             raise ModelError(problem)
                         if op.name == 'PID':
                             reset(op.args[0] + '.EN')
-                        elif op.name in LADDER_ALARMS:
+                        elif op.name in ALARM_MODELS:
                             reset_enables(op.args[0])
                         else:
                             reset(op.args[0], None if op.name == 'OTE' else op.name)
@@ -173,6 +177,8 @@ def plan(engine, body, scope):
                     addon(fbd_aois.operation(node), fbd=True)
                 elif kind == 'Block' and node['type'] == 'FGEN':
                     interpolate(fbd_blocks.block_op(node))
+                elif kind == 'Block' and node['type'] in ALARM_MODELS:
+                    reset(node['operand'] + '.EnableOut')
                 elif kind == 'Block' and node['type'] in FBD_CLEAR_ENABLES:
                     reset_enables(node['operand'])
                 elif kind == 'Block' and node['type'] in FBD_NO_POSTSCAN:

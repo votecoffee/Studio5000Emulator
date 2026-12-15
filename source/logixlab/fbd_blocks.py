@@ -2,13 +2,16 @@
 from . import fbd_select,st_scale,st_signal,st_timers,st_counter,st_oneshot,st_digital,fbd_boolean,st_rate,st_capture,st_accumulate,st_discrete,st_select,st_derivative,fbd_math,fbd_compare,fbd_bitwise,fbd_convert,st_bit_moves,st_filter,st_pi,st_split_range,st_position_proportional,st_ramp_soak,st_process_alarm,st_pide,st_imc,st_cc,st_mmc,st_moving,st_curves
 from .model import ModelError,Op
 from . import hmi_button
+from .alarm_instructions import MODELS as ALARM_MODELS
 
 TYPES={**fbd_select.TYPES,'SCL':'SCALE',**st_signal.TYPES,'HMIBC':hmi_button.TYPE,
+       **{name: model.TYPE for name, model in ALARM_MODELS.items()},
        **dict.fromkeys(st_timers.INSTRUCTIONS,'FBD_TIMER'),'CTUD':'FBD_COUNTER',
        **dict.fromkeys(st_oneshot.INSTRUCTIONS,'FBD_ONESHOT'),**st_digital.TYPES,**fbd_boolean.TYPES,
        **st_rate.TYPES,**st_capture.TYPES,**st_accumulate.TYPES,**st_discrete.TYPES,
        'ESEL':'SELECT_ENHANCED','DERV':'DERIVATIVE',**st_filter.TYPES,**st_pi.TYPES,'SRTP':'SPLIT_RANGE','POSP':'POSITION_PROP','RMPS':'RAMP_SOAK','ALM':'ALARM','PIDE':'PID_ENHANCED','IMC':'IMC','CC':'CC','MMC':'MMC',**st_curves.TYPES,**st_moving.TYPES,**fbd_math.TYPES,**fbd_compare.TYPES,**fbd_bitwise.TYPES,**fbd_convert.TYPES,**st_bit_moves.TYPES}
 SCHEMAS={**fbd_select.SCHEMAS,'SCALE':st_scale.FIELDS,**st_signal.SCHEMAS,hmi_button.TYPE:hmi_button.FIELDS,
+         **{model.TYPE: model.FIELDS for model in ALARM_MODELS.values()},
          'FBD_TIMER':st_timers.FIELDS,'FBD_COUNTER':st_counter.FIELDS,'FBD_ONESHOT':st_oneshot.FIELDS,**st_digital.SCHEMAS,**fbd_boolean.SCHEMAS,
          **st_rate.SCHEMAS,**dict.fromkeys(st_capture.TYPES.values(),st_capture.FIELDS),
          **st_accumulate.SCHEMAS,**st_discrete.SCHEMAS,'SELECT_ENHANCED':st_select.FIELDS,'DERIVATIVE':st_derivative.FIELDS,
@@ -35,6 +38,7 @@ ALIASES={
     'HL_LIMIT':{'InstructFault':0,'LimitsInv':1,'SelectLimitInv':2},
     'PULSE_MULTIPLIER':st_signal.PMUL_STATUS_ALIASES}
 OUTPUTS={**fbd_select.OUTPUTS,**dict.fromkeys(st_bit_moves.SCHEMAS,('EnableOut','Dest')),**dict.fromkeys(fbd_convert.SCHEMAS,('EnableOut','Dest')),**dict.fromkeys(fbd_bitwise.SCHEMAS,('EnableOut','Dest')),**dict.fromkeys(fbd_compare.SCHEMAS,('EnableOut','Dest')),**dict.fromkeys(fbd_math.SCHEMAS,('EnableOut','Dest')),
+    **{model.TYPE: tuple(model.OUTPUTS) for model in ALARM_MODELS.values()},
     'SELECT_ENHANCED':('EnableOut','Out','SelectedIn','ProgOper','Override','Status'),
     'DERIVATIVE':('EnableOut','Out','DeltaT','Status'),
     **dict.fromkeys(st_filter.SCHEMAS, ('EnableOut','Out','DeltaT','Status')),
@@ -73,7 +77,7 @@ OUTPUTS={kind:(*pins,*ALIASES.get(kind,{})) for kind,pins in OUTPUTS.items()}
 PINS={kind:fields|dict.fromkeys(ALIASES.get(kind,{}),'BOOL') for kind,fields in SCHEMAS.items()}
 
 
-ADAPTERS={'SCL':st_scale,'HMIBC':hmi_button,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
+ADAPTERS={'SCL':st_scale,'HMIBC':hmi_button,**ALARM_MODELS,**dict.fromkeys(st_signal.INSTRUCTIONS,st_signal),
           **dict.fromkeys(st_timers.INSTRUCTIONS,st_timers),'CTUD':st_counter,
           **dict.fromkeys(st_oneshot.INSTRUCTIONS,st_oneshot),
           **dict.fromkeys(st_digital.INSTRUCTIONS,st_digital),**dict.fromkeys(fbd_boolean.INSTRUCTIONS,fbd_boolean),
@@ -110,9 +114,12 @@ def block_op(node):
 def validate(engine,node,scope):
     name, operand = node['type'], node['operand']
     if name in fbd_select.TYPES:return fbd_select.validate(engine,name,operand,scope)
-    adapter(name).validate(engine,block_op(node),scope)
+    if name in ALARM_MODELS:
+        ALARM_MODELS[name].validate(engine, block_op(node), scope, kind='FBD')
+    else:
+        adapter(name).validate(engine,block_op(node),scope)
     key,parts,_=engine.memory.check_writable(operand,scope)
-    return key,parts,engine.memory.at(key,parts)
+    return key,parts,engine.memory.at(key,parts,mutable=name not in ALARM_MODELS)
 
 
 def prescan(engine,node,scope):
@@ -129,6 +136,9 @@ def execute(engine,node,scope,*,wired_enable):
     if type(enabled) is not bool:raise ModelError(name+' EnableIn is unknown or not BOOL')
     if name == 'HMIBC':
         hmi_button.execute(engine, block_op(node), scope, enabled=enabled)
+        return
+    if name in ALARM_MODELS:
+        ALARM_MODELS[name].execute(engine, block_op(node), enabled, scope, kind='FBD')
         return
     if not enabled:
         obj.update(EnableIn=False,EnableOut=False);return
@@ -151,6 +161,7 @@ def description():
                 accumulation='UPDN shares its per-call total; INTG and TOT share trapezoidal integration and timing with ST; TOT adds scaled time, control requests, cutoff and target flags',
                 process='ESEL shares Program/Operator arbitration; DERV shares reached input, output and simulated clock history with ST',
                 discrete_device=st_discrete.description(),
+                alarms='ALMD and ALMA share the ladder and ST alarm evaluators; disabled calls clear EnableOut and retain published alarm values',
                 hmi_button=hmi_button.description(),
                 requests='Wired request inputs are reapplied before every reached block; internal request resets do not clear their source tags',
                 filter=st_filter.description() | {'language': 'FBD'},

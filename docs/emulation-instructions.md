@@ -1,7 +1,7 @@
 # Instruction execution inventory
 
 The runtime registers **116 built-in ladder entries**,
-**79 Structured Text instruction calls** and **88 FBD blocks**. Core ladder,
+**81 Structured Text instruction calls** and **90 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
 types, scan conditions and the controller profile. Project-defined AOIs are
@@ -47,11 +47,13 @@ records. [FGEN and DEDT in ST/FBD](st-curves-delay.md) add piecewise curves and 
 [ST and FBD CC](coordinated-control.md) coordinate three control variables using shared first-order models.
 [ST and FBD MMC](multivariable-control.md) allocate up to three CVs to two coupled process variables.
 [HMIBC](hmi-button.md) shares the same logical HMI button record across ladder, ST and FBD.
+[ALMD and ALMA](ladder-alarm.md#structured-text-and-function-block-diagram)
+use the same digital and analog alarm evaluators in all three languages.
 [ST/FBD BTDT/MVMT](target-bit-moves.md) add explicit-target DINT field/mask
 operations with logical records. These 47 additional calls are excluded from the RLL dispatch count.
 SCL/HLL/SNEG/SSUM and [TONR/TOFR/RTOR/CTUD/OSRI/OSFI](fbd-stateful.md) also
 execute in the limited [FBD graph](function-blocks.md), alongside FBD-only SEL/MUX.
-The 88 blocks include 47 ST-only call names, 35 common RLL names and six FBD-only forms. These forms
+The 90 blocks include 47 ST-only call names, 37 common RLL names and six FBD-only forms. These forms
 include [Boolean logic/memory](fbd-boolean.md), [RLIM/MAXC/MINC](fbd-rate-capture.md), [UPDN/INTG](fbd-accumulation.md) and [ESEL/DERV](fbd-process-signals.md).
 [ADD/SUB/MUL/DIV/ABS/NEG](fbd-arithmetic.md) and
 [SQR/LN/LOG/XPY/DEG/RAD/SIN/COS/TAN/ASN/ACS/ATN](fbd-advanced-math.md) use two

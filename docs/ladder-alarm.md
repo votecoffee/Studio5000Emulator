@@ -1,4 +1,4 @@
-# Ladder alarms
+# Digital and analog alarms
 
 The v35 ControlLogix 5580 software profile supports
 `ALMD(Alarm,ProgAck,ProgReset,ProgDisable,ProgEnable)` in neutral-text exports.
@@ -287,10 +287,35 @@ Load **AOI Alarm lab** from Examples. Set `RunAlarms` and `Trip` true, set
 logic** to inspect its two alarm instructions.
 [Rockwell Add-On Instructions manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=24)
 
+## Structured Text and Function Block Diagram
+
+Structured Text supplies the alarm inputs explicitly. A reached call runs
+with `EnableIn` and `EnableOut` true. Use a BOOL tag or a BOOL immediate
+for the digital signal and commands.
+
+```text
+ALMD(SignalAlarm, FaultSignal, AckDigital, ResetDigital, 0, 0);
+ALMA(PressureAlarm, Pressure, AckAnalog, 0, 0);
+```
+
+An FBD block binds directly to an imported `ALARM_DIGITAL` or `ALARM_ANALOG`
+record. Wire the signal to `In` and any program commands to their named
+input pins. Read `InAlarm` on ALMD, or a condition pin such as `HInAlarm`
+on ALMA. The graph uses the record's configuration and defaults an unwired
+`EnableIn` to true. A false enable clears `EnableOut` and preserves the
+published alarm values. A disabled ALMA also interrupts unfinished level
+timing and rate sampling, as it does on a false ladder rung.
+
+Both forms use the existing alarm evaluation and prescan logic. An SFC
+action can call either alarm in ST or call an FBD routine containing the
+block. SFC Automatic Reset clears `EnableOut` for these forms and preserves
+alarm results and pending operator requests.
+[Rockwell ALMD help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/alarm-instructions/digital-alarm---almd.html)
+[Rockwell ALMA help](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/alarm-instructions/analog-alarm---alma.html)
+
 ## Scope
 
-Native alarm messages, event delivery and packed records remain open.
-ST, FBD and ASO remain separate. The
+Native alarm messages, event delivery, packed records and ASO remain open. The
 native alarm discovery services still expose only verified empty catalogs.
 Runtime behavior is based on the installed v35 alarm instruction help and
 the import/export record description. Native execution and transfer parity

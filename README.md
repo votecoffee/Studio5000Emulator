@@ -41,6 +41,8 @@ transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
+[Digital and analog alarms](docs/ladder-alarm.md#structured-text-and-function-block-diagram)
+share their alarm logic across ladder, Structured Text and FBD.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import contextmanager
 from time import perf_counter_ns
 from .arithmetic import binary
+from .alarm_instructions import MODELS as ALARM_MODELS
 from .bitwise import BITWISE_BINARY
 from .relations import INSTRUCTION_RELATIONS, within_limits
 from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
@@ -605,8 +606,7 @@ class Engine:
         if n in st_derivative.INSTRUCTIONS:st_derivative.validate(self,op,scope);return
         if n in st_curves.INSTRUCTIONS:st_curves.validate(self,op,scope);return
         if n in ladder_pid.INSTRUCTIONS:ladder_pid.validate(self,op,scope);return
-        if n=='ALMD':ladder_alarm.validate(self,op,scope);return
-        if n=='ALMA':ladder_analog_alarm.validate(self,op,scope);return
+        if n in ALARM_MODELS:ALARM_MODELS[n].validate(self,op,scope,kind=kind);return
         if n=='HMIBC':hmi_button.validate(self,op,scope);return
         if n in st_pi.INSTRUCTIONS:st_pi.validate(self,op,scope);return
         if n in st_split_range.INSTRUCTIONS:st_split_range.validate(self,op,scope);return
@@ -859,8 +859,7 @@ class Engine:
                         if not recover_prescan or scope in self.memory.frames:
                             raise
                 elif n in ladder_pid.INSTRUCTIONS:ladder_pid.prescan(self,op,scope)
-                elif n=='ALMD':ladder_alarm.prescan(self,op,scope)
-                elif n=='ALMA':ladder_analog_alarm.prescan(self,op,scope)
+                elif n in ALARM_MODELS:ALARM_MODELS[n].prescan(self,op,scope)
                 elif n=='HMIBC':hmi_button.prescan(self,op,scope)
                 elif n=='MSG':ladder_message.prescan(self,op,scope)
                 elif n in _CONTROL_PRESCAN:
@@ -1437,8 +1436,7 @@ class Engine:
             return self.addons.call(op, p, scope, depth+1, recover_prescan=recover_prescan)
         if n=='MCR':return p
         if n in ladder_pid.INSTRUCTIONS:return ladder_pid.execute(self,op,p,scope)
-        if n=='ALMD':return ladder_alarm.execute(self,op,p,scope)
-        if n=='ALMA':return ladder_analog_alarm.execute(self,op,p,scope)
+        if n in ALARM_MODELS:return ALARM_MODELS[n].execute(self,op,p,scope)
         if n=='HMIBC':return hmi_button.execute(self,op,scope,enabled=p)
         if n=='DTR':return data_transition.execute(self.memory,op,p,scope)
         if n in file_bit_compare.INSTRUCTIONS:return file_bit_compare.execute(self,op,p,scope)

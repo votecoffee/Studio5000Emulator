@@ -1,6 +1,6 @@
-"""Logical digital alarms for the v35 5580 ladder runtime."""
+"""Logical digital alarms for the v35 5580 software runtime."""
 from .integer_math import CONTROLLERS
-from .model import ModelError, coerce, literal
+from .model import ModelError, coerce, literal, operand_problem
 from .wall_clock import current_value_microseconds
 
 
@@ -9,8 +9,8 @@ MAX_DINT = (1 << 31) - 1
 MAX_LINT = (1 << 63) - 1
 TIMESTAMPS = ('InAlarmTime', 'AckTime', 'RetToNormalTime', 'AlarmCountResetTime',
               'ShelveTime', 'UnshelveTime')
-PROGRAM = ('ProgAck', 'ProgReset', 'ProgDisable', 'ProgEnable',
-           'ProgSuppress', 'ProgUnsuppress', 'ProgUnshelve')
+COMMANDS = ('ProgAck', 'ProgReset', 'ProgDisable', 'ProgEnable')
+PROGRAM = COMMANDS + ('ProgSuppress', 'ProgUnsuppress', 'ProgUnshelve')
 OPERATOR = ('OperAck', 'OperReset', 'OperDisable', 'OperEnable', 'AlarmCountReset',
             'OperSuppress', 'OperUnsuppress', 'OperShelve', 'OperUnshelve')
 INPUTS = dict(
@@ -104,17 +104,20 @@ def _duration(ref, maximum):
     return value
 
 
-def validate(engine, op, scope):
+def validate(engine, op, scope, *, kind='RLL'):
     if not available(engine.project):
         raise ModelError('ALMD requires the v35 ControlLogix 5580 software profile')
-    if len(op.args) not in (5, 7):
-        raise ModelError('ALMD requires five operands or a legacy preset and accumulator pair')
+    if kind == 'FBD':
+        _record(engine.memory, op.args[0], scope)
+        return
+    if problem := operand_problem(op, kind=kind):
+        raise ModelError(problem)
     memory = engine.memory
     previous = memory.structural
     memory.structural = True
     try:
         _record(memory, op.args[0], scope)
-        for ref in op.args[1:5]:
+        for ref in op.args[1:6 if kind == 'ST' else 5]:
             _command(memory, ref, scope)
         if len(op.args) == 7:
             _duration(op.args[5], MAX_DINT)
@@ -148,12 +151,25 @@ def _event_time(obj, engine=None):
     return stamp
 
 
-def execute(engine, op, power, scope):
+def execute(engine, op, power, scope, *, kind='RLL'):
     memory = engine.memory
-    key, obj = _record(memory, op.args[0], scope)
+    instance = op.args[0]
+    key, obj = _record(memory, instance, scope)
+    if kind == 'FBD' and not power:
+        _store_fields(memory, key, obj, dict(EnableIn=False, EnableOut=False))
+        return False
+    if kind == 'FBD':
+        source = instance + '.In'
+        commands = [instance + '.' + field for field in COMMANDS]
+    elif kind == 'ST':
+        source, *commands = op.args[1:]
+    else:
+        source = None
+        commands = op.args[1:5]
+    signal = power if source is None else _command(memory, source, scope)
     severity_invalid = not 1 <= obj['Severity'] <= 1000
     status = (0b101 if severity_invalid else 0) | (0b010 if obj['InFault'] else 0)
-    ack, reset, disable, enable = (_command(memory, ref, scope) for ref in op.args[1:5])
+    ack, reset, disable, enable = (_command(memory, ref, scope) for ref in commands)
     preset = _duration(op.args[5], MAX_DINT) if len(op.args) == 7 else None
     if preset is None:
         preset = obj['MinDurationPRE']
@@ -179,7 +195,7 @@ def execute(engine, op, power, scope):
     was_suppressed = obj['Suppressed']
     unsuppress = obj['ProgUnsuppress'] or obj['OperUnsuppress']
     suppressed = (was_suppressed or obj['ProgSuppress'] or obj['OperSuppress']) and not unsuppress
-    abnormal = power == obj['Condition']
+    abnormal = signal == obj['Condition']
     if disabled or not abnormal:
         since = None
         detected_at = None
@@ -224,7 +240,7 @@ def execute(engine, op, power, scope):
             timestamps['AckTime'] = detected_at
 
     updates = timestamps | dict.fromkeys(OPERATOR, False)
-    updates.update(EnableIn=power, EnableOut=power, In=power,
+    updates.update(EnableIn=power, EnableOut=power, In=signal,
                    ProgAck=ack, ProgReset=reset, ProgDisable=disable, ProgEnable=enable,
                    MinDurationPRE=preset, MinDurationACC=0, Disabled=disabled, Suppressed=suppressed,
                    Shelved=shelved, InAlarm=active, Acked=acked, InAlarmUnack=active and not acked,
@@ -235,7 +251,7 @@ def execute(engine, op, power, scope):
 
 
 def description(project):
-    return dict(available=available(project), instruction='ALMD', language='RLL', data_type=TYPE,
+    return dict(available=available(project), instruction='ALMD', language='RLL', languages=['RLL', 'ST', 'FBD'], data_type=TYPE,
                 source='Scalar Alarm-format ALARM_DIGITAL tags, including program scope and aliases',
                 timing='First abnormal sample starts the minimum duration; later releases use modeled milliseconds',
                 state='Polarity, enable/disable, suppression, shelving, latch/reset, acknowledgment and count',
@@ -246,4 +262,4 @@ def description(project):
                 false_rung_executes=True, native_runtime_parity=False,
                 aoi='Ladder AOIs with an exact scalar ALARM_DIGITAL InOut binding. '
                     'A reached omitted operand index in authored Prescan skips the rest of the AOI invocation.',
-                remaining=['Native packed layouts and alarm event services', 'ASO, ST and FBD'])
+                remaining=['Native packed layouts and alarm event services', 'ASO'])
