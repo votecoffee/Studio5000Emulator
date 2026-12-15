@@ -21,12 +21,19 @@
           <Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Required="false" Visible="false" />
           <Parameter Name="EnableOut" TagType="Base" DataType="BOOL" Usage="Output" Required="false" Visible="false" />
           <Parameter Name="RunSignal" TagType="Base" DataType="BOOL" Usage="Input" Required="true" Visible="true" />
+          <Parameter Name="AckSignal" TagType="Base" DataType="BOOL" Usage="Input" Required="true" Visible="true" />
           <Parameter Name="Running" TagType="Base" DataType="BOOL" Usage="Output" Required="false" Visible="false" />
         </Parameters>
-        <LocalTags />
+        <LocalTags>
+          <LocalTag Name="AckControl" DataType="ALARM_SET_CONTROL" />
+        </LocalTags>
         <Routines>
           <Routine Name="Logic" Type="ST">
-            <STContent><Line Number="0">Running := RunSignal;</Line></STContent>
+            <STContent>
+              <Line Number="0">Running := RunSignal;</Line>
+              <Line Number="1">AckControl.EnableIn := AckSignal;</Line>
+              <Line Number="2">ASO(THIS.@AlarmSet,AckControl,0);</Line>
+            </STContent>
           </Routine>
         </Routines>
       </AddOnInstructionDefinition>
@@ -108,6 +115,9 @@
       <Tag Name="PumpRunSignal" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="PumpAcknowledge" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
       <Tag Name="TestLevel" TagType="Base" DataType="REAL" ExternalAccess="Read/Write">
         <AlarmConditions>
           <AlarmCondition Name="LevelHigh" Input="TestLevel" ConditionType="HI" Used="true" AckRequired="true"
@@ -186,7 +196,7 @@
             <RLLContent>
               <Rung Number="0" Type="N"><Text>XIC(AcknowledgeAlarms)ASO(::THIS.@AlarmSet,AcknowledgeControl,0);</Text></Rung>
               <Rung Number="1" Type="N"><Text>JSR(ResetCounts,0);</Text></Rung>
-              <Rung Number="2" Type="N"><Text>LabPumpWatch(PumpMonitor,PumpRunSignal);</Text></Rung>
+              <Rung Number="2" Type="N"><Text>LabPumpWatch(PumpMonitor,PumpRunSignal,PumpAcknowledge);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">

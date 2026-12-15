@@ -101,9 +101,9 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(report['evaluated'], 13)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
-            content = controller.find('.//RLLContent')
-            content.remove(content.findall('Rung')[1])
-            content.find('Rung/Text').text = 'NOP();'
+            content = controller.find("./Programs/Program/Routines/Routine[@Name='MainRoutine']/RLLContent")
+            content.clear()
+            ET.SubElement(ET.SubElement(content, 'Rung', Number='0', Type='N'), 'Text').text = 'NOP();'
 
         harness = self.engine(plain_routine, mode='routine', routine='MainProgram/MainRoutine')
         harness.step(1000)
@@ -254,7 +254,8 @@ class TagAlarmTests(unittest.TestCase):
             array = ET.SubElement(data, 'Array', DataType='LabPumpWatch', Dimensions='2')
             for index in range(2):
                 ET.SubElement(array, 'Element', Index=f'[{index}]').append(deepcopy(structure))
-            controller.find(".//Rung[@Number='2']/Text").text = 'LabPumpWatch(PumpMonitor[1],PumpRunSignal);'
+            controller.find(".//Rung[@Number='2']/Text").text = (
+                'LabPumpWatch(PumpMonitor[1],PumpRunSignal,PumpAcknowledge);')
 
         engine = self.engine(edit)
         engine.memory.write('PumpRunSignal', True)
@@ -281,24 +282,79 @@ class TagAlarmTests(unittest.TestCase):
         self.assertTrue(self.state(engine, 'PressureHigh', owner=primary)['acked'])
         self.assertFalse(self.state(engine, 'PressureHigh', owner=backup)['acked'])
 
-    def test_nested_aoi_alarm_samples_local_instance_after_routine_execution(self):
+    def test_nested_aoi_alarm_and_ladder_aso_address_a_child_record(self):
         def edit(controller):
             aois = controller.find('AddOnInstructionDefinitions')
             wrapper = deepcopy(aois[0])
             wrapper.set('Name', 'LabPumpWrapper')
             ET.SubElement(wrapper.find('LocalTags'), 'LocalTag', Name='Child', DataType='LabPumpWatch')
-            wrapper.find('.//STContent/Line').text = 'LabPumpWatch(Child, RunSignal);'
+            logic = wrapper.find(".//Routine[@Name='Logic']")
+            logic.set('Type', 'RLL')
+            logic.remove(logic.find('STContent'))
+            content = ET.SubElement(logic, 'RLLContent')
+            for index, text in enumerate(('LabPumpWatch(Child,RunSignal,0);',
+                                          'XIC(AckSignal)ASO(Child.@AlarmSet,AckControl,0);')):
+                ET.SubElement(ET.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = text
             aois.append(wrapper)
             tag = controller.find("./Tags/Tag[@Name='PumpMonitor']")
             tag.set('DataType', 'LabPumpWrapper')
             tag.find('Data/Structure').set('DataType', 'LabPumpWrapper')
-            controller.find(".//Rung[@Number='2']/Text").text = 'LabPumpWrapper(PumpMonitor,PumpRunSignal);'
+            controller.find(".//Rung[@Number='2']/Text").text = (
+                'LabPumpWrapper(PumpMonitor,PumpRunSignal,PumpAcknowledge);')
 
         engine = self.engine(edit)
         self.assertEqual(engine.project.tag_alarm_issues, ())
         engine.memory.write('PumpRunSignal', True)
         engine.step(500)
         self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor.Child')['in_alarm'])
+        self.assertFalse(self.state(engine, 'PumpRunning', owner='PumpMonitor.Child')['acked'])
+        engine.memory.write('PumpAcknowledge', True)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor.Child')['acked'])
+
+    def test_containing_alarm_set_operations_include_nested_alarms(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(PumpStation.@AlarmSet,AcknowledgeControl,0);')
+
+        engine = self.engine(edit)
+        owners = 'PumpStation.Primary', 'PumpStation.Backup'
+        for owner in (*owners, 'FeedPump'):
+            engine.memory.write(f'{owner}.Pressure', 96)
+        engine.step(500)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        for owner in owners:
+            self.assertTrue(self.state(engine, 'PressureHigh', owner=owner)['acked'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner='FeedPump')['acked'])
+
+    def test_aso_inside_aoi_has_instance_local_edges_and_queues(self):
+        def edit(controller):
+            tags = controller.find('Tags')
+            standby = deepcopy(tags.find("Tag[@Name='PumpMonitor']"))
+            standby.set('Name', 'StandbyMonitor')
+            tags.append(standby)
+            ladder = controller.find('.//RLLContent')
+            rung = ET.SubElement(ladder, 'Rung', Number='3', Type='N')
+            ET.SubElement(rung, 'Text').text = 'LabPumpWatch(StandbyMonitor,PumpRunSignal,0);'
+
+        engine = self.engine(edit)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        engine.memory.write('PumpAcknowledge', True)
+        engine.step(10)
+        for owner in ('PumpMonitor', 'StandbyMonitor'):
+            self.assertFalse(self.state(engine, 'PumpRunning', owner=owner)['acked'])
+        self.assertTrue(engine.memory.read('PumpMonitor.AckControl.LastState'))
+        self.assertFalse(engine.memory.read('StandbyMonitor.AckControl.LastState'))
+        engine.step(490)
+        self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor')['acked'])
+        self.assertFalse(self.state(engine, 'PumpRunning', owner='StandbyMonitor')['acked'])
+        engine.memory.write('PumpRunSignal', False)
+        engine.step(500)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'PumpRunning', owner='PumpMonitor')['acked'])
 
     def test_nested_array_alarm_sets_use_the_full_member_path(self):
         def edit(controller):

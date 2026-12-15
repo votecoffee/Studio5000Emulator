@@ -141,6 +141,9 @@ clear the control bits.
 - `\THIS.@AlarmSet` selects conditions owned by tags in the current program.
 - `StatusWord.@AlarmSet` selects the conditions on a single tag.
 
+Record and array alarm sets include their descendant sets. An ASO on
+`PumpStation.@AlarmSet` therefore applies to both nested pump records.
+
 Unused conditions and conditions marked as excluded from group operations
 skip the request. The immediate operation can be 0 (acknowledge), 1 (reset
 a latched condition after its input returns to normal), 2 (enable), 3
@@ -154,6 +157,18 @@ In **Tag-based alarm lab**, set `StatusWord` to zero and step 500 ms.
 and step to the next sample to acknowledge it from ladder. To clear
 activation counts through ST, set `ResetCountControl.EnableIn` true
 and advance to the next sample.
+
+### ASO inside Add-On Instructions
+
+In AOI ladder and Structured Text, `THIS.@AlarmSet` selects the active
+instance. A fixed local record such as `Child.@AlarmSet` selects only
+that nested instance. A local `ALARM_SET_CONTROL` keeps its edge state
+with the AOI instance. The request takes effect on the next alarm
+evaluation. [Rockwell AOI alarm set addressing](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-attributes-from-add-on-instruction-alarm-se.html)
+
+In **Tag-based alarm lab**, set `PumpRunSignal` true and advance 500 ms.
+Then set `PumpAcknowledge` true and advance to the next evaluation.
+The AOI's ST call acknowledges `PumpMonitor.PumpRunning`.
 
 ## Timed shelving
 
@@ -172,5 +187,5 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes alarm operands inside AOI logic, native event delivery, and
-native runtime parity.
+includes individual alarm attribute operands, alarm-set count operands,
+native event delivery, and native runtime parity.

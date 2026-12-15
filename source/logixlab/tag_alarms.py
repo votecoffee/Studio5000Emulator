@@ -290,6 +290,14 @@ def member_suffix(parts):
                    for kind, run in groupby(parts, type))
 
 
+def alarm_set_paths(owner):
+    # A containing record or array includes the sets of its descendants.
+    offset = owner.index('.') + 1 if owner.startswith('program:') else 0
+    yield owner
+    for separator in re.finditer(r'[.\[]', owner[offset:]):
+        yield owner[:offset + separator.start()]
+
+
 def nested_schema(project, definitions):
     # Follow only types that own an alarm or contain another relevant type.
     parents = defaultdict(set)
@@ -489,23 +497,19 @@ class TagAlarms:
         self.shelvable = frozenset(condition.identity for condition in self.active_conditions
                                   if condition.shelve_minutes > 0)
         self.pending_shelves = set()
-        self.owner_members = {condition.owner.casefold(): [] for condition in engine.project.tag_alarm_conditions}
-        for owner in tuple(self.owner_members):
-            if owner.endswith(']'):
-                self.owner_members.setdefault(owner.rpartition('[')[0], [])
+        self.owner_members = {}
         self.controller_members = []
         self.program_members = {}
-        for condition in self.active_conditions:
-            if condition.group_oper_excluded:
-                continue
-            identity = condition.identity
-            owner = condition.owner.casefold()
-            self.owner_members[owner].append(identity)
-            if owner.endswith(']'):
-                self.owner_members[owner.rpartition('[')[0]].append(identity)
-            self.controller_members.append(identity)
-            if condition.scope:
-                self.program_members.setdefault(condition.scope.casefold(), []).append(identity)
+        for condition in engine.project.tag_alarm_conditions:
+            eligible = engine.mode == 'project' and condition.used and not condition.group_oper_excluded
+            for path in alarm_set_paths(condition.owner.casefold()):
+                members = self.owner_members.setdefault(path, [])
+                if eligible:
+                    members.append(condition.identity)
+            if eligible:
+                self.controller_members.append(condition.identity)
+                if condition.scope:
+                    self.program_members.setdefault(condition.scope.casefold(), []).append(condition.identity)
 
     def request_shelve(self, owner, name):
         if not isinstance(owner, str) or not isinstance(name, str):

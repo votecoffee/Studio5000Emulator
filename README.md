@@ -50,6 +50,8 @@ from L5X, with ASO commands from ladder and ST and [timed shelving](docs/tag-bas
 can inherit these alarms as scalar tags, array elements, or
 [nested records](docs/tag-based-alarms.md#alarms-on-nested-records).
 Each instance keeps its own settings and runtime state.
+[ASO inside Add-On Instructions](docs/tag-based-alarms.md#aso-inside-add-on-instructions)
+uses the calling instance's alarm set and local edge state.
 **PLC language lab** runs all four languages in one scheduled program.
 [**Multi-sheet FBD lab**](docs/function-blocks.md#read-and-write-a-tag-in-one-invocation)
 shows IRefs reading a tag's previous value while an ORef publishes its new value.

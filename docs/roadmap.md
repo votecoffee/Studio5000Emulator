@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.131022` runs [ASO inside Add-On Instructions](tag-based-alarms.md#aso-inside-add-on-instructions)
+in ladder and Structured Text. The instruction can target the current instance or a nested alarm set.
+
 Version `26.1215.130343` runs [inherited alarms on nested UDT and AOI records](tag-based-alarms.md#alarms-on-nested-records).
 Saved settings and ASO use the nested instance path.
 
