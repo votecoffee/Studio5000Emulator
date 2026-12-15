@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.142028` lets PLC logic [change a digital alarm's trip value](tag-based-alarms.md#change-the-digital-trip-value)
+using the shared tag-based alarm evaluator.
+
 Version `26.1215.141744` lets PLC logic set the [requested and maximum shelf durations](tag-based-alarms.md#change-how-long-an-alarm-is-shelved)
 used by Coverage for shelving and reshelving.
 

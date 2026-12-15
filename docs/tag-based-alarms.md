@@ -294,6 +294,19 @@ another 500 ms. Coverage shows that `BitNotSet` remains active and has
 been acknowledged. Clear `LatchBitAlarm` and step another 500 ms to
 release it.
 
+### Change the digital trip value
+
+The BOOL `Condition` operand selects the input value that trips a digital
+TRIP alarm. Write true for active-high or false for active-low using
+ladder coils, Structured Text assignments, or FBD output references.
+Logic can read the new value immediately. The alarm uses it at its next
+evaluation and follows the usual delay and latch settings. [Rockwell programmatic alarm attributes](https://www.rockwellautomation.com/en-mde/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/alarm-attributes-that-support-programmatic-access.html)
+
+In **Tag-based alarm lab**, leave `StatusWord` at 4 and enable
+`ApplyBitAlarmMode` and `BitAlarmTripHigh`. Advancing 500 ms makes
+`BitNotSet` active because bit 2 is already set. Clear `BitAlarmTripHigh`
+and advance another 500 ms to return it to normal with the same input.
+
 ## Command an individual alarm
 
 Ladder `OTE`, `OTL`, and `OTU` and Structured Text assignments

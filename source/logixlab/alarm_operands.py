@@ -34,7 +34,8 @@ SETTINGS = {'limit': ('limit', 'REAL'), 'deadband': ('deadband', 'REAL'),
             'ondelay': ('on_delay', 'DINT'), 'offdelay': ('off_delay', 'DINT'),
             'shelveduration': ('shelve_duration', 'DINT'), 'maxshelveduration': ('max_shelve_duration', 'DINT'),
             'severity': ('severity', 'DINT'), 'infault': ('in_fault', 'BOOL'),
-            'ackrequired': ('ack_required', 'BOOL'), 'latched': ('latched', 'BOOL')}
+            'ackrequired': ('ack_required', 'BOOL'), 'latched': ('latched', 'BOOL'),
+            'condition': ('predicate', 'BOOL')}
 TIMESTAMPS = {
     'inalarmtime': 'in_alarm_time', 'acktime': 'ack_time', 'rettonormaltime': 'return_time',
     'alarmcountresettime': 'count_reset_time', 'shelvetime': 'shelve_time', 'unshelvetime': 'unshelve_time',
@@ -75,6 +76,8 @@ def condition_at(engine, owner, name, scope):
 
 def setting(condition, attribute):
     field, dtype = SETTINGS[attribute]
+    if attribute == 'condition' and condition.kind != 'TRIP':
+        raise ModelError('Alarm Condition requires a digital TRIP alarm')
     if attribute == 'limit' and isinstance(condition.predicate, Rate):
         return 'magnitude', dtype
     if dtype == 'REAL' and not isinstance(condition.predicate, Level):

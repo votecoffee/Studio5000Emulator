@@ -160,6 +160,9 @@
       <Tag Name="ApplyBitAlarmMode" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
+      <Tag Name="BitAlarmTripHigh" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
+        <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
+      </Tag>
       <Tag Name="ApplyBitAlarmShelf" TagType="Base" DataType="BOOL" ExternalAccess="Read/Write">
         <Data Format="Decorated"><DataValue DataType="BOOL" Value="0" /></Data>
       </Tag>
@@ -285,6 +288,8 @@
               <Rung Number="17" Type="N"><Text>XIC(ApplyBitAlarmMode)XIO(BitAlarmAutoAck)OTL(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
               <Rung Number="18" Type="N"><Text>XIC(ApplyBitAlarmMode)XIC(BitAlarmAutoAck)OTU(StatusWord.@Alarms.BitNotSet.AckRequired);</Text></Rung>
               <Rung Number="19" Type="N"><Text>XIC(ApplyBitAlarmShelf)MOV(BitAlarmShelfMinutes,StatusWord.@Alarms.BitNotSet.ShelveDuration);</Text></Rung>
+              <Rung Number="20" Type="N"><Text>XIC(ApplyBitAlarmMode)XIC(BitAlarmTripHigh)OTL(StatusWord.@Alarms.BitNotSet.Condition);</Text></Rung>
+              <Rung Number="21" Type="N"><Text>XIC(ApplyBitAlarmMode)XIO(BitAlarmTripHigh)OTU(StatusWord.@Alarms.BitNotSet.Condition);</Text></Rung>
             </RLLContent>
           </Routine>
           <Routine Name="ResetCounts" Type="ST">

@@ -230,6 +230,44 @@ class TagAlarmTests(unittest.TestCase):
         self.assertTrue(self.state(engine, 'PumpRunning')['acked'])
         self.assertFalse(self.state(engine, 'BitNotSet')['acked'])
 
+    def test_ladder_changes_digital_trip_polarity_at_the_next_alarm_sample(self):
+        from logixlab.alarm_operands import read
+
+        engine = self.engine()
+        operand = 'StatusWord.@Alarms.BitNotSet.Condition'
+        self.assertEqual(read(engine, operand, ''), ('BOOL', False))
+        self.assertEqual(read(engine, 'TestSignal.@Alarms.SignalHigh.Condition', ''), ('BOOL', True))
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+        engine.memory.write('BitAlarmTripHigh', True)
+        engine.memory.write('ApplyBitAlarmMode', True)
+        engine.step(1)
+        self.assertEqual(read(engine, operand, ''), ('BOOL', True))
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+        engine.step(499)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        engine.memory.write('BitAlarmTripHigh', False)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+
+    def test_st_and_fbd_can_change_independent_digital_trip_polarities(self):
+        def edit(controller):
+            content = controller.find(".//Routine[@Name='ResetCounts']/STContent")
+            ET.SubElement(content, 'Line', Number=str(len(content))).text = (
+                'TestSignal.@Alarms.SignalHigh.Condition := FALSE;')
+            sheet = controller.find(".//Routine[@Name='AlarmSignals']/FBDContent/Sheet")
+            sheet.find("ORef[@ID='6']").set('Operand', 'PumpMonitor.@Alarms.PumpRunning.Condition')
+
+        engine = self.engine(edit)
+        engine.memory.write('UseAlarmFbd', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine)['in_alarm'])
+        self.assertTrue(self.state(engine, 'PumpRunning')['in_alarm'])
+        engine.step(500)
+        self.assertTrue(self.state(engine)['in_alarm'])
+        self.assertTrue(self.state(engine, 'PumpRunning')['in_alarm'])
+        self.assertFalse(self.state(engine, 'BitNotSet')['in_alarm'])
+
     def test_fbd_rejects_duplicate_alarm_destinations_and_read_only_outputs(self):
         for target, diagnostic in (
             ('PUMPMONITOR.@Alarms.PumpRunning.PROGACK', 'FBD ORef overlap'),
@@ -340,6 +378,7 @@ class TagAlarmTests(unittest.TestCase):
             ('MOV(StatusWord.@Alarms.BitNotSet.InAlarm,BitAlarmActivations);', 'requires a numeric'),
             ('MOV(::THIS.@AlarmSet.HighestSeverityAlarmName,BitAlarmActivations);',
              'requires a scalar LEN/DATA string tag'),
+            ('OTE(TestLevel.@Alarms.LevelHigh.Condition);', 'requires a digital TRIP alarm'),
         ):
             with self.subTest(text=text):
                 def edit(controller):
