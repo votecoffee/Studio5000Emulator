@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1215.125816` runs [inherited alarms on structured arrays](tag-based-alarms.md#alarms-on-array-elements).
+Each element has independent settings and state. ASO can target an element or the entire array.
+
 Version `26.1215.125229` runs [inherited tag-based alarms](tag-based-alarms.md#inherited-definitions)
 on scalar UDT and AOI tags with independent instance settings and state.
 

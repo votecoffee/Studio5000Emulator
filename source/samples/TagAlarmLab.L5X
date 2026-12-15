@@ -61,6 +61,18 @@
           <Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure>
         </Data>
       </Tag>
+      <Tag Name="PumpBank" TagType="Base" DataType="LabPumpStatus" Dimensions="2" ExternalAccess="Read/Write">
+        <AlarmConditions>
+          <AlarmCondition Name="PressureHigh" AlarmConditionDefinition="PressureHigh"
+                          Input="PumpBank[1].Pressure" Used="true" Limit="95.0" />
+        </AlarmConditions>
+        <Data Format="Decorated">
+          <Array DataType="LabPumpStatus" Dimensions="2">
+            <Element Index="[0]"><Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure></Element>
+            <Element Index="[1]"><Structure DataType="LabPumpStatus"><DataValueMember Name="Pressure" DataType="REAL" Value="50.0" /></Structure></Element>
+          </Array>
+        </Data>
+      </Tag>
       <Tag Name="PumpMonitor" TagType="Base" DataType="LabPumpWatch" ExternalAccess="Read/Write">
         <Data Format="Decorated">
           <Structure DataType="LabPumpWatch">

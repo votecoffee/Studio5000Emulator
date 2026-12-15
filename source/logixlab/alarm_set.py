@@ -11,6 +11,7 @@ OPERATIONS = {0: 'Acknowledge', 1: 'Reset', 2: 'Enable', 3: 'Disable',
               4: 'Unshelve', 5: 'Suppress', 6: 'Unsuppress', 7: 'ResetAlarmCount'}
 UNSHELVE = 4
 SET_SUFFIX = '.@alarmset'
+OWNER = re.compile(r'[A-Za-z_][A-Za-z_0-9]*(?:\[[0-9]+(?:,[0-9]+){0,2}\])?')
 
 
 def default():
@@ -35,11 +36,14 @@ def members(engine, ref, scope):
         return engine.tag_alarms.controller_members
     if owner.casefold() == '\\this':
         return engine.tag_alarms.program_members.get(scope.casefold(), ())
-    if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', owner):
-        raise ModelError('ASO requires a direct tag or THIS alarm-set reference')
+    if not OWNER.fullmatch(owner):
+        raise ModelError('ASO requires a direct tag, fixed array element or THIS alarm-set reference')
     key, parts, _ = engine.memory.resolve(owner, scope)
-    if parts or key is None:
+    if key is None or (parts and ('[' not in owner or any(type(part) is not int for part in parts))):
         raise ModelError('ASO requires a tag-owned alarm set')
+    if parts:
+        from .tag_alarms import element_suffix
+        key += element_suffix(parts)
     result = engine.tag_alarms.owner_members.get(key)
     if result is None:
         raise ModelError('No modeled tag-based alarm set for ' + owner)

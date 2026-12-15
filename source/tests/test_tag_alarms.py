@@ -98,7 +98,7 @@ class TagAlarmTests(unittest.TestCase):
         self.assertFalse(self.state(engine)['used'])
         self.assertIsNone(self.state(engine)['sampled_at_ms'])
         report = engine.report()['tag_based_alarms']
-        self.assertEqual(report['evaluated'], 9)
+        self.assertEqual(report['evaluated'], 11)
         self.assertEqual(report['unsupported'][0]['name'], 'BitNotSet')
         def plain_routine(controller):
             content = controller.find('.//RLLContent')
@@ -182,11 +182,85 @@ class TagAlarmTests(unittest.TestCase):
         self.assertIn('Ambiguous', issues['FeedPump', 'PressureHigh'])
         self.assertIn('Unknown member', issues['FeedPump', 'BadMember'])
         self.assertIn('does not match', issues['MainProgram/StandbyPump', 'UnresolvedLink'])
-        self.assertIn('arrays', issues['FeedArray', 'PressureLow'])
+        self.assertIn('Ambiguous', issues['FeedArray[0]', 'PressureHigh'])
         self.assertFalse(any(row['owner'] == 'FeedAlias' for row in engine.tag_alarms.state()))
         engine.memory.write('PumpRunSignal', True)
         engine.step(500)
         self.assertTrue(self.state(engine, 'PumpRunning')['in_alarm'])
+
+    def test_array_instances_use_independent_limits_and_indexed_alarm_sets(self):
+        def edit(controller):
+            controller.find('.//Rung/Text').text = (
+                'XIC(AcknowledgeAlarms)ASO(PumpBank[01].@AlarmSet,AcknowledgeControl,0);')
+            controller.find(".//Routine[@Name='ResetCounts']/STContent/Line").text = (
+                'ASO(PumpBank.@AlarmSet,ResetCountControl,7);')
+
+        engine = self.engine(edit)
+        first, second = ('PumpBank[0]', 'PumpBank[1]')
+        for owner in (first, second):
+            engine.memory.write(f'{owner}.Pressure', 90)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=first)['in_alarm'])
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=second)['in_alarm'])
+        engine.memory.write(f'{second}.Pressure', 96)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'PressureHigh', owner=second)['changed_at_ms'], 1000)
+        engine.memory.write('AcknowledgeAlarms', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'PressureHigh', owner=first)['acked'])
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=second)['acked'])
+        engine.memory.write('ResetCountControl.EnableIn', True)
+        engine.step(500)
+        for owner in (first, second):
+            self.assertEqual(self.state(engine, 'PressureHigh', owner=owner)['alarm_count'], 0)
+
+    def test_multidimensional_alarms_rebase_target_and_reject_bad_instance_address(self):
+        def edit(controller):
+            bank = controller.find("./Tags/Tag[@Name='PumpBank']")
+            array = bank.find('Data/Array')
+            for node in (bank, array):
+                node.set('Dimensions', '1 2')
+            for index, node in enumerate(array):
+                node.set('Index', f'[0,{index}]')
+            bank.find('AlarmConditions/AlarmCondition').set('Input', 'PumpBank[1,0].Pressure')
+            member = controller.find("./DataTypes/DataType[@Name='LabPumpStatus']/Members")
+            ET.SubElement(member, 'Member', Name='Setpoint', DataType='REAL', Dimension='0', Hidden='false')
+            for structure in bank.findall('.//Structure'):
+                ET.SubElement(structure, 'DataValueMember', Name='Setpoint', DataType='REAL', Value='50')
+            definition = controller.find(".//DataTypeAlarmDefinition[@Name='LabPumpStatus']")
+            ET.SubElement(definition, 'MemberAlarmDefinition', Name='Drift', Input='.Pressure',
+                          ConditionType='DEV_HI', TargetTag='.Setpoint', Limit='5', Required='true',
+                          Expression='Input >= TargetTag + Limit')
+
+        engine = self.engine(edit)
+        first, second = ('PumpBank[0,0]', 'PumpBank[0,1]')
+        issues = {(row['owner'], row['name']): row['reason'] for row in engine.project.tag_alarm_issues}
+        self.assertIn('bounds', issues['PumpBank', 'PressureHigh'])
+        for owner in (first, second):
+            engine.memory.write(f'{owner}.Pressure', 85)
+        engine.memory.write(f'{first}.Setpoint', 90)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'Drift', owner=first)['in_alarm'])
+        self.assertTrue(self.state(engine, 'Drift', owner=second)['in_alarm'])
+        self.assertTrue(self.state(engine, 'PressureHigh', owner=second)['in_alarm'])
+
+    def test_aoi_array_alarms_sample_the_called_instance(self):
+        def edit(controller):
+            tag = controller.find("./Tags/Tag[@Name='PumpMonitor']")
+            tag.set('Dimensions', '2')
+            data = tag.find('Data')
+            structure = data.find('Structure')
+            data.remove(structure)
+            array = ET.SubElement(data, 'Array', DataType='LabPumpWatch', Dimensions='2')
+            for index in range(2):
+                ET.SubElement(array, 'Element', Index=f'[{index}]').append(deepcopy(structure))
+            controller.find(".//Rung[@Number='2']/Text").text = 'LabPumpWatch(PumpMonitor[1],PumpRunSignal);'
+
+        engine = self.engine(edit)
+        engine.memory.write('PumpRunSignal', True)
+        engine.step(500)
+        self.assertFalse(self.state(engine, 'PumpRunning', owner='PumpMonitor[0]')['in_alarm'])
+        self.assertTrue(self.state(engine, 'PumpRunning', owner='PumpMonitor[1]')['in_alarm'])
 
     def test_unknown_input_restarts_delay_at_next_known_sample(self):
         engine = self.engine()
@@ -478,7 +552,7 @@ class TagAlarmTests(unittest.TestCase):
             levels[1].set('Deadband', '-1')
 
         engine = self.engine(edit)
-        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 9)
+        self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 11)
         issues = {row['name']: row['reason'] for row in engine.project.tag_alarm_issues}
         self.assertIn('finite REAL', issues['LevelHigh'])
         self.assertIn('nonnegative', issues['LevelLow'])
@@ -545,7 +619,7 @@ class TagAlarmTests(unittest.TestCase):
                     alarm.set('TargetTag', bad_target)
 
                 engine = self.engine(edit)
-                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 10)
+                self.assertEqual(engine.report()['tag_based_alarms']['evaluated'], 12)
                 issues = engine.project.tag_alarm_issues
                 self.assertEqual([row['name'] for row in issues], ['DeviationHigh'])
                 self.assertIn('TargetTag', issues[0]['reason'])

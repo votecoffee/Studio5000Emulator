@@ -27,7 +27,7 @@ The simulation state endpoint includes the same rows under
 ## Inherited definitions
 
 The controller's L5X `AlarmDefinitions` can supply `MemberAlarmDefinition`
-records for scalar Standard UDT and Add-On Instruction tags. A tag uses its
+records for Standard UDT and Add-On Instruction tags. A tag uses its
 data type's fixed member reference. Each instance gets its own alarm state.
 `Required` enables every instance. Optional alarms participate when a linked
 `AlarmCondition` saves `Used="true"`. Saved settings such as `Limit` and
@@ -40,6 +40,20 @@ In **Tag-based alarm lab**, set both `FeedPump.Pressure` and
 `PumpRunSignal` true to trigger the alarm on the `PumpMonitor` AOI's
 `Running` output at the next sample. The inherited alarms use the same
 500 ms evaluation, ASO and shelving rules as directly declared alarms.
+
+### Alarms on array elements
+
+Structured arrays inherit one alarm instance per element. A saved
+`AlarmCondition` links to the definition and identifies its element in
+`Input`, for example `PumpBank[1].Pressure`. The element keeps its own
+saved limit, acknowledgment state and activation count. Relative deviation
+targets bind to members of the same element. [Rockwell structured array alarms](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/39-00/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/considerations-for-changing-the-data-type-or-other.html)
+
+Set `PumpBank[0].Pressure` and `PumpBank[1].Pressure` to 90 in the lab.
+After 500 ms, Coverage shows an active alarm for element 0. Element 1
+uses its saved limit of 95. ASO with `PumpBank[1].@AlarmSet` targets
+element 1, and `PumpBank.@AlarmSet` targets the array's alarm instances.
+[Rockwell indexed alarm-set addressing](https://www.rockwellautomation.com/en-no/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/access-tag-based-alarms-in-logic/access-attributes-from-add-on-instruction-alarm-se.html)
 
 ## Analog level conditions
 
@@ -144,5 +158,5 @@ to the next evaluation to end the shelf through ST. If a shelve request
 and an ASO unshelve reach the same evaluation, unshelve takes precedence.
 
 Coverage lists unsupported conditions with their reasons. Remaining work
-includes inheritance on structured arrays and nested instances, alarm
+includes inheritance on nested instances, alarm
 operands inside AOI logic, native event delivery, and native runtime parity.
