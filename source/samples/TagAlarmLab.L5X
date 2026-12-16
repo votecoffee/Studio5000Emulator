@@ -47,7 +47,7 @@
       </DataTypeAlarmDefinition>
       <DataTypeAlarmDefinition Name="LabPumpWatch">
         <MemberAlarmDefinition Name="PumpRunning" Input=".Running" ConditionType="TRIP"
-                               Expression="Input = Limit" Limit="1.0" Required="true" />
+                               Expression="Input = Limit" Limit="1.0" Required="true" AssocTag1=".RunSignal" />
       </DataTypeAlarmDefinition>
     </AlarmDefinitions>
     <Tags>
@@ -62,7 +62,8 @@
         <AlarmConditions>
           <AlarmCondition Name="BitNotSet" Input=".2" ConditionType="TRIP" Used="true" AckRequired="true"
                           Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond"
-                          ShelveDuration="1" MaxShelveDuration="5" Severity="700" />
+                          ShelveDuration="1" MaxShelveDuration="5" Severity="700"
+                          AssocTag1="StatusWord" AssocTag2="TestLevel" />
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>

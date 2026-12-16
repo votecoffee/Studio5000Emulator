@@ -222,6 +222,19 @@ when it starts and another when it clears. If one fault clears as another
 starts, both changes appear in the same row.
 [Rockwell alarm fault history](https://www.rockwellautomation.com/en-ua/docs/factorytalk-services-platform/6-60/factorytalk-services-platform-help-ditamap/factorytalk-alarms-and-events-help/use-tag-based-alarm-monitoring/alarm-types/alarm-faults.html)
 
+When an alarm configures `AssocTag1` through `AssocTag4`, the history
+captures their values on the evaluation that generates each event. It
+supports fixed scalar and string references, including members on the
+owning instance of an inherited alarm. JSON preserves the slot number,
+tag reference, type, and value. LINT values use decimal strings to keep
+all digits, and unavailable values appear as null. An invalid associated
+reference is reported on its event entry while the alarm still evaluates.
+[Rockwell associated tag settings](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/alarms/tag-based-alarms/alarm-properties-dialog-box/alarm-properties-dialog-box---general-tab-settings.html)
+
+In the lab, set `TestLevel` to 65 and `StatusWord` to zero. After a
+500 ms advance, the `BitNotSet` event shows the full status word and the
+level reading in the **Associated tags** column.
+
 LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response
 also includes the same rows in `tag_alarm_history`, newest first.

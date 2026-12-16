@@ -1067,6 +1067,48 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(event['target_tag'], 'DeviationTarget')
         self.assertEqual(event['limit'], 5)
 
+    def test_alarm_history_captures_associated_values_without_changing_evaluation(self):
+        def edit(controller):
+            alarm = controller.find(".//AlarmCondition[@Name='BitNotSet']")
+            alarm.attrib.update(AssocTag2='TopAlarmName', AssocTag3='BitAlarmDetectedAt',
+                                AssocTag4='PumpBank[StatusWord].Pressure')
+            main = controller.find(".//Routine[@Name='MainRoutine']/RLLContent")
+            for number in ('13', '16'):
+                main.remove(main.find(f"Rung[@Number='{number}']"))
+
+        engine = self.engine(edit)
+        engine.memory.write('StatusWord', 0)
+        engine.memory.write_string('TopAlarmName', 'Batch 42')
+        exact_value = (1 << 53) + 3
+        engine.memory.write('BitAlarmDetectedAt', exact_value)
+        engine.step(500)
+        engine.memory.write_string('TopAlarmName', 'Batch 43')
+        engine.tag_alarms.request_operator('StatusWord', 'BitNotSet', 'OperAck')
+        engine.step(500)
+
+        activation, acknowledgment = [event for event in engine.tag_alarms.history if event['name'] == 'BitNotSet']
+        tags = activation['associated_tags']
+        self.assertEqual([(row['slot'], row['type'], row['value']) for row in tags],
+                         [(1, 'DINT', 0), (2, 'STRING', 'Batch 42'), (3, 'LINT', str(exact_value)), (4, None, None)])
+        self.assertIn('fixed', tags[3]['problem'])
+        self.assertEqual(acknowledgment['associated_tags'][1]['value'], 'Batch 43')
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+
+    def test_alarm_definition_associated_tag_uses_its_nested_instance(self):
+        def edit(controller):
+            definition = controller.find(".//MemberAlarmDefinition[@Name='PressureHigh']")
+            definition.set('AssocTag3', 'LabPumpStatus.Pressure')
+
+        engine = self.engine(edit)
+        engine.memory.write('PumpStation.Primary.Pressure', 85)
+        engine.memory.write('PumpStation.Backup.Pressure', 96)
+        engine.step(500)
+        events = {event['owner']: event for event in engine.tag_alarms.history if event['name'] == 'PressureHigh'}
+        for instance, pressure in (('Primary', 85), ('Backup', 96)):
+            owner = f'PumpStation.{instance}'
+            self.assertEqual(events[owner]['associated_tags'],
+                             [{'slot': 3, 'tag': f'{owner}.Pressure', 'type': 'REAL', 'value': pressure}])
+
     def test_snapshot_preserves_alarm_history_and_pending_state_after_reset(self):
         from logixlab.server import Application
 

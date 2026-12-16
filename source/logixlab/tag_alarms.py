@@ -20,6 +20,8 @@ HISTORY_LIMIT = 256
 MAX_COUNT = (1 << 31) - 1
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 SELECTORS = rf'(?:\.(?:{NAME}|[0-9]+)|\[[0-9]+(?:,[0-9]+){{0,2}}\])*'
+ASSOCIATED_FIELDS = tuple(f'AssocTag{slot}' for slot in range(1, 5))
+ASSOCIATED_TYPES = SOURCE_TYPES | {'BOOL', 'LINT'}
 ELEMENT = re.compile(r'\[([0-9]{1,6}(?:,[0-9]{1,6}){0,2})\]')
 TRIP_EXPRESSION = re.compile(r'Input\s*(=|<>|!=)\s*(Limit|[01](?:\.0+)?)', re.IGNORECASE)
 LEVEL_EXPRESSION = re.compile(r'Input\s*(>=|<=|>|<)\s*Limit', re.IGNORECASE)
@@ -85,6 +87,14 @@ class Rate:
 
 
 @dataclass(frozen=True)
+class AssociatedTag:
+    slot: int
+    ref: str
+    dtype: str | None = None
+    problem: str = ''
+
+
+@dataclass(frozen=True)
 class Condition:
     owner: str
     name: str
@@ -104,6 +114,7 @@ class Condition:
     group_rollup_excluded: bool = False
     severity: int = 500
     in_fault: bool = False
+    associated_tags: tuple[AssociatedTag, ...] = ()
 
     @property
     def identity(self):
@@ -244,7 +255,35 @@ def read_rate(node, kind):
     return Rate(abs(limit) if kind == 'ROC_NEG' else limit, increasing=kind == 'ROC_POS')
 
 
-def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
+def associated_tags(memory, node, owner, scope, *, inherited):
+    tags = []
+    for slot, field in enumerate(ASSOCIATED_FIELDS, 1):
+        ref = node.get(field, '').strip()
+        if not ref:
+            continue
+        if ref.startswith('.'):
+            ref = owner + ref
+        elif inherited:
+            tags.append(AssociatedTag(slot, ref, problem='Expected a member of the alarm definition data type'))
+            continue
+        try:
+            if not static_reference(memory, ref, scope, follow_aliases=True):
+                raise ModelError('Expected a fixed associated tag reference')
+            key, parts, dtype = memory.resolve(ref, scope)
+            tag = memory.project.tags[key]
+            if tag.tag_class != 'Standard' or tag.scope not in ('', scope):
+                raise ModelError('Associated tag must be in the controller or alarm program scope')
+            if (dtype not in ASSOCIATED_TYPES and memory.project.string_capacity(dtype) is None
+                    or not any(isinstance(part, tuple) for part in parts)
+                    and isinstance(memory.at(key, parts, mutable=False), list)):
+                raise ModelError('Associated tag must be a supported scalar or string')
+            tags.append(AssociatedTag(slot, ref, dtype))
+        except ModelError as error:
+            tags.append(AssociatedTag(slot, ref, problem=str(error)))
+    return tuple(tags)
+
+
+def read_condition(project, memory, tag_name, scope, node, *, suffix='', inherited=False):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
     if not re.fullmatch(NAME, node.get('Name', '')):
@@ -288,7 +327,8 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix=''):
                      excluded, target=target, shelve_duration=nonnegative_dint(node, 'ShelveDuration'),
                      max_shelve_duration=nonnegative_dint(node, 'MaxShelveDuration'),
                      group_rollup_excluded=rollup_excluded, severity=read_severity(node),
-                     in_fault=boolean(node, 'InFault', False))
+                     in_fault=boolean(node, 'InFault', False),
+                     associated_tags=associated_tags(memory, node, owner, scope, inherited=inherited))
 
 
 def index_definitions(controller, issues):
@@ -326,9 +366,9 @@ def bind_definition(dtype, instance, matches):
         attributes.update(instance.attrib)
     # Rebase fields owned by the definition. Saved instance settings such as
     # Limit and DelayOn are copies that can differ between instances.
-    for field in ('Name', 'Input', 'ConditionType', 'Expression', 'TargetTag'):
+    for field in ('Name', 'Input', 'ConditionType', 'Expression', 'TargetTag', *ASSOCIATED_FIELDS):
         attributes[field] = definition.get(field, '')
-    for field in ('Input', 'TargetTag'):
+    for field in ('Input', 'TargetTag', *ASSOCIATED_FIELDS):
         reference = attributes[field].strip()
         attributes[field] = reference[len(dtype):] if reference.casefold().startswith(dtype + '.') else reference
     if not re.fullmatch(rf'\.{NAME}(?:\.(?:{NAME}|[0-9]+))*', attributes['Input']):
@@ -474,7 +514,8 @@ def load(project, controller):
                             raise ModelError('Requires a Standard base tag')
                         matches = definitions.get(owner_type, {}).get(link)
                         attributes = bind_definition(owner_type, node, matches) if link else node.attrib
-                        conditions.append(read_condition(project, memory, owner, scope, attributes, suffix=suffix))
+                        conditions.append(read_condition(project, memory, owner, scope, attributes,
+                                                         suffix=suffix, inherited=bool(link)))
                     except ModelError as error:
                         issues.append(dict(owner=location + suffix, name=name, reason=str(error)))
     return tuple(conditions), tuple(issues)
@@ -609,7 +650,22 @@ def event_changes(previous, current):
     return changes
 
 
-def event_record(condition, previous, state, changes):
+def associated_snapshot(memory, tag, scope):
+    row = {'slot': tag.slot, 'tag': tag.ref, 'type': tag.dtype, 'value': None}
+    if tag.problem:
+        return {**row, 'problem': tag.problem}
+    try:
+        if memory.project.string_capacity(tag.dtype) is not None:
+            row['value'] = memory.string(tag.ref, scope)
+        else:
+            value = sampled_value(memory, tag.ref, scope)
+            row['value'] = str(value) if tag.dtype == 'LINT' and value is not None else value
+    except ModelError as error:
+        row['problem'] = str(error)
+    return row
+
+
+def event_record(memory, condition, previous, state, changes):
     record = {
         'ms': state.sampled_at, 'owner': condition.owner, 'name': condition.name, 'changes': changes,
         'kind': condition.kind, 'input_tag': condition.source, 'input': state.signal,
@@ -625,6 +681,9 @@ def event_record(condition, previous, state, changes):
         record.update(limit=max(0.0, predicate.magnitude), rate=state.rate)
     else:
         record['trip_value'] = predicate
+    if condition.associated_tags:
+        record['associated_tags'] = [associated_snapshot(memory, tag, condition.scope)
+                                     for tag in condition.associated_tags]
     return record
 
 
@@ -739,7 +798,7 @@ class TagAlarms:
                 updated = sample(configured, old, due, signal, target, shelve=shelve, timestamp=timestamp)
                 engine.set_instruction_state(condition.identity, updated)
                 if changes := event_changes(old, updated):
-                    events.append(event_record(configured, old, updated, changes))
+                    events.append(event_record(engine.memory, configured, old, updated, changes))
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)
 
