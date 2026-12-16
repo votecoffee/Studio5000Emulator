@@ -50,6 +50,7 @@ from L5X, with ASO commands from ladder and ST and [configurable timed shelving]
 act on one alarm at a time, and [recent alarm events](docs/tag-based-alarms.md#review-recent-alarm-events)
 show state changes and diagnostic faults, with the sampled input, severity, and associated tag values.
 Saved alarm messages, classes, and groups appear in Coverage and JSON exports.
+Recent events fill supported message variables from their recorded values.
 [UDT and Add-On Instruction instances](docs/tag-based-alarms.md#inherited-definitions)
 can inherit these alarms as scalar tags, array elements, or
 [nested records](docs/tag-based-alarms.md#alarms-on-nested-records).

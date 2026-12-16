@@ -12,7 +12,7 @@ from .ladder_alarm import MAX_LINT, _shelf_deadline
 from .model import ModelError, UnknownValueError, coerce, dimensions
 from .numeric_copy import static_reference
 from .real_math import SOURCE_TYPES
-from . import alarm_set
+from . import alarm_messages, alarm_set
 
 
 PERIOD_MS = 500
@@ -724,6 +724,10 @@ def event_record(memory, condition, previous, state, changes):
                                      for tag in condition.associated_tags]
     if condition.metadata is not None:
         record.update(condition.metadata.record())
+        for message in record['messages']:
+            rendered = alarm_messages.render(message['text'], record)
+            if rendered != message['text']:
+                message['rendered_text'] = rendered
     return record
 
 

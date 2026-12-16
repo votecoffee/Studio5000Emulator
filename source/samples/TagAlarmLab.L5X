@@ -73,7 +73,7 @@
             <AlarmConfig>
               <Messages>
                 <Message Type="CAM">
-                  <Text Lang="en-US">Conveyor ready signal is off.</Text>
+                  <Text Lang="en-US">Conveyor ready input is /*N:1 %InputValue NOFILL DP:0*/. Level was /*N:6 %Tag2 NOFILL DP:1*/.</Text>
                   <Text Lang="es-ES">La señal de listo del transportador está desactivada.</Text>
                 </Message>
               </Messages>

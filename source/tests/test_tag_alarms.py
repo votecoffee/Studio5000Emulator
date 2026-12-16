@@ -1072,6 +1072,10 @@ class TagAlarmTests(unittest.TestCase):
             alarm = controller.find(".//AlarmCondition[@Name='BitNotSet']")
             alarm.attrib.update(AssocTag2='TopAlarmName', AssocTag3='BitAlarmDetectedAt',
                                 AssocTag4='PumpBank[StatusWord].Pressure')
+            alarm.find(".//Text[@Lang='en-US']").text = (
+                '/*S:0 %ConditionName*/ /*S:0 %Tag2*/ /*N:22 %Tag3 ZEROFILL DP:1*/ '
+                '/*N:3 %Tag4 NOFILL DP:0*/ /*S:5 %Tag2*/'
+            )
             main = controller.find(".//Routine[@Name='MainRoutine']/RLLContent")
             for number in ('13', '16'):
                 main.remove(main.find(f"Rung[@Number='{number}']"))
@@ -1092,6 +1096,9 @@ class TagAlarmTests(unittest.TestCase):
                          [(1, 'DINT', 0), (2, 'STRING', 'Batch 42'), (3, 'LINT', str(exact_value)), (4, None, None)])
         self.assertIn('fixed', tags[3]['problem'])
         self.assertEqual(acknowledgment['associated_tags'][1]['value'], 'Batch 43')
+        self.assertEqual(activation['messages'][0]['rendered_text'],
+                         'TRIP Batch 42 00009007199254740995.0 *** /*S:5 %Tag2*/')
+        self.assertIn('Batch 43', acknowledgment['messages'][0]['rendered_text'])
         self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
 
     def test_alarm_definition_associated_tag_uses_its_nested_instance(self):
@@ -1133,7 +1140,10 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(alarm['alarm_class'], 'Equipment')
         self.assertEqual(alarm['hmi_group'], 'Conveyor')
         self.assertEqual([entry['language'] for entry in alarm['messages']], ['en-US', 'es-ES'])
-        self.assertEqual(exported['tag_alarm_history'][0]['messages'], alarm['messages'])
+        messages = exported['tag_alarm_history'][0]['messages']
+        self.assertEqual(messages[0]['text'], alarm['messages'][0]['text'])
+        self.assertEqual(messages[0]['rendered_text'], 'Conveyor ready input is 0. Level was 50.0.')
+        self.assertEqual(messages[1], alarm['messages'][1])
 
     def test_inherited_alarm_uses_saved_instance_metadata_when_present(self):
         def edit(controller):

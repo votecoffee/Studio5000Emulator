@@ -239,8 +239,18 @@ Coverage and JSON exports also include the saved alarm class, FactoryTalk
 group, and localized message text from L5X. Saved instance fields take
 precedence over definition defaults. Coverage shows the first nonempty
 `en-US` message when present and otherwise shows the first nonempty
-message in file order. JSON retains all saved language variants. Embedded
-variables are preserved verbatim. [Rockwell L5X alarm configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=180)
+message in file order. JSON retains all saved language variants.
+[Rockwell L5X alarm configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=180)
+
+Alarm history renders supported embedded variables from the event's
+sampled input, limit or trip value, severity, condition type, and
+associated tag values. JSON retains the original template in `text` and
+adds `rendered_text` when substitution changes it. Numeric variables
+support decimal places and space or zero fill. String substitution
+supports the variable-width form. An unavailable value renders as
+`***`. Unsupported forms, including extended properties and fixed-width
+strings, stay in the message as written.
+[Rockwell alarm message variable codes](https://www.artisantg.com/info/ab_logix5000_controllers_general_instructions.pdf#page=68)
 
 LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response

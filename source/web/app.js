@@ -703,12 +703,17 @@ function renderCoverage() {
   const blocked=state.blockers.length>0;
   const alarms=state.tag_based_alarms || [];
   const history=state.tag_alarm_history || [];
+  const latestAlarmEvent=new Map();
+  for (const event of history) {
+    const key=JSON.stringify([event.owner,event.name]);
+    if (!latestAlarmEvent.has(key)) latestAlarmEvent.set(key,event);
+  }
   const hasAssociatedTags=history.some(event=>event.associated_tags?.length);
   const alarmDescription=alarm=>{
     const messages=(alarm.messages || []).filter(message=>message.text);
     const message=messages.find(entry=>entry.language.toLowerCase()==='en-us') || messages[0];
     const classification=[alarm.alarm_class,alarm.hmi_group].filter(Boolean).map(escapeHtml).join(' · ');
-    return (message ? `<div>${escapeHtml(message.text)}</div>` : '') +
+    return (message ? `<div>${escapeHtml(message.rendered_text ?? message.text)}</div>` : '') +
       (classification ? `<div>${classification}</div>` : '');
   };
   const coverage=$('coverage-body');
@@ -725,6 +730,7 @@ function renderCoverage() {
     !!state.connectivity?.native_programming_lease?.scan_inhibited;
   const alarmRow=a=>{
     const shelved=a.shelved_until_ms!=null;
+    const description=alarmDescription(latestAlarmEvent.get(JSON.stringify([a.owner,a.name])) || a);
     const diagnostics=a.diagnostics || [];
     const button=(command,label,pending=(a.operator_pending || []).includes(command)) =>
       ` <button type="button" data-alarm-command="${command}" data-alarm-owner="${escapeHtml(a.owner)}" data-alarm-name="${escapeHtml(a.name)}"${alarmCommandsDisabled||pending?' disabled':''}>${escapeHtml(pending ? label+' (pending)' : label)}</button>`;
@@ -738,7 +744,7 @@ function renderCoverage() {
       if (shelved || a.shelve_pending) actions.push(button('operunshelve','Unshelve'));
       if (a.alarm_count) actions.push(button('alarmcountreset','Reset count'));
     }
-    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${alarmDescription(a)}${diagnostics.length?`<br>${escapeHtml(diagnostics.join(' · '))}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
+    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${description}${diagnostics.length?`<br>${escapeHtml(diagnostics.join(' · '))}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
   };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
