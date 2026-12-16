@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1216.074022` records [alarm fault and recovery events](tag-based-alarms.md#review-recent-alarm-events)
+with the status word before and after each change.
+
 Version `26.1215.143816` captures [sampled inputs and severity with alarm events](tag-based-alarms.md#review-recent-alarm-events),
 including applicable trip values, limits, deviation targets, and rates in the export.
 

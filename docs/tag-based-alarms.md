@@ -215,6 +215,13 @@ limit, and the sampled target or rate where applicable. These values
 reflect the evaluation that changed state, including when a delay
 separates first detection from activation.
 
+The history also records when an alarm diagnostic starts or clears.
+Each fault transition includes the previous and current status words in
+the JSON. A fault that persists across evaluations produces one entry
+when it starts and another when it clears. If one fault clears as another
+starts, both changes appear in the same row.
+[Rockwell alarm fault history](https://www.rockwellautomation.com/en-ua/docs/factorytalk-services-platform/6-60/factorytalk-services-platform-help-ditamap/factorytalk-alarms-and-events-help/use-tag-based-alarm-monitoring/alarm-types/alarm-faults.html)
+
 LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response
 also includes the same rows in `tag_alarm_history`, newest first.

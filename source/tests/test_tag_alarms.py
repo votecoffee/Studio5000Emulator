@@ -1563,6 +1563,36 @@ class TagAlarmTests(unittest.TestCase):
         engine.step(500)
         self.assertEqual(self.state(engine, 'FastRise')['status'], 0)
         self.assertEqual(self.state(engine, 'FastRise')['rate'], 0)
+        history = [event for event in engine.tag_alarms.history if event['name'] == 'FastRise']
+        self.assertEqual([(row['status_before'], row['status'], row['changes']) for row in history], [
+            (0, 33, ['Overflow']),
+            (33, 0, ['Overflow cleared']),
+        ])
+
+    def test_alarm_history_tracks_individual_faults_while_alarm_stays_active(self):
+        from logixlab.alarm_operands import write
+
+        engine = self.engine()
+        engine.memory.write('StatusWord', 0)
+        engine.step(500)
+        engine.memory.write('BitAlarmInputBad', True)
+        engine.step(500)
+        self.assertEqual(self.state(engine, 'BitNotSet')['diagnostics'], ['Input fault'])
+        engine.step(500)
+        write(engine, 'StatusWord.@Alarms.BitNotSet.Severity', '', 1001)
+        engine.memory.write('BitAlarmInputBad', False)
+        engine.step(500)
+        write(engine, 'StatusWord.@Alarms.BitNotSet.Severity', '', 700)
+        engine.step(500)
+        self.assertTrue(self.state(engine, 'BitNotSet')['in_alarm'])
+        self.assertEqual(self.state(engine, 'BitNotSet')['diagnostics'], [])
+
+        history = [event for event in engine.tag_alarms.history if event['name'] == 'BitNotSet'][1:]
+        self.assertEqual([(row['ms'], row['status_before'], row['status'], row['changes']) for row in history], [
+            (1000, 0, 3, ['Input fault']),
+            (2000, 3, 5, ['Input fault cleared', 'Invalid severity']),
+            (2500, 5, 0, ['Invalid severity cleared']),
+        ])
 
     def test_disable_and_enable_require_a_fresh_rate_baseline(self):
         def edit(controller):

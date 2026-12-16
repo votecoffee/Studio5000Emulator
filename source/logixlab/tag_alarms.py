@@ -49,6 +49,13 @@ STATUS_BITS = {
     'alarmfault': 1, 'infaulted': 2, 'severityinv': 4, 'limitinv': 8,
     'deadbandinv': 16, 'overflow': 32,
 }
+DIAGNOSTIC_LABELS = {
+    'infaulted': 'Input fault',
+    'severityinv': 'Invalid severity',
+    'limitinv': 'Invalid rate limit',
+    'deadbandinv': 'Invalid deadband',
+    'overflow': 'Overflow',
+}
 
 
 @dataclass(frozen=True)
@@ -593,14 +600,21 @@ def event_changes(previous, current):
             changes.append('Shelved' if previous.shelf_until is None else 'Reshelved')
     if previous.count and not current.count:
         changes.append('Count reset')
+    changed_status = previous.status ^ current.status
+    if changed_status:
+        for field, label in DIAGNOSTIC_LABELS.items():
+            mask = STATUS_BITS[field]
+            if changed_status & mask:
+                changes.append(label if current.status & mask else label + ' cleared')
     return changes
 
 
-def event_record(condition, state, changes):
+def event_record(condition, previous, state, changes):
     record = {
         'ms': state.sampled_at, 'owner': condition.owner, 'name': condition.name, 'changes': changes,
         'kind': condition.kind, 'input_tag': condition.source, 'input': state.signal,
         'severity': state.sampled_severity,
+        'status_before': previous.status, 'status': state.status,
     }
     predicate = condition.predicate
     if isinstance(predicate, Level):
@@ -725,7 +739,7 @@ class TagAlarms:
                 updated = sample(configured, old, due, signal, target, shelve=shelve, timestamp=timestamp)
                 engine.set_instruction_state(condition.identity, updated)
                 if changes := event_changes(old, updated):
-                    events.append(event_record(configured, updated, changes))
+                    events.append(event_record(configured, old, updated, changes))
                 if shelve:
                     engine.set_instruction_flag(self.pending_shelves, condition.identity, False)
 
@@ -739,6 +753,8 @@ class TagAlarms:
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'status': state.status, 'severity': configured.severity,
+                'diagnostics': [label for field, label in DIAGNOSTIC_LABELS.items()
+                                if state.status & STATUS_BITS[field]] if state.status else [],
                 'effective_severity': configured.effective_severity,
                 'shelved_until_ms': state.shelf_until,
                 'shelve_minutes': configured.shelve_minutes if condition.used and self.engine.mode == 'project' else 0,

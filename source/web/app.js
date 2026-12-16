@@ -715,10 +715,9 @@ function renderCoverage() {
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
   const alarmCommandsDisabled=alarmRequestPending || blocked || !!state.fault || !!state.controller?.module_major_fault ||
     !!state.connectivity?.native_programming_lease?.scan_inhibited;
-  const diagnosticLabels=[[2,'Input fault'],[4,'Invalid severity'],[8,'Invalid rate limit'],[16,'Invalid deadband'],[32,'Overflow']];
   const alarmRow=a=>{
     const shelved=a.shelved_until_ms!=null;
-    const diagnostics=diagnosticLabels.filter(([mask])=>(a.status & mask)!==0).map(([,label])=>label);
+    const diagnostics=a.diagnostics || [];
     const button=(command,label,pending=(a.operator_pending || []).includes(command)) =>
       ` <button type="button" data-alarm-command="${command}" data-alarm-owner="${escapeHtml(a.owner)}" data-alarm-name="${escapeHtml(a.name)}"${alarmCommandsDisabled||pending?' disabled':''}>${escapeHtml(pending ? label+' (pending)' : label)}</button>`;
     const actions = [];
@@ -731,7 +730,7 @@ function renderCoverage() {
       if (shelved || a.shelve_pending) actions.push(button('operunshelve','Unshelve'));
       if (a.alarm_count) actions.push(button('alarmcountreset','Reset count'));
     }
-    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${diagnostics.length?`<br>${diagnostics.join(' · ')}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
+    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${diagnostics.length?`<br>${escapeHtml(diagnostics.join(' · '))}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
   };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>
