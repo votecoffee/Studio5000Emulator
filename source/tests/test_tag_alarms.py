@@ -1130,6 +1130,30 @@ class TagAlarmTests(unittest.TestCase):
         self.assertEqual(exported['tag_alarm_history'][0]['changes'], ['In alarm', 'Unacknowledged'])
         alarm = next(row for row in exported['tag_based_alarms'] if row['name'] == 'BitNotSet')
         self.assertEqual(alarm['operator_pending'], ['operack'])
+        self.assertEqual(alarm['alarm_class'], 'Equipment')
+        self.assertEqual(alarm['hmi_group'], 'Conveyor')
+        self.assertEqual([entry['language'] for entry in alarm['messages']], ['en-US', 'es-ES'])
+        self.assertEqual(exported['tag_alarm_history'][0]['messages'], alarm['messages'])
+
+    def test_inherited_alarm_uses_saved_instance_metadata_when_present(self):
+        def edit(controller):
+            instance = controller.find("./Tags/Tag[@Name='PumpStation']/AlarmConditions/AlarmCondition")
+            config = ET.SubElement(instance, 'AlarmConfig')
+            ET.SubElement(config, 'AlarmClass').text = 'Standby'
+            messages = ET.SubElement(config, 'Messages')
+            message = ET.SubElement(messages, 'Message', Type='CAM')
+            ET.SubElement(message, 'Text', Lang='fr-FR').text = 'Pompe de secours'
+
+        engine = self.engine(edit)
+        engine.memory.write('PumpStation.Primary.Pressure', 85)
+        engine.memory.write('PumpStation.Backup.Pressure', 96)
+        engine.step(500)
+        events = {event['owner']: event for event in engine.tag_alarms.history if event['name'] == 'PressureHigh'}
+        self.assertEqual(events['PumpStation.Primary']['alarm_class'], 'Process')
+        backup = events['PumpStation.Backup']
+        self.assertEqual(backup['alarm_class'], 'Standby')
+        self.assertEqual(backup['hmi_group'], 'Pumps')
+        self.assertEqual(backup['messages'], [{'language': 'fr-FR', 'text': 'Pompe de secours'}])
 
     def test_st_unshelve_beats_same_boundary_shelve_and_retains_pending_ack(self):
         engine = self.engine()

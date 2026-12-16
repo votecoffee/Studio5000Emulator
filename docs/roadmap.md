@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1216.080341` imports [localized alarm messages, classes, and groups](tag-based-alarms.md#review-recent-alarm-events)
+for direct and inherited tag-based alarms.
+
 Version `26.1216.075206` captures [associated tag values with alarm events](tag-based-alarms.md#review-recent-alarm-events)
 from direct definitions and inherited AOI and UDT alarms.
 

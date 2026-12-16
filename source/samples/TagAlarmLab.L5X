@@ -41,7 +41,13 @@
     <AlarmDefinitions>
       <DataTypeAlarmDefinition Name="LabPumpStatus">
         <MemberAlarmDefinition Name="PressureHigh" Input=".Pressure" ConditionType="HI"
-                               Expression="Input &gt; Limit" Limit="80.0" Required="true" />
+                               Expression="Input &gt; Limit" Limit="80.0" Required="true">
+          <AlarmConfig>
+            <Messages><Message Type="CAM"><Text Lang="en-US">Pump pressure is above its limit.</Text></Message></Messages>
+            <AlarmClass>Process</AlarmClass>
+            <HMIGroup>Pumps</HMIGroup>
+          </AlarmConfig>
+        </MemberAlarmDefinition>
         <MemberAlarmDefinition Name="PressureLow" Input=".Pressure" ConditionType="LO"
                                Expression="Input &lt; Limit" Limit="20.0" Required="false" />
       </DataTypeAlarmDefinition>
@@ -63,7 +69,18 @@
           <AlarmCondition Name="BitNotSet" Input=".2" ConditionType="TRIP" Used="true" AckRequired="true"
                           Expression="Input = Limit" Limit="0.0" EvaluationGroup="500 millisecond"
                           ShelveDuration="1" MaxShelveDuration="5" Severity="700"
-                          AssocTag1="StatusWord" AssocTag2="TestLevel" />
+                          AssocTag1="StatusWord" AssocTag2="TestLevel">
+            <AlarmConfig>
+              <Messages>
+                <Message Type="CAM">
+                  <Text Lang="en-US">Conveyor ready signal is off.</Text>
+                  <Text Lang="es-ES">La señal de listo del transportador está desactivada.</Text>
+                </Message>
+              </Messages>
+              <AlarmClass>Equipment</AlarmClass>
+              <HMIGroup>Conveyor</HMIGroup>
+            </AlarmConfig>
+          </AlarmCondition>
         </AlarmConditions>
         <Data Format="Decorated"><DataValue DataType="DINT" Value="4" /></Data>
       </Tag>

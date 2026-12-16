@@ -704,13 +704,20 @@ function renderCoverage() {
   const alarms=state.tag_based_alarms || [];
   const history=state.tag_alarm_history || [];
   const hasAssociatedTags=history.some(event=>event.associated_tags?.length);
+  const alarmDescription=alarm=>{
+    const messages=(alarm.messages || []).filter(message=>message.text);
+    const message=messages.find(entry=>entry.language.toLowerCase()==='en-us') || messages[0];
+    const classification=[alarm.alarm_class,alarm.hmi_group].filter(Boolean).map(escapeHtml).join(' · ');
+    return (message ? `<div>${escapeHtml(message.text)}</div>` : '') +
+      (classification ? `<div>${classification}</div>` : '');
+  };
   const coverage=$('coverage-body');
   const historyOpen=coverage.querySelector('#tag-alarm-history')?.open;
   const historyPanel=alarms.length ? `<details id="tag-alarm-history"${historyOpen?' open':''}>
     <summary>Recent alarm events (${history.length})</summary>
     ${history.length ? `<button type="button" id="export-tag-alarm-history">Export alarm history ↓</button>
       <table><thead><tr><th>Simulation ms</th><th>Alarm</th><th>Changes</th><th>Input</th><th>Severity</th>${hasAssociatedTags?'<th>Associated tags</th>':''}</tr></thead>
-      <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}</td><td>${escapeHtml(event.changes.join(' · '))}</td><td title="${escapeHtml(event.input_tag)}">${escapeHtml(event.input ?? '—')}</td><td>${escapeHtml(event.severity ?? '—')}</td>${hasAssociatedTags?`<td>${(event.associated_tags || []).map(tag=>`<div title="${escapeHtml(tag.problem)}">${escapeHtml(tag.tag)} = ${escapeHtml(tag.value ?? '—')}</div>`).join('')}</td>`:''}</tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
+      <tbody>${history.map(event=>`<tr><td>${escapeHtml(event.ms)}</td><td>${escapeHtml(event.owner)} · ${escapeHtml(event.name)}${alarmDescription(event)}</td><td>${escapeHtml(event.changes.join(' · '))}</td><td title="${escapeHtml(event.input_tag)}">${escapeHtml(event.input ?? '—')}</td><td>${escapeHtml(event.severity ?? '—')}</td>${hasAssociatedTags?`<td>${(event.associated_tags || []).map(tag=>`<div title="${escapeHtml(tag.problem)}">${escapeHtml(tag.tag)} = ${escapeHtml(tag.value ?? '—')}</div>`).join('')}</td>`:''}</tr>`).join('')}</tbody></table>` : '<p class="limits">No alarm changes recorded.</p>'}
   </details>` : '';
   const alarmIssues=report.tag_based_alarms?.unsupported || [];
   const alarmStatus=a=>!a.used?'Unused':a.sampled_at_ms===null?'Not sampled':a.disabled?'Disabled':a.input===null?'Input unknown':a.target_tag&&a.target===null?'Target unknown':'rate' in a&&a.rate===null?'Rate unavailable':a.in_alarm?'Active':'Normal';
@@ -731,7 +738,7 @@ function renderCoverage() {
       if (shelved || a.shelve_pending) actions.push(button('operunshelve','Unshelve'));
       if (a.alarm_count) actions.push(button('alarmcountreset','Reset count'));
     }
-    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${diagnostics.length?`<br>${escapeHtml(diagnostics.join(' · '))}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
+    return `<div class="issue"><b>${escapeHtml(a.owner)} · ${escapeHtml(a.name)}</b><br>${alarmStatus(a)}${a.suppressed?' · Suppressed':''}${shelved?` · Shelved until ${escapeHtml(a.shelved_until_ms)} ms`:''}${!a.acked?' · Unacknowledged':''} · ${a.alarm_count} activations${a.sampled_at_ms===null?'':` · sampled at ${a.sampled_at_ms} ms`}${a.target_tag?`<br>Input ${escapeHtml(a.input ?? '—')} · ${escapeHtml(a.target_tag)} ${escapeHtml(a.target ?? '—')}`:''}${a.rate!=null?` · ${escapeHtml(a.rate)} units/s`:''}${alarmDescription(a)}${diagnostics.length?`<br>${escapeHtml(diagnostics.join(' · '))}`:''}${actions.length ? `<br>${actions.join('')}` : ''}</div>`;
   };
   const alarmSection=alarms.length || alarmIssues.length ? `
   <h3>TAG-BASED ALARMS</h3>

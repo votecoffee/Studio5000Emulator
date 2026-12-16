@@ -235,6 +235,13 @@ In the lab, set `TestLevel` to 65 and `StatusWord` to zero. After a
 500 ms advance, the `BitNotSet` event shows the full status word and the
 level reading in the **Associated tags** column.
 
+Coverage and JSON exports also include the saved alarm class, FactoryTalk
+group, and localized message text from L5X. Saved instance fields take
+precedence over definition defaults. Coverage shows the first nonempty
+`en-US` message when present and otherwise shows the first nonempty
+message in file order. JSON retains all saved language variants. Embedded
+variables are preserved verbatim. [Rockwell L5X alarm configuration](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=180)
+
 LogixLab keeps the newest 256 rows in memory for the current simulation.
 Resetting or loading a project starts a new log. The local state response
 also includes the same rows in `tag_alarm_history`, newest first.

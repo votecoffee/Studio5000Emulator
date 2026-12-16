@@ -95,6 +95,17 @@ class AssociatedTag:
 
 
 @dataclass(frozen=True)
+class AlarmMetadata:
+    alarm_class: str
+    hmi_group: str
+    messages: tuple[tuple[str, str], ...]
+
+    def record(self):
+        return {'alarm_class': self.alarm_class, 'hmi_group': self.hmi_group,
+                'messages': [{'language': language, 'text': text} for language, text in self.messages]}
+
+
+@dataclass(frozen=True)
 class Condition:
     owner: str
     name: str
@@ -115,6 +126,7 @@ class Condition:
     severity: int = 500
     in_fault: bool = False
     associated_tags: tuple[AssociatedTag, ...] = ()
+    metadata: AlarmMetadata | None = None
 
     @property
     def identity(self):
@@ -283,7 +295,31 @@ def associated_tags(memory, node, owner, scope, *, inherited):
     return tuple(tags)
 
 
-def read_condition(project, memory, tag_name, scope, node, *, suffix='', inherited=False):
+def alarm_metadata(instance, definition):
+    configs = [node.find('AlarmConfig') for node in (instance, definition) if node is not None]
+    configs = [config for config in configs if config is not None]
+    if not configs:
+        return None
+
+    def setting(name):
+        for config in configs:
+            element = config.find(name)
+            if element is not None:
+                return element
+        return None
+
+    def text(element):
+        return ''.join(element.itertext()).strip() if element is not None else ''
+
+    container = setting('Messages')
+    messages = () if container is None else tuple(
+        (entry.get('Lang', ''), text(entry))
+        for entry in container.findall("./Message[@Type='CAM']/Text")
+    )
+    return AlarmMetadata(text(setting('AlarmClass')), text(setting('HMIGroup')), messages)
+
+
+def read_condition(project, memory, tag_name, scope, node, *, suffix='', inherited=False, metadata=None):
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         raise ModelError('Requires a v35 ControlLogix 5580 software profile')
     if not re.fullmatch(NAME, node.get('Name', '')):
@@ -328,7 +364,8 @@ def read_condition(project, memory, tag_name, scope, node, *, suffix='', inherit
                      max_shelve_duration=nonnegative_dint(node, 'MaxShelveDuration'),
                      group_rollup_excluded=rollup_excluded, severity=read_severity(node),
                      in_fault=boolean(node, 'InFault', False),
-                     associated_tags=associated_tags(memory, node, owner, scope, inherited=inherited))
+                     associated_tags=associated_tags(memory, node, owner, scope, inherited=inherited),
+                     metadata=metadata)
 
 
 def index_definitions(controller, issues):
@@ -515,7 +552,8 @@ def load(project, controller):
                         matches = definitions.get(owner_type, {}).get(link)
                         attributes = bind_definition(owner_type, node, matches) if link else node.attrib
                         conditions.append(read_condition(project, memory, owner, scope, attributes,
-                                                         suffix=suffix, inherited=bool(link)))
+                                                         suffix=suffix, inherited=bool(link),
+                                                         metadata=alarm_metadata(node, matches[0] if link else None)))
                     except ModelError as error:
                         issues.append(dict(owner=location + suffix, name=name, reason=str(error)))
     return tuple(conditions), tuple(issues)
@@ -684,6 +722,8 @@ def event_record(memory, condition, previous, state, changes):
     if condition.associated_tags:
         record['associated_tags'] = [associated_snapshot(memory, tag, condition.scope)
                                      for tag in condition.associated_tags]
+    if condition.metadata is not None:
+        record.update(condition.metadata.record())
     return record
 
 
@@ -809,6 +849,7 @@ class TagAlarms:
             configured = state.configured or condition
             rows.append({
                 'owner': condition.owner, 'name': condition.name, 'kind': condition.kind, 'used': condition.used,
+                **(condition.metadata.record() if condition.metadata is not None else {}),
                 'in_alarm': state.active, 'acked': state.acked, 'alarm_count': state.count,
                 'disabled': state.disabled, 'suppressed': state.suppressed,
                 'status': state.status, 'severity': configured.severity,
