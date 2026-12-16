@@ -510,6 +510,13 @@ reached subscripts and overlap with the counter roll back the advance.
 Rockwell documents the [FOR operand types](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm007_-en-p.pdf).
 Native sampling of indirect operands remains unverified.
 
+In the same v35 5580 profile, nested Structured Text Add-On Instructions
+can use an indexed member of an `InOut` UDT array as the counter, limit,
+or increment. A periodic ladder routine can call an ST routine that invokes
+the AOIs. The selected counter address stays fixed for that loop invocation.
+An out-of-range selector or a live limit that resolves to the same member
+as the counter rolls back the advance.
+
 ### Subroutine calls in Structured Text FOR loops
 
 An ST FOR with a tag-based limit or BY increment can call a ladder or

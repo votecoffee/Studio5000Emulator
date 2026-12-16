@@ -1066,6 +1066,101 @@ class StructuredTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'Unknown'):e.step()
         self.assertEqual(e.memory.read('ScanTotal'),0)
 
+    def nested_aoi_array_loop(self, limit, body='Total := Total + 1;'):
+        controller = self.root.find('Controller')
+        record = E.SubElement(controller.find('DataTypes'), 'DataType', Name='WorkRow')
+        members = E.SubElement(record, 'Members')
+        for name in ('Cursor', 'Limit'):
+            E.SubElement(members, 'Member', Name=name, DataType='DINT', Dimension='0')
+        tags = controller.find('Tags')
+        rows = E.SubElement(tags, 'Tag', Name='Rows', TagType='Base', DataType='WorkRow', Dimensions='2')
+        data = E.SubElement(rows, 'Data', Format='Decorated')
+        array = E.SubElement(data, 'Array', DataType='WorkRow', Dimensions='2')
+        for index, limit_value in enumerate((4, 5)):
+            elem = E.SubElement(array, 'Element', Index=f'[{index}]')
+            fields = E.SubElement(elem, 'Structure', DataType='WorkRow')
+            E.SubElement(fields, 'DataValueMember', Name='Cursor', DataType='DINT', Value='0')
+            E.SubElement(fields, 'DataValueMember', Name='Limit', DataType='DINT', Value=str(limit_value))
+
+        definitions = controller.find('AddOnInstructionDefinitions')
+        inner = definitions[0]
+        parameters = inner.find('Parameters')
+        E.SubElement(parameters, 'Parameter', Name='Work', DataType='WorkRow', Dimensions='2',
+                     Usage='InOut', Required='true', Visible='true')
+        logic = inner.find('./Routines/Routine[@Name="Logic"]/STContent')
+        logic.clear()
+        for number, code in enumerate((
+            'Total := 0;',
+            f'FOR Work[Step].Cursor := 0 TO {limit} DO',
+            body,
+            'END_FOR;',
+        )):
+            E.SubElement(logic, 'Line', Number=str(number)).text = code
+
+        outer = copy.deepcopy(inner)
+        outer.attrib.update(Name='LabArrayWrapper', ExecutePrescan='false', ExecuteEnableInFalse='false')
+        outer.find('LocalTags').clear()
+        E.SubElement(outer.find('LocalTags'), 'LocalTag', Name='Core', DataType='LabSTAccumulator')
+        outer.find('Routines').clear()
+        routine = E.SubElement(outer.find('Routines'), 'Routine', Name='Logic', Type='ST')
+        content = E.SubElement(routine, 'STContent')
+        E.SubElement(content, 'Line', Number='0').text = 'LabSTAccumulator(Core,Step,Total,Work);'
+        definitions.append(outer)
+        wrapper = copy.deepcopy(tags.find("Tag[@Name='Accumulator']"))
+        wrapper.attrib.update(Name='Wrapper', DataType='LabArrayWrapper')
+        saved = wrapper.find('Data/Structure')
+        core = copy.deepcopy(saved)
+        core.tag = 'StructureMember'
+        core.set('Name', 'Core')
+        saved.set('DataType', 'LabArrayWrapper')
+        saved.append(core)
+        tags.append(wrapper)
+
+        routines = controller.find('./Programs/Program/Routines')
+        program_main = routines.find('Routine[@Name="MainRoutine"]')
+        program_main.set('Name', 'TextMain')
+        self.text('LabArrayWrapper(Wrapper,Selector,AOITotal,Rows);', 'TextMain')
+        main = E.SubElement(routines, 'Routine', Name='MainRoutine', Type='RLL')
+        content = E.SubElement(main, 'RLLContent')
+        for number, code in enumerate(('JSR(TextMain,0);', 'MOV(AOITotal,State);')):
+            rung = E.SubElement(content, 'Rung', Number=str(number), Type='N')
+            E.SubElement(rung, 'Text').text = code
+        controller.find('./Tasks/Task').attrib.update(Type='PERIODIC', Rate='10')
+        self.root.find('./Controller/Tags/Tag[@Name="Selector"]/Data/DataValue').set('Value', '1')
+
+    def test_indexed_for_counter_in_nested_st_aoi_commits_through_periodic_ladder(self):
+        self.nested_aoi_array_loop(limit='Work[Step].Limit')
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Rows'), [{'Cursor': 0, 'Limit': 4}, {'Cursor': 6, 'Limit': 5}])
+        self.assertEqual(engine.memory.read('State'), 6)
+        engine.memory.write('Selector', 0)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Rows[0].Cursor'), 5)
+        self.assertTrue(any(entry.get('context') == 'Wrapper.Core' for entry in engine.trace))
+
+    def test_indexed_for_counter_in_nested_st_aoi_rolls_back_on_live_overlap_or_bounds(self):
+        self.nested_aoi_array_loop(limit='Work[0].Cursor')
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Rows[0].Cursor', 2)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('State'), 3)
+        for selector, message in ((0, 'FOR bounds/step cannot depend on its counter'),
+                                  (2, 'Array index outside bounds')):
+            with self.subTest(selector=selector):
+                engine.memory.write('Selector', selector)
+                before = copy.deepcopy(engine.memory.values)
+                with self.assertRaisesRegex(ModelError, message):
+                    engine.step(10)
+                self.assertEqual(engine.memory.values, before)
+                self.assertEqual(engine.scan_count, 1)
+
+    def test_nested_st_aoi_for_protects_indirect_limit_selector(self):
+        self.nested_aoi_array_loop(limit='Work[Step].Limit', body='Step := 0;')
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(self.engine().blockers))
+
     def test_trace_preserves_st_line_and_instance_context(self):
         e=self.engine();e.step();st=[t for t in e.trace if t.get('language')=='ST']
         self.assertTrue(any(t['routine']=='MainProgram/MainRoutine' and t['statement']=='for' for t in st))

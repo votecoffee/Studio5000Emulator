@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1216.081854` runs [indexed ST FOR operands inside nested AOIs](execution-model.md#indirect-structured-text-for-operands).
+A Periodic ladder call passes a UDT array through nested InOut bindings.
+
 Version `26.1216.080905` [renders alarm message variables](tag-based-alarms.md#review-recent-alarm-events)
 from recorded event values and preserves the original templates in exports.
 

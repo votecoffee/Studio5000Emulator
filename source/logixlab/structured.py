@@ -249,7 +249,7 @@ class Structured:
 
     def loop_dependencies(self, references, scope):
         calls = self.engine.calls
-        indirect = calls.indirect_profile(scope)
+        indirect = numeric_copy.available(self.engine.project)
         return [calls.operand(ref, scope, indirect=indirect) for ref in references]
 
     def check_loop_counter(self, counter, dependencies):
@@ -259,7 +259,9 @@ class Structured:
 
     def loop_operands(self, node, scope, references):
         calls = self.engine.calls
-        counter = calls.operand(node.target, scope, writable=True, indirect=calls.indirect_profile(scope))
+        # FOR selects storage in the current routine, including inside an AOI.
+        # JSR's restrictions on transferring indirect arguments do not apply.
+        counter = calls.operand(node.target, scope, writable=True, indirect=numeric_copy.available(self.engine.project))
         if counter.dims:
             raise ModelError('FOR counter must select one scalar')
         dependencies = self.loop_dependencies(references, scope)
@@ -304,7 +306,9 @@ class Structured:
         indirect_bounds = any(dep.deferred_overlap for dep in dependencies)
         for ref in writes:
             key, parts, _ = self.memory.resolve(ref, scope)
-            if indirect_bounds and not numeric_copy.static_reference(self.memory, ref, scope, follow_aliases=True):
+            if indirect_bounds and not numeric_copy.static_reference(
+                self.memory, ref, scope, follow_aliases=True, follow_bindings=True
+            ):
                 parts = []
             extra_writes.append((key, parts))
         for key,parts in extra_writes:
