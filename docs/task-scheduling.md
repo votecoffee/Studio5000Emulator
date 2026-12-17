@@ -92,8 +92,11 @@ aggregate copy has independent storage and preserves omitted values.
   fields, array elements or bits of the same tag. Overlapping destinations,
   including a whole record and a member or a whole word and a bit, block
   execution. Different Programs can publish to a shared destination in
-  completion order. These updates and Input copies roll back with the advance
-  on failure.
+  completion order. If a publication writes to another Output's backing
+  address, the emulator captures the affected Output value before the first
+  publication. Controller tags, Public parameters and constant InOuts receive
+  that value regardless of connection order. These updates and Input copies
+  roll back with the advance on failure.
 
 The scheduler supplies the same values to ladder, Structured Text, FBD and
 SFC. A skipped Program retains its parameter values. The isolated routine

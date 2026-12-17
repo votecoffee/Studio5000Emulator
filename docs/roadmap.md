@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.115432` preserves [completed Output values across overlapping publication sources](task-scheduling.md#program-parameter-connections).
+Controller and Public destinations and constant InOuts receive the same sampled value regardless of connection order.
+
 Version `26.1217.114852` follows [controller alias chains through Public parameters](task-scheduling.md#program-parameter-aliases).
 Buffered and live connections use the same canonical controller address.
 

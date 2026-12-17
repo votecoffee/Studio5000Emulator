@@ -2,6 +2,7 @@
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
+from itertools import chain
 import re
 
 from .calls import shape
@@ -224,14 +225,18 @@ class DestinationClaims:
         self.paths = set()
         self.prefixes = set()
 
+    def overlaps(self, address):
+        return (address.key, address.parts) in self.prefixes or any(
+            (address.key, address.parts[:length]) in self.paths
+            for length in range(len(address.parts))
+        )
+
     def claim(self, address):
-        path = address.key, address.parts
-        parents = [(address.key, address.parts[:length]) for length in range(len(address.parts))]
-        if path in self.prefixes or any(parent in self.paths for parent in parents):
+        if self.overlaps(address):
             return False
-        self.paths.add(path)
-        self.prefixes.update(parents)
-        self.prefixes.add(path)
+        self.paths.add((address.key, address.parts))
+        self.prefixes.update((address.key, address.parts[:length])
+                             for length in range(len(address.parts) + 1))
         return True
 
 
@@ -259,6 +264,7 @@ class ProgramConnections:
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
         self.inout_outputs = defaultdict(list)
+        self.overwritten_outputs = {}
         self.direct_outputs = defaultdict(list)
         self.problems = []
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
@@ -311,6 +317,14 @@ class ProgramConnections:
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
+        for producer, destinations in published_outputs.items():
+            sources = dict.fromkeys(source for source, _ in chain(
+                self.outputs.get(producer, ()), self.inout_outputs.get(producer, ())
+            ))
+            overlapping = tuple(source for source in sources if destinations.overlaps(source))
+            if overlapping:
+                self.overwritten_outputs[producer] = overlapping
+
     def register_direct_outputs(self, memory):
         for key, size in memory.direct_output_sizes.items():
             self.direct_outputs[memory.project.tags[key].scope.casefold()].append((key, size))
@@ -344,12 +358,21 @@ class ProgramConnections:
             del memory.active_direct_outputs[key]
         for source in self.buffered.get(program, ()):
             del active_outputs[source]
+        # A publication can overwrite the backing storage of another Output.
+        # Preserve those completed values before any destination is changed.
+        captured = {}
+        for source in self.overwritten_outputs.get(program, ()):
+            self.charge(engine, source.size)
+            value = source.read(memory)
+            captured[source] = deepcopy(value) if source.size else value
         for source, dest in self.outputs.get(program, ()):
             self.charge(engine, source.size)
-            dest.store(memory, source.read(memory))
+            value = captured[source] if source in captured else source.read(memory)
+            dest.store(memory, value)
         for source, dest in self.inout_outputs.get(program, ()):
             self.charge(engine, source.size)
-            memory.publish_program_output(dest, source.read(memory))
+            value = captured[source] if source in captured else source.read(memory)
+            memory.publish_program_output(dest, value)
 
     def description(self):
         return {

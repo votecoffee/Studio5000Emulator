@@ -35,7 +35,8 @@ as well as scalar Input and Output aliases.
 Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.
 A direct read of a scalar Output alias sees its last completed value. Scalar
 aliases also support wide integers and exact time/date values.
-Outputs from the same Program must publish to distinct storage.
+Outputs from the same Program must publish to distinct storage. If a publication overlaps another
+Output's backing address, the emulator captures the affected source before publishing.
 InOut bindings can reference controller tags, Public parameters, and
 Program Inputs. Read-only InOuts can also receive a Program's last completed
 Output. Ladder, Structured Text, FBD and SFC use the same storage.

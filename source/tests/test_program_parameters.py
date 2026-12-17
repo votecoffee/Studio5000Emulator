@@ -347,6 +347,62 @@ class ProgramParameterTests(unittest.TestCase):
                 for reason in reasons:
                     self.assertIn(reason, blockers)
 
+    def output_snapshot_engine(self, *, reverse_rows=False, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tags = producer.find('Tags')
+            tag(tags, 'LocalWord', value=4)
+            for name, dtype, target in (
+                ('RunFlag', 'BOOL', 'LocalWord.0'),
+                ('StatusWord', 'DINT', 'LocalWord'),
+            ):
+                ET.SubElement(tags, 'Tag', Name=name, DataType=dtype,
+                              Usage='Output' if name == 'RunFlag' else 'Public',
+                              TagType='Alias', AliasFor=target)
+            # The scalar Output reads the bit. A second Output publishes to its host word.
+            tag(controller.find('Tags'), 'FlagMirror', dtype='BOOL')
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='PriorFlag', Usage='InOut',
+                          DataType='BOOL', TagType='Base', Constant='true')
+            paths = [
+                (r'\Program0.Result', r'\Program0.StatusWord'),
+                (r'\Program0.RunFlag', 'FlagMirror'),
+                (r'\Program0.RunFlag', r'\Program1.PriorFlag'),
+            ]
+            for source, dest in reversed(paths) if reverse_rows else paths:
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=dest)
+            routine = producer.find('.//Rung/Text')
+            routine.text = 'ADD(Command,2,Result)OTL(LocalWord.0);'
+
+        return self.engine(mutate=configure, fault=fault)
+
+    def test_output_publications_sample_before_an_overlapping_write_in_either_row_order(self):
+        for reverse_rows in (False, True):
+            with self.subTest(reverse_rows=reverse_rows):
+                engine = self.output_snapshot_engine(reverse_rows=reverse_rows)
+                self.assertEqual(engine.blockers, [])
+                for setpoint in (10, 20):
+                    engine.memory.write('SpeedSetpoint', setpoint)
+                    engine.step()
+                    self.assertTrue(engine.memory.read('FlagMirror'))
+                    self.assertTrue(engine.memory.read('Program:Program1.PriorFlag'))
+                    self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), setpoint + 2)
+
+    def test_captured_output_publications_roll_back_with_a_later_fault(self):
+        engine = self.output_snapshot_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 10)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertFalse(memory.read('FlagMirror'))
+        self.assertFalse(memory.read('Program:Program1.PriorFlag'))
+        self.assertEqual(memory.read('Program:Program0.LocalWord'), 4)
+        memory.write('Divisor', 1)
+        engine.step()
+        self.assertTrue(memory.read('FlagMirror'))
+        self.assertTrue(memory.read('Program:Program1.PriorFlag'))
+
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])
