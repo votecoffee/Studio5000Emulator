@@ -5,7 +5,7 @@ from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
-from .model import ModelError, UnknownValueError, coerce, literal
+from .model import ModelError, UnknownValueError, coerce, literal, split_indices
 from .real_math import BINARY_FUNCTIONS, FUNCTIONS as REAL_FUNCTIONS, square_root
 from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
@@ -44,6 +44,46 @@ PRECEDENCE = {'OR': 1, 'XOR': 2, 'AND': 3, '+': 4, '-': 4,
 def parse_subscript(text):
     """Cache syntax only. Validation and evaluation still use live memory and scope."""
     return Expression(text, subscript=True)
+
+
+def selector_references(memory, ref, scope, seen=()):
+    """Yield the tag references used to select an address, with their scopes."""
+    ref = ref.strip()
+    identity = (ref.lower(), scope.lower())
+    if identity in seen or len(seen) > 32:
+        raise ModelError('Array reference cycle or nesting limit')
+    seen = (*seen, identity)
+    explicit = re.match(r'Program:(\w+)\.(.+)', ref, re.I)
+    owner, local = explicit.groups() if explicit else (scope, ref)
+    match = re.match(r'[A-Za-z_][\w:]*', local)
+    if not match:
+        raise ModelError('Invalid array start reference')
+
+    depth = 0
+    for position, char in enumerate(local):
+        if char == '[':
+            if depth == 0:
+                start = position + 1
+            depth += 1
+        elif char == ']':
+            depth -= 1
+            if depth == 0:
+                for subscript in split_indices(local[start:position]):
+                    for selector in parse_subscript(subscript).refs:
+                        yield selector, owner
+                        yield from selector_references(memory, selector, owner, seen)
+    if depth:
+        raise ModelError('Unclosed array start subscript')
+
+    name = match[0].lower()
+    if owner in memory.frames:
+        binding = memory.frames[owner].get(name)
+        if binding:
+            yield from selector_references(memory, *binding, seen)
+    else:
+        tag = memory.project.tags.get(f'Program:{owner}.{name}'.lower()) or memory.project.tags.get(name)
+        if tag is not None and tag.alias:
+            yield from selector_references(memory, tag.alias, tag.scope, seen)
 
 
 class Expression:

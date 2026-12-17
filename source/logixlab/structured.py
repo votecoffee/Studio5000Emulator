@@ -4,8 +4,8 @@ import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass,field
 from functools import partial
-from .model import ModelError,Op,UnknownValueError,operand_problem,split_indices
-from .expressions import parse_subscript
+from .model import ModelError,Op,UnknownValueError,operand_problem
+from .expressions import selector_references
 from .st_expression import STExpression
 from . import ladder_message, lreal_expressions, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
@@ -232,33 +232,17 @@ class Structured:
         if isinstance(value,bool) or not isinstance(value,int):raise ModelError('ST loop operand requires an integer')
         return value
 
-    def loop_references(self, node):
-        pending = [ref for expr in (node.limit, node.step) for ref in self.expression(expr).refs]
-        references = {}
-        while pending:
-            ref = pending.pop()
-            if ref in references:
-                continue
-            references[ref] = None
-            # An indirect operand depends on its selector tags as well as the selected cell.
-            depth = 0
-            start = 0
-            for position, character in enumerate(ref):
-                if character == '[':
-                    if depth == 0:
-                        start = position + 1
-                    depth += 1
-                elif character == ']':
-                    depth -= 1
-                    if depth == 0:
-                        for subscript in split_indices(ref[start:position]):
-                            pending.extend(parse_subscript(subscript).refs)
-        return references
+    def loop_references(self, node, scope):
+        operands = dict.fromkeys((ref, scope) for expr in (node.limit, node.step)
+                                 for ref in self.expression(expr).refs)
+        selectors = dict.fromkeys(selector for ref, owner in operands
+                                  for selector in selector_references(self.memory, ref, owner))
+        return tuple(operands | selectors), bool(selectors)
 
-    def loop_dependencies(self, references, scope):
+    def loop_dependencies(self, references):
         calls = self.engine.calls
         indirect = numeric_copy.available(self.engine.project)
-        return [calls.operand(ref, scope, indirect=indirect) for ref in references]
+        return [calls.operand(ref, scope, indirect=indirect) for ref, scope in references]
 
     def check_loop_counter(self, counter, dependencies):
         from .calls import overlaps
@@ -272,12 +256,13 @@ class Structured:
         counter = calls.operand(node.target, scope, writable=True, indirect=numeric_copy.available(self.engine.project))
         if counter.dims:
             raise ModelError('FOR counter must select one scalar')
-        dependencies = self.loop_dependencies(references, scope)
+        dependencies = self.loop_dependencies(references)
         self.check_loop_counter(counter, dependencies)
         return counter, dependencies
 
     def loop_contract(self,node,scope):
-        _, dependencies = self.loop_operands(node, scope, self.loop_references(node))
+        references, _ = self.loop_references(node, scope)
+        _, dependencies = self.loop_operands(node, scope, references)
         writes=[];extra_writes=[]
         for item in walk(node.body):
             if item.kind in ('assign','for'):writes.append(item.target)
@@ -577,16 +562,15 @@ class Structured:
                     elif n.kind=='for':
                         start = self.integer(n.start, scope)
                         # Keep the selected counter cell for this loop invocation.
-                        references = self.loop_references(n)
+                        references, dynamic_bounds = self.loop_references(n, scope)
                         counter, _ = self.loop_operands(n, scope, references)
-                        indexed_bounds = any('[' in ref for ref in references)
                         self.memory.write(counter.ref, start, counter.scope)
                         with watch_loop(n, counter):
                             # Bounds and increment are re-evaluated at each loop test.
                             while True:
                                 self.tick()
-                                if indexed_bounds:
-                                    self.check_loop_counter(counter, self.loop_dependencies(references, scope))
+                                if dynamic_bounds:
+                                    self.check_loop_counter(counter, self.loop_dependencies(references))
                                 step, limit = loop_bounds(n)
                                 if not step:raise ModelError('FOR step cannot be zero')
                                 current = self.memory.read(counter.ref, counter.scope)

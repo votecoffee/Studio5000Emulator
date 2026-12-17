@@ -510,6 +510,13 @@ reached subscripts and overlap with the counter roll back the advance.
 Rockwell documents the [FOR operand types](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm007_-en-p.pdf).
 Native sampling of indirect operands remains unverified.
 
+The dependency check follows alias chains for limits and BY increments. A
+selector in `AliasFor` uses the alias's declaring scope, even when the
+calling Program has a tag with the same name. A loop body cannot write that
+selector. When a called routine reselects a limit, the next loop test checks
+the resolved address against the retained counter before continuing. A
+collision rolls back the advance even if the old and new limit values match.
+
 In the same v35 5580 profile, nested Structured Text Add-On Instructions
 can use an indexed member of an `InOut` UDT array as the counter, limit,
 or increment. A periodic ladder routine can call an ST routine that invokes

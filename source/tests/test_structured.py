@@ -802,6 +802,51 @@ class StructuredTests(unittest.TestCase):
         engine = self.engine('FOR Index:=0 TO Values[Values[Index]] DO Sum:=Sum+1; END_FOR;')
         self.assertIn('FOR bounds/step cannot depend on its counter', str(engine.blockers))
 
+    def test_for_aliased_limit_protects_the_selector_in_its_declaring_scope(self):
+        tags = self.root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='SelectedLimit', TagType='Alias', AliasFor='Values[Selector]')
+        E.SubElement(tags, 'Tag', Name='LimitView', TagType='Alias', AliasFor='SelectedLimit')
+        E.SubElement(tags, 'Tag', Name='SelectedSelector', TagType='Alias', AliasFor='Selector')
+        program = self.root.find('./Controller/Programs/Program')
+        locals_xml = program.find('Tags')
+        if locals_xml is None:
+            locals_xml = E.SubElement(program, 'Tags')
+        locals_xml.append(copy.deepcopy(tags.find('Tag[@Name="Selector"]')))
+        for source, message in (
+            ('FOR Index:=0 TO LimitView DO SelectedSelector:=2; END_FOR;', 'FOR body cannot modify tags'),
+            ('FOR SelectedSelector:=0 TO LimitView DO Sum:=Sum+1; END_FOR;', 'FOR bounds/step cannot depend'),
+        ):
+            with self.subTest(source=source):
+                # A controller-scoped alias selects the controller Selector
+                # even when MainProgram defines a tag with the same name.
+                self.assertIn(message, str(self.engine(source).blockers))
+
+        engine = self.engine('FOR Index:=0 TO LimitView DO Selector:=99; Sum:=Sum+1; END_FOR;')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 1)
+        engine.memory.write('Values[1]', 2)
+        engine.step()
+        self.assertEqual(engine.memory.read('Sum'), 3)
+        self.assertEqual(engine.memory.read('Program:MainProgram.Selector'), 99)
+        self.assertEqual(engine.memory.read('Selector'), 1)
+
+    def test_for_rechecks_aliased_limit_when_jsr_changes_its_selected_cell(self):
+        tags = self.root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='LimitView', TagType='Alias', AliasFor='Values[Selector]')
+        self.text('SBR(AdjustInput); Selector:=0; RET(AdjustInput);', 'TextAdjust')
+        engine = self.engine(
+            'FOR Values[0]:=0 TO LimitView DO JSR(TextAdjust,1,0,Scaled); END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 1)
+        engine.memory.write('Values[1]', 0)
+        engine.instruction_limit = 100
+        before = copy.deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR bounds/step cannot depend on its counter'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
     def test_for_indirect_limit_checks_overlap_and_skips_unreached_indices(self):
         engine = self.engine(
             'IF Enable THEN FOR Values[0]:=0 TO Values[Selector] DO '

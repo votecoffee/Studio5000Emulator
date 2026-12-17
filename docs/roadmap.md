@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.074318` follows [aliased ST FOR limits and increments](execution-model.md#indirect-structured-text-for-operands).
+The loop protects selectors in their declaring scope and checks the live counter address after reselection.
+
 Version `26.1217.073702` resolves [indexed routine aliases](indirect-routine-calls.md#indexed-ladder-sbr-and-ret)
 before checking live JSR, SBR and RET operand overlap in ladder and Structured Text.
 
