@@ -45,8 +45,7 @@ def consumed_source(project, element, tag, dims, decorated):
             or info.get('RemoteFile') not in (None, '', '0')
             or info.get('RemoteInstance') not in (None, '', '0')):
         raise ModelError('Consumed tag requires a named Producer, RemoteTag and valid RPI')
-    # RPI qualifies the declaration. The software feed determines arrival time.
-    return producer.casefold(), remote_tag.casefold()
+    return (producer.casefold(), remote_tag.casefold()), rpi
 
 
 def delivery_value(tag, payload):

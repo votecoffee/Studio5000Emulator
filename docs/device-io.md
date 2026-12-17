@@ -70,8 +70,8 @@ call advances the sequence even when its data matches the previous send.
 If the scan fails, the previously committed value and sequence remain
 visible. No simulated module connection is required. A software peer can
 relay the snapshot using the [local peer relay](#relay-between-two-logixlab-sessions)
-or [Consumed tag delivery](#deliver-a-consumed-tag). Peer discovery and
-periodic production remain open.
+or [Consumed tag delivery](#deliver-a-consumed-tag). Peer discovery and native
+connection management remain open.
 [Rockwell produced-tag IOT flow](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=66)
 
 ### Deliver a Consumed tag
@@ -135,6 +135,20 @@ observable sends. Polling can coalesce bursts of IOT calls. An ambiguous
 transfer checks its existing receipt and reports `unknown` if it cannot
 recover one. The relay uses the software Device I/O API over loopback.
 Native cyclic delivery and controller connection management remain open.
+
+#### Cyclic Produced tag updates
+
+Add `--cyclic` to the relay command to also send data at the receiving
+Consumed tag's configured RPI. The relay uses the producer's simulated
+clock and the latest committed Produced value. Cyclic updates work with
+or without an event-enabled Produced tag. They carry data only, so the
+consumer's Event task still requires an IOT notification or another configured trigger.
+
+When one poll spans several RPI deadlines, the relay sends the latest
+value once and keeps the configured cadence. A new IOT capture is queued
+first when cyclic data is also due. Unknown cells leave the consumer's
+previous value in place. This is a software timing model over the local
+Device I/O API. [Rockwell RPI and IOT behavior](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=68)
 
 ## Task-end output snapshots
 

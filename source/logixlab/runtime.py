@@ -195,6 +195,8 @@ class Engine:
         self._module_event_inputs = {}
         self._consumed_event_inputs = {}
         self._pending_input_events = set()
+        self.produced_tags = tuple(tag for tag in project.tags.values() if tag.produced_event is not None)
+        self.consumed_tags = tuple(tag for tag in project.tags.values() if tag.consumed_from is not None)
         self._measured_task = None
         self._task_scheduler = None
         self._module_modes = {}

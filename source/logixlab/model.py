@@ -365,6 +365,7 @@ class Tag:
     inout_dimensions: tuple = ()
     produced_event: bool | None = None
     consumed_from: tuple[str, str] | None = None
+    consumed_rpi_us: int | None = None
 
     @property
     def read_only(self): return self.constant or self.consumed_from is not None
@@ -1233,7 +1234,7 @@ class Project:
                     tag.produced_event = produced_event_setting(self, e, tag, dims, d)
                 elif tag_type == 'Consumed':
                     from .peer_tags import consumed_source
-                    tag.consumed_from = consumed_source(self, e, tag, dims, d)
+                    tag.consumed_from, tag.consumed_rpi_us = consumed_source(self, e, tag, dims, d)
                 elif tag_type != 'Base':
                     raise ModelError(f'{tag_type} tag semantics unsupported')
         except (ModelError, ValueError, TypeError, KeyError, IndexError) as ex: tag.problem = str(ex)

@@ -119,6 +119,19 @@ class DeviceIO:
         immediate = getattr(engine,'immediate_outputs',None)
         if immediate:
             metadata['immediate_outputs'] = tuple(immediate.values())
+        produced = engine.produced_tags if engine.mode == 'project' else ()
+        if produced:
+            metadata['produced_tags'] = tuple(
+                dict(tag=tag.key, data_type=tag.dtype.upper(), value=freeze_peer_value(engine.memory.values[tag.key.casefold()]))
+                for tag in produced
+            )
+        consumed = engine.consumed_tags if engine.mode == 'project' else ()
+        if consumed:
+            metadata['consumed_tags'] = tuple(
+                dict(tag=tag.key, data_type=tag.dtype.upper(), producer=tag.consumed_from[0],
+                     remote_tag=tag.consumed_from[1], rpi_us=tag.consumed_rpi_us)
+                for tag in consumed
+            )
         task_outputs = getattr(engine, 'task_outputs', None)
         if task_outputs:
             metadata['task_outputs'] = tuple(task_outputs.values())
@@ -254,3 +267,8 @@ class DeviceIO:
                     changed_images.add(key)
         if changed_images:
             engine.queue_module_input_events(changed_images)
+
+
+def freeze_peer_value(value):
+    """Detach the qualified scalar or flat array from live simulation memory."""
+    return tuple(value) if isinstance(value, list) else value

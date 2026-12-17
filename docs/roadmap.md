@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.125051` adds [cyclic updates to the local peer relay](device-io.md#cyclic-produced-tag-updates).
+The receiving tag's RPI sets the cadence for data-only delivery on the producer's simulated clock.
+
 Version `26.1217.124512` adds a [local peer relay](device-io.md#relay-between-two-logixlab-sessions).
 It forwards committed IOT snapshots into a second LogixLab session and reports the consumer receipt.
 

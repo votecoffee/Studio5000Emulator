@@ -13,6 +13,9 @@ class Endpoint:
                         'writes_enabled': True}
         self.etag = None
         self.captures = []
+        self.simulation_ms = 0
+        self.produced_tags = []
+        self.consumed_tags = []
         self.calls = []
         self.receipts = {}
         self.lose_response = False
@@ -21,7 +24,9 @@ class Endpoint:
         pass
 
     def snapshot(self):
-        result = json.dumps(dict(self.session, loaded=True, immediate_outputs=self.captures))
+        result = json.dumps(dict(self.session, loaded=True, immediate_outputs=self.captures,
+                                 simulation_ms=self.simulation_ms, produced_tags=self.produced_tags,
+                                 consumed_tags=self.consumed_tags))
         if self.etag == result:
             return None
         self.etag = result
@@ -54,6 +59,64 @@ class PeerRelayTests(unittest.TestCase):
         self.producer = Endpoint(8786)
         self.consumer = Endpoint(8787)
         self.relay = PeerRelay(self.producer, self.consumer, Route('PeerPLC', 'PeerValue', 'PeerInput'))
+
+    def cyclic_relay(self, *, rpi_us=7500):
+        self.producer.produced_tags = [dict(tag='PeerValue', data_type='DINT', value=7)]
+        self.consumer.consumed_tags = [dict(tag='PeerInput', data_type='DINT', producer='peerplc',
+                                            remote_tag='peervalue', rpi_us=rpi_us)]
+        self.relay = PeerRelay(self.producer, self.consumer, Route('PeerPLC', 'PeerValue', 'PeerInput'),
+                               cyclic=True)
+
+    def test_cyclic_updates_follow_producer_time_and_keep_fractional_rpi_phase(self):
+        self.cyclic_relay()
+        self.assertEqual(self.relay.tick()['rpi_us'], 7500)
+        self.producer.simulation_ms = 7
+        self.assertIsNone(self.relay.tick())
+        self.producer.simulation_ms = 8
+        self.assertEqual(self.relay.tick()['cyclic_due_us'], 7500)
+        self.assertEqual(self.consumer.calls[-1]['consume']['value'], 7)
+        self.assertFalse(self.consumer.calls[-1]['consume']['event_trigger'])
+        self.consumer.apply_last_delivery()
+        self.assertEqual(self.relay.tick()['status'], 'applied')
+        self.producer.simulation_ms = 14
+        self.assertIsNone(self.relay.tick())
+        self.producer.simulation_ms = 15
+        self.assertEqual(self.relay.tick()['cyclic_due_us'], 15000)
+        self.assertNotEqual(self.consumer.calls[0]['request_id'], self.consumer.calls[1]['request_id'])
+
+    def test_iot_precedes_due_cyclic_data_and_late_deadlines_coalesce(self):
+        self.cyclic_relay(rpi_us=10000)
+        self.relay.tick()
+        self.producer.produce(1, value=17)
+        self.producer.produced_tags[0]['value'] = 29
+        self.producer.simulation_ms = 31
+        self.assertEqual(self.relay.tick()['sequence'], 1)
+        self.assertTrue(self.consumer.calls[-1]['consume']['event_trigger'])
+        self.assertEqual(self.consumer.calls[-1]['consume']['value'], 17)
+        self.consumer.apply_last_delivery()
+        self.relay.tick()
+        # There may be a newer committed image when the previous send is acknowledged.
+        self.assertEqual(self.relay.tick()['cyclic_due_us'], 30000)
+        self.assertFalse(self.consumer.calls[-1]['consume']['event_trigger'])
+        self.assertEqual(self.consumer.calls[-1]['consume']['value'], 29)
+
+    def test_unknown_cyclic_image_leaves_the_receiver_untouched(self):
+        self.cyclic_relay(rpi_us=10000)
+        self.relay.tick()
+        self.producer.produced_tags[0]['value'] = None
+        self.producer.simulation_ms = 10
+        self.assertEqual(self.relay.tick()['status'], 'skipped')
+        self.assertEqual(self.consumer.calls, [])
+        self.producer.produced_tags[0]['value'] = 5
+        self.producer.simulation_ms = 20
+        self.assertEqual(self.relay.tick()['cyclic_due_us'], 20000)
+        self.assertEqual(self.consumer.calls[-1]['consume']['value'], 5)
+
+    def test_cyclic_route_uses_declared_receiver_binding(self):
+        self.cyclic_relay()
+        self.consumer.consumed_tags[0]['producer'] = 'otherplc'
+        with self.assertRaisesRegex(ValueError, 'receiver ConsumeInfo'):
+            self.relay.tick()
 
     def test_starts_at_current_sequence_then_forwards_each_new_capture_once(self):
         self.producer.produce(4)
