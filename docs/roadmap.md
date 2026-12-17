@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.093008` adds [direct reads of scalar Output aliases](task-scheduling.md#program-parameter-aliases).
+A direct Output read sees the last completion while a Public alias to the same backing tag sees the live value.
+
 Version `26.1217.092455` adds [buffered scalar Output aliases](task-scheduling.md#program-parameter-aliases).
 Preempting consumers see completed values while producers write their backing tags.
 

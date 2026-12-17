@@ -131,9 +131,12 @@ Input alias. A higher-priority Event that reads an Input supplied by this
 Output, or a constant InOut bound to it, sees the previous completed
 value while the producer works on its live backing tag. At completion,
 the Output can also publish to controller and Public destinations. A failed
-advance rolls back the backing and published values. Direct Output reads
-through alias declarations, alias chains and variable connection subscripts
-remain outside this profile.
+advance rolls back the backing and published values. A direct Output alias
+read also sees the completed value. A Public alias to the same local storage
+continues to show the live value. Direct Output aliases are read-only,
+including through a local alias in the calling Program. Alias chains as
+connection endpoints and variable connection subscripts remain outside
+this profile.
 
 [Rockwell Public parameter rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=22)
 · [Rockwell Input and Output alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
@@ -155,8 +158,9 @@ For example, `MOV(Target,\Worker.Request)` can write an unconnected Input.
 connected Input through this syntax, but cannot write its connected fields.
 Writes and completed Output values roll back if the advance fails. Direct
 Output references are read-only. When an Output is directly referenced,
-only that tag is eligible for an entry snapshot. Supported arrays, strings
-and records preserve their members, bits and omitted values. Aggregate
+only that Output is eligible for an entry snapshot. A scalar Output alias
+snapshots its selected value or packed bit. Supported arrays, strings and
+records preserve their members, bits and omitted values. Aggregate
 snapshot work counts toward the existing scan budget. Local tags and InOut
 parameters remain private to their own Program.
 

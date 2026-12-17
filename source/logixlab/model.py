@@ -1257,6 +1257,7 @@ class Memory:
         self.connected_input_paths: dict[str, set[tuple]] = {}
         self._program_writer = ''
         self.direct_output_sizes = {}
+        self.direct_output_aliases = {}
         self.active_direct_outputs = {}
 
     @contextmanager
@@ -1462,10 +1463,19 @@ class Memory:
             if tag.usage == 'Output':
                 if writable:
                     raise ModelError(f'Direct Program Output is read-only: {tag.key}')
+                if tag.alias:
+                    from .program_parameters import endpoint
+                    suffix = ref[m.end():]
+                    if suffix or key not in self.direct_output_aliases:
+                        address, _, _ = endpoint(self, (tag, suffix, 'Output'), {})
+                        self.direct_output_aliases[key] = address
+                        self.direct_output_sizes[key] = 0
+                    # Keep this Output's read identity distinct from its live backing tag.
+                    return key, [], self.direct_output_aliases[key].dtype
                 if key not in self.direct_output_sizes:
                     from .fifo_values import record_type
                     from .numeric_fill import scalar_count
-                    if tag.alias or tag.problem or (
+                    if tag.problem or (
                         tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES
                         and not record_type(self.project, tag.dtype)
                     ):
@@ -1768,7 +1778,7 @@ class Memory:
         if dtype in time_values.TYPES and not allow_time:
             raise ModelError('Time/date operand requires a qualified same-type ladder instruction')
         if self.structural:
-            value=self.values[key]
+            value=self.direct_output_root(key)
             for p in parts:
                 if isinstance(p,tuple):return False
                 value=value[p]
@@ -1884,11 +1894,17 @@ class Memory:
         if (key in self.active_direct_outputs
                 and self._program_writer != self.project.tags[key].scope.casefold()):
             return True, self.active_direct_outputs[key]
-        return False, self.values[key]
+        return False, self.direct_output_root(key)
+
+    def direct_output_root(self, key):
+        alias = self.direct_output_aliases.get(key)
+        return alias.read(self) if alias is not None else self.values[key]
 
     def _check_active_output_write(self, key):
-        if (key in self.active_direct_outputs
-                and self._program_writer != self.project.tags[key].scope.casefold()):
+        if key in self.direct_output_aliases or (
+            key in self.active_direct_outputs
+            and self._program_writer != self.project.tags[key].scope.casefold()
+        ):
             raise ModelError(f'Direct Program Output is read-only: {self.project.tags[key].key}')
 
     def at(self,key,parts,*,mutable=True):
@@ -1910,7 +1926,8 @@ class Memory:
             yield value
 
     def address(self,key,parts):
-        ref=self.project.tags[key].key
+        tag = self.project.tags[key]
+        ref = f'\\{tag.scope}.{tag.name}' if key in self.direct_output_aliases else tag.key
         for p in parts:
             if isinstance(p,tuple):ref+='.'+str(p[1])
             elif isinstance(p,int):ref+='['+str(p)+']'

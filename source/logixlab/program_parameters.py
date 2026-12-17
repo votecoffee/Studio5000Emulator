@@ -271,7 +271,7 @@ class ProgramConnections:
         memory = engine.memory
         for key, size in self.direct_outputs.get(program, ()):
             self.charge(engine, size)
-            value = memory.values[key]
+            value = memory.direct_output_root(key)
             memory.active_direct_outputs[key] = deepcopy(value) if size else value
         # A higher priority event may sample these outputs while their Program
         # is still running. In that case the buffer retains the last completed value.

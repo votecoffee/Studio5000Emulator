@@ -726,7 +726,7 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertIn(error, ' '.join(self.input_alias_engine(target=target).blockers))
 
-    def output_alias_engine(self, *, fault=False, writable=False, target='LocalResult'):
+    def output_alias_engine(self, *, fault=False, writable=False, target='LocalResult', direct=False):
         def configure(root, rows):
             controller = root.find('Controller')
             producer, consumer = controller.findall('./Programs/Program')
@@ -745,6 +745,14 @@ class ProgramParameterTests(unittest.TestCase):
                 producer.find('.//Rung/Text').text = 'NOP();'
             else:
                 producer.find('.//Rung/Text').text = 'ADD(LocalResult,10,LocalResult);'
+            if direct:
+                ET.SubElement(producer.find('Tags'), 'Tag', Name='LiveView', Usage='Public',
+                              TagType='Alias', DataType='DINT', AliasFor='LocalResult')
+                tag(controller.find('Tags'), 'ObservedDirect')
+                tag(controller.find('Tags'), 'ObservedLive')
+                consumer.find('.//STContent/Line').text += (
+                    r' ObservedDirect := \Program0.Result; ObservedLive := \Program0.LiveView;'
+                )
             if writable:
                 consumer.find('.//STContent/Line').text = r'\Program0.Result := 111;'
 
@@ -759,6 +767,15 @@ class ProgramParameterTests(unittest.TestCase):
             self.assertEqual(engine.memory.read('Program:Program0.LocalResult'), published)
             self.assertEqual(engine.memory.read('ObservedCompleted'), previous)
             self.assertEqual(engine.memory.read('Program:Program1.Completed'), published)
+
+    def test_direct_output_alias_preserves_completed_value_without_freezing_local_storage(self):
+        engine = self.output_alias_engine(direct=True)
+        self.assertEqual(engine.blockers, [])
+        for previous, current in ((5, 15), (15, 25)):
+            engine.step()
+            self.assertEqual(engine.memory.read('ObservedDirect'), previous)
+            self.assertEqual(engine.memory.read('ObservedLive'), current)
+            self.assertEqual(engine.memory.read(r'\Program0.Result', 'Program1'), current)
 
     def test_connected_output_alias_restores_backing_value_after_event_fault(self):
         engine = self.output_alias_engine(fault=True)
@@ -790,17 +807,21 @@ class ProgramParameterTests(unittest.TestCase):
                           TagType='Alias', DataType='BOOL', AliasFor='LocalWord.1')
             tag(consumer.find('Tags'), 'ReadyIn', 'Input', dtype='BOOL')
             tag(controller.find('Tags'), 'PreviousReady', dtype='BOOL')
+            tag(controller.find('Tags'), 'DirectReady', dtype='BOOL')
             tag(controller.find('Tags'), 'PublishedWord', value=8)
             for dest in (r'\Program1.ReadyIn', 'PublishedWord.0'):
                 ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.Ready', EndPoint2=dest)
             producer.find('.//Rung/Text').text = 'OTL(LocalWord.1);'
-            consumer.find('.//STContent/Line').text = 'PreviousReady := ReadyIn;'
+            consumer.find('.//STContent/Line').text = (
+                r'PreviousReady := ReadyIn; DirectReady := \Program0.Ready;'
+            )
 
         engine = self.engine(event=True, mutate=configure)
         self.assertEqual(engine.blockers, [])
         for previous in (False, True):
             engine.step()
             self.assertEqual(engine.memory.read('PreviousReady'), previous)
+            self.assertEqual(engine.memory.read('DirectReady'), previous)
             self.assertEqual(engine.memory.read('PublishedWord'), 9)
             self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), 6)
 
