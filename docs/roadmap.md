@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.111838` binds [configured MESSAGE controls to Program InOuts](ladder-message.md#program-inout-connections).
+Ladder, Structured Text and called ladder AOIs share the same message queue and status.
+
 Version `26.1217.110823` validates [same-usage Program aliases](task-scheduling.md#program-parameter-aliases).
 Project mode catches overlapping Local storage even when aliases have no connections.
 

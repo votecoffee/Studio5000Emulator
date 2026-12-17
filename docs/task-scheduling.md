@@ -204,8 +204,10 @@ finishes. A higher-priority Event that interrupts the producer sees its
 previous completed Output. If a later routine faults, the publication rolls
 back with the advance. The isolated routine harness uses the saved
 publication. A [Program parameter alias](#program-parameter-aliases) can be an
-InOut target when its resolved storage qualifies. Object-backed tags with
-instruction-specific storage remain unqualified.
+InOut target when its resolved storage qualifies.
+[A configured controller MESSAGE](ladder-message.md#program-inout-connections)
+can also bind to a writable scalar MESSAGE InOut. It keeps one configuration,
+queue and status record across both references.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 · [Rockwell Input parameter usage rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/input-parameter-usage-rules.html)
 

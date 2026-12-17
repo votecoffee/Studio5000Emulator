@@ -176,6 +176,41 @@ def large_message_arrays(root, *, dtype='DINT', count=100, size=102, saved=True)
                              RequestedLength=str(count))
 
 
+def program_message_inout_fixture(root, *, language='RLL', target='ReadControl', fault=False, **attributes):
+    controller = root.find('./Controller')
+    program = controller.find('./Programs/Program')
+    name = 'ReadPort'
+    ET.SubElement(program.find('Tags'), 'Tag', Name=name, DataType='MESSAGE',
+                  TagType='Base', Usage='InOut', **attributes)
+    rows = ET.SubElement(controller, 'ParameterConnections')
+    ET.SubElement(rows, 'ParameterConnection', EndPoint1=target,
+                  EndPoint2=rf'\{program.get("Name")}.{name}')
+    routine = program.find('./Routines/Routine')
+    if language == 'AOI':
+        message_aoi_fixture(root, control=name)
+    elif language == 'ST':
+        set_structured_text(routine, [
+            'IF ApplyReadTimeout THEN',
+            '    SSV(Message,ReadPort,UnconnectedTimeout,ReadTimeoutUs);',
+            '    GSV(Message,ReadPort,UnconnectedTimeout,ReadTimeoutEcho);',
+            'END_IF;',
+            'IF SendRead THEN MSG(ReadPort); SendRead := FALSE; END_IF;',
+        ])
+    else:
+        for number in (1, 7):
+            text = routine.find(f'./RLLContent/Rung[@Number="{number}"]/Text')
+            text.text = text.text.replace('ReadControl', name)
+    if fault:
+        for name, initial in (('MessageDivisor', '1'), ('MessageFaultSink', '0')):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name=name, DataType='DINT', TagType='Base')
+            ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'), 'DataValue',
+                          DataType='DINT', Value=initial)
+        content = routine.find('STContent')
+        ET.SubElement(content, 'Line', Number=str(len(content))).text = (
+            'MessageFaultSink := 100 / MessageDivisor;'
+        )
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -324,6 +359,62 @@ class MessageTests(unittest.TestCase):
             engine.step()
         self.assertEqual(memory.read('VirtualValue'), 42)
         self.assert_flags(engine, 'WriteControl', EN=False, DN=True, ER=False)
+
+    def test_program_message_inout_shares_control_in_ladder_st_and_aois(self):
+        for language in ('RLL', 'ST', 'AOI'):
+            with self.subTest(language=language):
+                engine = self.engine(lambda root: program_message_inout_fixture(root, language=language))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                alias = 'Program:MainProgram.ReadPort'
+                memory.write('SendRead', True)
+                memory.write('ApplyReadTimeout', True)
+                memory.write('ReadTimeoutUs', 123456)
+                engine.step()
+                self.assert_flags(engine, alias, EN=True, EW=True, DN=False)
+                self.assert_flags(engine, 'ReadControl', EN=True, EW=True, DN=False)
+                self.assertEqual(memory.read('ReadTimeoutEcho', allow_time=True), 123456)
+                self.assertEqual(memory.read('ReadControl.UnconnectedTimeout'), 123456)
+                self.assertEqual(set(engine._messages), {'readcontrol'})
+                memory.write('SendRead', False)
+                engine.step()
+                engine.step()
+                self.assert_flags(engine, alias, EN=False, ST=False, DN=True, ER=False)
+                self.assertEqual(memory.read('ReadValue'), 17)
+                self.assertEqual(engine._messages, {})
+
+    def test_program_message_inout_queue_and_reply_roll_back_together(self):
+        engine = self.engine(lambda root: program_message_inout_fixture(root, language='ST', fault=True))
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendRead', True)
+        engine.step()
+        memory.write('SendRead', False)
+        engine.step()
+        memory.write('MessageDivisor', 0)
+        before = copy.deepcopy(memory.values)
+        queued = engine._messages.copy()
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine._messages, queued)
+        memory.write('MessageDivisor', 1)
+        engine.step()
+        self.assertEqual(memory.read('ReadValue'), 17)
+        self.assert_flags(engine, 'Program:MainProgram.ReadPort', DN=True, ER=False)
+
+    def test_program_message_inout_requires_a_whole_configured_controller_control(self):
+        for target, properties in (
+            ('ReadControl.DN', {}),
+            ('ReadControl', {'Dimensions': '2'}),
+            ('ReadControl', {'Constant': 'true'}),
+            (r'\MainProgram.LocalReadControl', {}),
+            ('ReadValue', {}),
+        ):
+            with self.subTest(target=target, properties=properties):
+                engine = self.engine(lambda root: program_message_inout_fixture(root, target=target, **properties))
+                self.assertIn('MESSAGE InOut requires a writable scalar binding to a configured controller MESSAGE',
+                              ' '.join(engine.blockers))
 
     def test_aoi_message_transfers_through_controller_and_program_local_inouts(self):
         for local, control, trigger, result, completed in (

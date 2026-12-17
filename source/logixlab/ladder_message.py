@@ -611,10 +611,12 @@ def _control_key(engine, name, scope, instruction, *, allow_null_probe=False):
     program_key = f'program:{scope.casefold()}.{key}'
     if program_key in project.tags:
         key = program_key
+    tag = project.tags.get(key)
+    if tag and tag.scope and tag.usage == 'InOut' and tag.dtype.upper() == 'MESSAGE' and not tag.problem:
+        key, _, _ = memory.check_writable(name, scope)
     if ':' in name or key not in project.message_configs:
-        tag = project.tags.get(key)
         detail = f': {tag.problem}' if tag and tag.dtype.upper() == 'MESSAGE' and tag.problem else ''
-        raise ModelError(f'{instruction} requires a directly named controller or program-local MESSAGE with supported configuration' + detail)
+        raise ModelError(f'{instruction} requires a directly named controller or program-local MESSAGE with supported configuration, or a bound Program MESSAGE InOut' + detail)
     return key
 
 

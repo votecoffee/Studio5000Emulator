@@ -144,6 +144,13 @@ def bind_inouts(project):
                 raise ModelError(f'{formal.key} allows one binding')
             if formal.problem != 'Unbound Program InOut':
                 raise ModelError(f'{formal.key} requires a valid Program InOut declaration')
+            if formal.dtype.upper() == 'MESSAGE':
+                # The configured controller tag owns both the record and queue.
+                if (formal.constant or formal.inout_dimensions or target_suffix
+                        or target_usage != 'Controller' or target.key.casefold() not in project.message_configs):
+                    raise ModelError('MESSAGE InOut requires a writable scalar binding to a configured controller MESSAGE')
+                bindings[formal.key] = formal, target.key, None
+                continue
             if target_usage == 'Output':
                 if not formal.constant:
                     raise ModelError('Output target requires a constant Program InOut')
@@ -158,17 +165,18 @@ def bind_inouts(project):
                 raise ModelError('Program InOut and its target require matching data types')
             if formal.inout_dimensions != selected.dims:
                 raise ModelError('Program InOut and its target require matching array dimensions')
-            bindings[formal.key] = formal, selected, target_usage
+            publication = selected if target_usage == 'Output' else None
+            bindings[formal.key] = formal, selected.ref, publication
         except ModelError as error:
             problems.append(f'Program connection {left!r} / {right!r}: {error}')
-    for formal, target, usage in bindings.values():
-        if usage == 'Output':
+    for formal, reference, publication in bindings.values():
+        if publication is not None:
             # Give the receiving parameter storage for the last completed
             # Output. Normal memory tracking covers publication and rollback.
-            formal.value = deepcopy(target.read(memory))
-            publications.append((target, formal.key.lower()))
+            formal.value = deepcopy(publication.read(memory))
+            publications.append((publication, formal.key.lower()))
         else:
-            formal.alias = target.ref
+            formal.alias = reference
         formal.problem = ''
     return problems, publications
 

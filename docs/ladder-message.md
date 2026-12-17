@@ -9,6 +9,22 @@ v35 ControlLogix 5580 execution. It transfers values between tags
 in the current project. The `MSG` faceplate shows the
 message control and its `EN`, `DN` and `ER` bits.
 
+## Program InOut connections
+
+A Standard Program can bind a writable scalar MESSAGE InOut to a configured
+controller-scoped MESSAGE. Use the parameter name in ladder or Structured Text
+MSG, GSV and SSV, or pass it to a ladder AOI's writable MESSAGE InOut. For
+example, bind a parameter named `ReadPort` to the controller's configured
+`ReadControl` and call `MSG(ReadPort)`. Reads of `ReadPort.DN` and
+`ReadControl.DN` see the same flags.
+
+The configured controller tag owns the message queue, settings and status.
+Prescan uses that tag, and a failed advance rolls back the transfer and its
+status together. The connection requires the whole controller tag and a
+writable parameter.
+
+[Rockwell Program InOut bindings](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
+
 ## Ladder AOIs
 
 A ladder AOI can use a configured scalar MESSAGE through a writable InOut
