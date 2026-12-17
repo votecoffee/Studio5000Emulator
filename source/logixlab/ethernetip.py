@@ -1007,9 +1007,9 @@ class Router:
         if write and (tag.external_access!='Read/Write' or tag.constant):raise CIPError(0x0F,'Tag is externally read-only')
         if tag.alias:
             alias=tag.alias
-            if tag.scope and not alias.lower().startswith('program:'):
+            if tag.alias_scope and not alias.lower().startswith('program:'):
                 root=re.match(r'[A-Za-z_][\w:]*',alias)[0]
-                if (f'Program:{tag.scope}.{root}').lower() in project.tags:alias=f'Program:{tag.scope}.'+alias
+                if (f'Program:{tag.alias_scope}.{root}').lower() in project.tags:alias=f'Program:{tag.alias_scope}.'+alias
             return self.access(alias+tail,write,seen+(key,))
         dtype=tag.dtype
         for item in re.findall(r'\.([A-Za-z_][\w]*)',tail):

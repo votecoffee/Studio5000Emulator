@@ -297,6 +297,97 @@ class ProgramParameterTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values, previous)
 
+    def live_inout_engine(self, *, fault=False, mutate=None):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tag(controller.find('Tags'), 'LiveValue', value=10)
+            tag(producer.find('Tags'), 'LiveValue', value=100)
+            tag(consumer.find('Tags'), 'StatusWord', 'Public', 16)
+            for program, name, dtype in (
+                (producer, 'Shared', 'DINT'), (consumer, 'Shared', 'DINT'),
+                (producer, 'Ready', 'BOOL'),
+            ):
+                ET.SubElement(program.find('Tags'), 'Tag', Name=name, Usage='InOut',
+                              TagType='Base', DataType=dtype)
+            for first, second in (
+                ('LiveValue', r'\Program0.Shared'),
+                (r'\Program1.Shared', 'LiveValue'),
+                (r'\Program0.Ready', r'\Program1.StatusWord.0'),
+            ):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
+            rung = producer.find('.//RLLContent/Rung[1]/Text')
+            rung.text = 'ADD(Shared,1,Shared)OTL(Ready);'
+            consumer.find('.//STContent/Line').text = 'Observed := Shared / Divisor; Shared := Shared + 10;'
+            if mutate:
+                mutate(root, rows)
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_inout_reads_and_writes_live_storage_across_ladder_and_event_st(self):
+        engine = self.live_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for read, final in ((11, 21), (22, 32)):
+            engine.step()
+            self.assertEqual(memory.read('Observed'), read)
+            self.assertEqual(memory.read('LiveValue'), final)
+            self.assertEqual(memory.read('Program:Program0.Shared'), final)
+            self.assertEqual(memory.read('Program:Program0.LiveValue'), 100)
+            self.assertEqual(memory.read('Program:Program1.StatusWord'), 17)
+
+    def test_inout_writes_roll_back_with_the_advance(self):
+        engine = self.live_inout_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        before = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_inout_array_indices_use_the_accessing_program_scope(self):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            program = controller.find('./Programs/Program')
+            array = ET.SubElement(controller.find('Tags'), 'Tag', Name='Buffer', DataType='DINT',
+                                  Dimensions='2', TagType='Base')
+            data = ET.SubElement(ET.SubElement(array, 'Data', Format='Decorated'),
+                                 'Array', DataType='DINT', Dimensions='2')
+            ET.SubElement(data, 'Element', Index='[0]', Value='4')
+            ET.SubElement(data, 'Element', Index='[1]', Value='99')
+            ET.SubElement(program.find('Tags'), 'Tag', Name='Samples', Usage='InOut',
+                          TagType='Base', DataType='DINT', Dimensions='2')
+            tag(controller.find('Tags'), 'ItemIndex', value=1)
+            tag(program.find('Tags'), 'ItemIndex', value=0)
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.Samples',
+                          EndPoint2='Buffer')
+            program.find('.//RLLContent/Rung[1]/Text').text = 'ADD(Samples[ItemIndex],1,Samples[ItemIndex]);'
+
+        engine = self.live_inout_engine(mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.values['buffer'], [5, 99])
+        self.assertEqual(engine.memory.read('Program:Program0.Samples[0]'), 5)
+
+    def test_invalid_inout_connections_fail_closed(self):
+        for replacement, expected in (
+            (None, 'Unbound Program InOut'),
+            (('LiveValue', r'\Program0.Shared'), 'one binding'),
+            (('StartPB', r'\Program0.Shared'), 'matching data types'),
+            (('LiveValue', r'\Program0.Shared.0'), 'entire InOut'),
+            ((r'\Program0.Result', r'\Program0.Shared'), 'controller tag or Public parameter'),
+        ):
+            def configure(_root, rows):
+                if expected != 'one binding':
+                    rows.remove(rows[4])
+                if replacement:
+                    ET.SubElement(rows, 'ParameterConnection',
+                                  EndPoint1=replacement[0], EndPoint2=replacement[1])
+
+            with self.subTest(replacement=replacement):
+                engine = self.live_inout_engine(mutate=configure)
+                self.assertIn(expected, ' '.join(engine.blockers))
+
     def test_ladder_st_fbd_and_sfc_share_the_program_pipeline(self):
         def configure(root):
             controller = root.find('Controller')

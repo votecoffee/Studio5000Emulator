@@ -449,6 +449,7 @@ class Engine:
         self._apply_prescan()
 
     def _plan(self):
+        self.blockers.extend(self.project.program_inout_issues)
         if self.mode == "routine":
             self.blockers.extend(self.project.issues)
             if self.selected not in self.project.routines:

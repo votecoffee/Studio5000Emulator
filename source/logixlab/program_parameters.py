@@ -7,7 +7,7 @@ import re
 from .calls import shape
 from .fifo_values import record_type
 from .integer_math import CONTROLLERS
-from .model import ModelError, PRIMITIVE_ARRAY_TYPES, UnknownValueError
+from .model import Memory, ModelError, PRIMITIVE_ARRAY_TYPES, UnknownValueError
 from .numeric_fill import scalar_count
 
 
@@ -46,8 +46,7 @@ class Address:
             memory.store(self.key, self.parts, value)
 
 
-def endpoint(memory, reference, addresses):
-    project = memory.project
+def declared_endpoint(project, reference):
     reference = reference.strip()
     explicit = reference.startswith('\\')
     base, dot, tail = reference.removeprefix('\\').partition('.')
@@ -68,11 +67,17 @@ def endpoint(memory, reference, addresses):
         tag.scope and project.programs[tag.scope]['class'] != 'Standard'
     ):
         raise ModelError('Endpoints must be Standard tags in Standard Programs')
+    return tag, suffix, tag.usage if tag.scope else 'Controller'
+
+
+def endpoint(memory, endpoint_spec, addresses):
+    tag, suffix, usage = endpoint_spec
+    project = memory.project
     if tag.alias or tag.problem:
-        raise ModelError(f'Endpoint {reference!r} requires a supported base tag')
+        raise ModelError(f'Endpoint {tag.key!r} requires a supported base tag')
     if tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, tag.dtype):
         raise ModelError(f'{tag.dtype} lacks a supported logical value-copy schema')
-    _, parts, dtype = memory.resolve(tag.key + suffix)
+    key, parts, dtype = memory.resolve(tag.key + suffix)
     parts = tuple(parts)
     address_key = key, parts
     if address_key not in addresses:
@@ -80,8 +85,56 @@ def endpoint(memory, reference, addresses):
         value = None if bit else memory.at(key, parts, mutable=False)
         size = scalar_count(value) if isinstance(value, (dict, list)) else 0
         addresses[address_key] = Address(key, parts, memory.address(key, parts), dtype.upper(), shape(value), size)
-    # Controller-scope base tags use their own connection rules.
-    return addresses[address_key], tag, tag.usage if tag.scope else 'Controller'
+    return addresses[address_key], tag, usage
+
+
+def bind_inouts(project):
+    """Resolve Program references before any engine copies initial values."""
+    if not any(tag.scope and tag.usage == 'InOut' for tag in project.tags.values()):
+        return []
+    # This lookup borrows declared values. It resolves only fixed addresses
+    # and never copies or writes the controller's initial tag data.
+    memory = Memory(project, starting_values={key: tag.value for key, tag in project.tags.items()},
+                    _borrow_initial_values=True)
+    problems, bindings, addresses = [], {}, {}
+    for left, right in project.parameter_connections:
+        try:
+            first = declared_endpoint(project, left)
+            second = declared_endpoint(project, right)
+        except ModelError:
+            # The regular connection preflight reports malformed endpoints.
+            continue
+        if 'InOut' not in (first[2], second[2]):
+            continue
+        if first[2] != 'InOut':
+            first, second = second, first
+        formal, suffix, _ = first
+        target, target_suffix, target_usage = second
+        try:
+            if project.version != '35' or project.processor.upper() not in CONTROLLERS:
+                raise ModelError('Program InOut requires the v35 ControlLogix 5580 software profile')
+            if suffix:
+                raise ModelError('Bind the entire InOut parameter')
+            if formal.key in bindings:
+                raise ModelError(f'{formal.key} allows one binding')
+            if formal.problem != 'Unbound Program InOut':
+                raise ModelError(f'{formal.key} requires a valid Program InOut declaration')
+            if formal.constant or target.constant or target_usage not in ('Controller', 'Public'):
+                raise ModelError('Writable Program InOut requires a writable controller tag or Public parameter')
+            if formal.inout_dimensions and target_suffix:
+                raise ModelError('Program InOut arrays require a whole array target')
+            selected, _, _ = endpoint(memory, second, addresses)
+            if formal.dtype.upper() != selected.dtype:
+                raise ModelError('Program InOut and its target require matching data types')
+            if formal.inout_dimensions != selected.dims:
+                raise ModelError('Program InOut and its target require matching array dimensions')
+            bindings[formal.key] = formal, selected.ref
+        except ModelError as error:
+            problems.append(f'Program connection {left!r} / {right!r}: {error}')
+    for formal, target in bindings.values():
+        formal.alias = target
+        formal.problem = ''
+    return problems
 
 
 def direction(first, second):
@@ -111,7 +164,10 @@ class ProgramConnections:
         seen = set()
         for first, second in project.parameter_connections:
             try:
-                source, dest = direction(endpoint(memory, first, addresses), endpoint(memory, second, addresses))
+                ends = (declared_endpoint(project, first), declared_endpoint(project, second))
+                if any(usage == 'InOut' for _, _, usage in ends):
+                    continue
+                source, dest = direction(*(endpoint(memory, end, addresses) for end in ends))
                 read, source_tag, source_usage = source
                 write, dest_tag, dest_usage = dest
                 if read.dtype != write.dtype:

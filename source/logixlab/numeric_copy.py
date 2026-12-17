@@ -132,7 +132,7 @@ def static_reference(memory, ref, scope, *, follow_aliases=False, follow_binding
             return False
         seen.add(tag.key)
         # AliasFor is evaluated in the alias declaration's scope.
-        ref, scope = tag.alias.strip(), tag.scope
+        ref, scope = tag.alias.strip(), tag.alias_scope
 
 
 def reference_inside_record(memory, scope, result_ref, result_path, record_ref, record_path):

@@ -83,7 +83,7 @@ def selector_references(memory, ref, scope, seen=()):
     else:
         tag = memory.project.tags.get(f'Program:{owner}.{name}'.lower()) or memory.project.tags.get(name)
         if tag is not None and tag.alias:
-            yield from selector_references(memory, tag.alias, tag.scope, seen)
+            yield from selector_references(memory, tag.alias, tag.alias_scope, seen)
 
 
 class Expression:

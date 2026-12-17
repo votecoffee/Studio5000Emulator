@@ -362,9 +362,16 @@ class Tag:
     external_access: str = 'Read/Write'
     tag_class: str = 'Standard'
     usage: str = 'Local'
+    inout_dimensions: tuple = ()
 
     @property
     def key(self): return f"Program:{self.scope}.{self.name}" if self.scope else self.name
+
+    @property
+    def alias_scope(self):
+        # Configured InOut targets are normalized to controller-root or
+        # explicitly scoped addresses when the project is loaded.
+        return '' if self.usage == 'InOut' else self.scope
 
 
 @dataclass
@@ -751,6 +758,8 @@ class Project:
                          './Tasks/ParameterConnections/ParameterConnection')
             for node in c.findall(path)
         )
+        from .program_parameters import bind_inouts
+        self.program_inout_issues = bind_inouts(self)
         from .event_tasks import specification as event_specification
         for t in c.findall("./Tasks/Task"):
             self.tasks.append({"name": t.get("Name"), "type": t.get("Type", "").title(),
@@ -1144,7 +1153,12 @@ class Project:
         tag.usage=e.get('Usage','Local')
         self.message_configs.pop(tag.key.lower(), None)
         try:
-            if tag.alias: pass
+            if tag.usage == 'InOut' and scope:
+                if tag.alias or e.get('TagType', 'Base') != 'Base':
+                    raise ModelError('Program InOut requires a base declaration')
+                tag.inout_dimensions = dimensions(e.get('Dimensions', ''))
+                tag.problem = 'Unbound Program InOut'
+            elif tag.alias: pass
             elif tag.dtype.upper() == 'MESSAGE' and e.find("./Data[@Format='Message']") is not None:
                 from . import ladder_message
                 if e.get('TagType', 'Base') != 'Base':
@@ -1431,7 +1445,7 @@ class Memory:
         if tag.alias:
             # Caller suffixes use the caller's namespace; indices authored in
             # AliasFor itself still belong to the alias declaration's scope.
-            return self.resolve(tag.alias + self.bound_suffix(tail,scope),tag.scope,seen+(key,))
+            return self.resolve(tag.alias + self.bound_suffix(tail,scope),tag.alias_scope,seen+(key,))
         parts = []
         dtype = tag.dtype
         value = self.values[key]

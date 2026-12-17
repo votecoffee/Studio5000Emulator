@@ -94,14 +94,29 @@ aggregate copy has independent storage and preserves omitted values.
 The scheduler supplies the same values to ladder, Structured Text, FBD and
 SFC. A skipped Program retains its parameter values. The isolated routine
 harness reads the saved tags directly. Project preflight reports unresolved
-or unqualified connections, including aliases, InOuts, variable subscripts,
-and incompatible types. Packed-bit destinations require a known BOOL and a
+or unqualified buffered connections, including alias endpoints, variable
+subscripts, and incompatible types. Packed-bit destinations require a known BOOL and a
 known backing word so the copy preserves the other bits. Aggregate copies
 count toward the advance's instruction budget. Native direct-access syntax
 and interruption within a hardware copy remain unqualified.
 
 [Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
+
+### Program InOut bindings
+
+A writable Standard Program InOut can bind to one matching writable
+controller tag or Public parameter. A scalar can bind to a fixed member,
+array element or packed bit. An array binds to an entire array of the same
+type and dimensions. InOut accesses use the target's live memory, including
+in the isolated routine harness. For example, a higher-priority Event can
+read an updated target while another Program is still executing. Writes
+participate in the same advance rollback as ordinary tag writes.
+
+Preflight reports unbound parameters, duplicate bindings, and mismatched
+types or shapes. Constant InOuts, Output targets, alias targets, and
+object-backed tags with instruction-specific storage remain unqualified.
+[Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 
 ## Rollback and reporting
 
