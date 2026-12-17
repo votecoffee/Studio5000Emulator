@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.085018` validates [Program Output destinations](task-scheduling.md#program-parameter-connections).
+A Program can publish to disjoint fields or bits. Different Programs can publish to shared storage in completion order.
+
 Version `26.1217.084425` binds [Program InOuts to Input parameters](task-scheduling.md#program-inout-bindings).
 An InOut can read the refreshed Input and write unconnected fields. Buffer connections own their destination fields.
 

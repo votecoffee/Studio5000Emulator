@@ -157,6 +157,24 @@ def direction(first, second):
     raise ModelError('Expected a supported Input or Output parameter connection')
 
 
+class DestinationClaims:
+    """Track destinations that must not share storage within one copy group."""
+
+    def __init__(self):
+        self.paths = set()
+        self.prefixes = set()
+
+    def claim(self, address):
+        path = address.key, address.parts
+        parents = [(address.key, address.parts[:length]) for length in range(len(address.parts))]
+        if path in self.prefixes or any(parent in self.paths for parent in parents):
+            return False
+        self.paths.add(path)
+        self.prefixes.update(parents)
+        self.prefixes.add(path)
+        return True
+
+
 class ProgramConnections:
     def __init__(self, memory, *, enabled):
         project = memory.project
@@ -176,8 +194,8 @@ class ProgramConnections:
                 producer = project.tags[source.key].scope.casefold()
                 self.inout_outputs[producer].append((source, dest))
 
-        supplied_inputs = set()
-        supplied_input_prefixes = set()
+        supplied_inputs = DestinationClaims()
+        published_outputs = defaultdict(DestinationClaims)
         addresses = {}
         seen = set()
         for first, second in project.parameter_connections:
@@ -196,21 +214,21 @@ class ProgramConnections:
                     raise ModelError(f'Destination {dest_tag.key} is constant')
 
                 if dest_usage == 'Input':
-                    path = write.key, write.parts
-                    prefixes = [(write.key, write.parts[:length]) for length in range(len(write.parts))]
-                    if path in supplied_input_prefixes or any(prefix in supplied_inputs for prefix in prefixes):
+                    if not supplied_inputs.claim(write):
                         raise ModelError(f'Input {write.ref} allows one sourcing connection per overlapping address')
-                    supplied_inputs.add(path)
-                    supplied_input_prefixes.update((*prefixes, path))
                     memory.connected_input_paths.setdefault(write.key, set()).add(write.parts)
                     if enabled:
                         self.inputs[dest_tag.scope.casefold()].append((read, write))
                         if source_usage == 'Output':
                             self.buffered[source_tag.scope.casefold()].add(read)
-                elif enabled:
+                else:
+                    producer = source_tag.scope.casefold()
                     if (read, write) in seen:
                         raise ModelError('Duplicate parameter connection')
-                    self.outputs[source_tag.scope.casefold()].append((read, write))
+                    if not published_outputs[producer].claim(write):
+                        raise ModelError(f'Outputs overlap at {write.ref} in Program {source_tag.scope}')
+                    if enabled:
+                        self.outputs[producer].append((read, write))
                     seen.add((read, write))
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')

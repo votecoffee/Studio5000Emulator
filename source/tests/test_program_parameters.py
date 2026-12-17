@@ -127,6 +127,36 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(endpoints=endpoints):
                 self.assertIn(expected, ' '.join(self.engine(mutate=invalid).blockers))
 
+    def test_outputs_of_one_program_cannot_publish_to_the_same_address(self):
+        for address in ('mirrored', r'\PROGRAM1.published'):
+            with self.subTest(address=address):
+                def configure(root, rows):
+                    tag(root.find('./Controller/Programs/Program[1]/Tags'), 'OtherResult', 'Output', 31)
+                    ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.OtherResult',
+                                  EndPoint2=address)
+
+                engine = self.engine(mutate=configure)
+                self.assertRegex(' '.join(engine.blockers), r'Outputs overlap at .+ in Program Program0')
+                before = self.observed(engine)
+                with self.assertRaisesRegex(ModelError, 'Execution blocked'):
+                    engine.step()
+                self.assertEqual(self.observed(engine), before)
+
+    def test_outputs_from_distinct_programs_can_share_a_destination(self):
+        def configure(root, rows):
+            tag(root.find('./Controller/Programs/Program[2]/Tags'), 'OtherResult', 'Output', 31)
+            for address in ('Mirrored', r'\Program1.Published'):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program1.OtherResult',
+                              EndPoint2=address)
+
+        for reverse, expected in ((False, 31), (True, 12)):
+            with self.subTest(reverse=reverse):
+                engine = self.engine(reverse=reverse, mutate=configure)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('SpeedSetpoint', 10)
+                engine.step()
+                self.assertEqual(self.observed(engine)[-2:], (expected, expected))
+
     def test_isolated_routine_does_not_run_program_connections(self):
         project = self.engine().project
         engine = Engine(project, mode='routine', routine='Program0/Main')
@@ -268,6 +298,34 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(source=source, dest=dest):
                 engine = self.aggregate_engine(partial=True, mutate=configure)
                 self.assertIn(problem, ' '.join(engine.blockers))
+
+    def test_output_overlap_catches_both_whole_and_partial_destinations(self):
+        for partial, dest in ((False, 'packetmirror.Codes[0]'), (True, 'PublishedFlags')):
+            for first in (False, True):
+                with self.subTest(dest=dest, first=first):
+                    def configure(root, rows):
+                        tag(root.find('./Controller/Programs/Program[1]/Tags'), 'Extra', 'Output')
+                        row = ET.Element('ParameterConnection', EndPoint1=r'\Program0.Extra', EndPoint2=dest)
+                        rows.insert(0 if first else len(rows), row)
+
+                    engine = self.aggregate_engine(partial=partial, mutate=configure)
+                    self.assertRegex(' '.join(engine.blockers), r'Outputs overlap at .+ in Program Program0')
+
+    def test_outputs_from_one_program_can_publish_to_disjoint_elements_and_bits(self):
+        def configure(root, rows):
+            tags = root.find('./Controller/Programs/Program[1]/Tags')
+            tag(tags, 'OtherCode', 'Output', 37)
+            tag(tags, 'OtherFlag', 'Output', 1, dtype='BOOL')
+            for source, dest in ((r'\Program0.OtherCode', 'PacketMirror.Codes[1]'),
+                                 (r'\Program0.OtherFlag', 'PublishedFlags.1')):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=dest)
+
+        engine = self.aggregate_engine(partial=True, mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        memory = engine.memory
+        self.assertEqual(memory.values['packetmirror']['Codes'], [8, 37])
+        self.assertEqual(memory.read('PublishedFlags'), 0b1011)
 
     def test_failed_partial_transfers_restore_both_bits_in_the_input_word(self):
         engine = self.aggregate_engine(partial=True, fault=True)

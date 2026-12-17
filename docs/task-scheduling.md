@@ -88,8 +88,12 @@ aggregate copy has independent storage and preserves omitted values.
   that interrupts the producer samples its last completed Output, even if
   the producer has changed an array element or record member in place.
 - An Output also can publish to controller tags and Public parameters
-  when its Program finishes. These updates and Input copies roll back
-  with the advance on failure.
+  when its Program finishes. Outputs from one Program can publish to distinct
+  fields, array elements or bits of the same tag. Overlapping destinations,
+  including a whole record and a member or a whole word and a bit, block
+  execution. Different Programs can publish to a shared destination in
+  completion order. These updates and Input copies roll back with the advance
+  on failure.
 
 The scheduler supplies the same values to ladder, Structured Text, FBD and
 SFC. A skipped Program retains its parameter values. The isolated routine
@@ -101,6 +105,7 @@ count toward the advance's instruction budget. Native direct-access syntax
 and interruption within a hardware copy remain unqualified.
 
 [Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
+· [Output connection restrictions](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-set-parameter-connection-properties.html)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
 
 ### Program InOut bindings
