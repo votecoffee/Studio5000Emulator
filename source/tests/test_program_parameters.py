@@ -726,6 +726,84 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertIn(error, ' '.join(self.input_alias_engine(target=target).blockers))
 
+    def output_alias_engine(self, *, fault=False, writable=False, target='LocalResult'):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tag(producer.find('Tags'), 'LocalResult', value=5)
+            result = producer.find("./Tags/Tag[@Name='Result']")
+            result.set('TagType', 'Alias')
+            result.set('AliasFor', target)
+            result.remove(result.find('Data'))
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='Completed', Usage='InOut',
+                          TagType='Base', DataType='DINT', Constant='true')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.Result',
+                          EndPoint2=r'\Program1.Completed')
+            tag(controller.find('Tags'), 'ObservedCompleted')
+            consumer.find('.//STContent/Line').text += ' ObservedCompleted := Completed;'
+            if target != 'LocalResult':
+                producer.find('.//Rung/Text').text = 'NOP();'
+            else:
+                producer.find('.//Rung/Text').text = 'ADD(LocalResult,10,LocalResult);'
+            if writable:
+                consumer.find('.//STContent/Line').text = r'\Program0.Result := 111;'
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_connected_output_alias_publishes_after_program_completion(self):
+        engine = self.output_alias_engine()
+        self.assertEqual(engine.blockers, [])
+        for previous, published in ((5, 15), (15, 25)):
+            engine.step()
+            self.assertEqual(self.observed(engine)[2:], (previous, previous, published, published))
+            self.assertEqual(engine.memory.read('Program:Program0.LocalResult'), published)
+            self.assertEqual(engine.memory.read('ObservedCompleted'), previous)
+            self.assertEqual(engine.memory.read('Program:Program1.Completed'), published)
+
+    def test_connected_output_alias_restores_backing_value_after_event_fault(self):
+        engine = self.output_alias_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        before = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(self.observed(engine)[2:], (5, 5, 15, 15))
+
+    def test_connected_output_alias_requires_fixed_local_scalar_storage(self):
+        for target, error in (
+            ('SpeedSetpoint', 'must target a Standard Local tag'),
+            ('LocalResult[SpeedSetpoint]', 'requires a fixed local target'),
+        ):
+            with self.subTest(target=target):
+                self.assertIn(error, ' '.join(self.output_alias_engine(target=target).blockers))
+        self.assertIn('Direct Program Output is read-only',
+                      ' '.join(self.output_alias_engine(writable=True).blockers))
+
+    def test_packed_output_alias_shares_backing_storage_with_the_owner(self):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tag(producer.find('Tags'), 'LocalWord', value=4)
+            ET.SubElement(producer.find('Tags'), 'Tag', Name='Ready', Usage='Output',
+                          TagType='Alias', DataType='BOOL', AliasFor='LocalWord.1')
+            tag(consumer.find('Tags'), 'ReadyIn', 'Input', dtype='BOOL')
+            tag(controller.find('Tags'), 'PreviousReady', dtype='BOOL')
+            tag(controller.find('Tags'), 'PublishedWord', value=8)
+            for dest in (r'\Program1.ReadyIn', 'PublishedWord.0'):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.Ready', EndPoint2=dest)
+            producer.find('.//Rung/Text').text = 'OTL(LocalWord.1);'
+            consumer.find('.//STContent/Line').text = 'PreviousReady := ReadyIn;'
+
+        engine = self.engine(event=True, mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        for previous in (False, True):
+            engine.step()
+            self.assertEqual(engine.memory.read('PreviousReady'), previous)
+            self.assertEqual(engine.memory.read('PublishedWord'), 9)
+            self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), 6)
+
     def public_alias_engine(self, *, fault=False, writable=True, target='SharedValue', constant=False):
         def configure(root, rows):
             controller = root.find('Controller')

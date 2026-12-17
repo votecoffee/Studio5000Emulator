@@ -108,7 +108,7 @@ copy remains unqualified.
 · [Output connection restrictions](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-set-parameter-connection-properties.html)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
 
-### Input and Public parameter aliases
+### Program parameter aliases
 
 A Public parameter can alias a fixed Standard controller tag or a Local tag
 in the same Program, including a supported member, element or packed bit.
@@ -124,12 +124,19 @@ a Standard Local tag in its own Program. At Program entry, the connection
 copies into the backing value, which is visible through ordinary local
 logic or a live InOut binding. The connected address keeps its write guard,
 including when another Program tries writing through a separate Public
-alias. Other elements and bits are unaffected by that guard. Alias chains,
-buffered Output alias endpoints and variable subscripts remain outside
-this profile.
+alias. Other elements and bits are unaffected by that guard.
+
+A scalar Output alias can select the same kinds of Local storage as an
+Input alias. A higher-priority Event that reads an Input supplied by this
+Output, or a constant InOut bound to it, sees the previous completed
+value while the producer works on its live backing tag. At completion,
+the Output can also publish to controller and Public destinations. A failed
+advance rolls back the backing and published values. Direct Output reads
+through alias declarations, alias chains and variable connection subscripts
+remain outside this profile.
 
 [Rockwell Public parameter rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=22)
-· [Rockwell Input alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
+· [Rockwell Input and Output alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
 
 ### Direct Program parameter access
 
@@ -183,7 +190,7 @@ It starts from the saved value and receives a fresh copy when the producer
 finishes. A higher-priority Event that interrupts the producer sees its
 previous completed Output. If a later routine faults, the publication rolls
 back with the advance. The isolated routine harness uses the saved
-publication. A [Public or Input alias](#input-and-public-parameter-aliases) can be an
+publication. A [Program parameter alias](#program-parameter-aliases) can be an
 InOut target when its resolved storage qualifies. Object-backed tags with
 instruction-specific storage remain unqualified.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
