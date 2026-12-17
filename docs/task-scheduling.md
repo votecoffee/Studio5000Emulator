@@ -71,6 +71,31 @@ large outer step does not force every timer execution to the same end time.
 External queued inputs currently apply at the simulation-step boundary; there
 is no asynchronous physical I/O update inside the advance.
 
+## Program parameter connections
+
+In a v35 ControlLogix 5580 project, whole Standard base tags of the same
+scalar type can connect at Program boundaries. The model supports BOOL,
+integer, REAL, LREAL and time/date scalars that the project can store.
+
+- An Input takes one connection from a controller tag, Public parameter,
+  or another Output parameter. The receiving Program samples it before
+  its main routine runs.
+- One Output can supply multiple Inputs. A higher-priority Event Program
+  that interrupts the producer samples its last completed Output.
+- An Output also can publish to controller tags and Public parameters
+  when its Program finishes. These updates and Input copies roll back
+  with the advance on failure.
+
+The scheduler supplies the same values to ladder, Structured Text, FBD and
+SFC. A skipped Program retains its parameter values. The isolated routine
+harness reads the saved tags directly. Project preflight reports unresolved
+or unqualified connections, including aliases, InOuts, array or member
+endpoints, and incompatible types. The profile models configured transfers
+and leaves native direct-access syntax and hardware timing unqualified.
+
+[Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
+· [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
+
 ## Rollback and reporting
 
 Interval validation counts due releases from their current phase and period.

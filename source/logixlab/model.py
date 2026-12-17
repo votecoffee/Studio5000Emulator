@@ -361,6 +361,7 @@ class Tag:
     problem: str = ""
     external_access: str = 'Read/Write'
     tag_class: str = 'Standard'
+    usage: str = 'Local'
 
     @property
     def key(self): return f"Program:{self.scope}.{self.name}" if self.scope else self.name
@@ -744,6 +745,12 @@ class Project:
             for r in p.findall("./Routines/Routine"):
                 routine = self._routine(r,name)
                 self.routines[routine.key.lower()] = routine
+        self.parameter_connections = tuple(
+            (node.get('EndPoint1', ''), node.get('EndPoint2', ''))
+            for path in ('./ParameterConnections/ParameterConnection',
+                         './Tasks/ParameterConnections/ParameterConnection')
+            for node in c.findall(path)
+        )
         from .event_tasks import specification as event_specification
         for t in c.findall("./Tasks/Task"):
             self.tasks.append({"name": t.get("Name"), "type": t.get("Type", "").title(),
@@ -1134,6 +1141,7 @@ class Project:
                   e.get("AliasFor", ""), e.get("Constant", "false").lower() == "true")
         tag.external_access=e.get('ExternalAccess','Read/Write')
         tag.tag_class=e.get('Class','Standard')
+        tag.usage=e.get('Usage','Local')
         self.message_configs.pop(tag.key.lower(), None)
         try:
             if tag.alias: pass

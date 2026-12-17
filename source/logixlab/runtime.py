@@ -16,6 +16,7 @@ from .fault_log import ARITHMETIC_OVERFLOW, MinorFaultLog, MinorFaultRecord
 from .identity import controller_status_word
 from .program_timing import ProgramTiming
 from . import gsv_configuration, immediate_output, ladder_message, program_control
+from .program_parameters import ProgramConnections
 from .gsv_timing import TimingAdvance
 from . import task_runtime
 from .task_scheduler import TaskScheduler
@@ -205,6 +206,7 @@ class Engine:
         self._program_activation = {}
         self._activation_prescan_pending = set()
         self._program_advance = None
+        self.program_connections = ProgramConnections(project, enabled=mode == 'project')
         self._minor_fault_records = {}
         self._minor_fault_log = MinorFaultLog()
         self._executing_program = None
@@ -461,6 +463,7 @@ class Engine:
             self.entries = [self.selected]
         elif self.mode == "project":
             self.blockers.extend(self.project.issues)
+            self.blockers.extend(self.program_connections.problems)
             task_entries={}
             self._program_activation=program_control.activation_routines(self.project)
             self._disabled_programs.update(self._program_activation)
@@ -1099,6 +1102,7 @@ class Engine:
             task_wall_time=self.wall_time() if single_timing else None
             task_start=task_runtime.perf_counter_ns() if single_timing else None
             programs=self._program_advance
+            active_outputs = {}
             def run_task(due,task,entries):
                 previous_task,previous_first=self._executing_task,self.memory.first_scan
                 previous_minor = self.memory.minor_fault
@@ -1124,11 +1128,13 @@ class Engine:
                         programs.scanned.add(name)
                         if self.mode == 'project':
                             self._executing_program = name
+                        self.program_connections.begin(name, self.memory, active_outputs)
                         if name in timings:
                             start=perf_counter_ns()
                             self._routine(entry, 0)
                             timings[name]=timings[name].record(perf_counter_ns()-start)
                         else:self._routine(entry, 0)
+                        self.program_connections.complete(name, self.memory, active_outputs)
                     if self._event_dispatch is not None:self._event_dispatch.complete_task(task)
                     if (task in self._output_defaults and self._module_connections
                             and not self._task_scheduler.output_update_overrides.get(task, self._output_defaults[task])):
@@ -1753,6 +1759,7 @@ class Engine:
                 'task_schedule':self.scheduler_description(),
                 'tag_based_alarms':self.tag_alarms.description(),
                 'program_control':program_control.description(self),
+                'program_connections':self.program_connections.description(),
                 'ladder_loops':self.calls.loop_description(),
                 "instructions": dict(sorted(self.project.instruction_counts.items())),
                 'structured_text':{'case':st_cases.description(),'constructs':dict(self.project.st_counts),'supported':['assign', '[:=]', 'IF/ELSIF/ELSE','CASE (integer/REAL)','FOR','WHILE','REPEAT','EXIT','supported calls'],
