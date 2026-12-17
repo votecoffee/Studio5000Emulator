@@ -4,7 +4,10 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
-Version `26.1217.091547` supports [Public parameter aliases](task-scheduling.md#public-parameter-aliases) in connections.
+Version `26.1217.092028` adds [scalar Input aliases](task-scheduling.md#input-and-public-parameter-aliases).
+Connections refresh local backing fields, and the write guard follows the resolved address.
+
+Version `26.1217.091547` supports [Public parameter aliases](task-scheduling.md#input-and-public-parameter-aliases) in connections.
 Buffered copies and InOut bindings resolve fixed aliases to their backing storage.
 
 Version `26.1217.090855` supports [direct Program Output reads](task-scheduling.md#direct-program-parameter-access).

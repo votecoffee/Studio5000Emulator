@@ -661,6 +661,71 @@ class ProgramParameterTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values, prior)
 
+    def input_alias_engine(self, *, fault=False, conflict=False, target='PacketIn.Codes[0]'):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tags = consumer.find('Tags')
+            tags.find("Tag[@Name='PacketIn']").set('Usage', 'Local')
+            for name, alias_for, dtype, source in (
+                ('Requested', target, 'DINT', r'\Program0.Packet.Codes[0]'),
+                ('RequestBit', 'PacketIn.Flags.0', 'BOOL', 'ConnectionFlags.2'),
+            ):
+                ET.SubElement(tags, 'Tag', Name=name, Usage='Input', TagType='Alias',
+                              DataType=dtype, AliasFor=alias_for)
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=source,
+                              EndPoint2=rf'\Program1.{name}')
+            for row in list(rows):
+                if row.get('EndPoint2').startswith(r'\Program1.PacketIn'):
+                    rows.remove(row)
+            ET.SubElement(tags, 'Tag', Name='Recipe', Usage='Public', TagType='Alias',
+                          DataType='PacketData', AliasFor='PacketIn')
+            ET.SubElement(producer.find('Tags'), 'Tag', Name='Readback', Usage='InOut',
+                          TagType='Base', DataType='DINT', Constant='true')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program1.Requested',
+                          EndPoint2=r'\Program0.Readback')
+            tag(controller.find('Tags'), 'SawRequestBit', dtype='BOOL')
+            consumer.find('.//STContent/Line').text = (
+                'PacketIn.Codes[0] := Requested + 10; SawRequestBit := RequestBit; '
+                'Observed := Requested / Divisor;'
+            )
+            if conflict:
+                producer.find('.//Rung/Text').text = r'MOV(61,\Program1.Recipe.Codes[0]);'
+
+        return self.aggregate_engine(partial=True, fault=fault, mutate=configure)
+
+    def test_connected_input_alias_refreshes_fixed_member_and_bit(self):
+        engine = self.input_alias_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write(r'\Program1.Recipe.Codes[1]', 31, 'Program0')
+        for observed in (17, 18):
+            engine.step()
+            self.assertEqual(memory.read('Observed'), observed)
+            self.assertEqual(memory.read('Program:Program0.Readback'), observed)
+            self.assertEqual(memory.read('Program:Program1.PacketIn.Codes[1]'), 31)
+            self.assertEqual(memory.read('Program:Program1.PacketIn.Flags'), 19)
+            self.assertTrue(memory.read('SawRequestBit'))
+
+    def test_connected_input_alias_protects_storage_and_rolls_back(self):
+        self.assertIn('Connected Program Input is read-only',
+                      ' '.join(self.input_alias_engine(conflict=True).blockers))
+        engine = self.input_alias_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        before = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+
+    def test_input_alias_requires_fixed_local_scalar_storage(self):
+        for target, error in (
+            ('SpeedSetpoint', 'must target a Standard Local tag'),
+            ('PacketIn.Codes', 'requires one BOOL'),
+            ('PacketIn.Codes[SpeedSetpoint]', 'requires a fixed local target'),
+        ):
+            with self.subTest(target=target):
+                self.assertIn(error, ' '.join(self.input_alias_engine(target=target).blockers))
+
     def public_alias_engine(self, *, fault=False, writable=True, target='SharedValue', constant=False):
         def configure(root, rows):
             controller = root.find('Controller')

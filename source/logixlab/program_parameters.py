@@ -74,14 +74,17 @@ def endpoint(memory, endpoint_spec, addresses):
     tag, suffix, usage = endpoint_spec
     project = memory.project
     base, selection = tag, suffix
-    if tag.alias and usage == 'Public':
+    if tag.alias and usage in ('Input', 'Public'):
         match = ENDPOINT.fullmatch(tag.alias.strip())
         if match is None:
-            raise ModelError(f'Public alias {tag.key} requires a fixed local or controller target')
+            allowed = 'local' if usage == 'Input' else 'local or controller'
+            raise ModelError(f'{usage} alias {tag.key} requires a fixed {allowed} target')
         name = match['tag'].lower()
         base = project.tags.get(f'Program:{tag.scope}.{name}'.lower()) or project.tags.get(name)
         if base is None:
-            raise ModelError(f'Unknown Public alias target {tag.alias!r} for {tag.key}')
+            raise ModelError(f'Unknown {usage} alias target {tag.alias!r} for {tag.key}')
+        if usage == 'Input' and (base.scope != tag.scope or base.usage != 'Local' or base.tag_class != 'Standard'):
+            raise ModelError(f'Input alias {tag.key} must target a Standard Local tag in its Program')
         if base.tag_class != 'Standard' or (base.scope and base.usage != 'Local'):
             raise ModelError(f'Public alias {tag.key} must target a Local tag or controller tag of Standard class')
         selection = match['selection'] + suffix
@@ -98,7 +101,13 @@ def endpoint(memory, endpoint_spec, addresses):
         value = None if bit else memory.at(key, parts, mutable=False)
         size = scalar_count(value) if isinstance(value, (dict, list)) else 0
         addresses[address_key] = Address(key, parts, memory.address(key, parts), dtype.upper(), shape(value), size)
-    return addresses[address_key], tag, usage
+    address = addresses[address_key]
+    if usage == 'Input' and tag.alias:
+        if suffix:
+            raise ModelError(f'Input alias {tag.key} requires a whole scalar parameter endpoint')
+        if address.dims or address.dtype not in ('BOOL', 'SINT', 'INT', 'DINT', 'REAL'):
+            raise ModelError(f'Input alias {tag.key} requires one BOOL, SINT, INT, DINT or REAL value')
+    return address, tag, usage
 
 
 def bind_inouts(project):
