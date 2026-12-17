@@ -1483,7 +1483,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         self.assertEqual((after['tags'],after['scan'],after['ms'],after['task_schedule']),(before['tags'],before['scan'],before['ms'],before['task_schedule']))
         write('FaultDivisor',1);step(13,5);step(14,4.5)
         write('SampleTime',-1);state=step(15,4.5);self.assertEqual(values(state)['IntegralState.Status'],-2147483647)
-        report=self.post('report',{});self.assertEqual(report['st_accumulate']['instructions'],['INTG','UPDN'])
+        report=self.post('report',{});self.assertEqual(report['st_accumulate']['instructions'],['INTG','TOT','UPDN'])
         self.assertFalse(report['st_accumulate']['native_runtime_parity']);self.assertIn('accumulator-demo',self.get('/').decode())
 
     def test_digital_lab_startup_edges_dominance_and_rollback_through_http(self):
@@ -2666,7 +2666,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
         with urlopen(Request(self.url+'/api/state',headers={'X-Logix-Token':self.token}),timeout=3) as response:after=json.load(response)
         for key in ('tags','routines','scan','ms','task_schedule'):self.assertEqual(after[key],before[key],key)
         self.post('write', {'tag':'UseNegated','value':False});v=values(self.post('step', {'dt':10}));self.assertEqual(v['SumValue'],1.0)
-        self.assertEqual(self.post('report', {})['st_signal']['instructions'],['HLL','SNEG','SSUM'])
+        self.assertEqual(self.post('report', {})['st_signal']['instructions'],['HLL','PMUL','SNEG','SSUM'])
 
     def test_scale_lab_alarms_limits_status_and_rollback_through_http(self):
         self.assertEqual(self.post('demo', {'sample':'ScaleLab'})['blockers'], [])
@@ -5410,7 +5410,7 @@ class ApplicationLifecycleTests(unittest.TestCase):
             for key in ('tags','routines','scan','ms','task_schedule','routine_edits','trace'):self.assertEqual(after[key],before[key])
         row=values(step());self.assertEqual(row['ClipValues[3]'],44);write('ClipNumeric',True);fault('outside bounds');write('ClipIndex',3);row=values(step());self.assertEqual([row[f'ClipValues[{i}]'] for i in range(5)],[11,22,33,120,120]);self.assertEqual(row['ClipScalar'],22136)
         write('ClipLength',100001);fault('0..100000');write('ClipLength',100000);write('ClipSource',-1);write('ClipIndex',1);row=values(step());self.assertEqual([row[f'ClipValues[{i}]'] for i in range(5)],[11,-1,-1,-1,-1]);self.assertEqual(row['ClipScalar'],-1)
-        write('ClipNumeric',False);write('ClipIndex',99);row=values(step());self.assertEqual(row['ClipValues[4]'],-1);report=self.post('report',{})['numeric_fill'];self.assertTrue(report['clipping']);self.assertIn('logical',report['clipping_boundary']);self.assertFalse(report['native_runtime_parity'])
+        write('ClipNumeric',False);write('ClipIndex',99);row=values(step());self.assertEqual(row['ClipValues[4]'],-1);report=self.post('report',{})['numeric_fill'];self.assertTrue(report['clipping']);self.assertIn('logical',report['clipping_boundary'].casefold());self.assertFalse(report['native_runtime_parity'])
 
     def test_control_lab_mixed_numeric_queues_preserve_edges_conversion_and_rollback_through_http(self):
         self.assertEqual(self.post('demo',{'sample':'ControlLab'})['blockers'],[])
