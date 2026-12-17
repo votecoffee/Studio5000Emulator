@@ -12,52 +12,16 @@ import re
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 import uuid
 
+if __package__:
+    from .device_http_client import HTTPSource
+else:
+    from device_http_client import HTTPSource
 
 MAX_COMMAND = 65536
 MAX_PENDING = 64
 REQUEST_ID = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
-
-
-class HTTPSource:
-    def __init__(self, url):
-        parts = urlsplit(url)
-        if (parts.scheme != 'http' or parts.hostname != '127.0.0.1' or not parts.port or
-            parts.username or parts.password or parts.path not in ('','/') or parts.query or parts.fragment):
-            raise ValueError('Source must be http://127.0.0.1:<port>')
-        self.url = url.rstrip('/'); self.session = {}; self.etag = None
-
-    def refresh(self):
-        with urlopen(self.url+'/api/device-io/session',timeout=2) as response:
-            value = json.load(response)
-        if self.session.get('instance_id') != value['instance_id']:self.etag = None
-        self.session = value
-
-    def request(self, path, body=None, *, write=False, headers=None):
-        token = self.session.get('write_token' if write else 'read_token')
-        request = Request(self.url+'/api/device-io/'+path,
-                          json.dumps(body,allow_nan=False).encode() if body is not None else None,
-                          {'X-Logix-Device-Token':token or '', 'Content-Type':'application/json', **(headers or {})})
-        return urlopen(request,timeout=2)
-
-    def snapshot(self):
-        try:
-            with self.request('snapshot',headers={'If-None-Match':self.etag} if self.etag else {}) as response:
-                raw = response.read(8_000_001)
-                if len(raw) > 8_000_000:raise ValueError('Snapshot exceeds bridge byte limit')
-                self.etag = response.headers.get('ETag'); return raw
-        except HTTPError as error:
-            if error.code == 304:return None
-            raise
-
-    def enqueue(self, body):
-        with self.request('write',body,write=True) as response:return json.load(response)
-
-    def receipt(self, request_id):
-        with self.request('requests/'+request_id) as response:return json.load(response)
 
 
 class LatestPublisher:

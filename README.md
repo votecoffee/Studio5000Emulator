@@ -39,6 +39,8 @@ Ladder and Structured Text IOT can
 in the Device I/O feed.
 A peer simulator can [deliver a whole Consumed tag](docs/device-io.md#deliver-a-consumed-tag)
 and request its Event task.
+The [local peer relay](docs/device-io.md#relay-between-two-logixlab-sessions)
+connects an IOT Produced tag to a Consumed tag in a second LogixLab session.
 Program connections support fixed controller alias chains, including through Public parameters,
 as well as scalar Input and Output aliases.
 Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.

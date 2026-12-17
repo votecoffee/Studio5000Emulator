@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.124512` adds a [local peer relay](device-io.md#relay-between-two-logixlab-sessions).
+It forwards committed IOT snapshots into a second LogixLab session and reports the consumer receipt.
+
 Version `26.1217.123756` accepts [simulated Consumed tag deliveries](device-io.md#deliver-a-consumed-tag).
 Explicit notifications can release the associated Event task, including repeated sends of identical values.
 

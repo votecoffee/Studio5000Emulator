@@ -64,12 +64,14 @@ for the whole tag.
 
 The Device I/O **Last immediate outputs (IOT)** panel and the
 `immediate_outputs` snapshot show the instruction-time value at scan
-commit with `source: "Produced Tag"` and `event_trigger: true`. A new IOT
+commit with the declared `data_type`, `source: "Produced Tag"`, and
+`event_trigger: true`. A new IOT
 call advances the sequence even when its data matches the previous send.
 If the scan fails, the previously committed value and sequence remain
 visible. No simulated module connection is required. A software peer can
-relay the snapshot using [Consumed tag delivery](#deliver-a-consumed-tag).
-Automatic peer discovery and periodic production remain open.
+relay the snapshot using the [local peer relay](#relay-between-two-logixlab-sessions)
+or [Consumed tag delivery](#deliver-a-consumed-tag). Peer discovery and
+periodic production remain open.
 [Rockwell produced-tag IOT flow](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=66)
 
 ### Deliver a Consumed tag
@@ -106,6 +108,33 @@ retrying the same HTTP request. Multiple notifications received together
 coalesce to one release per task. Native connection establishment, cyclic
 RPI and automatic routing between peers remain open.
 [Rockwell ConsumeInfo fields](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=130)
+
+### Relay between two LogixLab sessions
+
+Open the producer and consumer projects in separate LogixLab sessions.
+Use each session's loopback URL. In the consumer, enable external tag
+writes in **Device I/O**. From a repository checkout with Python 3.13,
+start the relay and wait for its `ready` message before executing IOT
+in the producer.
+
+```powershell
+py -3.13 source/tools/peer_relay.py --source http://127.0.0.1:8786 --receiver http://127.0.0.1:8787 --producer-name PeerPLC --produced-tag PeerValue --consumed-tag PeerInput
+```
+
+`PeerPLC` is the producer name in the consumer's `ConsumeInfo`. The
+relay forwards each observed new Produced tag sequence, copies the captured
+value and type, and reports `queued` followed by the receiver's receipt.
+The consumer applies the delivery on its next advance. Keep it running or
+step it manually. Start one relay per tag pair.
+
+The relay starts from the current capture when either project changes.
+Only one delivery waits for acknowledgement, and a sequence that was
+superseded before the relay observed it contributes to
+`skipped_sequences`. This makes the relay suitable for scan testing with
+observable sends. Polling can coalesce bursts of IOT calls. An ambiguous
+transfer checks its existing receipt and reports `unknown` if it cannot
+recover one. The relay uses the software Device I/O API over loopback.
+Native cyclic delivery and controller connection management remain open.
 
 ## Task-end output snapshots
 

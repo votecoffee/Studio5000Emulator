@@ -118,7 +118,7 @@ class ImmediateOutputTests(unittest.TestCase):
                     self.assertEqual(self.app.engine.memory.read('PeerValue'), 29)
                     self.assertEqual(state['task_outputs'], [])
                     self.assertEqual(state['immediate_outputs'], [
-                        dict(source='Produced Tag', event_trigger=True, tag='PeerValue', value=17,
+                        dict(source='Produced Tag', data_type='DINT', event_trigger=True, tag='PeerValue', value=17,
                              sequence=sequence, scan=sequence + 1, simulation_ms=(sequence + 1) * 10),
                     ])
                     self.assertEqual(self.snapshot()['immediate_outputs'], state['immediate_outputs'])

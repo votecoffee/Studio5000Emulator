@@ -68,7 +68,7 @@ def bind(engine, ref, scope=''):
 def capture(engine, binding, pending, committed, *, task=None):
     key, tag, module = binding
     if module is None:
-        metadata = dict(source='Produced Tag', event_trigger=True)
+        metadata = dict(source='Produced Tag', data_type=tag.dtype.upper(), event_trigger=True)
     else:
         status, _, _ = gsv_configuration._module_connection_state(engine,module,engine.project.io_map.named_module)
         if status != gsv_configuration.MODULE_RUNNING:
