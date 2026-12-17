@@ -73,11 +73,35 @@ def declared_endpoint(project, reference):
     return tag, suffix, tag.usage if tag.scope else 'Controller'
 
 
+def controller_alias_target(project, tag, selection):
+    seen = set()
+    protected = None
+    while tag.alias:
+        key = tag.key.casefold()
+        if key in seen:
+            raise ModelError(f'Controller alias cycle at {tag.key}')
+        seen.add(key)
+        if tag.constant and protected is None:
+            protected = tag
+        match = ENDPOINT.fullmatch(tag.alias.strip())
+        if match is None:
+            raise ModelError(f'Controller alias {tag.key} requires a fixed controller target')
+        target = project.tags.get(match['tag'].casefold())
+        if target is None or target.tag_class != 'Standard' or target.problem:
+            raise ModelError(f'Controller alias {tag.key} requires a supported Standard controller target')
+        tag = target
+        selection = match['selection'] + selection
+    return tag, selection, protected
+
+
 def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
     tag, suffix, usage = endpoint_spec
     project = memory.project
     base, selection = tag, suffix
-    if tag.alias and usage in ('Input', 'Output', 'Public'):
+    protected = tag if tag.constant else None
+    if tag.alias and usage == 'Controller':
+        base, selection, protected = controller_alias_target(project, tag, suffix)
+    elif tag.alias and usage in ('Input', 'Output', 'Public'):
         match = ENDPOINT.fullmatch(tag.alias.strip())
         if match is None:
             allowed = 'local or controller' if usage == 'Public' else 'local'
@@ -114,7 +138,7 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
             raise ModelError(f'{usage} alias {tag.key} requires a whole scalar parameter endpoint')
         if address.dims or address.dtype not in PARAMETER_ALIAS_TYPES:
             raise ModelError(f'{usage} alias {tag.key} requires a supported BOOL, integer, REAL or time/date scalar')
-    return address, tag, usage
+    return address, tag, usage, protected or (base if base.constant else None)
 
 
 def bind_inouts(project):
@@ -163,8 +187,8 @@ def bind_inouts(project):
                 raise ModelError('Program InOut requires a controller tag, Input or Public parameter')
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')
-            selected, _, _ = endpoint(memory, second, addresses, live_reference=target_usage != 'Output')
-            if not formal.constant and (target.constant or project.tags[selected.key].constant):
+            selected, _, _, protected = endpoint(memory, second, addresses, live_reference=target_usage != 'Output')
+            if not formal.constant and protected is not None:
                 raise ModelError('Writable Program InOut requires a writable target')
             if formal.dtype.upper() != selected.dtype:
                 raise ModelError('Program InOut and its target require matching data types')
@@ -221,7 +245,7 @@ def alias_overlap_problems(memory, addresses):
                 or tag.tag_class != 'Standard' or project.programs[tag.scope]['class'] != 'Standard'):
             continue
         try:
-            address, _, _ = endpoint(memory, (tag, '', usage), addresses)
+            address, _, _, _ = endpoint(memory, (tag, '', usage), addresses)
         except ModelError:
             # The endpoint or operand check reports unsupported aliases when used.
             continue
@@ -259,16 +283,14 @@ class ProgramConnections:
                 if any(usage == 'InOut' for _, _, usage in ends):
                     continue
                 source, dest = direction(*(endpoint(memory, end, addresses) for end in ends))
-                read, source_tag, source_usage = source
-                write, dest_tag, dest_usage = dest
+                read, source_tag, source_usage, _ = source
+                write, dest_tag, dest_usage, protected = dest
                 if read.dtype != write.dtype:
                     raise ModelError('Endpoints require matching data types')
                 if read.dims != write.dims:
                     raise ModelError('Endpoints require matching array dimensions')
-                base = project.tags[write.key]
-                if dest_tag.constant or base.constant:
-                    constant = dest_tag if dest_tag.constant else base
-                    raise ModelError(f'Destination {constant.key} is constant')
+                if protected is not None:
+                    raise ModelError(f'Destination {protected.key} is constant')
 
                 if dest_usage == 'Input':
                     if not supplied_inputs.claim(write):

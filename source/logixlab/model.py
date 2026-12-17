@@ -1467,7 +1467,7 @@ class Memory:
                     from .program_parameters import endpoint
                     suffix = ref[m.end():]
                     if suffix or key not in self.direct_output_aliases:
-                        address, _, _ = endpoint(self, (tag, suffix, 'Output'), {})
+                        address, _, _, _ = endpoint(self, (tag, suffix, 'Output'), {})
                         self.direct_output_aliases[key] = address
                         self.direct_output_sizes[key] = 0
                     # Keep this Output's read identity distinct from its live backing tag.

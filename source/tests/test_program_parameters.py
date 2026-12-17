@@ -243,6 +243,68 @@ class ProgramParameterTests(unittest.TestCase):
         self.assertEqual(len(engine.blockers), 1)
         self.assertIn('BankState lacks a supported logical value-copy schema', engine.blockers[0])
 
+    def controller_alias_engine(self, *, overlapping=False, protected='', target='AliasBuffer[1]', fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            tags = controller.find('Tags')
+            array = ET.SubElement(tags, 'Tag', Name='AliasBuffer', DataType='DINT',
+                                  TagType='Base', Dimensions='3')
+            values = ET.SubElement(ET.SubElement(array, 'Data', Format='Decorated'), 'Array',
+                                   DataType='DINT', Dimensions='3')
+            for index, value in enumerate((99, -1, 77)):
+                ET.SubElement(values, 'Element', Index=f'[{index}]', Value=str(value))
+            for name, ref in (('CommandLine', 'SpeedSetpoint'), ('CommandView', 'CommandLine'),
+                              ('PublishCell', target), ('PublishedView', 'PublishCell')):
+                ET.SubElement(tags, 'Tag', Name=name, DataType='DINT', TagType='Alias', AliasFor=ref,
+                              Constant=str(name == protected).lower())
+            rows[0].set('EndPoint1', 'CommandView')
+            rows[2].set('EndPoint1', 'PublishedView')
+            consumer = controller.find('./Programs/Program[2]')
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='LiveCell', DataType='DINT',
+                          TagType='Base', Usage='InOut')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1='PublishedView', EndPoint2=r'\Program1.LiveCell')
+            consumer.find('.//STContent/Line').text += ' LiveCell := LiveCell + 100;'
+            if overlapping:
+                producer_tags = controller.find('./Programs/Program[1]/Tags')
+                tag(producer_tags, 'OtherResult', 'Output', 23)
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.OtherResult',
+                              EndPoint2='AliasBuffer[1]')
+
+        return self.engine(mutate=configure, fault=fault)
+
+    def test_controller_alias_chains_supply_inputs_publish_outputs_and_bind_live_inouts(self):
+        engine = self.controller_alias_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for value in (10, 25):
+            memory.write('SpeedSetpoint', value)
+            engine.step()
+            self.assertEqual(memory.read('Observed'), value + 2)
+            self.assertEqual(memory.read('Program:Program1.LiveCell'), value + 102)
+            self.assertEqual(memory.read('AliasBuffer'), [99, value + 102, 77])
+
+    def test_controller_alias_destinations_detect_overlap_constants_and_invalid_targets(self):
+        for options, reason in (
+            ({'overlapping': True}, 'Outputs overlap at AliasBuffer[1]'),
+            ({'protected': 'PublishCell'}, 'Destination PublishCell is constant'),
+            ({'protected': 'PublishCell'}, 'requires a writable target'),
+            ({'target': 'PublishedView'}, 'Controller alias cycle'),
+            ({'target': 'AliasBuffer[SpeedSetpoint]'}, 'requires a fixed controller target'),
+        ):
+            with self.subTest(options=options, reason=reason):
+                self.assertIn(reason, ' '.join(self.controller_alias_engine(**options).blockers))
+
+    def test_controller_alias_output_publication_rolls_back_at_the_backing_address(self):
+        engine = self.controller_alias_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SpeedSetpoint', 10)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('AliasBuffer'), [99, -1, 77])
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('AliasBuffer'), [99, 112, 77])
+
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])

@@ -136,9 +136,15 @@ the Output can also publish to controller and Public destinations. A failed
 advance rolls back the backing and published values. A direct Output alias
 read also sees the completed value. A Public alias to the same local storage
 continues to show the live value. Direct Output aliases are read-only,
-including through a local alias in the calling Program. Alias chains as
-connection endpoints and variable connection subscripts remain outside
-this profile.
+including through a local alias in the calling Program.
+
+Fixed controller-scoped aliases can supply buffered Inputs, receive Output
+publications, and serve as live InOut targets. A chain of controller
+aliases can select a supported tag, member, element, or bit. The connection
+uses the resolved address for type, dimension, overlap, and rollback
+checks. Constant declarations anywhere in the chain prohibit publication
+and writable InOut bindings. Project preflight rejects cycles and variable
+subscripts.
 
 [Rockwell Public parameter rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=22)
 · [Rockwell Input and Output alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
