@@ -759,7 +759,7 @@ class Project:
             for node in c.findall(path)
         )
         from .program_parameters import bind_inouts
-        self.program_inout_issues = bind_inouts(self)
+        self.program_inout_issues, self.program_inout_publications = bind_inouts(self)
         from .event_tasks import specification as event_specification
         for t in c.findall("./Tasks/Task"):
             self.tasks.append({"name": t.get("Name"), "type": t.get("Type", "").title(),
@@ -1845,8 +1845,15 @@ class Memory:
             else:ref+='.'+p
         return ref
 
+    def publish_program_output(self, key, value):
+        """Refresh a constant InOut's published value with normal undo tracking."""
+        self._store_value(key, (), value)
+
     def store(self,key,parts,value):
         if self.project.tags[key].constant:raise ModelError('Constant destination')
+        self._store_value(key, parts, value)
+
+    def _store_value(self, key, parts, value):
         parent, slot = (self.at(key, parts[:-1], mutable=False), parts[-1]) if parts else (self.values, key)
         self._remember_store(key, parts, parent, slot, value)
         if len(parts) == 1 and parts[0] == 'FLAGS' and key in self.project.message_configs:

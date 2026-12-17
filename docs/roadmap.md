@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.083501` publishes [completed Program Outputs to constant InOuts](task-scheduling.md#program-inout-bindings).
+A preempting consumer reads the prior Output until the producer finishes.
+
 Version `26.1217.082456` adds [read-only Program InOut bindings](task-scheduling.md#program-inout-bindings).
 They read live controller and Public values and reject writes through aliases.
 

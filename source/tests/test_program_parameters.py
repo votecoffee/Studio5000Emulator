@@ -403,6 +403,81 @@ class ProgramParameterTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Program:Program1.SharedView'), 10)
         self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
 
+    def output_inout_engine(self, *, event=True, fault=False, constant=True):
+        def configure(root, rows):
+            tags = root.find('./Controller/Programs/Program[2]/Tags')
+            ET.SubElement(tags, 'Tag', Name='LastResult', TagType='Base', DataType='DINT',
+                          Usage='InOut', Constant=str(constant).lower())
+            ET.SubElement(tags, 'Tag', Name='ResultView', TagType='Alias', DataType='DINT',
+                          AliasFor='LastResult')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program1.LastResult',
+                          EndPoint2=r'\Program0.Result')
+            line = root.find('./Controller/Programs/Program[2]//STContent/Line')
+            line.text = 'Observed := ResultView / Divisor;'
+
+        return self.engine(event=event, fault=fault, mutate=configure)
+
+    def test_constant_inout_reads_last_completed_output_during_preemption(self):
+        engine = self.output_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertEqual(memory.read('Program:Program1.LastResult'), 5)
+        for setpoint, observed, published in ((10, 5, 12), (20, 12, 22)):
+            memory.write('SpeedSetpoint', setpoint)
+            engine.step()
+            self.assertEqual(memory.read('Observed'), observed)
+            self.assertEqual(memory.read('Program:Program1.ResultView'), published)
+        with self.assertRaisesRegex(ModelError, 'read-only|Read-only'):
+            memory.write('Program:Program1.ResultView', 99)
+        self.assertEqual(memory.read('Program:Program0.Result'), 22)
+
+    def test_output_publication_rolls_back_after_a_later_program_fault(self):
+        engine = self.output_inout_engine(event=False, fault=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 10)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.read('Program:Program0.Result'), 5)
+        self.assertEqual(memory.read('Program:Program1.LastResult'), 5)
+        self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+        memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 12)
+
+    def test_writable_inout_cannot_bind_to_output(self):
+        engine = self.output_inout_engine(constant=False)
+        self.assertIn('Output target requires a constant Program InOut', ' '.join(engine.blockers))
+
+    def test_constant_inout_publishes_detached_records_and_bits(self):
+        def configure(root, rows):
+            tags = root.find('./Controller/Programs/Program[2]/Tags')
+            for name, dtype, reference in (
+                ('LastPacket', 'PacketData', r'\Program0.Packet'),
+                ('LastFlag', 'BOOL', r'\Program0.Packet.Flags.1'),
+            ):
+                ET.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype,
+                              Usage='InOut', Constant='true')
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=rf'\Program1.{name}',
+                              EndPoint2=reference)
+            line = root.find('./Controller/Programs/Program[2]//STContent/Line')
+            line.text = 'Observed := LastPacket.Codes[0]; IF LastFlag THEN Observed := Observed + 100; END_IF;'
+            rung = root.find('./Controller/Programs/Program[1]//RLLContent/Rung[1]/Text')
+            rung.text = rung.text.removesuffix(';') + 'OTU(Packet.Flags.1);'
+
+        engine = self.aggregate_engine(partial=True, mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        self.assertIs(memory.read('Program:Program1.LastFlag'), True)
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 107)
+        self.assertEqual(memory.read('Program:Program1.LastPacket.Codes[0]'), 8)
+        self.assertIs(memory.read('Program:Program1.LastFlag'), False)
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 8)
+        self.assertEqual(memory.read('Program:Program1.LastPacket.Codes[0]'), 9)
+        self.assertIsNone(memory.values['program:program1.lastpacket']['Codes'][1])
+
     def test_inout_array_indices_use_the_accessing_program_scope(self):
         def configure(root, rows):
             controller = root.find('Controller')
@@ -433,7 +508,7 @@ class ProgramParameterTests(unittest.TestCase):
             (('LiveValue', r'\Program0.Shared'), 'one binding'),
             (('StartPB', r'\Program0.Shared'), 'matching data types'),
             (('LiveValue', r'\Program0.Shared.0'), 'entire InOut'),
-            ((r'\Program0.Result', r'\Program0.Shared'), 'controller tag or Public parameter'),
+            ((r'\Program0.Command', r'\Program0.Shared'), 'controller tag or Public parameter'),
         ):
             def configure(_root, rows):
                 if expected != 'one binding':

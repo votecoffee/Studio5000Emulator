@@ -29,8 +29,8 @@ page header, Windows tray and executable properties; all use the same value.
 [Program parameter connections](docs/task-scheduling.md#program-parameter-connections)
 pass whole values or fixed members, array elements and bits between scheduled
 Programs. Writable and read-only InOut parameters bind directly to controller
-tags or Public parameters. Ladder, Structured Text, FBD and SFC use the same
-storage.
+tags or Public parameters. Read-only InOuts can also receive another Program's
+last completed Output. Ladder, Structured Text, FBD and SFC use the same storage.
 
 Scan rollback and change history track isolated scalar writes and record
 replacements without copying their entire containing tag, including records

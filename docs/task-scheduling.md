@@ -117,8 +117,15 @@ Preflight reports unbound parameters, duplicate bindings, and mismatched
 types or shapes. A constant InOut can read a writable or constant controller
 tag or Public parameter. A writable target can still change through its own
 tag address. The constant InOut and its aliases reject writes, including to
-selected elements and bits. Output targets, alias targets, and object-backed
-tags with instruction-specific storage remain unqualified.
+selected elements and bits.
+
+A constant InOut can also bind to a matching Output or fixed Output member.
+It starts from the saved value and receives a fresh copy when the producer
+finishes. A higher-priority Event that interrupts the producer sees its
+previous completed Output. If a later routine faults, the publication rolls
+back with the advance. The isolated routine harness uses the saved
+publication. Input targets, alias targets, and object-backed tags with
+instruction-specific storage remain unqualified.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 
 ## Rollback and reporting

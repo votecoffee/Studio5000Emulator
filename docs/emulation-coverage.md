@@ -170,6 +170,7 @@ describes current semantics. The [roadmap](roadmap.md) sets implementation order
   Fixed members, array elements and packed bits can connect separately.
   [Program InOuts](task-scheduling.md#program-inout-bindings) can access live
   controller tags and Public parameters with writable or read-only bindings.
+  Read-only InOuts can also use the producer's last completed Output.
   Additional binding types and native concurrent copies remain open.
 - [ ] **E08 — Source coverage:** retain complete executable L5X context, reject
   missing/protected logic clearly and preserve saved/unknown values. Continue

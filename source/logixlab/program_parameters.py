@@ -90,8 +90,9 @@ def endpoint(memory, endpoint_spec, addresses):
 
 def bind_inouts(project):
     """Resolve Program references before any engine copies initial values."""
+    publications = []
     if not any(tag.scope and tag.usage == 'InOut' for tag in project.tags.values()):
-        return []
+        return [], publications
     # This lookup borrows declared values. It resolves only fixed addresses
     # and never copies or writes the controller's initial tag data.
     memory = Memory(project, starting_values={key: tag.value for key, tag in project.tags.items()},
@@ -119,7 +120,10 @@ def bind_inouts(project):
                 raise ModelError(f'{formal.key} allows one binding')
             if formal.problem != 'Unbound Program InOut':
                 raise ModelError(f'{formal.key} requires a valid Program InOut declaration')
-            if target_usage not in ('Controller', 'Public'):
+            if target_usage == 'Output':
+                if not formal.constant:
+                    raise ModelError('Output target requires a constant Program InOut')
+            elif target_usage not in ('Controller', 'Public'):
                 raise ModelError('Program InOut requires a controller tag or Public parameter')
             if target.constant and not formal.constant:
                 raise ModelError('Writable Program InOut requires a writable controller tag or Public parameter')
@@ -130,13 +134,19 @@ def bind_inouts(project):
                 raise ModelError('Program InOut and its target require matching data types')
             if formal.inout_dimensions != selected.dims:
                 raise ModelError('Program InOut and its target require matching array dimensions')
-            bindings[formal.key] = formal, selected.ref
+            bindings[formal.key] = formal, selected, target_usage
         except ModelError as error:
             problems.append(f'Program connection {left!r} / {right!r}: {error}')
-    for formal, target in bindings.values():
-        formal.alias = target
+    for formal, target, usage in bindings.values():
+        if usage == 'Output':
+            # Give the receiving parameter storage for the last completed
+            # Output. Normal memory tracking covers publication and rollback.
+            formal.value = deepcopy(target.read(memory))
+            publications.append((target, formal.key.lower()))
+        else:
+            formal.alias = target.ref
         formal.problem = ''
-    return problems
+    return problems, publications
 
 
 def direction(first, second):
@@ -153,12 +163,17 @@ class ProgramConnections:
         self.inputs = defaultdict(list)
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
+        self.inout_outputs = defaultdict(list)
         self.problems = []
         if not enabled or not project.parameter_connections:
             return
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
             self.problems.append('Program connections require the v35 ControlLogix 5580 software profile')
             return
+
+        for source, dest in project.program_inout_publications:
+            producer = project.tags[source.key].scope.casefold()
+            self.inout_outputs[producer].append((source, dest))
 
         supplied_inputs = set()
         supplied_input_prefixes = set()
@@ -222,10 +237,14 @@ class ProgramConnections:
         for source, dest in self.outputs.get(program, ()):
             self.charge(engine, source)
             dest.store(memory, source.read(memory))
+        for source, dest in self.inout_outputs.get(program, ()):
+            self.charge(engine, source)
+            memory.publish_program_output(dest, source.read(memory))
 
     def description(self):
         return {
             'input_connections': sum(map(len, self.inputs.values())),
             'output_connections': sum(map(len, self.outputs.values())),
+            'inout_output_connections': sum(map(len, self.inout_outputs.values())),
             'policy': 'Input copies at Program entry; Output publication at completion',
         }
