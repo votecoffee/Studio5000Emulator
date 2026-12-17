@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.073702` resolves [indexed routine aliases](indirect-routine-calls.md#indexed-ladder-sbr-and-ret)
+before checking live JSR, SBR and RET operand overlap in ladder and Structured Text.
+
 Version `26.1217.072336` adds [`ATAN2`](math-operations.md#two-argument-arctangent)
 to ladder, Structured Text and tagless Function Block Diagram expressions.
 

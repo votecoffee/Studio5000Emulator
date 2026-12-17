@@ -105,15 +105,18 @@ class Calls:
             raise ModelError('Routine parameter system selections are unsupported')
         if dtype in TIME_TYPES and not qualified:
             raise ModelError('Routine time/date parameters require the v35 ControlLogix 5580 profile')
+        if indirect and not dynamic and any(isinstance(part, (int, tuple)) for part in parts):
+            # AliasFor and AOI bindings can hide a selector from the authored operand.
+            dynamic = not static_reference(
+                self.memory, ref, scope, follow_aliases=True, follow_bindings=True
+            )
         if parts and isinstance(parts[-1], tuple):
             _, _, width, signed = parts[-1]
             if not (qualified and signed and width in (8, 16, 32)):
                 raise ModelError('Routine parameter bit selections require v35 5580 SINT, INT or DINT storage')
             dims = ()
-            # A fixed-looking alias can contain an indirect bit selector.
-            dynamic = dynamic or not static_reference(self.memory, ref, scope, follow_aliases=True)
         else:
-            dims = shape(self.memory.at(key, parts))
+            dims = shape(self.memory.at(key, parts, mutable=False))
         if dynamic and dims:
             raise ModelError('Indirect routine arguments must select one complete element')
         return Operand(self.memory.address(key,parts),'',key,parts,dtype,dims,
@@ -430,5 +433,5 @@ class Calls:
                                 selection='Structural JSR preflight; false/prescan skip live caller indices and values',
                                 capture='Input and return-destination addresses captured at call entry before input copies; current values copied before SBR writes',
                                 callee='Ladder and ST SBR destinations and RET sources select live elements on the reached transfer, with all addresses and values captured before the first write',
-                                boundaries='One selected element per explicit indirect operand; FOR uses its separate profile; preflight defers element overlap for explicit indirect operands until the live call or transfer',
+                                boundaries='One complete selected element per indirect operand, including aliases; preflight defers element overlap until the live call or transfer',
                                 native_runtime_parity=False)}

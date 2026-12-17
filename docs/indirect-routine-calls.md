@@ -117,9 +117,12 @@ operands before the first return write. Only the reached RET uses live
 indices. Caller return destinations still come from JSR entry.
 
 Preflight checks the declared shapes and permissions of all transfers.
-Overlap checks involving an explicitly indexed callee operand use
-the actual locations at transfer time. Bounds, unknown consumed
-values and overlap errors in SBR or RET roll back the scan.
+Overlap checks for indexed operands, including indexes inside an alias,
+use the actual locations at call entry for JSR and at transfer time for
+SBR and RET. For example, two return destinations that alias different
+elements of the same array can be used together. If their selectors resolve
+to the same element, the scan rolls back. Fixed overlaps still block during
+preflight. Bounds errors and required unknown values also roll back the scan.
 
 ### Indexed Structured Text SBR and RET
 

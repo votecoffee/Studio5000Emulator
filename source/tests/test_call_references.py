@@ -82,6 +82,53 @@ class CallReferenceTests(unittest.TestCase):
         for ref, value in [('InputIndex', 1), ('OutputIndex', 1), ('Inputs[1]', 19), ('IndirectEnabled', True)]:e.memory.write(ref, value)
         e.step(); self.assertEqual((e.memory.read('Outputs')[1], e.memory.read('OtherOutputs')[1]), (19, 38))
 
+    def test_dynamic_return_aliases_defer_overlap_until_the_reached_call(self):
+        for language in ('RLL', 'ST'):
+            def setup(root):
+                tags = root.find('./Controller/Tags')
+                E.SubElement(tags, 'Tag', Name='FirstView', TagType='Alias', AliasFor='Outputs[InputIndex]')
+                E.SubElement(tags, 'Tag', Name='SecondView', TagType='Alias', AliasFor='Outputs[OutputIndex]')
+                self.routine('Two', ['MOV(2,OutputIndex);', 'RET(17,23);'])
+                if language == 'ST':
+                    main = root.find('./Controller/Programs/Program/Routines/Routine[@Name="MainRoutine"]')
+                    main.remove(main.find('RLLContent'))
+                    main.set('Type', 'ST')
+                    code = E.SubElement(E.SubElement(main, 'STContent'), 'Line', Number='0')
+                    code.text = 'IF IndirectEnabled THEN JSR(Two,0,FirstView,SecondView); END_IF;'
+            rungs = ['XIC(IndirectEnabled)JSR(Two,0,FirstView,SecondView);'] if language == 'RLL' else []
+            with self.subTest(language=language):
+                engine = self.checked(rungs, setup)
+                engine.step()  # Saved selectors are out of bounds until the call is enabled.
+                engine.memory.write('InputIndex', 0)
+                engine.memory.write('OutputIndex', 1)
+                engine.memory.write('IndirectEnabled', True)
+                engine.step()
+                self.assertEqual(engine.memory.read('Outputs'), [17, 23, None])
+                self.assertEqual(engine.memory.read('OutputIndex'), 2)
+                engine.memory.write('InputIndex', 2)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'Overlapping parameter destinations'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+    def test_dynamic_formal_alias_preserves_transfer_time_cross_parameter_check(self):
+        def setup(root):
+            tags = root.find('./Controller/Tags')
+            E.SubElement(tags, 'Tag', Name='SelectedInput', TagType='Alias', AliasFor='Inputs[InputIndex]')
+            self.structured_routine('Accept', 'SBR(SelectedInput,WorkValue);')
+
+        engine = self.checked(['JSR(Accept,2,17,Inputs[0]);'], setup)
+        engine.memory.write('InputIndex', 1)
+        engine.memory.write('Inputs[0]', 23)
+        engine.step()
+        self.assertEqual(engine.memory.read('Inputs'), [23, 17, None])
+        self.assertEqual(engine.memory.read('WorkValue'), 23)
+        engine.memory.write('InputIndex', 0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Cross-parameter source/destination overlap'):
+            engine.step()
+        self.assertEqual(self.snapshot(engine), before)
+
     def test_selected_logical_records_preserve_unknown_fields_and_independent_storage(self):
         def pair(root):self.routine('PairEcho', ['SBR(PairFormal);', 'RET(PairFormal);'])
         e = self.checked(['XIC(IndirectEnabled)JSR(PairEcho,1,Pairs[InputIndex],PairResults[OutputIndex]);'], pair)
