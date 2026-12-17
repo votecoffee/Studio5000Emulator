@@ -144,6 +144,12 @@ this profile.
 · [Rockwell Input and Output alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
 · [Rockwell extended scalar parameter types](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-create-a-new-tag.html)
 
+Project validation checks all supported fixed scalar Input and Output alias
+declarations, including aliases with no connection row. An Input and an
+Output can share Local storage. Two Inputs or two Outputs cannot claim the
+same element or bit, or claim both an integer and one of its packed bits.
+Distinct members, elements and bits can have their own aliases.
+
 ### Direct Program parameter access
 
 Ladder operands and expressions, Structured Text, FBD references, and SFC

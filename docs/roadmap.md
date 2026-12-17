@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.110823` validates [same-usage Program aliases](task-scheduling.md#program-parameter-aliases).
+Project mode catches overlapping Local storage even when aliases have no connections.
+
 Version `26.1217.110127` adds [wide integer and time/date parameter aliases](task-scheduling.md#program-parameter-aliases).
 Buffered and direct aliases preserve exact values, including LDT nanoseconds and full-width ULINTs.
 

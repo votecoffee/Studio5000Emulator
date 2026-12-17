@@ -31,6 +31,7 @@ pass whole values or fixed members, array elements and bits between scheduled
 Programs. Ladder, Structured Text, FBD and SFC can also use
 [direct Input, Output and Public references](docs/task-scheduling.md#direct-program-parameter-access).
 Public aliases and scalar Input and Output aliases can participate in buffered connections and InOut bindings.
+Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.
 A direct read of a scalar Output alias sees its last completed value. Scalar
 aliases also support wide integers and exact time/date values.
 Outputs from the same Program must publish to distinct storage.

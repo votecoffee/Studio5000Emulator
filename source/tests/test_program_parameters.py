@@ -825,6 +825,70 @@ class ProgramParameterTests(unittest.TestCase):
             self.assertEqual(engine.memory.read('PublishedWord'), 9)
             self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), 6)
 
+    def alias_claim_engine(self, *, usage=None, first='LocalWord.0', second='LocalWord.0'):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer = controller.find('./Programs/Program')
+            tags = producer.find('Tags')
+            tag(tags, 'LocalWord', value=4)
+            if usage is None:
+                for name, kind, target in (
+                    ('LowIn', 'Input', 'LocalWord.0'),
+                    ('LowOut', 'Output', 'LocalWord.0'),
+                    ('HighIn', 'Input', 'localword.1'),
+                    ('HighOut', 'Output', 'LocalWord.1'),
+                ):
+                    ET.SubElement(tags, 'Tag', Name=name, Usage=kind, TagType='Alias',
+                                  DataType='BOOL', AliasFor=target)
+                for name, value in (('Requested', 1), ('LowPublished', 0), ('HighPublished', 0)):
+                    tag(controller.find('Tags'), name, value=value, dtype='BOOL')
+                for source, dest in (
+                    ('Requested', r'\Program0.LowIn'),
+                    (r'\Program0.LowOut', 'LowPublished'),
+                    (r'\Program0.HighOut', 'HighPublished'),
+                ):
+                    ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=dest)
+                producer.find('.//Rung/Text').text = 'OTL(LocalWord.1);'
+            else:
+                controller.remove(rows)
+                for name, target in (('FirstAlias', first), ('SecondAlias', second)):
+                    ET.SubElement(tags, 'Tag', Name=name, Usage=usage, TagType='Alias',
+                                  DataType='BOOL' if '.' in target else 'DINT', AliasFor=target)
+
+        return self.engine(mutate=configure)
+
+    def test_duplicate_input_or_output_aliases_are_blocked_without_connections(self):
+        for usage in ('Input', 'Output'):
+            with self.subTest(usage=usage):
+                engine = self.alias_claim_engine(usage=usage, second='localword.00')
+                self.assertEqual(engine.blockers, [
+                    f'Program:Program0.SecondAlias: {usage} alias overlaps another '
+                    f'{usage} alias at Program:Program0.LocalWord.0',
+                ])
+                with self.assertRaisesRegex(ModelError, 'Execution blocked'):
+                    engine.step()
+                self.assertEqual(engine.time_ms, 0)
+
+    def test_word_and_packed_bit_aliases_overlap_in_either_order(self):
+        for usage in ('Input', 'Output'):
+            for first, second in (('LocalWord', 'LocalWord.0'), ('LocalWord.0', 'LocalWord')):
+                with self.subTest(usage=usage, first=first, second=second):
+                    engine = self.alias_claim_engine(usage=usage, first=first, second=second)
+                    self.assertEqual(engine.blockers, [
+                        f'Program:Program0.SecondAlias: {usage} alias overlaps another '
+                        f'{usage} alias at Program:Program0.{second}',
+                    ])
+
+    def test_opposite_usage_aliases_can_share_storage_and_sibling_bits_are_independent(self):
+        engine = self.alias_claim_engine()
+        self.assertEqual(engine.blockers, [])
+        for requested, word in ((True, 7), (False, 6)):
+            engine.memory.write('Requested', requested)
+            engine.step()
+            self.assertEqual(engine.memory.read('LowPublished'), requested)
+            self.assertTrue(engine.memory.read('HighPublished'))
+            self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), word)
+
     def typed_alias_engine(self, dtype, initial, requested, *, fault=False):
         def configure(root, rows):
             controller = root.find('Controller')

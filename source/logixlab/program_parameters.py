@@ -199,6 +199,23 @@ class DestinationClaims:
         return True
 
 
+def alias_overlap_problems(memory, addresses):
+    project = memory.project
+    claims = defaultdict(DestinationClaims)
+    for tag in project.tags.values():
+        usage = tag.usage
+        if (not tag.alias or usage not in ('Input', 'Output') or not tag.scope
+                or tag.tag_class != 'Standard' or project.programs[tag.scope]['class'] != 'Standard'):
+            continue
+        try:
+            address, _, _ = endpoint(memory, (tag, '', usage), addresses)
+        except ModelError:
+            # The endpoint or operand check reports unsupported aliases when used.
+            continue
+        if not claims[usage].claim(address):
+            yield f'{tag.key}: {usage} alias overlaps another {usage} alias at {address.ref}'
+
+
 class ProgramConnections:
     def __init__(self, memory, *, enabled):
         project = memory.project
@@ -208,20 +225,20 @@ class ProgramConnections:
         self.inout_outputs = defaultdict(list)
         self.direct_outputs = defaultdict(list)
         self.problems = []
-        if not project.parameter_connections:
-            return
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
-            self.problems.append('Program connections require the v35 ControlLogix 5580 software profile')
+            if project.parameter_connections:
+                self.problems.append('Program connections require the v35 ControlLogix 5580 software profile')
             return
 
+        addresses = {}
         if enabled:
+            self.problems.extend(alias_overlap_problems(memory, addresses))
             for source, dest in project.program_inout_publications:
                 producer = project.tags[source.key].scope.casefold()
                 self.inout_outputs[producer].append((source, dest))
 
         supplied_inputs = DestinationClaims()
         published_outputs = defaultdict(DestinationClaims)
-        addresses = {}
         seen = set()
         for first, second in project.parameter_connections:
             try:
