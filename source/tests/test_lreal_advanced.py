@@ -139,5 +139,9 @@ class LrealAdvancedTests(unittest.TestCase):
 
     def test_report_keeps_narrow_profile_and_separate_lreal_scope(self):
         r=self.checked(['SQR(Source,Dest);']).report()['real_math']
-        self.assertEqual(len(r['lreal']['instructions']),12);self.assertEqual(r['lreal']['destination'],'Scalar LREAL tag')
+        self.assertEqual(
+            r['lreal']['instructions'],
+            ['ACS', 'ASN', 'ATAN2', 'ATN', 'COS', 'DEG', 'LN', 'LOG', 'RAD', 'SIN', 'SQR', 'TAN', 'XPY'],
+        )
+        self.assertEqual(r['lreal']['destination'], 'Scalar LREAL tag')
         self.assertEqual(r['destinations'],['DINT','INT','REAL','SINT']);self.assertFalse(r['lreal']['native_runtime_parity'])

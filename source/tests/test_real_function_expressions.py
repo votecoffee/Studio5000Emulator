@@ -133,7 +133,9 @@ class RealFunctionExpressionTests(unittest.TestCase):
         e.memory.write('FunctionRealLateDivisor',1);e.step();self.assertEqual(e.memory.read('FunctionRealSelected[1]'),-1);self.assertFalse(e.memory.read('FunctionRealMatch'))
         e.memory.write('FunctionRealDomainEnabled',True);self.fault(e,'domain');e.memory.write('FunctionRealDomainSource',1);e.step();self.assertEqual(e.memory.read('FunctionRealDomainResult'),2)
         e.memory.write('FunctionRealEnabled',False);e.memory.values['functionrealangle']=None;e.step();self.assertEqual(e.memory.read('FunctionRealSin'),-1)
-        row=e.report()['real_expression_execution'];self.assertEqual(row['implicit_real_functions'],sorted(n for n,_,_ in CASES));self.assertFalse(row['native_runtime_parity'])
+        row = e.report()['real_expression_execution']
+        self.assertEqual(row['implicit_real_functions'], sorted(['ATAN2', *(name for name, _, _ in CASES)]))
+        self.assertFalse(row['native_runtime_parity'])
 
 
 if __name__=='__main__':unittest.main()

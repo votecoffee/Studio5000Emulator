@@ -260,6 +260,8 @@ class _ProgramValues:
         # Partial exports do not establish executable AOI definitions.
         self.aois={}
         self.message_configs={}
+        self.sfc_status_aliases={}
+        self.predefined_string_capacities={'STRING': 82}
 
 
 def verify_programs(folder,expected,native_types,receipt):
