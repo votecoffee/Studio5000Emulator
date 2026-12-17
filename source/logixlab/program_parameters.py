@@ -123,10 +123,10 @@ def bind_inouts(project):
             if target_usage == 'Output':
                 if not formal.constant:
                     raise ModelError('Output target requires a constant Program InOut')
-            elif target_usage not in ('Controller', 'Public'):
-                raise ModelError('Program InOut requires a controller tag or Public parameter')
+            elif target_usage not in ('Controller', 'Input', 'Public'):
+                raise ModelError('Program InOut requires a controller tag, Input or Public parameter')
             if target.constant and not formal.constant:
-                raise ModelError('Writable Program InOut requires a writable controller tag or Public parameter')
+                raise ModelError('Writable Program InOut requires a writable target')
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')
             selected, _, _ = endpoint(memory, second, addresses)
@@ -165,15 +165,16 @@ class ProgramConnections:
         self.buffered = defaultdict(set)
         self.inout_outputs = defaultdict(list)
         self.problems = []
-        if not enabled or not project.parameter_connections:
+        if not project.parameter_connections:
             return
         if project.version != '35' or project.processor.upper() not in CONTROLLERS:
             self.problems.append('Program connections require the v35 ControlLogix 5580 software profile')
             return
 
-        for source, dest in project.program_inout_publications:
-            producer = project.tags[source.key].scope.casefold()
-            self.inout_outputs[producer].append((source, dest))
+        if enabled:
+            for source, dest in project.program_inout_publications:
+                producer = project.tags[source.key].scope.casefold()
+                self.inout_outputs[producer].append((source, dest))
 
         supplied_inputs = set()
         supplied_input_prefixes = set()
@@ -201,10 +202,12 @@ class ProgramConnections:
                         raise ModelError(f'Input {write.ref} allows one sourcing connection per overlapping address')
                     supplied_inputs.add(path)
                     supplied_input_prefixes.update((*prefixes, path))
-                    self.inputs[dest_tag.scope.casefold()].append((read, write))
-                    if source_usage == 'Output':
-                        self.buffered[source_tag.scope.casefold()].add(read)
-                else:
+                    memory.connected_input_paths.setdefault(write.key, set()).add(write.parts)
+                    if enabled:
+                        self.inputs[dest_tag.scope.casefold()].append((read, write))
+                        if source_usage == 'Output':
+                            self.buffered[source_tag.scope.casefold()].add(read)
+                elif enabled:
                     if (read, write) in seen:
                         raise ModelError('Duplicate parameter connection')
                     self.outputs[source_tag.scope.casefold()].append((read, write))
@@ -228,7 +231,8 @@ class ProgramConnections:
         for source, dest in self.inputs.get(program, ()):
             self.charge(engine, source)
             value = active_outputs[source] if source in active_outputs else source.read(memory)
-            dest.store(memory, value)
+            with memory.program_write_context(program):
+                dest.store(memory, value)
 
     def complete(self, program, engine, active_outputs):
         memory = engine.memory

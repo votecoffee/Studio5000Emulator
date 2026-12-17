@@ -1254,6 +1254,8 @@ class Memory:
         self.validating = False
         self.structural = False
         self.structural_constant_indices = False
+        self.connected_input_paths: dict[str, set[tuple]] = {}
+        self._program_writer = ''
 
     @contextmanager
     def track_values(self, *, rollback=False, track_resolutions=False):
@@ -1777,7 +1779,9 @@ class Memory:
             width = bit[2]
             value = word & ((1 << width) - 1)
             if bit[3] and value >= 1 << (width - 1): value -= 1 << width
-        self.store(key, parts, value)
+        # The checked reference may designate just one bit of this word.
+        # Store its merged value without rechecking the full backing word.
+        self._store_value(key, parts, value)
         if math_result and (dtype in INT_BITS or dtype in ('REAL', 'LREAL')):
             self.record_math_result(value)
 
@@ -1819,7 +1823,27 @@ class Memory:
                     raise ModelError(f'Constant AOI InOut is read-only: {ref}')
         key,parts,dtype=self.resolve(ref,scope,writable=True)
         if key is None or self.project.tags[key].constant:raise ModelError(f'Read-only destination {ref}')
+        if key in self.connected_input_paths:
+            from .numeric_copy import static_reference
+            if not self.structural or static_reference(self, ref, scope, follow_aliases=True, follow_bindings=True):
+                self._check_connected_input_write(key, tuple(parts), self._program_writer or scope.casefold())
         return key,parts,dtype
+
+    @contextmanager
+    def program_write_context(self, program):
+        previous = self._program_writer
+        self._program_writer = program.casefold()
+        try:
+            yield
+        finally:
+            self._program_writer = previous
+
+    def _check_connected_input_write(self, key, path, writer):
+        connected = self.connected_input_paths.get(key)
+        if not connected or writer == self.project.tags[key].scope.casefold():
+            return
+        if any(path[:len(other)] == other or other[:len(path)] == path for other in connected):
+            raise ModelError('Connected Program Input is read-only outside its Program: ' + self.address(key, path))
 
     def at(self,key,parts,*,mutable=True):
         """Access a resolved value and track aggregates that may be edited."""
@@ -1851,6 +1875,8 @@ class Memory:
 
     def store(self,key,parts,value):
         if self.project.tags[key].constant:raise ModelError('Constant destination')
+        if not self.structural and key in self.connected_input_paths:
+            self._check_connected_input_write(key, tuple(parts), self._program_writer)
         self._store_value(key, parts, value)
 
     def _store_value(self, key, parts, value):
@@ -1880,6 +1906,11 @@ class Memory:
         if (tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES or not isinstance(array, list)
                 or (array and isinstance(array[0], list)) or not 0 <= start <= end <= len(array)):
             raise ModelError('Numeric window exceeds the flat array destination')
+        connected = self.connected_input_paths.get(key)
+        if start < end and connected and self._program_writer != tag.scope.casefold():
+            for other in connected:
+                if not other or start <= other[0] < end:
+                    raise ModelError(f'Connected Program Input is read-only outside its Program: {tag.key}')
         if self._before is not None and key not in self._before:
             if len(values) > MAX_TRACKED_CELLS_PER_TAG:
                 self._remember(key)

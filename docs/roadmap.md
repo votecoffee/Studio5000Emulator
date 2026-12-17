@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.084425` binds [Program InOuts to Input parameters](task-scheduling.md#program-inout-bindings).
+An InOut can read the refreshed Input and write unconnected fields. Buffer connections own their destination fields.
+
 Version `26.1217.083501` publishes [completed Program Outputs to constant InOuts](task-scheduling.md#program-inout-bindings).
 A preempting consumer reads the prior Output until the producer finishes.
 

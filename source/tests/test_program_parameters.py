@@ -508,9 +508,10 @@ class ProgramParameterTests(unittest.TestCase):
             (('LiveValue', r'\Program0.Shared'), 'one binding'),
             (('StartPB', r'\Program0.Shared'), 'matching data types'),
             (('LiveValue', r'\Program0.Shared.0'), 'entire InOut'),
-            ((r'\Program0.Command', r'\Program0.Shared'), 'controller tag or Public parameter'),
+            ((r'\Program0.MainLocal', r'\Program0.Shared'), 'controller tag, Input or Public parameter'),
         ):
-            def configure(_root, rows):
+            def configure(root, rows):
+                tag(root.find('./Controller/Programs/Program[1]/Tags'), 'MainLocal')
                 if expected != 'one binding':
                     rows.remove(rows[4])
                 if replacement:
@@ -520,6 +521,87 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(replacement=replacement):
                 engine = self.live_inout_engine(mutate=configure)
                 self.assertIn(expected, ' '.join(engine.blockers))
+
+    def input_inout_engine(self, *, write_connected=False, fault=False, copy_across=False):
+        def configure(root, rows):
+            programs = root.findall('./Controller/Programs/Program')
+            tags = programs[1].find('Tags')
+            for name, data_type, attrs in (
+                ('PacketView', 'PacketData', {}),
+                ('CodeView', 'DINT', {}),
+                ('FreeCode', 'DINT', {}),
+                ('ConstantCode', 'DINT', {'Constant': 'true'}),
+            ):
+                ET.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=data_type,
+                              Usage='InOut', **attrs)
+            ET.SubElement(tags, 'Tag', Name='InView', TagType='Alias', DataType='DINT',
+                          AliasFor='CodeView')
+            for name, target in (
+                ('PacketView', r'\Program0.PacketIn'),
+                ('CodeView', r'\Program0.PacketIn.Codes[0]'),
+                ('FreeCode', r'\Program0.PacketIn.Codes[1]'),
+                ('ConstantCode', r'\Program0.PacketIn.Codes[0]'),
+            ):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=target,
+                              EndPoint2=rf'\Program1.{name}')
+
+            # Move the record Input and its buffered connection into the
+            # outer Program so the Event observes it before that Program ends.
+            packet = tags.find('Tag[@Name="PacketIn"]')
+            tags.remove(packet)
+            programs[0].find('Tags').append(packet)
+            for entry in list(rows):
+                destination = entry.get('EndPoint2')
+                if destination.startswith(r'\Program1.PacketIn'):
+                    rows.remove(entry)
+            connected_element = 1 if copy_across else 0
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1='Codes[0]',
+                          EndPoint2=rf'\Program0.PacketIn.Codes[{connected_element}]')
+            rungs = programs[0].find('.//RLLContent')
+            rungs.find('Rung[1]/Text').text = 'ADD(PacketIn.Codes[0],1,PacketIn.Codes[0]);'
+            action = programs[1].find('.//STContent/Line')
+            action.text = 'FreeCode := InView + 3; Observed := ConstantCode / Divisor;'
+            if write_connected:
+                action.text = 'InView := 99;'
+            if copy_across:
+                action.text = 'FLL(1,CodeView,2);'
+
+        return self.aggregate_engine(partial=True, fault=fault, mutate=configure)
+
+    def test_inout_sees_refreshed_input_and_can_write_unconnected_member(self):
+        engine = self.input_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for source, observed in ((41, 42), (50, 51)):
+            memory.write('Codes[0]', source)
+            engine.step()
+            self.assertEqual(memory.read('Observed'), observed)
+            self.assertEqual(memory.read('Program:Program1.PacketView.Codes[1]'), observed + 3)
+            self.assertEqual(memory.read('Codes[0]'), source)
+
+    def test_inout_write_to_connected_member_blocks_while_same_owner_can_write(self):
+        engine = self.input_inout_engine(write_connected=True)
+        self.assertIn('Connected Program Input is read-only outside its Program', ' '.join(engine.blockers))
+        engine = self.input_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'Connected Program Input is read-only'):
+            engine.memory.write('Program:Program1.PacketView.Codes[0]', 99)
+
+    def test_inout_writes_and_input_refresh_roll_back_together(self):
+        engine = self.input_inout_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        prior = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, prior)
+
+    def test_inout_array_fill_cannot_cross_into_connected_element(self):
+        engine = self.input_inout_engine(copy_across=True)
+        self.assertEqual(engine.blockers, [])
+        prior = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'Connected Program Input is read-only'):
+            engine.step()
+        self.assertEqual(engine.memory.values, prior)
 
     def test_ladder_st_fbd_and_sfc_share_the_program_pipeline(self):
         def configure(root):

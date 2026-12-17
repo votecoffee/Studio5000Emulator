@@ -106,12 +106,19 @@ and interruption within a hardware copy remain unqualified.
 ### Program InOut bindings
 
 A writable Standard Program InOut can bind to one matching writable
-controller tag or Public parameter. A scalar can bind to a fixed member,
+controller tag, Input or Public parameter. A scalar can bind to a fixed member,
 array element or packed bit. An array binds to an entire array of the same
 type and dimensions. InOut accesses use the target's live memory, including
 in the isolated routine harness. For example, a higher-priority Event can
 read an updated target while another Program is still executing. Writes
 participate in the same advance rollback as ordinary tag writes.
+
+An InOut bound to an Input sees the value after that Input is refreshed at
+Program entry. Logic in the Input's owning Program can write its own Input.
+Other Programs can write only the parts that have no buffered connection.
+For example, with a connection to `Recipe.Target`, another Program can
+still write the separate `Recipe.ManualOffset` member through an InOut.
+The write check covers overlapping whole values, members, elements, and bits.
 
 Preflight reports unbound parameters, duplicate bindings, and mismatched
 types or shapes. A constant InOut can read a writable or constant controller
@@ -124,9 +131,10 @@ It starts from the saved value and receives a fresh copy when the producer
 finishes. A higher-priority Event that interrupts the producer sees its
 previous completed Output. If a later routine faults, the publication rolls
 back with the advance. The isolated routine harness uses the saved
-publication. Input targets, alias targets, and object-backed tags with
+publication. Alias targets and object-backed tags with
 instruction-specific storage remain unqualified.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
+· [Rockwell Input parameter usage rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/input-parameter-usage-rules.html)
 
 ## Rollback and reporting
 

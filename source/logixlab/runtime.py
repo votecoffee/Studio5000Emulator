@@ -886,6 +886,12 @@ class Engine:
                 self._prescan_routine(routine,routine.program,0)
 
     def _prescan_routine(self,routine,scope,depth):
+        if scope not in self.memory.frames:
+            with self.memory.program_write_context(scope):
+                return self._prescan_body(routine, scope, depth)
+        return self._prescan_body(routine, scope, depth)
+
+    def _prescan_body(self, routine, scope, depth):
         if routine.kind=='FBD':self.function_blocks.prescan(routine,scope,depth);return
         if routine.kind=='SFC':self.sequential_charts.prescan(routine,scope);return
         if routine.kind=='ST':self.structured.prescan(routine,scope,depth);return
@@ -1385,7 +1391,8 @@ class Engine:
     def _routine(self, key, depth):
         if depth > 32: raise ModelError("JSR nesting limit exceeded")
         routine = self.project.routines[key]
-        self._execute_routine(routine,routine.program,depth)
+        with self.memory.program_write_context(routine.program):
+            self._execute_routine(routine,routine.program,depth)
 
     def _execute_routine(self,routine,scope,depth,context=''):
         if depth>32:raise ModelError('Routine/AOI nesting limit exceeded')
