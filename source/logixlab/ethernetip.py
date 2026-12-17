@@ -1004,7 +1004,7 @@ class Router:
         if tag is None:raise CIPError(5,'Unknown tag')
         if key in seen:raise CIPError(5,'Alias cycle')
         if tag.external_access not in ('Read/Write','Read Only') or tag.tag_class!='Standard':raise CIPError(0x0F,'Tag is not externally accessible')
-        if write and (tag.external_access!='Read/Write' or tag.constant):raise CIPError(0x0F,'Tag is externally read-only')
+        if write and (tag.external_access!='Read/Write' or tag.read_only):raise CIPError(0x0F,'Tag is externally read-only')
         if tag.alias:
             alias=tag.alias
             if tag.alias_scope and not alias.lower().startswith('program:'):

@@ -152,7 +152,7 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
             raise ModelError(f'{usage} alias {tag.key} requires a whole scalar parameter endpoint')
         if address.dims or address.dtype not in PARAMETER_ALIAS_TYPES:
             raise ModelError(f'{usage} alias {tag.key} requires a supported BOOL, integer, REAL or time/date scalar')
-    return address, tag, usage, protected or (base if base.constant else None)
+    return address, tag, usage, protected or (base if base.read_only else None)
 
 
 def bind_inouts(project):
@@ -317,6 +317,8 @@ class ProgramConnections:
                     raise ModelError('Endpoints require matching array dimensions')
                 write.check_module_write()
                 if protected is not None:
+                    if protected.consumed_from is not None:
+                        raise ModelError(f'Consumed destination {protected.key} is read-only')
                     raise ModelError(f'Destination {protected.key} is constant')
 
                 if dest_usage == 'Input':

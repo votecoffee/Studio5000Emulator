@@ -1,4 +1,4 @@
-"""Bounded logical priority dispatch for instruction and simulated module events."""
+"""Priority dispatch for instructions, simulated module inputs and consumed data."""
 import heapq
 import re
 from collections import defaultdict
@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from .fifo_values import record_type
 from .integer_math import CONTROLLERS
 from .model import PRIMITIVE_ARRAY_TYPES, ModelError
-from .task_scheduler import INSTRUCTION_TRIGGER, MODULE_TRIGGER, MAX_RELEASES, MIN_PERIOD_MS, MAX_PERIOD_MS
+from .task_scheduler import CONSUMED_TRIGGER, INSTRUCTION_TRIGGER, MODULE_TRIGGER, MAX_RELEASES, MIN_PERIOD_MS, MAX_PERIOD_MS
 from .task_timing import microseconds
 
 def specification(node, project):
@@ -28,6 +28,11 @@ def specification(node, project):
                 or (tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, tag.dtype))):
             return dict(error='Module Input Data State Change requires a whole modeled Standard input image with a qualified module route')
         event.update(input_tag=tag.key.casefold(), module=module.name)
+    elif trigger == CONSUMED_TRIGGER:
+        tag = project.tags.get(source.casefold())
+        if tag is None or tag.consumed_from is None or tag.problem:
+            return dict(error='Consumed Tag Event requires a whole configured Consumed tag')
+        event['input_tag'] = tag.key.casefold()
     elif trigger != INSTRUCTION_TRIGGER or source:
         return dict(error='Event task requires a supported trigger and matching EventTag')
     for name in ('Name','Type','Class','Priority','InhibitTask'):
@@ -52,6 +57,15 @@ def module_inputs(project, scheduler):
         event = row.get('event', {})
         if event.get('trigger') == MODULE_TRIGGER:
             bindings[event['input_tag']].append((index, project.io_map.named_module(event['module'])))
+    return dict(bindings)
+
+
+def consumed_inputs(scheduler):
+    bindings = defaultdict(list)
+    for index, row in enumerate(scheduler.source):
+        event = row.get('event', {})
+        if event.get('trigger') == CONSUMED_TRIGGER:
+            bindings[event['input_tag']].append(index)
     return dict(bindings)
 
 
@@ -187,9 +201,9 @@ class Dispatch:
         self.pending.add(index)
         heapq.heappush(self.queue, (self.batch.priorities[index], self.accepted, index, due))
 
-    def queue_module_inputs(self, indices, due):
+    def queue_external_inputs(self, indices, due):
         scheduler = self.engine._task_scheduler
-        # Source order breaks ties between modules that deliver at the same boundary.
+        # Source order breaks ties between deliveries at the same boundary.
         for index in sorted(indices):
             if not scheduler.inhibitions[index]:
                 self.claim_release()
@@ -246,6 +260,7 @@ def description():
     return dict(profile='v35-5580-instruction-EVENT', languages=['RLL','ST'],
                 source='Standard EventInfo EVENT Instruction Only; optional source-enabled whole-millisecond timeout',
                 simulated_module_input='Queued Device I/O changes to a bound Running module release its Event task at the next advance boundary',
+                consumed_tag='An explicit Device I/O peer notification releases a configured Consumed Tag Event after whole-tag delivery',
                 timeout='Simulated deadline starts at Run entry and rearms after each completed invocation; latched Status bit 1',
                 runtime_timeout='GSV reads staged settings; committed Rate and EnableTimeOut changes affect the next advance',
                 dispatch='Unmasked higher-priority target runs immediately; UID queues requests until outer UIE; lower/equal targets wait for task return at the same simulated time',
@@ -255,7 +270,7 @@ def description():
                 non_event='Existing Continuous/Periodic target or live-inhibited Event target does not execute; queued targets recheck before dispatch',
                 rollback='Event writes, first scans, release counts and overlap diagnostics commit only with the complete advance',
                 native_cpu_timing=False, native_status_parity=False,
-                remaining=['Native equal-priority time slicing and pending-duplicate semantics','Native module COS/RTS/RPI, motion and consumed triggers, and sub-millisecond intervals',
+                remaining=['Native equal-priority time slicing and pending-duplicate semantics','Native module COS/RTS/RPI, motion and consumed connection traffic, and sub-millisecond intervals',
                            'AOI/routine harness and ST FOR-loop EVENT calls','Native interrupt latency, watchdog/status/fault parity'])
 
 

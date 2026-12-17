@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.123756` accepts [simulated Consumed tag deliveries](device-io.md#deliver-a-consumed-tag).
+Explicit notifications can release the associated Event task, including repeated sends of identical values.
+
 Version `26.1217.123023` publishes [produced-tag IOT captures](device-io.md#produced-tag-event-captures)
 in the Device I/O feed after successful ladder and Structured Text scans.
 

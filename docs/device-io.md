@@ -67,9 +67,45 @@ The Device I/O **Last immediate outputs (IOT)** panel and the
 commit with `source: "Produced Tag"` and `event_trigger: true`. A new IOT
 call advances the sequence even when its data matches the previous send.
 If the scan fails, the previously committed value and sequence remain
-visible. No simulated module connection is required. Peer delivery,
-consumer Event dispatch and periodic production still need implementation.
+visible. No simulated module connection is required. A software peer can
+relay the snapshot using [Consumed tag delivery](#deliver-a-consumed-tag).
+Automatic peer discovery and periodic production remain open.
 [Rockwell produced-tag IOT flow](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=66)
+
+### Deliver a Consumed tag
+
+A software peer can deliver a whole Standard controller-scoped Consumed
+DINT or REAL scalar or flat array of up to 125 elements. The loaded v35
+ControlLogix 5580 project must declare the source in `ConsumeInfo` with
+`Producer`, `RemoteTag` and a valid `RPI`. Device delivery timing follows the
+simulation advance. The Consumed memory stays read-only for ordinary logic
+and generic tag writes.
+
+Use the same opt-in, write token and request envelope as
+[device writes](#submit-a-device-input). Send this payload as the
+`consume` field in place of `writes`. Use the Producer name assigned
+in the receiving project's I/O tree.
+
+```json
+{
+  "tag": "PeerInput",
+  "producer": "PeerPLC",
+  "remote_tag": "PeerValue",
+  "data_type": "DINT",
+  "value": 17,
+  "event_trigger": true
+}
+```
+
+The emulator validates the source, declared type and whole value before
+changing memory. Set `event_trigger` to `false` for data-only delivery.
+Set it to `true` to request a configured
+[Consumed Tag Event](event-tasks.md#consumed-tag-notifications), even when
+the value is unchanged. Use one request ID per send and reuse that ID when
+retrying the same HTTP request. Multiple notifications received together
+coalesce to one release per task. Native connection establishment, cyclic
+RPI and automatic routing between peers remain open.
+[Rockwell ConsumeInfo fields](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=130)
 
 ## Task-end output snapshots
 

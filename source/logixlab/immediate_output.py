@@ -4,7 +4,8 @@ import re
 
 from . import gsv_configuration
 from .integer_math import CONTROLLERS
-from .model import ModelError, dimensions, unknown_shape
+from .model import ModelError, dimensions
+from .peer_tags import connection, require_storage
 
 SCALARS = frozenset(('BOOL','SINT','INT','DINT','USINT','UINT','UDINT','REAL'))
 MAX_CELLS = 64
@@ -12,25 +13,12 @@ MAX_CELLS = 64
 
 def produced_event_setting(project, element, tag, dims, decorated):
     """Keep the event setting from an explicitly represented Produced tag."""
-    if (project.version != '35' or project.processor.upper() not in CONTROLLERS
-            or tag.scope or tag.tag_class != 'Standard' or tag.alias or tag.constant
-            or not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]{0,39}', tag.name or '')
-            or tag.dtype.upper() not in ('DINT', 'REAL') or (dims and (len(dims) != 1 or dims[0] > 125))):
-        raise ModelError('Produced tag requires a writable Standard v35 ControlLogix 5580 controller DINT or REAL scalar or flat array of at most 125 elements')
-    if (decorated is not None and (len(decorated) != 1
-            or decorated[0].get('DataType', '').upper() != tag.dtype.upper()
-            or decorated[0].tag != ('Array' if dims else 'DataValue'))):
-        raise ModelError('Produced tag requires matching decorated data type and shape')
-    if decorated is None:
-        tag.value = unknown_shape(tag.value)
-    configs = element.findall('ProduceInfo')
-    if (len(configs) != 1 or len(configs[0]) or (configs[0].text or '').strip()
-            or not re.fullmatch(r'[1-9][0-9]{0,8}', configs[0].get('ProduceCount', ''))
-            or configs[0].get('ProgrammaticallySendEventTrigger', 'false') not in ('true', 'false')
-            or any(node.tag.rsplit('}', 1)[-1].casefold() == 'produceinfo' and node is not configs[0]
-                   for node in element.iter())):
-        raise ModelError('Produced tag requires one canonical ProduceInfo with a positive ProduceCount and a Boolean event setting')
-    return configs[0].get('ProgrammaticallySendEventTrigger') == 'true'
+    require_storage(project, tag, 'Produced', dims, decorated)
+    info = connection(element, 'ProduceInfo')
+    enabled = info.get('ProgrammaticallySendEventTrigger', 'false')
+    if not re.fullmatch(r'[1-9][0-9]{0,8}', info.get('ProduceCount', '')) or enabled not in ('true', 'false'):
+        raise ModelError('ProduceInfo requires a positive ProduceCount and a Boolean event setting')
+    return enabled == 'true'
 
 
 def validate(engine, op, scope):

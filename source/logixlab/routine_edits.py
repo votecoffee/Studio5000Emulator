@@ -27,7 +27,7 @@ def replacement_engine(engine, project):
     candidate.memory.first_scan=engine.memory.first_scan
     candidate._module_modes=engine._module_modes.copy()
     candidate._module_connections=engine._module_connections.copy()
-    candidate._pending_module_events=engine._pending_module_events.copy()
+    candidate._pending_input_events=engine._pending_input_events.copy()
     candidate.task_outputs=copy.deepcopy(engine.task_outputs)
     candidate._messages=engine._messages.copy()
     for name in ('scan_count','time_ms','last_timer','trace','changes','prescan_count','last_cleared_module_fault',

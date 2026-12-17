@@ -543,7 +543,7 @@ def _endpoint_tag(project, endpoint, scope):
 
 
 def _check_tag_access(tag, remote, write):
-    if ((write and tag.constant) or (remote and tag.external_access != 'Read/Write'
+    if ((write and tag.read_only) or (remote and tag.external_access != 'Read/Write'
                                     and (write or tag.external_access != 'Read Only'))):
         raise TransferError(0x0F)
 

@@ -66,6 +66,16 @@ This profile represents change notifications from simulated devices.
 Hardware change-of-state masks, analog sampling and network packet arrival
 remain open. [Rockwell module input trigger](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=41) · [L5X EventInfo fields](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=314)
 
+### Consumed Tag notifications
+
+Set `EventTrigger="Consumed Tag"` and name the whole Consumed tag in
+`EventTag`. A [Device I/O peer delivery](device-io.md#deliver-a-consumed-tag)
+with `event_trigger: true` requests the task after the data has been applied.
+The existing scheduler resolves priority and timeout ordering. A faulted
+advance keeps the accepted input and the pending request for retry. A
+delivery leaves the EVENT-instruction Status bit unchanged.
+[Rockwell consumed data and Event ordering](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=66)
+
 ```mermaid
 sequenceDiagram
     participant Caller
@@ -200,7 +210,7 @@ supports clearing them.
 and zero resets of the active-request counter, separately from Status clearing.
 Neither feature expands native Task Status/OverlapCount protocol attributes.
 Native interrupt latency, CPU preemption/time slicing, watchdog expiration,
-hardware I/O notifications, motion and consumed-tag triggers remain unfinished.
+hardware I/O notifications, motion triggers and native peer connections remain unfinished.
 
 [Runtime Event inhibition](event-task-inhibition.md) now checks live flags for
 new requests and queued dispatch. Current bodies complete, enabling does not

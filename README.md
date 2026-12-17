@@ -37,6 +37,8 @@ Queued Device I/O changes to a Running module input can also
 Ladder and Structured Text IOT can
 [capture configured produced tags](docs/device-io.md#produced-tag-event-captures)
 in the Device I/O feed.
+A peer simulator can [deliver a whole Consumed tag](docs/device-io.md#deliver-a-consumed-tag)
+and request its Event task.
 Program connections support fixed controller alias chains, including through Public parameters,
 as well as scalar Input and Output aliases.
 Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.

@@ -364,6 +364,10 @@ class Tag:
     usage: str = 'Local'
     inout_dimensions: tuple = ()
     produced_event: bool | None = None
+    consumed_from: tuple[str, str] | None = None
+
+    @property
+    def read_only(self): return self.constant or self.consumed_from is not None
 
     @property
     def key(self): return f"Program:{self.scope}.{self.name}" if self.scope else self.name
@@ -1160,7 +1164,7 @@ class Project:
                     raise ModelError('Program InOut requires a base declaration')
                 tag.inout_dimensions = dimensions(e.get('Dimensions', ''))
                 tag.problem = 'Unbound Program InOut'
-            elif tag.alias and tag_type != 'Produced': pass
+            elif tag.alias and tag_type not in ('Produced', 'Consumed'): pass
             elif tag.dtype.upper() == 'MESSAGE' and e.find("./Data[@Format='Message']") is not None:
                 from . import ladder_message
                 if e.get('TagType', 'Base') != 'Base':
@@ -1227,6 +1231,9 @@ class Project:
                 if tag_type == 'Produced':
                     from .immediate_output import produced_event_setting
                     tag.produced_event = produced_event_setting(self, e, tag, dims, d)
+                elif tag_type == 'Consumed':
+                    from .peer_tags import consumed_source
+                    tag.consumed_from = consumed_source(self, e, tag, dims, d)
                 elif tag_type != 'Base':
                     raise ModelError(f'{tag_type} tag semantics unsupported')
         except (ModelError, ValueError, TypeError, KeyError, IndexError) as ex: tag.problem = str(ex)
@@ -1871,7 +1878,7 @@ class Memory:
                 if name in self.project.aois[instance_type].constant_inouts:
                     raise ModelError(f'Constant AOI InOut is read-only: {ref}')
         key,parts,dtype=self.resolve(ref,scope,writable=True)
-        if key is None or self.project.tags[key].constant:raise ModelError(f'Read-only destination {ref}')
+        if key is None or self.project.tags[key].read_only:raise ModelError(f'Read-only destination {ref}')
         self._check_active_output_write(key)
         if key in self.connected_input_paths:
             from .numeric_copy import static_reference
@@ -1943,9 +1950,18 @@ class Memory:
         """Refresh a constant InOut's published value with normal undo tracking."""
         self._store_value(key, (), value)
 
+    def receive_consumed_tag(self, key, payload):
+        """Set a whole consumed tag through the simulator's peer delivery path."""
+        from .peer_tags import delivery_value
+        tag = self.project.tags.get(key)
+        if tag is None or tag.consumed_from is None or tag.problem:
+            raise ModelError('Consumed delivery requires a configured whole Consumed tag')
+        self._store_value(key, (), delivery_value(tag, payload))
+
     def store(self,key,parts,value):
         self._check_active_output_write(key)
-        if self.project.tags[key].constant:raise ModelError('Constant destination')
+        if self.project.tags[key].read_only:
+            raise ModelError('Constant destination' if self.project.tags[key].constant else 'Read-only destination')
         if not self.structural and key in self.connected_input_paths:
             self._check_connected_input_write(key, tuple(parts), self._program_writer)
         self._store_value(key, parts, value)
@@ -1973,8 +1989,8 @@ class Memory:
         tag = self.project.tags[key]
         array = self.values[key]
         end = start + len(values)
-        if tag.constant:
-            raise ModelError('Constant destination')
+        if tag.read_only:
+            raise ModelError('Constant destination' if tag.constant else 'Read-only destination')
         if (tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES or not isinstance(array, list)
                 or (array and isinstance(array[0], list)) or not 0 <= start <= end <= len(array)):
             raise ModelError('Numeric window exceeds the flat array destination')
@@ -2297,7 +2313,7 @@ class Memory:
                 result.append({"name": name, "type": dtype, "value": str(value) if value is not None and exact_text else value,
                                'kind':'integer_text' if exact_text else 'scalar',
                                'aoi_local':local,'unknown':value is None,
-                               "constant": tag.constant or value is None, "alias": tag.alias,
+                               "constant": tag.read_only or value is None, "alias": tag.alias,
                                "problem": 'Unknown backing byte omitted by export' if value is None else tag.problem})
         for tag in self.project.tags.values():
             if tag.problem:

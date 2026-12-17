@@ -14,6 +14,7 @@ MIN_PRIORITY = 1
 MAX_PRIORITY = 15
 INSTRUCTION_TRIGGER = 'EVENT Instruction Only'
 MODULE_TRIGGER = 'Module Input Data State Change'
+CONSUMED_TRIGGER = 'Consumed Tag'
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,7 @@ class TaskScheduler:
             timeout_ms = None
             if row['type']=='Event':
                 event=row.get('event',{})
-                if event.get('trigger') not in (INSTRUCTION_TRIGGER, MODULE_TRIGGER):
+                if event.get('trigger') not in (INSTRUCTION_TRIGGER, MODULE_TRIGGER, CONSUMED_TRIGGER):
                     raise ModelError(event.get('error','Event task requires a qualified trigger'))
                 timeout_ms=event.get('timeout_ms')
             if row['type']!='Continuous':
