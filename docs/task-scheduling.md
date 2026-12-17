@@ -116,6 +116,21 @@ copy remains unqualified.
 · [Output connection restrictions](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-set-parameter-connection-properties.html)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
 
+### Module tags in Program connections
+
+A fixed module input address such as `RemoteRack:4:I.Data.3` can supply a
+buffered Input or a read-only InOut. A Program Output can publish to a
+matching address in a module output image, such as `Local:2:O.1`. Fixed
+controller aliases can name these addresses. The connections use the tag
+schema already loaded into emulator memory. Module input images are read-only
+through Program connections, and packed-bit writes preserve neighboring bits.
+
+When a qualified simulated output is Running, the existing
+[task-end snapshot](device-io.md#task-end-output-snapshots) includes the
+Program's published value. A later scan fault rolls back both the image and
+the pending snapshot. Vendor module layout generation and cyclic hardware
+traffic remain open. [Rockwell Program Input and Output connection examples](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
+
 ### Program parameter aliases
 
 A Public parameter can alias a fixed Standard controller tag or a Local tag

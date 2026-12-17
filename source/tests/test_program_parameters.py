@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 from xml.etree import ElementTree as ET
 
+from logixlab.gsv_configuration import configure_module_connection
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 import test_task_scheduler as fixtures
@@ -50,6 +51,46 @@ def connections(root, *, event=False, fault=False):
     ):
         ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=destination)
     return rows
+
+
+
+def io_endpoint_fixture(root, rows, *, input_ref='RemoteRack:4:I.Data.3',
+                        output_ref='Local:2:O.1', constant_inout=True):
+    controller = root.find('Controller')
+    module_lab = ET.parse(Path(__file__).resolve().parents[1] / 'samples/ModuleStatusLab.L5X')
+    controller.remove(controller.find('Modules'))
+    modules = module_lab.find('./Controller/Modules')
+    modules.find('Module[@Name="RackOutput"]').set('Inhibited', 'false')
+    controller.append(modules)
+    controller.find('./Tasks/Task').set('DisableUpdateOutputs', 'false')
+    rows.clear()
+    tags = controller.find('Tags')
+    members = ET.SubElement(ET.SubElement(controller.find('DataTypes'), 'DataType',
+                                          Name='InputImage', Class='User'), 'Members')
+    ET.SubElement(members, 'Member', Name='Data', DataType='DINT', Dimension='0')
+    image = ET.SubElement(tags, 'Tag', Name='RemoteRack:4:I', DataType='InputImage', TagType='Base')
+    data = ET.SubElement(ET.SubElement(image, 'Data', Format='Decorated'),
+                         'Structure', DataType='InputImage')
+    ET.SubElement(data, 'DataValueMember', Name='Data', DataType='DINT', Value='8')
+    tag(tags, 'Local:2:O', value=16)
+    tag(tags, 'LiveInputBit', dtype='BOOL')
+    ET.SubElement(tags, 'Tag', Name='OutputImage', TagType='Alias',
+                  DataType='BOOL', AliasFor=output_ref)
+    producer, consumer = controller.findall('./Programs/Program')
+    tag(producer.find('Tags'), 'Sensor', 'Input', dtype='BOOL')
+    tag(producer.find('Tags'), 'Actuate', 'Output', dtype='BOOL')
+    ET.SubElement(consumer.find('Tags'), 'Tag', Name='LiveSensor', Usage='InOut',
+                  TagType='Base', DataType='BOOL', Constant=str(constant_inout).lower())
+    for first, second in (
+        (input_ref, r'\Program0.Sensor'),
+        (r'\Program0.Actuate', 'OutputImage'),
+        (r'\Program1.LiveSensor', 'RemoteRack:4:I.Data.3'),
+    ):
+        ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
+    producer.find('.//Rung/Text').text = 'XIC(Sensor)OTE(Actuate);'
+    consumer.find('.//STContent/Line').text = (
+        'LiveInputBit := LiveSensor; Observed := 1 / Divisor;'
+    )
 
 
 def instruction_inout_fixture(root, *, language, constant=False, fault=False):
@@ -346,6 +387,44 @@ class ProgramParameterTests(unittest.TestCase):
                 blockers = ' '.join(self.controller_alias_engine(via_public=True, **options).blockers)
                 for reason in reasons:
                     self.assertIn(reason, blockers)
+
+    def test_module_input_and_output_images_follow_program_and_task_boundaries(self):
+        engine = self.engine(mutate=io_endpoint_fixture)
+        self.assertEqual(engine.blockers, [])
+        configure_module_connection(engine, dict(project_generation=1, module='RackOutput', state='running'))
+        for input_word, output_word in ((8, 18), (0, 16)):
+            engine.memory.write('RemoteRack:4:I.Data', input_word)
+            engine.step()
+            self.assertEqual(engine.memory.read('Program:Program0.Sensor'), bool(input_word))
+            self.assertEqual(engine.memory.read('LiveInputBit'), bool(input_word))
+            self.assertEqual(engine.memory.read('Local:2:O'), output_word)
+            self.assertEqual(engine.task_outputs['local:2:o']['value'], output_word)
+
+    def test_failed_advance_restores_program_module_outputs_and_task_samples(self):
+        engine = self.engine(mutate=io_endpoint_fixture, fault=True)
+        self.assertEqual(engine.blockers, [])
+        configure_module_connection(engine, dict(project_generation=1, module='RackOutput', state='running'))
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('Local:2:O'), 16)
+        self.assertFalse(engine.memory.read('Program:Program0.Sensor'))
+        self.assertEqual(engine.task_outputs, {})
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Local:2:O'), 18)
+        self.assertTrue(engine.memory.read('Program:Program0.Sensor'))
+        self.assertEqual(engine.task_outputs['local:2:o']['sequence'], 1)
+
+    def test_module_endpoints_validate_direction_and_fixed_selection(self):
+        for options, reason in (
+            ({'input_ref': 'RemoteRack:4:I.Data.[Divisor]'}, 'Expected a fixed tag endpoint'),
+            ({'input_ref': 'Missing:4:I.Data.3'}, 'Unknown endpoint'),
+            ({'output_ref': 'RemoteRack:4:I.Data.3'}, 'Module Input image is read-only'),
+            ({'constant_inout': False}, 'Module Input image is read-only'),
+        ):
+            with self.subTest(**options):
+                engine = self.engine(mutate=lambda root, rows: io_endpoint_fixture(root, rows, **options))
+                self.assertIn(reason, ' '.join(engine.blockers))
 
     def output_snapshot_engine(self, *, reverse_rows=False, fault=False):
         def configure(root, rows):

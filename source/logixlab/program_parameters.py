@@ -14,8 +14,10 @@ from .time_values import TYPES as TIME_TYPES
 
 
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
+MODULE_TAG = rf'{NAME}(?::[0-9]{{1,3}})?:[IiOo]'
 SELECTION = rf'(?:\.(?:{NAME}|[0-9]{{1,3}})|\[[0-9]{{1,6}}(?:\s*,\s*[0-9]{{1,6}}){{0,2}}\])*'
-ENDPOINT = re.compile(rf'(?P<tag>{NAME})(?P<selection>{SELECTION})')
+CONTROLLER_ENDPOINT = re.compile(rf'(?P<tag>{MODULE_TAG}|{NAME})(?P<selection>{SELECTION})')
+PROGRAM_ENDPOINT = re.compile(rf'(?P<tag>{NAME})(?P<selection>{SELECTION})')
 PARAMETER_ALIAS_TYPES = frozenset(('BOOL', 'REAL', *INT_BITS, *TIME_TYPES))
 LIVE_INSTRUCTION_RECORDS = frozenset(('FBD_TIMER', 'FBD_COUNTER', 'FBD_ONESHOT'))
 
@@ -41,6 +43,10 @@ class Address:
                 return None
         return memory.at(self.key, self.parts, mutable=False)
 
+    def check_module_write(self):
+        if self.key.endswith(':i'):
+            raise ModelError(f'Module Input image is read-only for Program connections: {self.ref}')
+
     def store(self, memory, value):
         if self.bit:
             if value is None:
@@ -61,12 +67,12 @@ def declared_endpoint(project, reference):
     reference = reference.strip()
     explicit = reference.startswith('\\')
     base, dot, tail = reference.removeprefix('\\').partition('.')
-    match = ENDPOINT.fullmatch(reference.removeprefix('\\'))
+    match = CONTROLLER_ENDPOINT.fullmatch(reference.removeprefix('\\'))
     scope = ''
     # A bare dotted path may be a controller member or a Program parameter.
     if dot and (explicit or match is None or match['tag'].lower() not in project.tags):
         if re.fullmatch(NAME, base):
-            scope, match = base, ENDPOINT.fullmatch(tail)
+            scope, match = base, PROGRAM_ENDPOINT.fullmatch(tail)
     if match is None:
         raise ModelError(f'Expected a fixed tag endpoint, found {reference!r}')
     name, suffix = match.group('tag', 'selection')
@@ -90,7 +96,7 @@ def controller_alias_target(project, tag, selection, protected):
         seen.add(key)
         if tag.constant and protected is None:
             protected = tag
-        match = ENDPOINT.fullmatch(tag.alias.strip())
+        match = CONTROLLER_ENDPOINT.fullmatch(tag.alias.strip())
         if match is None:
             raise ModelError(f'Controller alias {tag.key} requires a fixed controller target')
         target = project.tags.get(match['tag'].casefold())
@@ -107,7 +113,8 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
     base, selection = tag, suffix
     protected = tag if tag.constant else None
     if tag.alias and usage in ('Input', 'Output', 'Public'):
-        match = ENDPOINT.fullmatch(tag.alias.strip())
+        pattern = CONTROLLER_ENDPOINT if usage == 'Public' else PROGRAM_ENDPOINT
+        match = pattern.fullmatch(tag.alias.strip())
         if match is None:
             allowed = 'local or controller' if usage == 'Public' else 'local'
             raise ModelError(f'{usage} alias {tag.key} requires a fixed {allowed} target')
@@ -195,8 +202,10 @@ def bind_inouts(project):
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')
             selected, _, _, protected = endpoint(memory, second, addresses, live_reference=target_usage != 'Output')
-            if not formal.constant and protected is not None:
-                raise ModelError('Writable Program InOut requires a writable target')
+            if not formal.constant:
+                selected.check_module_write()
+                if protected is not None:
+                    raise ModelError('Writable Program InOut requires a writable target')
             if formal.dtype.upper() != selected.dtype:
                 raise ModelError('Program InOut and its target require matching data types')
             if formal.inout_dimensions != selected.dims:
@@ -306,6 +315,7 @@ class ProgramConnections:
                     raise ModelError('Endpoints require matching data types')
                 if read.dims != write.dims:
                     raise ModelError('Endpoints require matching array dimensions')
+                write.check_module_write()
                 if protected is not None:
                     raise ModelError(f'Destination {protected.key} is constant')
 

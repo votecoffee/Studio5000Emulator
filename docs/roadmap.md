@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.121323` admits [already-modeled module tags in Program connections](task-scheduling.md#module-tags-in-program-connections).
+Input image fields can feed logic and Output publications reach simulated task-end output samples.
+
 Version `26.1217.120409` distinguishes [Public and Output sources sharing storage](task-scheduling.md#program-parameter-connections).
 A preempting Event can sample a live Public alias and a completed Output alias to the same tag.
 
