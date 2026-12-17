@@ -1,4 +1,5 @@
 """Program scan boundaries for L5X parameter connections."""
+from copy import deepcopy
 from pathlib import Path
 import unittest
 from xml.etree import ElementTree as ET
@@ -113,13 +114,13 @@ class ProgramParameterTests(unittest.TestCase):
     def test_unsupported_connections_are_reported(self):
         for endpoints, expected in (
             (('SpeedSetpoint', r'\Program1.Sample'), 'one sourcing connection'),
-            (('StartPB', r'\Program0.Command'), 'matching scalar data types'),
+            (('StartPB', r'\Program0.Command'), 'matching data types'),
             ((r'\Program0.Result', 'Nonexistent'), 'Unknown endpoint'),
             ((r'\Program0.Result.0', 'Mirrored'), 'whole tag'),
             (('Mirrored', 'SpeedSetpoint'), 'Input or Output'),
         ):
             def invalid(_root, rows):
-                if expected == 'matching scalar data types':
+                if expected == 'matching data types':
                     rows.remove(rows[0])
                 ET.SubElement(rows, 'ParameterConnection', EndPoint1=endpoints[0], EndPoint2=endpoints[1])
 
@@ -133,6 +134,92 @@ class ProgramParameterTests(unittest.TestCase):
         engine.memory.write('SpeedSetpoint', 10)
         engine.step()
         self.assertEqual(self.observed(engine), (0, 2, 0, 0, 0, -1))
+
+    def aggregate_engine(self, *, fault=False, input_length=2):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            types = controller.find('DataTypes')
+            string_type = ET.SubElement(types, 'DataType', Name='PacketText', Class='User', Family='String')
+            string_fields = ET.SubElement(string_type, 'Members')
+            ET.SubElement(string_fields, 'Member', Name='LEN', DataType='DINT')
+            ET.SubElement(string_fields, 'Member', Name='DATA', DataType='SINT', Dimension='8')
+            udt = ET.SubElement(types, 'DataType', Name='PacketData', Class='User')
+            members = ET.SubElement(udt, 'Members')
+            ET.SubElement(members, 'Member', Name='Codes', DataType='DINT', Dimension='2')
+            ET.SubElement(members, 'Member', Name='Label', DataType='PacketText')
+            udt_tags = (
+                ('./Programs/Program[1]/Tags', 'Packet', 'Output', 7),
+                ('./Programs/Program[2]/Tags', 'PacketIn', 'Input', 1),
+                ('./Tags', 'PacketMirror', 'Local', 2),
+            )
+            for path, name, usage, first_code in udt_tags:
+                node = ET.SubElement(controller.find(path), 'Tag', Name=name, DataType='PacketData',
+                                     Usage=usage, TagType='Base')
+                data = ET.SubElement(ET.SubElement(node, 'Data', Format='Decorated'),
+                                     'Structure', DataType='PacketData')
+                codes = ET.SubElement(data, 'ArrayMember', Name='Codes', DataType='DINT', Dimensions='2')
+                ET.SubElement(codes, 'Element', Index='[0]', Value=str(first_code))
+
+            for path, name, usage, length in (
+                ('./Tags', 'Codes', 'Local', 2),
+                ('./Programs/Program[1]/Tags', 'ArrayIn', 'Input', input_length),
+            ):
+                node = ET.SubElement(controller.find(path), 'Tag', Name=name, DataType='DINT',
+                                     Usage=usage, TagType='Base', Dimensions=str(length))
+                values = ET.SubElement(ET.SubElement(node, 'Data', Format='Decorated'),
+                                       'Array', DataType='DINT', Dimensions=str(length))
+                ET.SubElement(values, 'Element', Index='[0]', Value='41')
+
+            for first, second in (
+                (r'\Program0.Packet', r'\Program1.PacketIn'),
+                (r'\Program0.Packet', 'PacketMirror'),
+                ('Codes', r'\Program0.ArrayIn'),
+            ):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
+
+            rungs = controller.find('./Programs/Program[1]//RLLContent')
+            rungs.find('Rung[1]/Text').text = "ADD(Packet.Codes[0],1,Packet.Codes[0])MOV('Run',Packet.Label);"
+            text = controller.find('./Programs/Program[2]//STContent/Line')
+            text.text = 'Observed := PacketIn.Codes[0] / Divisor; PacketIn.Codes[0] := 99;'
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_aggregate_input_is_independent_of_producer_and_preserves_unknowns(self):
+        engine = self.aggregate_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for prior, output in ((7, 8), (8, 9)):
+            engine.step()
+            self.assertEqual(memory.read('Observed'), prior)
+            self.assertEqual(memory.read('Program:Program1.PacketIn.Codes[0]'), 99)
+            self.assertEqual(memory.read('Program:Program0.Packet.Codes[0]'), output)
+            self.assertEqual(memory.read('PacketMirror.Codes[0]'), output)
+            self.assertEqual(memory.read('PacketMirror.Label.LEN'), 3)
+        self.assertEqual(memory.values['program:program0.arrayin'], [41, None])
+        self.assertEqual(memory.values['packetmirror']['Codes'], [9, None])
+        self.assertEqual(memory.values['packetmirror']['Label']['DATA'][:3], [82, 117, 110])
+
+    def test_aggregate_input_requires_matching_dimensions(self):
+        engine = self.aggregate_engine(input_length=3)
+        self.assertIn('matching array dimensions', ' '.join(engine.blockers))
+
+    def test_aggregate_connections_restore_previous_values_after_a_fault(self):
+        engine = self.aggregate_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        previous = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, previous)
+        self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
+    def test_copy_work_shares_the_advance_budget(self):
+        engine = self.aggregate_engine()
+        self.assertEqual(engine.blockers, [])
+        engine.instruction_limit = 25
+        previous = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'Program connection scalar-member budget'):
+            engine.step()
+        self.assertEqual(engine.memory.values, previous)
 
     def test_ladder_st_fbd_and_sfc_share_the_program_pipeline(self):
         def configure(root):

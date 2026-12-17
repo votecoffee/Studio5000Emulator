@@ -1128,13 +1128,13 @@ class Engine:
                         programs.scanned.add(name)
                         if self.mode == 'project':
                             self._executing_program = name
-                        self.program_connections.begin(name, self.memory, active_outputs)
+                        self.program_connections.begin(name, self, active_outputs)
                         if name in timings:
                             start=perf_counter_ns()
                             self._routine(entry, 0)
                             timings[name]=timings[name].record(perf_counter_ns()-start)
                         else:self._routine(entry, 0)
-                        self.program_connections.complete(name, self.memory, active_outputs)
+                        self.program_connections.complete(name, self, active_outputs)
                     if self._event_dispatch is not None:self._event_dispatch.complete_task(task)
                     if (task in self._output_defaults and self._module_connections
                             and not self._task_scheduler.output_update_overrides.get(task, self._output_defaults[task])):

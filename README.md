@@ -27,8 +27,9 @@ Versions use `YY.MMDD.HHmmss`. The running version appears in the browser title,
 page header, Windows tray and executable properties; all use the same value.
 
 [Program parameter connections](docs/task-scheduling.md#program-parameter-connections)
-now pass scalar values between scheduled Programs. The same input buffering
-and output publication apply to ladder, Structured Text, FBD and SFC.
+pass scalars, matching arrays, strings and UDTs between scheduled Programs.
+The same input buffering and output publication apply to ladder,
+Structured Text, FBD and SFC.
 
 Scan rollback and change history track isolated scalar writes and record
 replacements without copying their entire containing tag, including records

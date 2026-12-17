@@ -1,9 +1,13 @@
-"""Buffered scalar Program connections shared by the task scheduler."""
+"""Buffered Program connections shared by the task scheduler."""
 from collections import defaultdict
+from copy import deepcopy
 import re
 
+from .calls import shape
+from .fifo_values import record_type
 from .integer_math import CONTROLLERS
 from .model import ModelError, PRIMITIVE_ARRAY_TYPES
+from .numeric_fill import scalar_count
 
 
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
@@ -42,6 +46,7 @@ class ProgramConnections:
         self.inputs = defaultdict(list)
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
+        self.aggregate_sizes = {}
         self.problems = []
         if not enabled or not project.parameter_connections:
             return
@@ -57,10 +62,12 @@ class ProgramConnections:
                 source_key, source_tag, source_usage = source
                 dest_key, dest_tag, dest_usage = dest
                 dtype = source_tag.dtype.upper()
-                if (dtype not in PRIMITIVE_ARRAY_TYPES or dtype != dest_tag.dtype.upper()
-                        or isinstance(source_tag.value, (dict, list))
-                        or isinstance(dest_tag.value, (dict, list))):
-                    raise ModelError('Endpoints require matching scalar data types')
+                if dtype != dest_tag.dtype.upper():
+                    raise ModelError('Endpoints require matching data types')
+                if dtype not in PRIMITIVE_ARRAY_TYPES and not record_type(project, dtype):
+                    raise ModelError(f'{source_tag.dtype} lacks a supported logical value-copy schema')
+                if shape(source_tag.value) != shape(dest_tag.value):
+                    raise ModelError('Endpoints require matching array dimensions')
                 if dest_tag.constant:
                     raise ModelError(f'Destination {dest_tag.key} is constant')
                 if dest_key in supplied_inputs:
@@ -75,23 +82,38 @@ class ProgramConnections:
                         self.buffered[source_tag.scope.casefold()].add(source_key)
                 else:
                     self.outputs[source_tag.scope.casefold()].append((source_key, dest_key))
+                if isinstance(source_tag.value, (list, dict)) and source_key not in self.aggregate_sizes:
+                    self.aggregate_sizes[source_key] = scalar_count(source_tag.value)
                 seen.add((source_key, dest_key))
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
-    def begin(self, program, memory, active_outputs):
+    def charge(self, engine, source):
+        size = self.aggregate_sizes.get(source, 0)
+        engine.budget -= size
+        if engine.budget < 0:
+            raise ModelError('Program connection scalar-member budget exceeded')
+        return size
+
+    def begin(self, program, engine, active_outputs):
+        memory = engine.memory
         # A higher priority event may sample these outputs while their Program
         # is still running. In that case the buffer retains the last completed value.
         for source in self.buffered.get(program, ()):
-            active_outputs[source] = memory.at(source, (), mutable=False)
+            aggregate = self.charge(engine, source)
+            value = memory.at(source, (), mutable=False)
+            active_outputs[source] = deepcopy(value) if aggregate else value
         for source, dest in self.inputs.get(program, ()):
+            self.charge(engine, source)
             value = active_outputs[source] if source in active_outputs else memory.at(source, (), mutable=False)
             memory.store(dest, (), value)
 
-    def complete(self, program, memory, active_outputs):
+    def complete(self, program, engine, active_outputs):
+        memory = engine.memory
         for source in self.buffered.get(program, ()):
             del active_outputs[source]
         for source, dest in self.outputs.get(program, ()):
+            self.charge(engine, source)
             memory.store(dest, (), memory.at(source, (), mutable=False))
 
     def description(self):

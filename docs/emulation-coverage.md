@@ -165,8 +165,8 @@ describes current semantics. The [roadmap](roadmap.md) sets implementation order
 - [ ] **E07 — Memory semantics:** aliases, scopes, constants, bit overlays,
   indirect indexing, parameter binding and asynchronous I/O updates across all
   supported types; distinguish ordinary COP from synchronous CPS behavior.
-  [Scalar Program connections](task-scheduling.md#program-parameter-connections)
-  share buffered Input and Output transfers across the four routine languages.
+  [Program connections](task-scheduling.md#program-parameter-connections)
+  share buffered scalar, array, string and UDT transfers across the four routine languages.
   Program InOuts, member connections, and native concurrent copies remain open.
 - [ ] **E08 — Source coverage:** retain complete executable L5X context, reject
   missing/protected logic clearly and preserve saved/unknown values. Continue
