@@ -12,6 +12,8 @@ MIN_PERIOD_MS = 1
 MAX_PERIOD_MS = 60000
 MIN_PRIORITY = 1
 MAX_PRIORITY = 15
+INSTRUCTION_TRIGGER = 'EVENT Instruction Only'
+MODULE_TRIGGER = 'Module Input Data State Change'
 
 
 @dataclass(frozen=True)
@@ -74,8 +76,8 @@ class TaskScheduler:
             timeout_ms = None
             if row['type']=='Event':
                 event=row.get('event',{})
-                if event.get('trigger')!='EVENT Instruction Only':
-                    raise ModelError(event.get('error','Event task requires EVENT Instruction Only'))
+                if event.get('trigger') not in (INSTRUCTION_TRIGGER, MODULE_TRIGGER):
+                    raise ModelError(event.get('error','Event task requires a qualified trigger'))
                 timeout_ms=event.get('timeout_ms')
             if row['type']!='Continuous':
                 raw = row.get('priority', '10')
@@ -211,6 +213,8 @@ class TaskScheduler:
                                 last_release_ms=self.last[i], next_release_ms=None if self.inhibitions[i] else self.next_due.get(i,self.timeout_due.get(i)),
                                 **({'event_instruction_overlaps':self.overlaps[i],
                                     'event_pending_requests_coalesced':self.coalesced[i],
+                                    'event_trigger':self.configuration[i]['event']['trigger'],
+                                    'event_input_tag':self.configuration[i]['event'].get('input_tag'),
                                     'event_timeout_ms':self.event_timeouts[i].period_ms,
                                     'event_timeout_enabled':self.event_timeouts[i].enabled,
                                     'source_event_timeout_ms':t.timeout_ms} if t.kind=='Event' else {}))

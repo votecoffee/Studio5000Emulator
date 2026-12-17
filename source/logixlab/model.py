@@ -767,7 +767,7 @@ class Project:
                                "inhibited": t.get("InhibitTask", "false").lower() == "true",
                                "class": t.get("Class", "Standard"),
                                "programs": [p.get("Name") for p in t.findall("./ScheduledPrograms/ScheduledProgram")]})
-            if self.tasks[-1]["type"]=="Event":self.tasks[-1]["event"]=event_specification(t)
+            if self.tasks[-1]["type"]=="Event":self.tasks[-1]["event"]=event_specification(t, self)
         self.program_fault_routines = self._program_fault_routines(c)
         self.fault_handler_routine = None
         self.fault_handler_routines = frozenset()

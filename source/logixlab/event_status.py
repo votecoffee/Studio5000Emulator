@@ -31,7 +31,7 @@ def target(engine,op,scope,*,executing=False):
     scheduler=engine._task_scheduler
     index=next((i for i,t in enumerate(scheduler.tasks) if t.name.casefold()==name.casefold()),None)
     if index is None or (scheduler.tasks[index].kind != 'Periodic' and index not in scheduler.event_timeouts):
-        raise ModelError('Task diagnostics require a qualified Periodic or instruction-only Event target')
+        raise ModelError('Task diagnostics require a qualified Periodic or Event target')
     return index,scheduler.tasks[index].name.casefold()
 
 

@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.122308` releases [module input Event tasks](event-tasks.md#simulated-module-input-changes)
+from committed Device I/O changes using the shared priority, timeout and rollback rules.
+
 Version `26.1217.121323` admits [already-modeled module tags in Program connections](task-scheduling.md#module-tags-in-program-connections).
 Input image fields can feed logic and Output publications reach simulated task-end output samples.
 

@@ -32,6 +32,8 @@ Programs. Ladder, Structured Text, FBD and SFC can also use
 [direct Input, Output and Public references](docs/task-scheduling.md#direct-program-parameter-access).
 Already-modeled module tags such as `Local:2:O` and `RemoteRack:4:I.Data.3`
 can connect to Program parameters.
+Queued Device I/O changes to a Running module input can also
+[release a configured Event task](docs/event-tasks.md#simulated-module-input-changes).
 Program connections support fixed controller alias chains, including through Public parameters,
 as well as scalar Input and Output aliases.
 Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.

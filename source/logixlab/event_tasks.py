@@ -1,36 +1,58 @@
-"""Instruction-only Event tasks with bounded logical priority dispatch."""
+"""Bounded logical priority dispatch for instruction and simulated module events."""
 import heapq
 import re
+from collections import defaultdict
 from contextlib import contextmanager
 
+from .fifo_values import record_type
 from .integer_math import CONTROLLERS
-from .model import ModelError
-from .task_scheduler import MAX_RELEASES, MIN_PERIOD_MS, MAX_PERIOD_MS
+from .model import PRIMITIVE_ARRAY_TYPES, ModelError
+from .task_scheduler import INSTRUCTION_TRIGGER, MODULE_TRIGGER, MAX_RELEASES, MIN_PERIOD_MS, MAX_PERIOD_MS
 from .task_timing import microseconds
 
-
-def specification(node):
+def specification(node, project):
     related=[item for item in node.iter() if item is not node and item.tag.rsplit('}',1)[-1].casefold()=='eventinfo']
     if len(related)!=1 or related[0] not in list(node) or related[0].tag!='EventInfo':
         return dict(error='Event task requires one canonical EventInfo declaration')
     info=related[0]
     if (set(info.attrib)-{'EventTrigger','EnableTimeout','Use','EventTag'} or len(info) or (info.text or '').strip()
-            or info.get('Use') not in (None,'Target') or info.get('EventTag') not in (None,'')
-            or info.get('EventTrigger')!='EVENT Instruction Only' or info.get('EnableTimeout') not in ('false','true')):
-        return dict(error='Event task requires EVENT Instruction Only and an explicit EnableTimeout flag')
+            or info.get('Use') not in (None,'Target') or info.get('EnableTimeout') not in ('false','true')):
+        return dict(error='Event task requires canonical EventInfo fields and an explicit EnableTimeout flag')
+    trigger, source = info.get('EventTrigger'), info.get('EventTag', '')
+    event = dict(trigger=trigger, timeout=info.get('EnableTimeout') == 'true')
+    if trigger == MODULE_TRIGGER:
+        tag = project.tags.get(source.casefold())
+        module = project.io_map.image_module(source, direction='i')
+        if (tag is None or tag.scope or tag.alias or tag.problem or tag.tag_class != 'Standard'
+                or module is None or module.inhibited is None
+                or (tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, tag.dtype))):
+            return dict(error='Module Input Data State Change requires a whole modeled Standard input image with a qualified module route')
+        event.update(input_tag=tag.key.casefold(), module=module.name)
+    elif trigger != INSTRUCTION_TRIGGER or source:
+        return dict(error='Event task requires a supported trigger and matching EventTag')
     for name in ('Name','Type','Class','Priority','InhibitTask'):
         if [key for key in node.attrib if key.rsplit('}',1)[-1].casefold()==name.casefold()]!=[name]:
             return dict(error='Event task requires explicit unambiguous identity, priority and inhibition')
     if node.get('InhibitTask') not in ('true','false'):
         return dict(error='Event task InhibitTask must be true or false')
-    if info.get('EnableTimeout')=='false':
-        return dict(trigger='EVENT Instruction Only',timeout=False)
+    if not event['timeout']:
+        return event
     rate_keys=[key for key in node.attrib if key.rsplit('}',1)[-1].casefold()=='rate']
     rate_us=microseconds(node.get('Rate'))
     if (rate_keys!=['Rate'] or rate_us is None or rate_us%1000
             or not MIN_PERIOD_MS<=rate_us//1000<=MAX_PERIOD_MS):
         return dict(error='Event timeout requires explicit Task Rate in whole milliseconds in 1..60000')
-    return dict(trigger='EVENT Instruction Only',timeout=True,timeout_ms=rate_us//1000)
+    event['timeout_ms'] = rate_us // 1000
+    return event
+
+
+def module_inputs(project, scheduler):
+    bindings = defaultdict(list)
+    for index, row in enumerate(scheduler.source):
+        event = row.get('event', {})
+        if event.get('trigger') == MODULE_TRIGGER:
+            bindings[event['input_tag']].append((index, project.io_map.named_module(event['module'])))
+    return dict(bindings)
 
 
 def profile(project):
@@ -159,8 +181,19 @@ class Dispatch:
                 # Newly queued work may outrank the restored caller, but not the child.
                 self.drain(caller_priority)
         else:
-            self.pending.add(index)
-            heapq.heappush(self.queue,(priority,self.accepted,index,self.engine.time_ms))
+            self.enqueue(index, self.engine.time_ms)
+
+    def enqueue(self, index, due):
+        self.pending.add(index)
+        heapq.heappush(self.queue, (self.batch.priorities[index], self.accepted, index, due))
+
+    def queue_module_inputs(self, indices, due):
+        scheduler = self.engine._task_scheduler
+        # Source order breaks ties between modules that deliver at the same boundary.
+        for index in sorted(indices):
+            if not scheduler.inhibitions[index]:
+                self.claim_release()
+                self.enqueue(index, due)
 
     def claim_release(self):
         self.accepted+=1
@@ -212,6 +245,7 @@ class Dispatch:
 def description():
     return dict(profile='v35-5580-instruction-EVENT', languages=['RLL','ST'],
                 source='Standard EventInfo EVENT Instruction Only; optional source-enabled whole-millisecond timeout',
+                simulated_module_input='Queued Device I/O changes to a bound Running module release its Event task at the next advance boundary',
                 timeout='Simulated deadline starts at Run entry and rearms after each completed invocation; latched Status bit 1',
                 runtime_timeout='GSV reads staged settings; committed Rate and EnableTimeOut changes affect the next advance',
                 dispatch='Unmasked higher-priority target runs immediately; UID queues requests until outer UIE; lower/equal targets wait for task return at the same simulated time',
@@ -221,7 +255,7 @@ def description():
                 non_event='Existing Continuous/Periodic target or live-inhibited Event target does not execute; queued targets recheck before dispatch',
                 rollback='Event writes, first scans, release counts and overlap diagnostics commit only with the complete advance',
                 native_cpu_timing=False, native_status_parity=False,
-                remaining=['Native equal-priority time slicing and pending-duplicate semantics','External/I/O/motion/consumed triggers and sub-millisecond intervals',
+                remaining=['Native equal-priority time slicing and pending-duplicate semantics','Native module COS/RTS/RPI, motion and consumed triggers, and sub-millisecond intervals',
                            'AOI/routine harness and ST FOR-loop EVENT calls','Native interrupt latency, watchdog/status/fault parity'])
 
 

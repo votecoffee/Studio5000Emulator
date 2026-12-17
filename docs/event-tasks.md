@@ -1,4 +1,4 @@
-# Instruction-triggered Event tasks
+# Event tasks
 
 The v35 ControlLogix 5580 software profile supports EVENT(task_name) in ladder
 and Structured Text for explicitly configured Standard Event tasks.
@@ -13,10 +13,12 @@ IF Request THEN EVENT(WorkEvent); END_IF;
 
 ## Source and dispatch profile
 
-The task must declare one canonical EventInfo with EventTrigger="EVENT
-Instruction Only" and an explicit EnableTimeout flag. Priority and inhibition
-must be explicit and unambiguous. Other trigger kinds, Safety and incomplete
-source are blocked. The EVENT target is a literal configured task name.
+The task must declare one canonical `EventInfo` with a qualified trigger and
+an explicit `EnableTimeout` flag. Priority and inhibition must be explicit.
+Use `EVENT Instruction Only` for a task driven from logic alone. The
+`EVENT` instruction can also request an execution of a qualified module
+input Event task by its literal task name. Safety and incomplete projects
+remain outside the software profile.
 
 When no [UID/UIE mask](interrupt-control.md) is active, a higher-priority target
 runs synchronously at the EVENT instruction, at the
@@ -33,6 +35,36 @@ After a nested higher-priority task returns, newly eligible queued work runs
 before the restored caller resumes. Task and first-scan context are preserved.
 These are logical boundaries with zero simulated execution cost. Equal-priority
 CPU time slicing and native interrupt latency are not modeled.
+
+## Simulated module input changes
+
+In a complete v35 ControlLogix 5580 project, declare the whole modeled input
+image of a qualified module as the Event source. For example:
+
+```xml
+<EventInfo EventTrigger="Module Input Data State Change"
+           EventTag="Local:2:I" EnableTimeout="false" />
+```
+
+Set the module to **Running** in Device I/O. Submit [queued device writes](device-io.md#submit-a-device-input)
+to members or bits of the input image. A successful transaction that
+changes any selected value requests the task at the first simulated
+millisecond of the next advance. Multiple changes delivered before that
+advance request one execution per task. The task reads the updated image,
+including through buffered Program Inputs. Equal-priority Periodic work at
+that timestamp executes first.
+
+Unchanged values, rejected transactions, and writes while the simulated
+module is disconnected or faulted do not request an Event. Tag Watch
+writes are ordinary memory writes. If the advance faults, the device input
+remains applied and the trigger stays pending for retry. Task writes,
+release counts and timeout changes roll back with the advance. A module
+release rearms the configured timeout and leaves the EVENT-instruction
+Status bit unchanged.
+
+This profile represents change notifications from simulated devices.
+Hardware change-of-state masks, analog sampling and network packet arrival
+remain open. [Rockwell module input trigger](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=41) · [L5X EventInfo fields](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=314)
 
 ```mermaid
 sequenceDiagram
@@ -83,7 +115,7 @@ unverified.
 
 ## Configured timeouts
 
-An instruction-only Event task can declare `EnableTimeout="true"` on
+An Event task can declare `EnableTimeout="true"` on
 its EventInfo and an explicit `Rate` on the Task element. The emulator
 accepts 1 through 60000 whole milliseconds for Rate. At Run entry the
 first deadline is one configured interval away. Each completed invocation
@@ -117,7 +149,7 @@ and [Task import/export reference](https://literature.rockwellautomation.com/idc
 ## Runtime timeout settings
 
 Ladder and Structured Text can write `Task.Rate` and `Task.EnableTimeOut`
-for a qualified instruction-only Event task. The target can be a named task
+for a qualified Event task. The target can be a named task
 or `THIS` inside the Event task. Both source tags must be DINT. Rate uses
 microseconds and must represent a whole period from 1 through 60000 ms.
 EnableTimeOut uses zero to disable and any nonzero value to enable.
@@ -168,7 +200,7 @@ supports clearing them.
 and zero resets of the active-request counter, separately from Status clearing.
 Neither feature expands native Task Status/OverlapCount protocol attributes.
 Native interrupt latency, CPU preemption/time slicing, watchdog expiration,
-and external I/O, motion or consumed-tag triggers remain unfinished.
+hardware I/O notifications, motion and consumed-tag triggers remain unfinished.
 
 [Runtime Event inhibition](event-task-inhibition.md) now checks live flags for
 new requests and queued dispatch. Current bodies complete, enabling does not

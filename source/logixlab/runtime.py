@@ -192,6 +192,8 @@ class Engine:
         self._task_measurements = None
         self._task_scan_timings = {}
         self._task_event_status = {}
+        self._module_event_inputs = {}
+        self._pending_module_events = set()
         self._measured_task = None
         self._task_scheduler = None
         self._module_modes = {}
@@ -497,7 +499,9 @@ class Engine:
                         self.active.update(k for k, r in self.project.routines.items() if r.program == name)
             if self.project.fault_handler_routine:
                 self.active.add(self.project.fault_handler_routine)
-            try:self._task_scheduler=TaskScheduler(self.project.tasks,task_entries)
+            try:
+                self._task_scheduler=TaskScheduler(self.project.tasks,task_entries)
+                self._module_event_inputs = event_tasks.module_inputs(self.project, self._task_scheduler)
             except ModelError as error:self.blockers.append(str(error))
             for tag in self.project.tags.values():
                 if tag.problem: self.blockers.append(f"Tag {tag.key}: {tag.problem}")
@@ -1010,6 +1014,14 @@ class Engine:
         with self._track_wall_clock():
             return self._step(dt, running=running)
 
+    def queue_module_input_events(self, changed_images):
+        io_map = self.project.io_map
+        for image in changed_images:
+            for index, module in self._module_event_inputs[image]:
+                state, _, _ = gsv_configuration._module_connection_state(self, module, io_map.named_module)
+                if state == gsv_configuration.MODULE_RUNNING:
+                    self._pending_module_events.add(index)
+
     def _step(self, dt=10, *, running=False):
         self.prepare_step(dt)
         alarm_events = deque(maxlen=self.tag_alarms.history.maxlen)
@@ -1159,6 +1171,11 @@ class Engine:
                     self._executing_program = previous_program
             self._event_dispatch=event_tasks.Dispatch(self,batch,run_task) if batch else None
             alarm_cursor = self.time_ms
+            if batch and self._pending_module_events:
+                input_due = batch.start + 1
+                self._event_dispatch.queue_module_inputs(self._pending_module_events, input_due)
+                if not runs or runs[0][0] > input_due:
+                    self._event_dispatch.drain(timeout_at=input_due)
             if batch and self.tag_alarms.active_conditions:
                 def service_alarms(through):
                     nonlocal alarm_cursor
@@ -1186,6 +1203,7 @@ class Engine:
             measured=(task_timings.pop(self._measured_task).record(task_start,task_runtime.perf_counter_ns(),start_time_us=task_wall_time)
                       if single_timing else None)
             if batch:self._task_scheduler.commit(batch,executed=completed,events=self._event_dispatch.releases,overlaps=self._event_dispatch.overlaps,coalesced=self._event_dispatch.coalesced,event_overlap_counts=self._event_dispatch.overlap_counts,timeout_due=self._event_dispatch.timeout_due,event_timeouts=self._event_dispatch.event_timeouts)
+            self._pending_module_events.clear()
             self._program_scanned=programs.scanned
             self._disabled_programs=programs.disabled
             self._activation_prescan_pending=programs.pending_prescan
@@ -1880,7 +1898,7 @@ class Engine:
                 'instruction_limit_per_scan':self.instruction_limit,
                 "project_routine_issues": {r.key: r.problems for r in self.project.routines.values() if r.problems},
                 "limits": ["Custom deterministic software model; native/controller equivalence is unverified",
-                           "Standard task releases are deterministic; unmasked qualified EVENT calls dispatch at higher priority, outer UIE releases masked higher-priority work, and deferred work waits for task returns, with configurable Event timeouts and without general CPU timing, external event sources, Safety or watchdog enforcement",
+                           "Standard task releases are deterministic; unmasked qualified EVENT calls dispatch at higher priority, outer UIE releases masked higher-priority work, and deferred work waits for task returns. Simulated module input changes and configurable Event timeouts share the same scheduler. General CPU timing, Safety and watchdog enforcement remain unmodeled.",
                            "v35 5580 homogeneous integer math uses bounded DINT literals in RLL; ST also accepts matching decimal L/U/UL literals; CPT/CMP retain homogeneous wide operands; MEQ and standalone bitwise operations use separate mixed-integer profiles; arithmetic promotion and native math status remain incomplete",
                            "Routine harness ignores task scheduling and unrelated program prescan",
                            "v35 5580 RLL shifts/FIFO/LIFO accept alias and indirect starts; false/latched calls structurally check starts without consuming indices; selected one-dimensional RLL AOI InOut/local arrays are supported; broader AOI shapes and separate file/sequencer reference expansions remain unqualified",

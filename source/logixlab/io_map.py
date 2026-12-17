@@ -2,10 +2,12 @@
 from collections import Counter
 from dataclasses import dataclass
 from ipaddress import IPv4Address
+import re
 from .tag_catalog import complete_tag_source
 from .task_configuration import NAME
 
 ETHERNET_BRIDGES = frozenset(("1756-EN2T", "1756-EN2TR"))
+IMAGE_NAME = re.compile(r'([a-z_][a-z0-9_]{0,39})(?::(0|[1-9][0-9]?))?:([io])', re.ASCII | re.I)
 
 
 @dataclass(frozen=True)
@@ -277,6 +279,24 @@ class IOMap:
                     if (all(0<=value<=0xFFFF for value in key[:3]) and all(0<=value<=255 for value in key[3:])
                             and key[3:]==tuple(map(int,revision))):local_identity=key
         return cls(True,root_link_address,root_link_port,local_identity,module_status_qualified)
+
+    def image_module(self, ref, *, direction):
+        """Resolve a whole simulated I/O image through the imported module routes."""
+        match = IMAGE_NAME.fullmatch(ref)
+        if match is None or match[3].casefold() != direction:
+            return None
+        name, slot, _ = match.groups()
+        if slot is not None and name.casefold() == 'local':
+            parent, route = None, bytes((1, int(slot)))
+        else:
+            module = self.named_module(name)
+            if module is None or not module.ethernet_addressed or module.route is None:
+                return None
+            if slot is None:
+                return module
+            parent, route = module.name, module.route + bytes((1, int(slot)))
+        return next((entry for entry in self.module_settings
+                     if entry.route == route and entry.routed_parent == parent), None)
 
     def named_module(self, name):
         name = name.casefold()

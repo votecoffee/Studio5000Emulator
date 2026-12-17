@@ -1,32 +1,12 @@
 """Instruction-time and task-end samples from qualified simulated outputs."""
 import copy
-import re
 
 from . import gsv_configuration
 from .integer_math import CONTROLLERS
 from .model import ModelError, dimensions
 
-OUTPUT_NAME = re.compile(r'([a-z_][a-z0-9_]{0,39})(?::(0|[1-9][0-9]?))?:o', re.ASCII | re.I)
 SCALARS = frozenset(('BOOL','SINT','INT','DINT','USINT','UINT','UDINT','REAL'))
 MAX_CELLS = 64
-
-
-def output_module(io_map, ref):
-    match = OUTPUT_NAME.fullmatch(ref)
-    if match is None:
-        return None
-    name, slot = match.groups()
-    if slot is not None and name.casefold() == 'local':
-        parent, route = None, bytes((1, int(slot)))
-    else:
-        module = io_map.named_module(name)
-        if module is None or not module.ethernet_addressed or module.route is None:
-            return None
-        if slot is None:
-            return module
-        parent, route = module.name, module.route + bytes((1, int(slot)))
-    return next((entry for entry in io_map.module_settings
-                 if entry.route == route and entry.routed_parent == parent), None)
 
 
 def validate(engine, op, scope):
@@ -39,7 +19,7 @@ def validate(engine, op, scope):
 
 def bind(engine, ref, scope=''):
     project = engine.project
-    module = output_module(project.io_map, ref)
+    module = project.io_map.image_module(ref, direction='o')
     if module is None or module.inhibited is None:
         raise ModelError('IOT requires a whole output tag for a qualified local slot, named IPv4 module or remote rack slot with explicit Inhibited setting')
     memory = engine.memory

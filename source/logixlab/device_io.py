@@ -198,8 +198,19 @@ class DeviceIO:
                             raise ModelError('Device transaction contains overlapping destinations')
                     resolved.append((key, parts))
                 with memory.atomic_stores():
-                    for tag, value in item['writes']:
+                    changed_images = set()
+                    for (tag, value), (key, parts) in zip(item['writes'], resolved, strict=True):
+                        if key not in engine._module_event_inputs:
+                            memory.write(tag, value)
+                            continue
+                        # A packed-bit write merges into its parent integer.
+                        path = parts[:-1] if parts and isinstance(parts[-1], tuple) else parts
+                        before = memory.at(key, path, mutable=False)
                         memory.write(tag, value)
+                        if before != memory.at(key, path, mutable=False):
+                            changed_images.add(key)
+                if changed_images:
+                    engine.queue_module_input_events(changed_images)
                 result = {'status':'applied','applied_before_scan':engine.scan_count+1,'simulation_ms':engine.time_ms}
             except Exception as error:
                 result = {'status':'rejected','error':str(error)}
