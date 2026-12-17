@@ -30,6 +30,7 @@ page header, Windows tray and executable properties; all use the same value.
 pass whole values or fixed members, array elements and bits between scheduled
 Programs. Ladder, Structured Text, FBD and SFC can also use
 [direct Input, Output and Public references](docs/task-scheduling.md#direct-program-parameter-access).
+Public aliases can participate in buffered connections and InOut bindings.
 Outputs from the same Program must publish to distinct storage.
 InOut bindings can reference controller tags, Public parameters, and
 Program Inputs. Read-only InOuts can also receive a Program's last completed

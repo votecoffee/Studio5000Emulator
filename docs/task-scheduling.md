@@ -98,8 +98,8 @@ aggregate copy has independent storage and preserves omitted values.
 The scheduler supplies the same values to ladder, Structured Text, FBD and
 SFC. A skipped Program retains its parameter values. The isolated routine
 harness reads the saved tags directly. Project preflight reports unresolved
-or unqualified buffered connections, including alias endpoints, variable
-subscripts, and incompatible types. Packed-bit destinations require a known BOOL and a
+or unqualified buffered connections, including variable subscripts and
+incompatible types. Packed-bit destinations require a known BOOL and a
 known backing word so the copy preserves the other bits. Aggregate copies
 count toward the advance's instruction budget. Interruption within a hardware
 copy remains unqualified.
@@ -107,6 +107,21 @@ copy remains unqualified.
 [Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
 · [Output connection restrictions](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-set-parameter-connection-properties.html)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
+
+### Public parameter aliases
+
+A Public parameter can alias a fixed Standard controller tag or a Local tag
+in the same Program, including a supported member, element or packed bit.
+For example, when Public parameter `\Cell.Recipe` aliases a controller array,
+`\Cell.Recipe[2]` in a connection addresses that array's third element. The
+alias uses its backing storage for Output publications, buffered Input
+sources and live InOut bindings. The backing tag's type and write protection
+apply, and two destination aliases to overlapping fields share the same
+overlap check. Alias chains, Input and Output alias declarations as buffered
+endpoints, and variable subscripts in connection addresses remain outside
+this profile.
+
+[Rockwell Public parameter rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=22)
 
 ### Direct Program parameter access
 
@@ -160,7 +175,8 @@ It starts from the saved value and receives a fresh copy when the producer
 finishes. A higher-priority Event that interrupts the producer sees its
 previous completed Output. If a later routine faults, the publication rolls
 back with the advance. The isolated routine harness uses the saved
-publication. Alias targets and object-backed tags with
+publication. A [Public parameter alias](#public-parameter-aliases) can be an
+InOut target when its resolved storage qualifies. Object-backed tags with
 instruction-specific storage remain unqualified.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 · [Rockwell Input parameter usage rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/input-parameter-usage-rules.html)

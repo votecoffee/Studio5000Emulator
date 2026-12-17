@@ -661,6 +661,106 @@ class ProgramParameterTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values, prior)
 
+    def public_alias_engine(self, *, fault=False, writable=True, target='SharedValue', constant=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tag(controller.find('Tags'), 'SharedValue', value=11).set('Constant', str(constant).lower())
+            tag(consumer.find('Tags'), 'Requested', 'Input')
+            ET.SubElement(producer.find('Tags'), 'Tag', Name='SharedPublic', Usage='Public',
+                          TagType='Alias', DataType='DINT', AliasFor=target)
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='LiveView', Usage='InOut',
+                          TagType='Base', DataType='DINT', Constant=str(not writable).lower())
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.SharedPublic',
+                          EndPoint2=r'\Program1.Requested')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program1.LiveView',
+                          EndPoint2=r'\Program0.SharedPublic')
+            producer.find('.//Rung/Text').text = 'ADD(SharedValue,3,SharedValue);' if not constant else 'NOP();'
+            line = consumer.find('.//STContent/Line')
+            line.text = 'Observed := Requested;'
+            if writable:
+                line.text += ' LiveView := LiveView + 2;'
+            line.text += ' Observed := Observed / Divisor;'
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_public_alias_sources_a_buffered_input_and_live_inout(self):
+        engine = self.public_alias_engine()
+        self.assertEqual(engine.blockers, [])
+        for observed, shared in ((14, 16), (19, 21)):
+            engine.step()
+            self.assertEqual(engine.memory.read('Observed'), observed)
+            self.assertEqual(engine.memory.read('SharedValue'), shared)
+
+    def test_public_alias_resolves_constant_target_and_rolls_back_writes(self):
+        read_only = self.public_alias_engine(writable=False, constant=True)
+        self.assertEqual(read_only.blockers, [])
+        read_only.step()
+        self.assertEqual(read_only.memory.read('Observed'), 11)
+        self.assertIn('requires a writable target',
+                      ' '.join(self.public_alias_engine(constant=True).blockers))
+
+        engine = self.public_alias_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('SharedValue'), 11)
+        self.assertEqual(engine.memory.read('Program:Program1.Requested'), 0)
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Observed'), 14)
+
+    def test_output_public_alias_resolves_real_destination_and_detects_overlap(self):
+        def engine(target, *, constant=False):
+            def configure(root, rows):
+                controller = root.find('Controller')
+                tag(controller.find('Tags'), 'Separate', value=-3).set('Constant', str(constant).lower())
+                consumer = controller.find('./Programs/Program[2]/Tags')
+                ET.SubElement(consumer, 'Tag', Name='ExternalView', Usage='Public', TagType='Alias',
+                              AliasFor=target)
+                tag(controller.find('./Programs/Program[1]/Tags'), 'OtherResult', 'Output', 23)
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.OtherResult',
+                              EndPoint2=r'\Program1.ExternalView')
+            return self.engine(mutate=configure)
+
+        accepted = engine('Separate')
+        self.assertEqual(accepted.blockers, [])
+        accepted.memory.write('SpeedSetpoint', 10)
+        accepted.step()
+        self.assertEqual(accepted.memory.read('Separate'), 23)
+        self.assertIn('Outputs overlap at Mirrored', ' '.join(engine('Mirrored').blockers))
+        self.assertIn('Destination Separate is constant', ' '.join(engine('Separate', constant=True).blockers))
+
+    def test_public_alias_endpoints_use_resolved_array_members_and_packed_bits(self):
+        def configure(root, rows):
+            producer, consumer = root.findall('./Controller/Programs/Program')
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='MirrorCodes', Usage='Public',
+                          TagType='Alias', DataType='DINT', AliasFor='PacketMirror.Codes')
+            ET.SubElement(producer.find('Tags'), 'Tag', Name='ReadyBit', Usage='Public',
+                          TagType='Alias', DataType='BOOL', AliasFor='ConnectionFlags.2')
+            for row in rows:
+                if row.get('EndPoint1') == 'ConnectionFlags.2':
+                    row.set('EndPoint1', r'\Program0.ReadyBit')
+                elif row.get('EndPoint2') == 'PacketMirror.Codes[0]':
+                    row.set('EndPoint2', r'\Program1.MirrorCodes[0]')
+
+        engine = self.aggregate_engine(partial=True, mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('PacketMirror.Codes[0]'), 8)
+        self.assertEqual(engine.memory.read('Program:Program1.PacketIn.Flags'), 17)
+        self.assertIsNone(engine.memory.values['packetmirror']['Codes'][1])
+
+    def test_public_alias_requires_fixed_local_or_controller_base_storage(self):
+        for target, error in (
+            ('Missing', 'Unknown Public alias target'),
+            (r'\Program0.Result', 'fixed local or controller target'),
+            ('SharedValue[SpeedSetpoint]', 'fixed local or controller target'),
+            ('Result', 'must target a Local tag or controller tag'),
+        ):
+            with self.subTest(target=target):
+                self.assertIn(error, ' '.join(self.public_alias_engine(target=target).blockers))
+
     def direct_access_engine(self, *, observe=r'\Program0.Register', write=r'\Program1.Request',
                              connected=False, fault=False):
         def configure(root, rows):

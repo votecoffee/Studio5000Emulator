@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.091547` supports [Public parameter aliases](task-scheduling.md#public-parameter-aliases) in connections.
+Buffered copies and InOut bindings resolve fixed aliases to their backing storage.
+
 Version `26.1217.090855` supports [direct Program Output reads](task-scheduling.md#direct-program-parameter-access).
 A preempting Event samples the last completed Output, including array elements and packed bits.
 

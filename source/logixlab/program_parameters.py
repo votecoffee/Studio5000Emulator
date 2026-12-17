@@ -73,11 +73,24 @@ def declared_endpoint(project, reference):
 def endpoint(memory, endpoint_spec, addresses):
     tag, suffix, usage = endpoint_spec
     project = memory.project
-    if tag.alias or tag.problem:
+    base, selection = tag, suffix
+    if tag.alias and usage == 'Public':
+        match = ENDPOINT.fullmatch(tag.alias.strip())
+        if match is None:
+            raise ModelError(f'Public alias {tag.key} requires a fixed local or controller target')
+        name = match['tag'].lower()
+        base = project.tags.get(f'Program:{tag.scope}.{name}'.lower()) or project.tags.get(name)
+        if base is None:
+            raise ModelError(f'Unknown Public alias target {tag.alias!r} for {tag.key}')
+        if base.tag_class != 'Standard' or (base.scope and base.usage != 'Local'):
+            raise ModelError(f'Public alias {tag.key} must target a Local tag or controller tag of Standard class')
+        selection = match['selection'] + suffix
+
+    if tag.problem or base.alias or base.problem:
         raise ModelError(f'Endpoint {tag.key!r} requires a supported base tag')
-    if tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, tag.dtype):
-        raise ModelError(f'{tag.dtype} lacks a supported logical value-copy schema')
-    key, parts, dtype = memory.resolve(tag.key + suffix)
+    if base.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, base.dtype):
+        raise ModelError(f'{base.dtype} lacks a supported logical value-copy schema')
+    key, parts, dtype = memory.resolve(base.key + selection)
     parts = tuple(parts)
     address_key = key, parts
     if address_key not in addresses:
@@ -125,11 +138,11 @@ def bind_inouts(project):
                     raise ModelError('Output target requires a constant Program InOut')
             elif target_usage not in ('Controller', 'Input', 'Public'):
                 raise ModelError('Program InOut requires a controller tag, Input or Public parameter')
-            if target.constant and not formal.constant:
-                raise ModelError('Writable Program InOut requires a writable target')
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')
             selected, _, _ = endpoint(memory, second, addresses)
+            if not formal.constant and (target.constant or project.tags[selected.key].constant):
+                raise ModelError('Writable Program InOut requires a writable target')
             if formal.dtype.upper() != selected.dtype:
                 raise ModelError('Program InOut and its target require matching data types')
             if formal.inout_dimensions != selected.dims:
@@ -211,8 +224,10 @@ class ProgramConnections:
                     raise ModelError('Endpoints require matching data types')
                 if read.dims != write.dims:
                     raise ModelError('Endpoints require matching array dimensions')
-                if dest_tag.constant:
-                    raise ModelError(f'Destination {dest_tag.key} is constant')
+                base = project.tags[write.key]
+                if dest_tag.constant or base.constant:
+                    constant = dest_tag if dest_tag.constant else base
+                    raise ModelError(f'Destination {constant.key} is constant')
 
                 if dest_usage == 'Input':
                     if not supplied_inputs.claim(write):
