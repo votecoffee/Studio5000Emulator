@@ -6,7 +6,7 @@ from .bitwise import BITWISE_BINARY, masked_match
 from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import convert
-from .real_math import (FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
+from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
 from .relations import INSTRUCTION_RELATIONS, within_limits
@@ -17,7 +17,8 @@ UNARY = {'ABS': abs, 'NEG': lambda value: -value}
 BOOL_INPUTS = {'BAND_F': ('In1', 'In2'), 'BOR_F': ('In1', 'In2'),
                'BXOR_F': ('In1', 'In2'), 'BNOT_F': ('In',)}
 WORD_FUNCTIONS = frozenset((*BITWISE_BINARY, 'NOT', 'MEQ'))
-FLOAT_FUNCTIONS = FUNCTIONS.keys() - {'SQR'}
+UNARY_FLOAT_FUNCTIONS = FUNCTIONS.keys() - {'SQR'}
+FLOAT_FUNCTIONS = UNARY_FLOAT_FUNCTIONS | BINARY_FUNCTIONS.keys()
 ADVANCED_MATH = FLOAT_FUNCTIONS | INTEGER_ROOT_POWER
 INPUTS = {
     **dict.fromkeys((f'{name}_F' for name in (*BINARY, *INSTRUCTION_RELATIONS, *BITWISE_BINARY)),
@@ -25,7 +26,8 @@ INPUTS = {
     **dict.fromkeys((f'{name}_F' for name in (*UNARY, 'NOT')), ('Source',)),
     'LIM_F': ('LowLimit', 'Test', 'HighLimit'),
     'MEQ_F': ('Source', 'Mask', 'Compare'),
-    **dict.fromkeys((f'{name}_F' for name in sorted(FLOAT_FUNCTIONS | {'TRN'})), ('Source',)),
+    **dict.fromkeys((f'{name}_F' for name in sorted(UNARY_FLOAT_FUNCTIONS | {'TRN'})), ('Source',)),
+    'ATAN2_F': ('SourceY', 'SourceX'),
     'SQR_F': ('SourceA',),
     'XPY_F': ('SourceA', 'SourceB'),
     **BOOL_INPUTS,

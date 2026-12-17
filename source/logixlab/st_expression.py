@@ -61,6 +61,7 @@ class STExpression(Expression):
         return self.analyze_standard(memory, scope)
 
     def analyze_standard(self, memory, scope):
+        self.validate_function_profile(memory)
         real=False;types={}
         for ref in self.refs:
             alarm = ref in self.alarm_refs
@@ -81,7 +82,8 @@ class STExpression(Expression):
             if kind=='string':return 'string'
             if kind=='ref':return types[value]
             if kind=='call':
-                if infer(node[2])!='number':raise ModelError('ST math function requires a numeric operand')
+                if any(infer(argument) != 'number' for argument in node[2:]):
+                    raise ModelError('ST math function requires numeric operands')
                 real|=value not in ('ABS','TRN','TRUNC');return 'number'
             if kind=='unary':
                 t=infer(node[2])
@@ -129,7 +131,8 @@ class STExpression(Expression):
                     return memory.string(value,scope)
                 x = self.read_alarm(value, scope)[1] if value in self.alarm_refs else memory.read(value,scope)
                 return bool(x) if types[value]=='bool' else number(x)
-            if kind=='call':return number(self.function_map[value](visit(node[2])))
+            if kind == 'call':
+                return number(self.function_map[value](*(visit(argument) for argument in node[2:])))
             if kind=='unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2])

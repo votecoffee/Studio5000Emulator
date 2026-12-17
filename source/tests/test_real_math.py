@@ -35,6 +35,42 @@ class RealMathTests(unittest.TestCase):
                 self.assertAlmostEqual(e.memory.read('Dest'),expected,places=6)
                 self.assertEqual(e.memory.read('Source'),float(value))
 
+    def test_atan2_preserves_quadrant_in_ladder_and_shared_expressions(self):
+        ladder = self.checked(
+            ['ATAN2(Source,Mask,Dest);', 'CMP(ATAN2(Source,Mask)>2.0)OTE(RunLatch);',
+             'CPT(Dest,ABS(ATAN2(-Source,Mask)));'],
+            types=('LREAL', 'DINT', 'LREAL'), values=(1, -1, 7),
+        )
+        structured = self.st('Dest := ATAN2(Source, Mask);',
+                             types=('LREAL', 'DINT', 'LREAL'), values=(1, -1, 7))
+        for engine in (ladder, structured):
+            self.assertEqual(engine.blockers, [])
+            engine.step()
+            self.assertEqual(engine.memory.read('Dest'), 3 * math.pi / 4)
+        self.assertTrue(ladder.memory.read('RunLatch'))
+
+    def test_atan2_obeys_rung_power_and_validates_both_operands(self):
+        engine = self.checked(['XIC(StartPB)ATAN2(Source,Mask,Dest);'])
+        engine.memory.values['mask'] = None
+        engine.step()
+        self.assertEqual(engine.memory.read('Dest'), 7)
+        engine.memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'Unknown'):
+            engine.step()
+        self.assertEqual(engine.memory.read('Dest'), 7)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertTrue(self.engine(['ATAN2(Source,Mask,Dest);'], types=('REAL', 'REAL', 'DINT')).blockers)
+        for expr in ('ATAN2(Source)', 'ATAN2(Source, Mask, 1)', 'ATAN2(Source, TRUE)'):
+            with self.subTest(expr=expr):
+                self.assertTrue(self.st('Dest := '+expr+';').blockers)
+
+    def test_atan2_promotes_wide_integer_arguments_in_st(self):
+        engine = self.st('Dest := ATAN2(Source, Mask);',
+                         types=('LINT', 'DINT', 'REAL'), values=(1 << 40, 0, 0))
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertAlmostEqual(engine.memory.read('Dest'), math.pi / 2, places=6)
+
     def test_square_root_uses_absolute_value_for_all_supported_source_types(self):
         for dtype in ('SINT','INT','DINT','REAL'):
             e=self.checked(['SQR(Source,Dest);'],types=(dtype,'REAL','REAL'),values=(-16,2,7))
@@ -85,7 +121,7 @@ class RealMathTests(unittest.TestCase):
 
     def test_prescan_and_false_rungs_retain_results_without_reading_unknown_sources(self):
         for name in INSTRUCTIONS:
-            args='Source,Mask,Dest' if name=='XPY' else 'Source,Dest'
+            args='Source,Mask,Dest' if name in ('XPY', 'ATAN2') else 'Source,Dest'
             e=self.checked([f'AFI(){name}({args});'])
             self.assertEqual(e.memory.read('Dest'),7.0)
             e.memory.values['source']=e.memory.values['mask']=None;e.step()
@@ -93,7 +129,7 @@ class RealMathTests(unittest.TestCase):
 
     def test_full_results_establish_unknown_destination_and_preserve_rung_power(self):
         for name in INSTRUCTIONS:
-            args='Source,Mask,Dest' if name=='XPY' else 'Source,Dest'
+            args='Source,Mask,Dest' if name in ('XPY', 'ATAN2') else 'Source,Dest'
             e=self.checked([f'{name}({args})OTE(RunLatch);']);e.memory.values['dest']=None;e.step()
             self.assertIsInstance(e.memory.read('Dest'),float);self.assertTrue(e.memory.read('RunLatch'))
 
@@ -297,7 +333,9 @@ class RealMathTests(unittest.TestCase):
         def old(root):root.find('Controller').set('ProcessorType','1756-L75')
         self.assertTrue(self.engine(['SQR(Source,Dest);'],mutate=old).blockers)
         e=self.checked(['SQR(Source,Dest);']);report=e.report()['real_math']
-        self.assertEqual(len(report['instructions']),12);self.assertEqual(report['destination'],'SINT/INT/DINT/REAL')
+        self.assertEqual(set(report['instructions']), INSTRUCTIONS)
+        self.assertEqual(report['destination'], 'SINT/INT/DINT/REAL')
+        self.assertEqual(report['atan2']['destinations'], ['REAL', 'LREAL'])
         self.assertFalse(report['native_math_status']);self.assertFalse(report['native_fault_classification'])
 
 

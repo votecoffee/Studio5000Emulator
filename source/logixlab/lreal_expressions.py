@@ -45,7 +45,7 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
 
         def floating_literal(node):
             return node[0] == 'literal' and type(node[1]) is float or any(floating_literal(x) for x in node[1:] if isinstance(x,tuple))
-        selected = (destination_type == 'REAL' or 'REAL' in declared.values()
+        selected = (destination_type == 'REAL' or 'REAL' in declared.values() or 'ATAN2' in expression.functions
                     or floating_literal(expression.tree) or (not st and bool(expression.functions & IMPLICIT_REAL)))
         if not selected:
             return None
@@ -97,7 +97,7 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
         if kind == 'ref':
             return types[value]
         if kind == 'call':
-            if infer(node[2]) != 'number':
+            if any(infer(argument) != 'number' for argument in node[2:]):
                 raise ModelError(precision+' math functions require numeric operands')
             return 'number'
         if kind == 'unary':
@@ -177,7 +177,7 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
                 return not x
             return number(x if value == '+' else -x)
         if kind == 'call':
-            return number(expression.function_map[value](visit(node[2])))
+            return number(expression.function_map[value](*(visit(argument) for argument in node[2:])))
         # Both operands are required, including Boolean operations.
         if value in RELATIONS:
             if partial_string_relations:

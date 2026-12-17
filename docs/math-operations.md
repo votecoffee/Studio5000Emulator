@@ -201,6 +201,21 @@ SQRT/ACOS/ASIN/ATAN remain expression aliases in this model. Existing
 [FBD REAL-record math](fbd-advanced-math.md) has separate operands and lifecycle;
 this increment adds no FBD forms.
 
+## Two-argument arctangent
+
+The v35 ControlLogix 5580 profile supports `ATAN2(Y,X,Dest)` in ladder,
+`ATAN2(Y,X)` in Structured Text and ladder expressions, and `ATAN2_F`
+with `SourceY` and `SourceX` pins in FBD. Each form uses both coordinates
+to produce a quadrant-aware angle in radians. For example, `ATAN2(1,-1)`
+returns approximately 2.35619.
+
+Ladder requires a scalar REAL or LREAL destination and reads the sources only
+on a true rung. FBD selects REAL for integer and REAL inputs and LREAL when
+either input is LREAL. ST and ladder expressions use the existing expression
+precision rules. This software profile covers finite inputs. Native precision
+and exceptional inputs still need qualification.
+[Rockwell ATAN2 reference](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/trigonometric-instructions/two-argument-arctangent--atan2-.html)
+
 ## Math Lab
 
 Choose **Math lab** and **Step scan**. Root, CptRoot and StRoot agree on the

@@ -286,8 +286,8 @@ the calibration offset, giving 3.5, and compares it to the target of 4.0.
 Set `RawCount` to 19 and step again to turn `AtTarget` on. Select a function in
 the Logic Monitor to inspect its last input and output values.
 
-The executable v35 5580 profile covers all 36 tagless functions listed in
-the March 2022 FBD manual, within the operand profiles described here.
+The executable v35 5580 profile covers 37 tagless functions within the
+operand profiles described here, including [`ATAN2_F`](math-operations.md#two-argument-arctangent).
 `ADD_F`, `SUB_F`, `MUL_F`, `DIV_F` and `MOD_F` use two input pins.
 `ABS_F` and `NEG_F` use one. The six comparison forms are `EQU_F`, `NEQ_F`,
 `LES_F`, `LEQ_F`, `GRT_F` and `GEQ_F`. Comparisons output BOOL. The other

@@ -44,6 +44,7 @@ class Condition(Expression):
         return self._validate_plain(memory, scope, read_string_data=read_string_data)
 
     def _validate_plain(self, memory, scope, *, read_string_data, samples=None, defer_omissions=False):
+        self.validate_function_profile(memory)
         if self.typed_types:raise ModelError('Typed integer literals require the qualified integer expression profile')
         types={};real=False
         integer_root = memory.project.version == '35' and memory.project.processor.upper() in CONTROLLERS
@@ -75,7 +76,8 @@ class Condition(Expression):
                 real|=isinstance(value,float);return 'number'
             if kind=='ref':return types[value]
             if kind=='call':
-                if infer(node[2])!='number':raise ModelError('CMP math functions require numeric operands')
+                if any(infer(argument) != 'number' for argument in node[2:]):
+                    raise ModelError('CMP math functions require numeric operands')
                 real|=value not in {'ABS','TRN','TRUNC',*BCD_FUNCTIONS} and not (integer_root and value=='SQR');return 'number'
             if kind=='unary':
                 operand=infer(node[2])
@@ -149,7 +151,9 @@ class Condition(Expression):
                     return x
                 return number(x) if types[value]=='number' else bool(x)
             if kind=='call':
-                x=visit(node[2]);return number(index_function(value,x) if value in BCD_FUNCTIONS or not real and value=='SQR' else self.function_map[value](x))
+                if value in BCD_FUNCTIONS or not real and value=='SQR':
+                    return number(index_function(value, visit(node[2])))
+                return number(self.function_map[value](*(visit(argument) for argument in node[2:])))
             if kind=='unary':
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2])

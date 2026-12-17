@@ -4,6 +4,12 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.072336` adds [`ATAN2`](math-operations.md#two-argument-arctangent)
+to ladder, Structured Text and tagless Function Block Diagram expressions.
+
+Version `26.1216.085008` distinguishes [independent record members in ST FOR loops](execution-model.md#indirect-structured-text-for-operands).
+Preflight allows result writes and protects limit members across candidate array positions.
+
 Version `26.1216.081854` runs [indexed ST FOR operands inside nested AOIs](execution-model.md#indirect-structured-text-for-operands).
 A Periodic ladder call passes a UDT array through nested InOut bindings.
 

@@ -1,6 +1,6 @@
 # Instruction execution inventory
 
-The runtime registers **117 built-in ladder entries**,
+The runtime registers **118 built-in ladder entries**,
 **82 Structured Text instruction calls** and **90 FBD blocks**. Core ladder,
 Structured Text, FBD and SFC coverage takes priority over detailed operand
 forms and native conformance. Execution depends on operand
@@ -110,7 +110,7 @@ with its existing integer, REAL and LREAL destination types.
 | Special Instructions | `DDT`, `DTR`, `FBC`, `PID` | — | — |
 | Statistical Instructions | — | — | — (ST/FBD MAVE/MSTD and MAXC/MINC listed above) |
 | Timer/Counter Instructions | `CTD`, `CTU`, `RES`, `RTO`, `TOF`, `TON` | — | — (ST/FBD variants listed above) |
-| Trigonometric Instructions | `ACS`, `ASN`, `ATN`, `COS`, `SIN`, `TAN` | `ACOS`, `ASIN`, `ATAN` | — |
+| Trigonometric Instructions | `ACS`, `ASN`, `ATN`, [`ATAN2`](math-operations.md#two-argument-arctangent), `COS`, `SIN`, `TAN` | `ACOS`, `ASIN`, `ATAN` | — |
 | Additional alphabetical entries | — | `TRUNC` | `BPT`, `PCE`, `TPT` |
 | Additional motion registration and homing | — | — | `MAAT`, `MAHD`, `MRAT`, `MRHD` |
 

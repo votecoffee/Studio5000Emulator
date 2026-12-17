@@ -331,6 +331,21 @@ class FBDFunctionTests(unittest.TestCase):
                 visit = next(row for row in engine.trace if row['number'] == '12')
                 self.assertEqual(visit['pin_samples']['Dest']['type'], 'LREAL')
 
+    def test_atan2_reads_y_before_x_and_preserves_lreal(self):
+        def edit(_, sheet):
+            sheet.find('Function[@ID="12"]').set('Type', 'ATAN2_F')
+            sheet.find('Wire[@ToID="12"]').set('ToParam', 'SourceY')
+            ET.SubElement(sheet, 'IRef', ID='46', Operand='-1')
+            ET.SubElement(sheet, 'Wire', FromID='46', ToID='12', ToParam='SourceX')
+
+        engine = self.lab(edit, sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Amplitude', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Root'), 3 * math.pi / 4)
+        visit = next(row for row in engine.trace if row['number'] == '12')
+        self.assertEqual(visit['pin_samples']['Dest']['type'], 'LREAL')
+
     def test_root_and_power_preserve_integer_results_and_exact_pin_samples(self):
         for name, source, exponent, source_type, dest_type, expected in (
                 ('SQR_F', -3, None, 'DINT', 'DINT', 2),

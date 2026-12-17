@@ -6,12 +6,13 @@ from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
 from .model import ModelError, UnknownValueError, coerce, literal
-from .real_math import FUNCTIONS as REAL_FUNCTIONS, square_root
+from .real_math import BINARY_FUNCTIONS, FUNCTIONS as REAL_FUNCTIONS, square_root
 from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
 
 FUNCTIONS = {
     **REAL_FUNCTIONS,
+    **BINARY_FUNCTIONS,
     'ABS': abs,
     'SQRT': REAL_FUNCTIONS['SQR'],
     'TRN': math.trunc,
@@ -189,9 +190,15 @@ class Expression:
                 function = value.upper()
                 if function not in self.function_map: raise ModelError(f'Unsupported expression function {value}')
                 self.functions.add(function); self.pos += 1
-                argument = self._parse(self.minimum, depth + 1)
-                if self.tokens[self.pos][0] != ')': raise ModelError('Function requires one operand')
-                self.pos += 1; node = ('call', function, argument)
+                arguments = (self._parse(self.minimum, depth + 1),)
+                if function in BINARY_FUNCTIONS:
+                    if self.tokens[self.pos][0] != ',': raise ModelError(f'{function} requires two operands')
+                    self.pos += 1
+                    arguments += (self._parse(self.minimum, depth + 1),)
+                if self.tokens[self.pos][0] != ')':
+                    count = 'two operands' if function in BINARY_FUNCTIONS else 'one operand'
+                    raise ModelError(f'{function} requires {count}')
+                self.pos += 1; node = ('call', function, *arguments)
             else:
                 self.refs.append(value); node = ('ref', value)
         else: raise ModelError('Expected expression operand')
@@ -208,8 +215,15 @@ class Expression:
             raise ModelError('Signed DINT radix expressions require the v35 ControlLogix 5580 profile')
         if real:raise ModelError('Signed DINT radix expressions require integer arithmetic')
 
+    def validate_function_profile(self, memory):
+        if self.functions & BINARY_FUNCTIONS.keys() and (
+            memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS
+        ):
+            raise ModelError('ATAN2 requires the v35 ControlLogix 5580 profile')
+
     def validate(self, memory, scope='', destination_type=None, index=False, *, samples=None,
                  defer_numeric_omissions=False):
+        self.validate_function_profile(memory)
         if self.temporal_types:raise ModelError('Time/date literals require qualified ladder CMP/FSC')
         if self.typed_types:raise ModelError('Typed integer literals require a qualified integer expression profile')
         if self.literal_types:raise ModelError('LREAL literals require the qualified ladder floating expression profile')
@@ -280,8 +294,9 @@ class Expression:
                 if value=='-' and node[2][0]=='literal' and type(node[2][1]) is int:return number(-node[2][1])
                 x=visit(node[2]);return number(x if value=='+' else -x if value=='-' else ~x)
             if kind == 'call':
-                x=visit(node[2])
-                return number(index_function(value,x) if index or value in BCD_FUNCTIONS or not real and value=='SQR' else self.function_map[value](x))
+                if index or value in BCD_FUNCTIONS or not real and value=='SQR':
+                    return number(index_function(value, visit(node[2])))
+                return number(self.function_map[value](*(visit(argument) for argument in node[2:])))
             if partial_integer_arithmetic and not real and value in OMITTED_SOURCE_OPERATORS:
                 x, y = integer_expression_sources(memory, value, node[2:], scope, visit, 'DINT')
             else:

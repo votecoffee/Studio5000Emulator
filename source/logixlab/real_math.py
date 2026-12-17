@@ -14,7 +14,9 @@ FUNCTIONS = {'SQR': square_root, 'LN': math.log, 'LOG': math.log10,
              'DEG': math.degrees, 'RAD': math.radians,
              'SIN': math.sin, 'COS': math.cos, 'TAN': math.tan,
              'ASN': math.asin, 'ACS': math.acos, 'ATN': math.atan}
-INSTRUCTIONS = frozenset((*FUNCTIONS, 'XPY'))
+BINARY_FUNCTIONS = {'ATAN2': math.atan2}
+BASE_INSTRUCTIONS = frozenset((*FUNCTIONS, 'XPY'))
+INSTRUCTIONS = BASE_INSTRUCTIONS | BINARY_FUNCTIONS.keys()
 INTEGER_ROOT_POWER = frozenset(('SQR', 'XPY'))
 UNIT_INTERVAL_TRIG = frozenset(('ASN', 'ACS'))
 INVERSE_TRIG = UNIT_INTERVAL_TRIG | {'ATN'}
@@ -44,6 +46,8 @@ def floating_result(name, *values):
     """Calculate advanced math on operands already converted to their precision."""
     if name == 'XPY':
         return math.pow(*values)
+    if name in BINARY_FUNCTIONS:
+        return BINARY_FUNCTIONS[name](*values)
     return FUNCTIONS[name](*values)
 
 
@@ -115,6 +119,10 @@ def validate(memory, op, scope):
     if memory.project.version != '35' or memory.project.processor.upper() not in CONTROLLERS:
         raise ModelError('Standalone math requires the v35 ControlLogix 5580 software profile')
     from .numeric_storage import floating_math_profile, math_source_type
+    if op.name == 'ATAN2':
+        _, _, dtype = memory.check_writable(op.args[-1], scope)
+        if dtype not in ('REAL', 'LREAL'):
+            raise ModelError('ATAN2 requires a REAL or LREAL destination')
     profile = floating_math_profile(memory,op,scope,radix=True) or floating_math_profile(memory,op,scope)
     if profile:
         return profile
@@ -222,7 +230,11 @@ def description():
                     omitted_integer_powers='An integer exponent of zero or an integer base of one determines a result of one with an omitted operand. Applies to narrow and exact integer XPY.',
                     conversion='Range-check the final result; zero to a negative exponent and overflow roll back the advance',
                     native_runtime_parity=False),
-                real_destination=dict(instructions=sorted(INSTRUCTIONS),source_types=sorted({*INT_BITS,'REAL'}),
+                atan2=dict(sources=sorted(LREAL_SOURCE_TYPES), destinations=['REAL', 'LREAL'],
+                           operands=['SourceY', 'SourceX'], units='radians',
+                           precision='REAL unless an LREAL operand or destination selects binary64',
+                           native_runtime_parity=False),
+                real_destination=dict(instructions=sorted(BASE_INSTRUCTIONS),source_types=sorted({*INT_BITS,'REAL'}),
                     destination='Scalar REAL tag selects float32 sources and result, including constant-only calls',
                     integer_destinations=sorted(INT_BITS),
                     selection_by_source='A REAL tag or floating immediate selects float32 for all signed/unsigned integer results',
