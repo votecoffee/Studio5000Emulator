@@ -48,10 +48,28 @@ Expand **Last immediate outputs (IOT)** to see 17. The live Local:2:O tag
 ends the scan at 29.
 
 The delivery is an instruction-time snapshot for a simulated device.
-Cyclic module traffic, RPI resets, produced-tag triggers, vendor module layouts,
-and AOI calls remain outside this profile.
+Cyclic module traffic, RPI resets, vendor module layouts and AOI calls remain
+outside this profile.
 
 [Rockwell IOT reference](https://www.rockwellautomation.com/en-za/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/input-output-instructions/immediate-output--iot-.html)
+
+### Produced tag event captures
+
+In a complete v35 ControlLogix 5580 project, ladder and Structured Text can
+call `IOT(PeerValue)` on a Standard controller-scoped Produced DINT or REAL.
+The tag can be a scalar or a flat array of up to 125 elements. Its
+`ProduceInfo` must declare a positive `ProduceCount` and
+`ProgrammaticallySendEventTrigger="true"`. Capture requires known values
+for the whole tag.
+
+The Device I/O **Last immediate outputs (IOT)** panel and the
+`immediate_outputs` snapshot show the instruction-time value at scan
+commit with `source: "Produced Tag"` and `event_trigger: true`. A new IOT
+call advances the sequence even when its data matches the previous send.
+If the scan fails, the previously committed value and sequence remain
+visible. No simulated module connection is required. Peer delivery,
+consumer Event dispatch and periodic production still need implementation.
+[Rockwell produced-tag IOT flow](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm005_-en-p.pdf#page=66)
 
 ## Task-end output snapshots
 

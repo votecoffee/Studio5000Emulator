@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.123023` publishes [produced-tag IOT captures](device-io.md#produced-tag-event-captures)
+in the Device I/O feed after successful ladder and Structured Text scans.
+
 Version `26.1217.122308` releases [module input Event tasks](event-tasks.md#simulated-module-input-changes)
 from committed Device I/O changes using the shared priority, timeout and rollback rules.
 

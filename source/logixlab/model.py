@@ -363,6 +363,7 @@ class Tag:
     tag_class: str = 'Standard'
     usage: str = 'Local'
     inout_dimensions: tuple = ()
+    produced_event: bool | None = None
 
     @property
     def key(self): return f"Program:{self.scope}.{self.name}" if self.scope else self.name
@@ -1152,13 +1153,14 @@ class Project:
         tag.tag_class=e.get('Class','Standard')
         tag.usage=e.get('Usage','Local')
         self.message_configs.pop(tag.key.lower(), None)
+        tag_type = e.get('TagType', 'Base')
         try:
             if tag.usage == 'InOut' and scope:
                 if tag.alias or e.get('TagType', 'Base') != 'Base':
                     raise ModelError('Program InOut requires a base declaration')
                 tag.inout_dimensions = dimensions(e.get('Dimensions', ''))
                 tag.problem = 'Unbound Program InOut'
-            elif tag.alias: pass
+            elif tag.alias and tag_type != 'Produced': pass
             elif tag.dtype.upper() == 'MESSAGE' and e.find("./Data[@Format='Message']") is not None:
                 from . import ladder_message
                 if e.get('TagType', 'Base') != 'Base':
@@ -1220,10 +1222,13 @@ class Project:
                             raise ModelError('String LEN outside backing DATA bounds')
                     tag.value = {'LEN': length, 'DATA': values}
                 elif e.find("Data") is not None: raise ModelError("Initial data requires Decorated format")
-                elif e.get("TagType", "Base") == "Base":
+                elif tag_type == 'Base':
                     raise ModelError("Initial data missing; zero initialization was not assumed")
-                if e.get("TagType", "Base") != "Base":
-                    raise ModelError(f"{e.get('TagType')} tag semantics unsupported")
+                if tag_type == 'Produced':
+                    from .immediate_output import produced_event_setting
+                    tag.produced_event = produced_event_setting(self, e, tag, dims, d)
+                elif tag_type != 'Base':
+                    raise ModelError(f'{tag_type} tag semantics unsupported')
         except (ModelError, ValueError, TypeError, KeyError, IndexError) as ex: tag.problem = str(ex)
         self.tags[tag.key.lower()] = tag
 

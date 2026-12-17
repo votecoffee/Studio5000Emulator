@@ -215,7 +215,7 @@ function renderModuleSimulation() {
 function renderOutputSamples(panel, field, rows, label) {
   $(panel).hidden = !rows.length;
   $(field).textContent = rows.map(row => [
-    row.module, row.tag, row.task, 'Scan ' + row.scan, row.simulation_ms + ' ms', label + ' ' + row.sequence,
+    row.module || row.source, row.tag, row.task, 'Scan ' + row.scan, row.simulation_ms + ' ms', label + ' ' + row.sequence,
   ].filter(Boolean).join(' · ') + '\n' + JSON.stringify(row.value)).join('\n\n');
 }
 function render() {

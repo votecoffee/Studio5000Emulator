@@ -34,6 +34,9 @@ Already-modeled module tags such as `Local:2:O` and `RemoteRack:4:I.Data.3`
 can connect to Program parameters.
 Queued Device I/O changes to a Running module input can also
 [release a configured Event task](docs/event-tasks.md#simulated-module-input-changes).
+Ladder and Structured Text IOT can
+[capture configured produced tags](docs/device-io.md#produced-tag-event-captures)
+in the Device I/O feed.
 Program connections support fixed controller alias chains, including through Public parameters,
 as well as scalar Input and Output aliases.
 Project validation checks same-usage scalar Program aliases for overlapping Local storage, even without connections.

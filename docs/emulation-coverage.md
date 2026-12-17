@@ -131,7 +131,7 @@ firmware features are separate profiles, not implicit L85E capabilities.
 | POINT I/O | No POINT I/O device model | Adapter, rack/slot/channel configuration, digital/analog/specialty modules and connection lifecycle |
 | FANUC robots | HTTP/optional MQTT can connect an external tag simulator | FANUC device assemblies, handshakes, robot state/faults and optional robot-simulator integration |
 | EDS/AOP | No EDS parser or device-model generator | EDS import/validation, assemblies/parameters/connections and separately authored behavioral models |
-| Produced/consumed tags | No executing producer/consumer model | Connections, sampling, updates, timeouts, status and peer scheduling |
+| Produced/consumed tags | [Produced-tag IOT captures](device-io.md#produced-tag-event-captures) publish modeled DINT/REAL sends and their sequence at scan commit | Connections, cyclic updates, consumer delivery, timeouts, status and peer scheduling |
 | Messaging | [Virtual MSG reads and writes](ladder-message.md) with bounded queuing, cancellation, simulated timeouts and CIP Generic Identity, Wall Clock Time, Time Sync, Port Object, TCP/IP Interface and Ethernet Link reads | Network paths, additional services, device replies, and connections |
 | Safety/redundancy | No Safety or redundancy execution | Separate logical profiles and validation; no functional-safety certification claim |
 | Studio 5000 | Bounded SDK Online/transfers/routine replacement accepted for tested fixtures | General GUI behavior, direct uploaded-project saving, replacement and complete edit lifecycle; deferred |

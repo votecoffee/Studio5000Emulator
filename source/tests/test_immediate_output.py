@@ -30,6 +30,48 @@ def select_output_tag(root, name):
     text.text = text.text.replace('Local:2:O', name)
 
 
+def produced_project(root, *, language='RLL', enabled=True, fault=False, dtype='DINT'):
+    controller = root.find('Controller')
+    tags = controller.find('Tags')
+    produced = ET.SubElement(tags, 'Tag', Name='PeerValue', TagType='Produced', DataType=dtype)
+    ET.SubElement(produced, 'ProduceInfo', ProduceCount='1',
+                  ProgrammaticallySendEventTrigger=str(enabled).lower())
+    ET.SubElement(ET.SubElement(produced, 'Data', Format='Decorated'),
+                  'DataValue', DataType=dtype, Value='0')
+    routine = controller.find('./Programs/Program/Routines/Routine')
+    routine.clear()
+    routine.attrib.update(Name='Main', Type=language)
+    if language == 'RLL':
+        content = ET.SubElement(routine, 'RLLContent')
+        lines = [
+            'XIC(SendImmediate)MOV(OutputCommand,PeerValue)IOT(PeerValue)MOV(29,PeerValue);',
+            'XIC(ReadModule)CPT(OutputCommand,1/0);' if fault else 'NOP();',
+        ]
+        for index, line in enumerate(lines):
+            ET.SubElement(ET.SubElement(content, 'Rung', Number=str(index), Type='N'), 'Text').text = line
+    else:
+        content = ET.SubElement(routine, 'STContent')
+        lines = ['IF SendImmediate THEN PeerValue := OutputCommand; IOT(PeerValue); PeerValue := 29; END_IF;']
+        if fault:
+            lines.append('IF ReadModule THEN OutputCommand := 1 / 0; END_IF;')
+        for index, line in enumerate(lines):
+            ET.SubElement(content, 'Line', Number=str(index)).text = line
+
+
+def produced_array_project(root, *, partial=False):
+    produced_project(root, language='ST', dtype='REAL')
+    tag = root.find('./Controller/Tags/Tag[@Name="PeerValue"]')
+    tag.set('Dimensions', '2')
+    data = tag.find('Data')
+    data.remove(data[0])
+    array = ET.SubElement(data, 'Array', DataType='REAL', Dimensions='2')
+    ET.SubElement(array, 'Element', Index='[0]', Value='0')
+    if not partial:
+        ET.SubElement(array, 'Element', Index='[1]', Value='-7.25')
+    line = root.find('./Controller/Programs/Program/Routines/Routine/STContent/Line')
+    line.text = 'IF SendImmediate THEN PeerValue[0] := 2.5; IOT(PeerValue); PeerValue[0] := 29.0; END_IF;'
+
+
 class ImmediateOutputTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -63,6 +105,63 @@ class ImmediateOutputTests(unittest.TestCase):
 
     def snapshot(self):
         return json.loads(self.app.device_io.snapshot()[1])
+
+    def test_iot_captures_produced_tags_in_ladder_and_st_each_time_it_executes(self):
+        for language in ('RLL', 'ST'):
+            with self.subTest(language=language):
+                state = self.load(lambda root: produced_project(root, language=language))
+                self.assertEqual(state['blockers'], [])
+                self.assertEqual(self.step()['immediate_outputs'], [])
+                self.write('SendImmediate', True)
+                for sequence in (1, 2):
+                    state = self.step()
+                    self.assertEqual(self.app.engine.memory.read('PeerValue'), 29)
+                    self.assertEqual(state['task_outputs'], [])
+                    self.assertEqual(state['immediate_outputs'], [
+                        dict(source='Produced Tag', event_trigger=True, tag='PeerValue', value=17,
+                             sequence=sequence, scan=sequence + 1, simulation_ms=(sequence + 1) * 10),
+                    ])
+                    self.assertEqual(self.snapshot()['immediate_outputs'], state['immediate_outputs'])
+                self.write('SendImmediate', False)
+                self.assertEqual(self.step()['immediate_outputs'], state['immediate_outputs'])
+
+    def test_failed_scan_discards_produced_value_and_pending_event_notification(self):
+        self.assertEqual(self.load(lambda root: produced_project(root, fault=True))['blockers'], [])
+        self.write('SendImmediate', True)
+        old = self.step()['immediate_outputs']
+        self.write('OutputCommand', 23)
+        self.write('ReadModule', True)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            self.step()
+        self.assertEqual(self.app.engine.memory.read('PeerValue'), 29)
+        self.assertEqual(self.snapshot()['immediate_outputs'], old)
+        self.write('ReadModule', False)
+        row = self.step()['immediate_outputs'][0]
+        self.assertEqual((row['value'], row['sequence']), (23, 2))
+        self.assertEqual(self.app.command('reset', {})['immediate_outputs'], [])
+
+    def test_iot_requires_explicit_produced_event_configuration(self):
+        for options, reason in (
+            ({'enabled': False}, 'requires ProgrammaticallySendEventTrigger'),
+            ({'dtype': 'SINT'}, 'Produced tag requires'),
+        ):
+            with self.subTest(**options):
+                state = self.load(lambda root: produced_project(root, **options))
+                self.assertIn(reason, ' '.join(state['blockers']))
+
+    def test_iot_captures_known_real_array_and_faults_on_omitted_cells(self):
+        for partial in (False, True):
+            with self.subTest(partial=partial):
+                self.assertEqual(self.load(lambda root: produced_array_project(root, partial=partial))['blockers'], [])
+                self.write('SendImmediate', True)
+                if partial:
+                    with self.assertRaisesRegex(ModelError, 'IOT output contains unknown data'):
+                        self.step()
+                    self.assertEqual(self.app.engine.memory.read('PeerValue[0]'), 0.0)
+                    self.assertNotIn('immediate_outputs', self.snapshot())
+                else:
+                    self.assertEqual(self.step()['immediate_outputs'][0]['value'], [2.5, -7.25])
+                    self.assertEqual(self.app.engine.memory.read('PeerValue[0]'), 29.0)
 
     def test_task_end_outputs_honor_explicit_setting_and_keep_iot_separate(self):
         for setting in ('false', 'true', None):
