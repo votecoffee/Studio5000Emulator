@@ -345,6 +345,64 @@ class ProgramParameterTests(unittest.TestCase):
         self.assertEqual(engine.memory.values, before)
         self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
 
+    def constant_inout_engine(self, *, write_through=None, ladder_write=False, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            consumer.find('./Tags/Tag[@Name="Shared"]').set('Constant', 'true')
+            producer.find('./Tags/Tag[@Name="Ready"]').set('Constant', 'true')
+            ET.SubElement(consumer.find('Tags'), 'Tag', Name='SharedView', TagType='Alias',
+                          AliasFor='Shared', DataType='DINT')
+            tag(consumer.find('Tags'), 'Fixed', 'Public', 2).set('Constant', 'true')
+            ET.SubElement(producer.find('Tags'), 'Tag', Name='FixedView', TagType='Base',
+                          DataType='DINT', Usage='InOut', Constant='true')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.FixedView',
+                          EndPoint2=r'\Program1.Fixed')
+            rung = producer.find('.//RLLContent/Rung[1]/Text')
+            rung.text = 'ADD(Shared,FixedView,Shared)OTL(Ready);' if ladder_write else 'ADD(Shared,FixedView,Shared);'
+            line = consumer.find('.//STContent/Line')
+            line.text = 'Observed := SharedView / Divisor;'
+            if write_through:
+                line.text += f' {write_through} := 0;'
+
+        return self.live_inout_engine(fault=fault, mutate=configure)
+
+    def test_constant_inout_reads_the_live_target_without_freezing_it(self):
+        engine = self.constant_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 12)
+        self.assertEqual(memory.read('Program:Program0.FixedView'), 2)
+        memory.write('LiveValue', 20)
+        memory.write('Program:Program1.StatusWord', 17)
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 22)
+        self.assertIs(memory.read('Program:Program0.Ready'), True)
+        self.assertEqual(memory.read('Program:Program1.SharedView'), 22)
+
+    def test_constant_inout_write_protection_follows_aliases_after_reads(self):
+        for operand in ('Shared', 'SharedView', 'SharedView.0'):
+            engine = self.constant_inout_engine()
+            self.assertEqual(engine.blockers, [])
+            with self.subTest(operand=operand):
+                engine.memory.resolve(operand, 'Program1')
+                with self.assertRaisesRegex(ModelError, 'Constant Program InOut is read-only'):
+                    engine.memory.write(operand, 0, 'Program1')
+                self.assertEqual(engine.memory.read('LiveValue'), 10)
+                engine = self.constant_inout_engine(write_through=operand)
+                self.assertIn('Constant Program InOut is read-only', ' '.join(engine.blockers))
+        engine = self.constant_inout_engine(ladder_write=True)
+        self.assertIn('Constant Program InOut is read-only', ' '.join(engine.blockers))
+
+    def test_constant_inout_target_is_restored_when_the_event_faults(self):
+        engine = self.constant_inout_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('Program:Program1.SharedView'), 10)
+        self.assertEqual((engine.scan_count, engine.time_ms), (0, 0))
+
     def test_inout_array_indices_use_the_accessing_program_scope(self):
         def configure(root, rows):
             controller = root.find('Controller')

@@ -114,8 +114,11 @@ read an updated target while another Program is still executing. Writes
 participate in the same advance rollback as ordinary tag writes.
 
 Preflight reports unbound parameters, duplicate bindings, and mismatched
-types or shapes. Constant InOuts, Output targets, alias targets, and
-object-backed tags with instruction-specific storage remain unqualified.
+types or shapes. A constant InOut can read a writable or constant controller
+tag or Public parameter. A writable target can still change through its own
+tag address. The constant InOut and its aliases reject writes, including to
+selected elements and bits. Output targets, alias targets, and object-backed
+tags with instruction-specific storage remain unqualified.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 
 ## Rollback and reporting

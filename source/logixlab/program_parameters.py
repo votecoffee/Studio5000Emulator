@@ -119,7 +119,9 @@ def bind_inouts(project):
                 raise ModelError(f'{formal.key} allows one binding')
             if formal.problem != 'Unbound Program InOut':
                 raise ModelError(f'{formal.key} requires a valid Program InOut declaration')
-            if formal.constant or target.constant or target_usage not in ('Controller', 'Public'):
+            if target_usage not in ('Controller', 'Public'):
+                raise ModelError('Program InOut requires a controller tag or Public parameter')
+            if target.constant and not formal.constant:
                 raise ModelError('Writable Program InOut requires a writable controller tag or Public parameter')
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')

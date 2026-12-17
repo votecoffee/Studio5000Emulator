@@ -168,9 +168,9 @@ describes current semantics. The [roadmap](roadmap.md) sets implementation order
   [Program connections](task-scheduling.md#program-parameter-connections)
   share buffered scalar, array, string and UDT transfers across the four routine languages.
   Fixed members, array elements and packed bits can connect separately.
-  [Writable Program InOuts](task-scheduling.md#program-inout-bindings) can access
-  live controller tags and Public parameters. Additional binding types and
-  native concurrent copies remain open.
+  [Program InOuts](task-scheduling.md#program-inout-bindings) can access live
+  controller tags and Public parameters with writable or read-only bindings.
+  Additional binding types and native concurrent copies remain open.
 - [ ] **E08 — Source coverage:** retain complete executable L5X context, reject
   missing/protected logic clearly and preserve saved/unknown values. Continue
   optional ACD conversion on private copies. Direct native ACD interpretation

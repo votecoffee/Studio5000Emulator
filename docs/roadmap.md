@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.082456` adds [read-only Program InOut bindings](task-scheduling.md#program-inout-bindings).
+They read live controller and Public values and reject writes through aliases.
+
 Version `26.1217.081859` binds [writable Program InOuts](task-scheduling.md#program-inout-bindings)
 to live controller and Public values, including matching arrays and fixed members.
 

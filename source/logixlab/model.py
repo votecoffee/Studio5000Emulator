@@ -1406,7 +1406,7 @@ class Memory:
             formal = ref.split('.', 1)[0].split('[', 1)[0]
             return self.resolve(formal, scope)
 
-    def resolve(self, ref, scope="", seen=()):
+    def resolve(self, ref, scope="", seen=(), *, writable=False):
         ref = ref.strip()
         scope_key = scope.lower()
         cache_key = (ref.lower(), scope_key)
@@ -1434,7 +1434,7 @@ class Memory:
                 if binding is None:
                     raise NullInOutReferenceError(ref)
             target,owner=binding
-            return self.resolve(target+self.bound_suffix(ref[m.end():],scope),owner,seen)
+            return self.resolve(target+self.bound_suffix(ref[m.end():],scope),owner,seen,writable=writable)
         key = f"Program:{scope}.{name}".lower()
         if key not in self.project.tags: key = name.lower()
         tag = self.project.tags.get(key)
@@ -1442,10 +1442,12 @@ class Memory:
         if tag.problem: raise ModelError(f"{tag.key}: {tag.problem}")
         if key in seen: raise ModelError("Alias cycle")
         tail = ref[m.end():]
+        if writable and tag.usage == 'InOut' and tag.constant:
+            raise ModelError(f'Constant Program InOut is read-only: {tag.key}')
         if tag.alias:
             # Caller suffixes use the caller's namespace; indices authored in
             # AliasFor itself still belong to the alias declaration's scope.
-            return self.resolve(tag.alias + self.bound_suffix(tail,scope),tag.alias_scope,seen+(key,))
+            return self.resolve(tag.alias + self.bound_suffix(tail,scope),tag.alias_scope,seen+(key,),writable=writable)
         parts = []
         dtype = tag.dtype
         value = self.values[key]
@@ -1815,7 +1817,7 @@ class Memory:
                 _, _, instance_type = self.resolve(scope.removeprefix('@AOI:'))
                 if name in self.project.aois[instance_type].constant_inouts:
                     raise ModelError(f'Constant AOI InOut is read-only: {ref}')
-        key,parts,dtype=self.resolve(ref,scope)
+        key,parts,dtype=self.resolve(ref,scope,writable=True)
         if key is None or self.project.tags[key].constant:raise ModelError(f'Read-only destination {ref}')
         return key,parts,dtype
 
