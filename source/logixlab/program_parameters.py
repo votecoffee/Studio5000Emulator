@@ -50,6 +50,13 @@ class Address:
             memory.store(self.key, self.parts, value)
 
 
+@dataclass(frozen=True)
+class InputCopy:
+    source: Address
+    destination: Address
+    buffered: bool
+
+
 def declared_endpoint(project, reference):
     reference = reference.strip()
     explicit = reference.startswith('\\')
@@ -308,8 +315,9 @@ class ProgramConnections:
                         raise ModelError(f'Input {write.ref} allows one sourcing connection per overlapping address')
                     memory.connected_input_paths.setdefault(write.key, set()).add(write.parts)
                     if enabled:
-                        self.inputs[receiver].append((read, write))
-                        if source_usage == 'Output':
+                        buffered = source_usage == 'Output'
+                        self.inputs[receiver].append(InputCopy(read, write, buffered))
+                        if buffered:
                             self.buffered[source_tag.scope.casefold()].add(read)
                 else:
                     producer = source_tag.scope.casefold()
@@ -324,7 +332,9 @@ class ProgramConnections:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
         for receiver, connections in self.inputs.items():
-            overlapping = overlapping_sources(connections, supplied_inputs[receiver])
+            # Keep live and buffered reads distinct even when their addresses match.
+            overlapping = tuple(connection for connection in connections
+                                if supplied_inputs[receiver].overlaps(connection.source))
             if overlapping:
                 self.overwritten_inputs[receiver] = overlapping
         for producer, destinations in published_outputs.items():
@@ -357,16 +367,19 @@ class ProgramConnections:
             active_outputs[source] = deepcopy(value) if source.size else value
         # Sample live sources that an earlier Input copy could overwrite.
         # Previously buffered Outputs already have independent storage.
-        captured = self.capture(engine, (source for source in self.overwritten_inputs.get(program, ())
-                                         if source not in active_outputs))
-        for source, dest in self.inputs.get(program, ()):
+        captured = self.capture(engine, dict.fromkeys(
+            connection.source for connection in self.overwritten_inputs.get(program, ())
+            if not connection.buffered or connection.source not in active_outputs
+        ))
+        for connection in self.inputs.get(program, ()):
+            source = connection.source
             self.charge(engine, source.size)
-            if source in active_outputs:
+            if connection.buffered and source in active_outputs:
                 value = active_outputs[source]
             else:
                 value = captured[source] if source in captured else source.read(memory)
             with memory.program_write_context(program):
-                dest.store(memory, value)
+                connection.destination.store(memory, value)
 
     def capture(self, engine, sources):
         captured = {}

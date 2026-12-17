@@ -38,6 +38,8 @@ aliases also support wide integers and exact time/date values.
 Outputs from the same Program must publish to distinct storage. If a publication overlaps another
 Output's backing address, the emulator captures the affected source before publishing.
 Input refreshes also capture sources that another refresh could overwrite.
+During Event preemption, Inputs wired to Public aliases sample live values
+even when an Output alias to the same storage still publishes its prior value.
 InOut bindings can reference controller tags, Public parameters, and
 Program Inputs. Read-only InOuts can also receive a Program's last completed
 Output. Ladder, Structured Text, FBD and SFC use the same storage.

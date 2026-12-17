@@ -89,7 +89,9 @@ aggregate copy has independent storage and preserves omitted values.
   in either connection order.
 - One Output can supply multiple Inputs. A higher-priority Event Program
   that interrupts the producer samples its last completed Output, even if
-  the producer has changed an array element or record member in place.
+  the producer has changed an array element or record member in place. An
+  Input wired to a Public alias samples the live value, including when an
+  Output alias shares that backing storage.
 - An Output also can publish to controller tags and Public parameters
   when its Program finishes. Outputs from one Program can publish to distinct
   fields, array elements or bits of the same tag. Overlapping destinations,

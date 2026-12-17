@@ -1146,6 +1146,49 @@ class ProgramParameterTests(unittest.TestCase):
 
         return self.engine(event=True, fault=fault, mutate=configure)
 
+    def aliased_preemption_engine(self, *, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tags = producer.find('Tags')
+            tag(tags, 'LocalResult', value=5)
+            result = tags.find('Tag[@Name="Result"]')
+            result.set('TagType', 'Alias')
+            result.set('AliasFor', 'LocalResult')
+            result.remove(result.find('Data'))
+            ET.SubElement(tags, 'Tag', Name='LiveView', Usage='Public', DataType='DINT',
+                          TagType='Alias', AliasFor='LocalResult')
+            tag(consumer.find('Tags'), 'LiveSample', 'Input')
+            tag(controller.find('Tags'), 'PublicObserved')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.LiveView',
+                          EndPoint2=r'\Program1.LiveSample')
+            producer.find('.//Rung/Text').text = 'ADD(LocalResult,10,LocalResult);'
+            consumer.find('.//STContent/Line').text += ' PublicObserved := LiveSample;'
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_preempting_input_distinguishes_live_public_and_completed_output_aliases(self):
+        engine = self.aliased_preemption_engine()
+        self.assertEqual(engine.blockers, [])
+        for prior, live in ((5, 15), (15, 25)):
+            engine.step()
+            self.assertEqual(engine.memory.read('Observed'), prior)
+            self.assertEqual(engine.memory.read('PublicObserved'), live)
+            self.assertEqual(engine.memory.read('Mirrored'), live)
+
+    def test_preempting_public_and_output_input_samples_roll_back_together(self):
+        engine = self.aliased_preemption_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        before = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Observed'), 5)
+        self.assertEqual(engine.memory.read('PublicObserved'), 15)
+
     def test_connected_output_alias_publishes_after_program_completion(self):
         engine = self.output_alias_engine()
         self.assertEqual(engine.blockers, [])
