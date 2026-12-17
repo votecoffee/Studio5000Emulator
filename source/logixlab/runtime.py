@@ -206,7 +206,7 @@ class Engine:
         self._program_activation = {}
         self._activation_prescan_pending = set()
         self._program_advance = None
-        self.program_connections = ProgramConnections(project, enabled=mode == 'project')
+        self.program_connections = ProgramConnections(self.memory, enabled=mode == 'project')
         self._minor_fault_records = {}
         self._minor_fault_log = MinorFaultLog()
         self._executing_program = None

@@ -73,15 +73,17 @@ is no asynchronous physical I/O update inside the advance.
 
 ## Program parameter connections
 
-In a v35 ControlLogix 5580 project, whole Standard base tags with matching
-declared data types and array dimensions can connect at Program boundaries.
+In a v35 ControlLogix 5580 project, Standard base tags, fixed members, array
+elements and packed bits can connect at Program boundaries. Both ends must
+have matching selected data types and array dimensions.
 The model supports BOOL, integer, REAL, LREAL and time/date values, as well
 as supported strings, basic records and explicitly defined UDTs. Each
 aggregate copy has independent storage and preserves omitted values.
 
-- An Input takes one connection from a controller tag, Public parameter,
-  or another Output parameter. The receiving Program samples it before
-  its main routine runs.
+- An Input address takes one connection from a controller tag, Public
+  parameter, or Output parameter. Separate members can have separate sources.
+  A connection to an entire record or word overlaps all of its members or
+  bits. The receiving Program samples Inputs before its main routine runs.
 - One Output can supply multiple Inputs. A higher-priority Event Program
   that interrupts the producer samples its last completed Output, even if
   the producer has changed an array element or record member in place.
@@ -92,10 +94,11 @@ aggregate copy has independent storage and preserves omitted values.
 The scheduler supplies the same values to ladder, Structured Text, FBD and
 SFC. A skipped Program retains its parameter values. The isolated routine
 harness reads the saved tags directly. Project preflight reports unresolved
-or unqualified connections, including aliases, InOuts, element or member
-endpoints, and incompatible types. Aggregate copies count toward the
-advance's instruction budget. Native direct-access syntax and interruption
-within a hardware copy remain unqualified.
+or unqualified connections, including aliases, InOuts, variable subscripts,
+and incompatible types. Packed-bit destinations require a known BOOL and a
+known backing word so the copy preserves the other bits. Aggregate copies
+count toward the advance's instruction budget. Native direct-access syntax
+and interruption within a hardware copy remain unqualified.
 
 [Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)

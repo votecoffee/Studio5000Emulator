@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.081057` connects [fixed Program fields, array elements and bits](task-scheduling.md#program-parameter-connections).
+Independent fields can take separate sources, with preflight checking for overlapping Inputs.
+
 Version `26.1217.080348` adds [whole-array, string and UDT Program transfers](task-scheduling.md#program-parameter-connections).
 A preempting Event task reads the previous record even when the producer already changed a member.
 

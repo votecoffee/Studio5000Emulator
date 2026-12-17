@@ -116,7 +116,7 @@ class ProgramParameterTests(unittest.TestCase):
             (('SpeedSetpoint', r'\Program1.Sample'), 'one sourcing connection'),
             (('StartPB', r'\Program0.Command'), 'matching data types'),
             ((r'\Program0.Result', 'Nonexistent'), 'Unknown endpoint'),
-            ((r'\Program0.Result.0', 'Mirrored'), 'whole tag'),
+            ((r'\Program0.Result.0', 'Mirrored'), 'matching data types'),
             (('Mirrored', 'SpeedSetpoint'), 'Input or Output'),
         ):
             def invalid(_root, rows):
@@ -135,7 +135,7 @@ class ProgramParameterTests(unittest.TestCase):
         engine.step()
         self.assertEqual(self.observed(engine), (0, 2, 0, 0, 0, -1))
 
-    def aggregate_engine(self, *, fault=False, input_length=2):
+    def aggregate_engine(self, *, fault=False, input_length=2, partial=False, mutate=None):
         def configure(root, rows):
             controller = root.find('Controller')
             types = controller.find('DataTypes')
@@ -147,6 +147,8 @@ class ProgramParameterTests(unittest.TestCase):
             members = ET.SubElement(udt, 'Members')
             ET.SubElement(members, 'Member', Name='Codes', DataType='DINT', Dimension='2')
             ET.SubElement(members, 'Member', Name='Label', DataType='PacketText')
+            if partial:
+                ET.SubElement(members, 'Member', Name='Flags', DataType='DINT')
             udt_tags = (
                 ('./Programs/Program[1]/Tags', 'Packet', 'Output', 7),
                 ('./Programs/Program[2]/Tags', 'PacketIn', 'Input', 1),
@@ -159,6 +161,8 @@ class ProgramParameterTests(unittest.TestCase):
                                      'Structure', DataType='PacketData')
                 codes = ET.SubElement(data, 'ArrayMember', Name='Codes', DataType='DINT', Dimensions='2')
                 ET.SubElement(codes, 'Element', Index='[0]', Value=str(first_code))
+                if partial:
+                    ET.SubElement(data, 'DataValueMember', Name='Flags', DataType='DINT', Value='18')
 
             for path, name, usage, length in (
                 ('./Tags', 'Codes', 'Local', 2),
@@ -170,17 +174,32 @@ class ProgramParameterTests(unittest.TestCase):
                                        'Array', DataType='DINT', Dimensions=str(length))
                 ET.SubElement(values, 'Element', Index='[0]', Value='41')
 
-            for first, second in (
-                (r'\Program0.Packet', r'\Program1.PacketIn'),
-                (r'\Program0.Packet', 'PacketMirror'),
-                ('Codes', r'\Program0.ArrayIn'),
-            ):
+            if partial:
+                tag(controller.find('Tags'), 'ConnectionFlags', value=5)
+                tag(controller.find('Tags'), 'PublishedFlags', value=8)
+                pairs = (
+                    (r'\Program0.Packet.Codes[0]', r'\Program1.PacketIn.Codes[0]'),
+                    ('Codes[0]', r'\Program1.PacketIn.Codes[1]'),
+                    ('ConnectionFlags.2', r'\Program1.PacketIn.Flags.0'),
+                    ('ConnectionFlags.1', r'\Program1.PacketIn.Flags.1'),
+                    (r'\Program0.Packet.Codes[0]', 'PacketMirror.Codes[0]'),
+                    (r'\Program0.Packet.Flags.1', 'PublishedFlags.0'),
+                )
+            else:
+                pairs = (
+                    (r'\Program0.Packet', r'\Program1.PacketIn'),
+                    (r'\Program0.Packet', 'PacketMirror'),
+                    ('Codes', r'\Program0.ArrayIn'),
+                )
+            for first, second in pairs:
                 ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
 
             rungs = controller.find('./Programs/Program[1]//RLLContent')
             rungs.find('Rung[1]/Text').text = "ADD(Packet.Codes[0],1,Packet.Codes[0])MOV('Run',Packet.Label);"
             text = controller.find('./Programs/Program[2]//STContent/Line')
             text.text = 'Observed := PacketIn.Codes[0] / Divisor; PacketIn.Codes[0] := 99;'
+            if mutate is not None:
+                mutate(root, rows)
 
         return self.engine(event=True, fault=fault, mutate=configure)
 
@@ -218,6 +237,63 @@ class ProgramParameterTests(unittest.TestCase):
         engine.instruction_limit = 25
         previous = deepcopy(engine.memory.values)
         with self.assertRaisesRegex(ModelError, 'Program connection scalar-member budget'):
+            engine.step()
+        self.assertEqual(engine.memory.values, previous)
+
+    def test_separate_input_fields_and_bits_copy_without_touching_siblings(self):
+        engine = self.aggregate_engine(partial=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for lagged, published in ((7, 8), (8, 9)):
+            engine.step()
+            self.assertEqual(memory.read('Observed'), lagged)
+            self.assertEqual(memory.read('Program:Program1.PacketIn.Codes[1]'), 41)
+            self.assertEqual(memory.read('Program:Program1.PacketIn.Flags'), 17)
+            self.assertEqual(memory.read('PacketMirror.Codes[0]'), published)
+            self.assertEqual(memory.read('PacketMirror.Flags'), 18)
+            self.assertEqual(memory.read('PublishedFlags'), 9)
+        self.assertIsNone(memory.values['packetmirror']['Codes'][1])
+
+    def test_overlapping_input_connections_and_dynamic_selections_are_rejected(self):
+        for source, dest, problem in (
+            (r'\Program0.Packet', r'\Program1.PacketIn', 'one sourcing connection'),
+            ('ConnectionFlags', r'\Program1.PacketIn.Flags', 'one sourcing connection'),
+            ('ConnectionFlags.0', r'\PROGRAM1.packetin.flags.0', 'one sourcing connection'),
+            ('Codes[SpeedSetpoint]', r'\Program0.ArrayIn[0]', 'fixed tag endpoint'),
+            ('Codes[2]', r'\Program0.ArrayIn[0]', 'outside bounds'),
+        ):
+            def configure(_root, rows):
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=dest)
+
+            with self.subTest(source=source, dest=dest):
+                engine = self.aggregate_engine(partial=True, mutate=configure)
+                self.assertIn(problem, ' '.join(engine.blockers))
+
+    def test_failed_partial_transfers_restore_both_bits_in_the_input_word(self):
+        engine = self.aggregate_engine(partial=True, fault=True)
+        self.assertEqual(engine.blockers, [])
+        previous = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, previous)
+
+    def test_unknown_bit_copies_to_bool_but_cannot_overwrite_a_packed_bit(self):
+        def connect(dest):
+            def configure(root, rows):
+                tag(root.find('./Controller/Tags'), 'UnknownFlag', dtype='BOOL')
+                ET.SubElement(rows, 'ParameterConnection',
+                              EndPoint1='Program0.Packet.Codes[1].0', EndPoint2=dest)
+            return configure
+
+        engine = self.aggregate_engine(partial=True, mutate=connect('UnknownFlag'))
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertIsNone(engine.memory.values['unknownflag'])
+
+        engine = self.aggregate_engine(partial=True, mutate=connect('PublishedFlags.3'))
+        self.assertEqual(engine.blockers, [])
+        previous = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'Unknown source for Program connection to packed bit'):
             engine.step()
         self.assertEqual(engine.memory.values, previous)
 

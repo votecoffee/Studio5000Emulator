@@ -1,24 +1,65 @@
 """Buffered Program connections shared by the task scheduler."""
 from collections import defaultdict
 from copy import deepcopy
+from dataclasses import dataclass
 import re
 
 from .calls import shape
 from .fifo_values import record_type
 from .integer_math import CONTROLLERS
-from .model import ModelError, PRIMITIVE_ARRAY_TYPES
+from .model import ModelError, PRIMITIVE_ARRAY_TYPES, UnknownValueError
 from .numeric_fill import scalar_count
 
 
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
-ENDPOINT = re.compile(rf'\\?(?:(?P<program>{NAME})\.)?(?P<tag>{NAME})')
+SELECTION = rf'(?:\.(?:{NAME}|[0-9]{{1,3}})|\[[0-9]{{1,6}}(?:\s*,\s*[0-9]{{1,6}}){{0,2}}\])*'
+ENDPOINT = re.compile(rf'(?P<tag>{NAME})(?P<selection>{SELECTION})')
 
 
-def endpoint(project, reference):
-    match = ENDPOINT.fullmatch(reference)
+@dataclass(frozen=True)
+class Address:
+    key: str
+    parts: tuple
+    ref: str
+    dtype: str
+    dims: tuple
+    size: int
+
+    @property
+    def bit(self):
+        return bool(self.parts and isinstance(self.parts[-1], tuple))
+
+    def read(self, memory):
+        if self.bit:
+            try:
+                return memory.read(self.ref, mutable=False)
+            except UnknownValueError:
+                return None
+        return memory.at(self.key, self.parts, mutable=False)
+
+    def store(self, memory, value):
+        if self.bit:
+            if value is None:
+                raise ModelError(f'Unknown source for Program connection to packed bit {self.ref}')
+            memory.write(self.ref, value)
+        else:
+            memory.store(self.key, self.parts, value)
+
+
+def endpoint(memory, reference, addresses):
+    project = memory.project
+    reference = reference.strip()
+    explicit = reference.startswith('\\')
+    base, dot, tail = reference.removeprefix('\\').partition('.')
+    match = ENDPOINT.fullmatch(reference.removeprefix('\\'))
+    scope = ''
+    # A bare dotted path may be a controller member or a Program parameter.
+    if dot and (explicit or match is None or match['tag'].lower() not in project.tags):
+        if re.fullmatch(NAME, base):
+            scope, match = base, ENDPOINT.fullmatch(tail)
     if match is None:
-        raise ModelError(f'Expected a whole tag endpoint, found {reference!r}')
-    scope, name = match.group('program', 'tag')
+        raise ModelError(f'Expected a fixed tag endpoint, found {reference!r}')
+    name, suffix = match.group('tag', 'selection')
     key = f'Program:{scope}.{name}'.lower() if scope else name.lower()
     tag = project.tags.get(key)
     if tag is None:
@@ -29,8 +70,18 @@ def endpoint(project, reference):
         raise ModelError('Endpoints must be Standard tags in Standard Programs')
     if tag.alias or tag.problem:
         raise ModelError(f'Endpoint {reference!r} requires a supported base tag')
+    if tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, tag.dtype):
+        raise ModelError(f'{tag.dtype} lacks a supported logical value-copy schema')
+    _, parts, dtype = memory.resolve(tag.key + suffix)
+    parts = tuple(parts)
+    address_key = key, parts
+    if address_key not in addresses:
+        bit = parts and isinstance(parts[-1], tuple)
+        value = None if bit else memory.at(key, parts, mutable=False)
+        size = scalar_count(value) if isinstance(value, (dict, list)) else 0
+        addresses[address_key] = Address(key, parts, memory.address(key, parts), dtype.upper(), shape(value), size)
     # Controller-scope base tags use their own connection rules.
-    return key, tag, tag.usage if tag.scope else 'Controller'
+    return addresses[address_key], tag, tag.usage if tag.scope else 'Controller'
 
 
 def direction(first, second):
@@ -42,11 +93,11 @@ def direction(first, second):
 
 
 class ProgramConnections:
-    def __init__(self, project, *, enabled):
+    def __init__(self, memory, *, enabled):
+        project = memory.project
         self.inputs = defaultdict(list)
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
-        self.aggregate_sizes = {}
         self.problems = []
         if not enabled or not project.parameter_connections:
             return
@@ -55,58 +106,56 @@ class ProgramConnections:
             return
 
         supplied_inputs = set()
+        supplied_input_prefixes = set()
+        addresses = {}
         seen = set()
         for first, second in project.parameter_connections:
             try:
-                source, dest = direction(endpoint(project, first), endpoint(project, second))
-                source_key, source_tag, source_usage = source
-                dest_key, dest_tag, dest_usage = dest
-                dtype = source_tag.dtype.upper()
-                if dtype != dest_tag.dtype.upper():
+                source, dest = direction(endpoint(memory, first, addresses), endpoint(memory, second, addresses))
+                read, source_tag, source_usage = source
+                write, dest_tag, dest_usage = dest
+                if read.dtype != write.dtype:
                     raise ModelError('Endpoints require matching data types')
-                if dtype not in PRIMITIVE_ARRAY_TYPES and not record_type(project, dtype):
-                    raise ModelError(f'{source_tag.dtype} lacks a supported logical value-copy schema')
-                if shape(source_tag.value) != shape(dest_tag.value):
+                if read.dims != write.dims:
                     raise ModelError('Endpoints require matching array dimensions')
                 if dest_tag.constant:
                     raise ModelError(f'Destination {dest_tag.key} is constant')
-                if dest_key in supplied_inputs:
-                    raise ModelError(f'Input {dest_tag.key} allows one sourcing connection')
-                if (source_key, dest_key) in seen:
-                    raise ModelError('Duplicate parameter connection')
 
                 if dest_usage == 'Input':
-                    supplied_inputs.add(dest_key)
-                    self.inputs[dest_tag.scope.casefold()].append((source_key, dest_key))
+                    path = write.key, write.parts
+                    prefixes = [(write.key, write.parts[:length]) for length in range(len(write.parts))]
+                    if path in supplied_input_prefixes or any(prefix in supplied_inputs for prefix in prefixes):
+                        raise ModelError(f'Input {write.ref} allows one sourcing connection per overlapping address')
+                    supplied_inputs.add(path)
+                    supplied_input_prefixes.update((*prefixes, path))
+                    self.inputs[dest_tag.scope.casefold()].append((read, write))
                     if source_usage == 'Output':
-                        self.buffered[source_tag.scope.casefold()].add(source_key)
+                        self.buffered[source_tag.scope.casefold()].add(read)
                 else:
-                    self.outputs[source_tag.scope.casefold()].append((source_key, dest_key))
-                if isinstance(source_tag.value, (list, dict)) and source_key not in self.aggregate_sizes:
-                    self.aggregate_sizes[source_key] = scalar_count(source_tag.value)
-                seen.add((source_key, dest_key))
+                    if (read, write) in seen:
+                        raise ModelError('Duplicate parameter connection')
+                    self.outputs[source_tag.scope.casefold()].append((read, write))
+                    seen.add((read, write))
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
     def charge(self, engine, source):
-        size = self.aggregate_sizes.get(source, 0)
-        engine.budget -= size
+        engine.budget -= source.size
         if engine.budget < 0:
             raise ModelError('Program connection scalar-member budget exceeded')
-        return size
 
     def begin(self, program, engine, active_outputs):
         memory = engine.memory
         # A higher priority event may sample these outputs while their Program
         # is still running. In that case the buffer retains the last completed value.
         for source in self.buffered.get(program, ()):
-            aggregate = self.charge(engine, source)
-            value = memory.at(source, (), mutable=False)
-            active_outputs[source] = deepcopy(value) if aggregate else value
+            self.charge(engine, source)
+            value = source.read(memory)
+            active_outputs[source] = deepcopy(value) if source.size else value
         for source, dest in self.inputs.get(program, ()):
             self.charge(engine, source)
-            value = active_outputs[source] if source in active_outputs else memory.at(source, (), mutable=False)
-            memory.store(dest, (), value)
+            value = active_outputs[source] if source in active_outputs else source.read(memory)
+            dest.store(memory, value)
 
     def complete(self, program, engine, active_outputs):
         memory = engine.memory
@@ -114,7 +163,7 @@ class ProgramConnections:
             del active_outputs[source]
         for source, dest in self.outputs.get(program, ()):
             self.charge(engine, source)
-            memory.store(dest, (), memory.at(source, (), mutable=False))
+            dest.store(memory, source.read(memory))
 
     def description(self):
         return {

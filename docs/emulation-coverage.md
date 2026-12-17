@@ -167,7 +167,8 @@ describes current semantics. The [roadmap](roadmap.md) sets implementation order
   supported types; distinguish ordinary COP from synchronous CPS behavior.
   [Program connections](task-scheduling.md#program-parameter-connections)
   share buffered scalar, array, string and UDT transfers across the four routine languages.
-  Program InOuts, member connections, and native concurrent copies remain open.
+  Fixed members, array elements and packed bits can connect separately.
+  Program InOuts and native concurrent copies remain open.
 - [ ] **E08 — Source coverage:** retain complete executable L5X context, reject
   missing/protected logic clearly and preserve saved/unknown values. Continue
   optional ACD conversion on private copies. Direct native ACD interpretation
