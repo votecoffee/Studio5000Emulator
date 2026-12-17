@@ -661,13 +661,98 @@ class ProgramParameterTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values, prior)
 
-    def test_ladder_st_fbd_and_sfc_share_the_program_pipeline(self):
+    def direct_access_engine(self, *, observe=r'\Program0.Register', write=r'\Program1.Request',
+                             connected=False, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            tag(producer.find('Tags'), 'Register', 'Public', 6)
+            tag(producer.find('Tags'), 'Private', 'Local', 99)
+            tag(consumer.find('Tags'), 'Request', 'Input', 2)
+            tag(consumer.find('Tags'), 'Feedback', 'Public')
+            text = consumer.find('.//STContent/Line')
+            text.text = rf'Observed := {observe} + \Program1.Request; Feedback := Observed / Divisor;'
+            rungs = producer.find('.//RLLContent')
+            rungs.find('Rung[1]/Text').text = rf'ADD({observe},1,Register)MOV(Register,{write});'
+            if connected:
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1='SpeedSetpoint',
+                              EndPoint2=r'\Program1.Request')
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_direct_parameters_visible_to_an_event_before_the_producer_completes(self):
+        engine = self.direct_access_engine()
+        self.assertEqual(engine.blockers, [])
+        for expected in (14, 16):
+            engine.step()
+            self.assertEqual(engine.memory.read('Observed'), expected)
+            self.assertEqual(engine.memory.read('Program:Program1.Feedback'), expected)
+
+    def test_direct_read_of_connected_input_and_rejected_direct_write(self):
+        engine = self.direct_access_engine(connected=True, write=r'\Program1.Feedback')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('SpeedSetpoint', 21)
+        engine.step()
+        self.assertEqual(engine.memory.read('Observed'), 28)
+        reader = Engine(engine.project, mode='routine', routine='Program1/Main')
+        self.assertEqual(reader.memory.read(r'\program1.Request', 'Program0'), 2)
+        self.assertIn('Connected Program Input is read-only',
+                      ' '.join(self.direct_access_engine(connected=True).blockers))
+
+    def test_direct_subscripts_use_the_calling_programs_live_index(self):
+        def configure(root, rows):
+            producer, consumer = root.findall('./Controller/Programs/Program')
+            tag(producer.find('Tags'), 'SelectCode', value=1)
+            tag(consumer.find('Tags'), 'SelectCode', value=0)
+            tag(producer.find('Tags'), 'PublishedCode', 'Public')
+            tag(producer.find('Tags'), 'CodeMatches', dtype='BOOL')
+            producer.find('.//Rung/Text').text = (
+                r'CMP(\Program0.Packet.Codes[SelectCode] = 7)OTE(CodeMatches);'
+            )
+            consumer.find('.//STContent/Line').text = (
+                r'\Program0.PublishedCode := \Program0.Packet.Codes[SelectCode];'
+            )
+            producer.find("./Tags/Tag[@Name='Packet']").set('Usage', 'Public')
+            array = producer.find("./Tags/Tag[@Name='Packet']//ArrayMember[@Name='Codes']")
+            ET.SubElement(array, 'Element', Index='[1]', Value='43')
+            for row in list(rows):
+                if 'Packet' in (row.get('EndPoint1') + row.get('EndPoint2')):
+                    rows.remove(row)
+            producer.find('.//Rung[@Number="1"]/Text').text = 'EVENT(Task1);'
+
+        engine = self.aggregate_engine(mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertFalse(engine.memory.read('Program:Program0.CodeMatches'))
+        self.assertEqual(engine.memory.read('Program:Program0.PublishedCode'), 7)
+        engine.memory.write('Program:Program1.SelectCode', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Program:Program0.PublishedCode'), 43)
+
+    def test_direct_parameters_do_not_fall_back_or_expose_locals_and_outputs(self):
+        for observe, error in ((r'\Missing.SpeedSetpoint', 'Unknown Program parameter'),
+                               (r'\Program0.Private', 'Input or Public'),
+                               (r'\Program0.Result', 'Input or Public')):
+            with self.subTest(observe=observe):
+                self.assertIn(error, ' '.join(self.direct_access_engine(observe=observe).blockers))
+
+    def test_fault_rolls_back_direct_parameter_writes(self):
+        engine = self.direct_access_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        previous = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, previous)
+
+    def all_languages_engine(self, *, direct=False):
         def configure(root):
             controller = root.find('Controller')
             producer, text, diagram, chart = controller.findall('./Programs/Program')
-            tag(producer.find('Tags'), 'Ready', 'Output', 0, 'BOOL')
+            tag(producer.find('Tags'), 'Ready', 'Public' if direct else 'Output', 0, 'BOOL')
+            if direct:
+                tag(producer.find('Tags'), 'ChartGate', 'Public', 0, 'BOOL')
             tag(text.find('Tags'), 'ReadyIn', 'Input', 0, 'BOOL')
-            tag(text.find('Tags'), 'TextReady', 'Output', 0, 'BOOL')
+            tag(text.find('Tags'), 'TextReady', 'Public' if direct else 'Output', 0, 'BOOL')
             tag(diagram.find('Tags'), 'Signal', 'Input', 0, 'BOOL')
             tag(diagram.find('Tags'), 'DiagramReady', 'Output', 0, 'BOOL')
             tag(chart.find('Tags'), 'Proceed', 'Input', 0, 'BOOL')
@@ -676,14 +761,14 @@ class ProgramParameterTests(unittest.TestCase):
             routine.remove(routine.find('RLLContent'))
             routine.set('Type', 'ST')
             ET.SubElement(ET.SubElement(routine, 'STContent'), 'Line',
-                          Number='0').text = 'TextReady := ReadyIn;'
+                          Number='0').text = r'TextReady := \Program0.Ready;' if direct else 'TextReady := ReadyIn;'
 
             routine = diagram.find('.//Routine')
             routine.remove(routine.find('RLLContent'))
             routine.set('Type', 'FBD')
             sheet = ET.SubElement(ET.SubElement(routine, 'FBDContent'), 'Sheet', Number='1')
-            ET.SubElement(sheet, 'IRef', ID='1', Operand='Signal')
-            ET.SubElement(sheet, 'ORef', ID='2', Operand='DiagramReady')
+            ET.SubElement(sheet, 'IRef', ID='1', Operand=r'\Program1.TextReady' if direct else 'Signal')
+            ET.SubElement(sheet, 'ORef', ID='2', Operand=r'\Program0.ChartGate' if direct else 'DiagramReady')
             ET.SubElement(sheet, 'Wire', FromID='1', ToID='2')
 
             reference = ET.parse(Path(__file__).resolve().parents[1] / 'samples/SFCTransitionCallLab.L5X')
@@ -695,27 +780,32 @@ class ProgramParameterTests(unittest.TestCase):
             routine.remove(routine.find('RLLContent'))
             routine.set('Type', 'SFC')
             flow = reference.find('.//SFCContent')
-            flow.find('.//Transition[@ID="1"]//Line').text = 'Proceed'
+            flow.find('.//Transition[@ID="1"]//Line').text = r'\Program0.ChartGate' if direct else 'Proceed'
             flow.find('.//Transition[@ID="3"]//Line').text = 'FinishRequest'
             routine.append(flow)
-            rows = ET.SubElement(controller.find('Tasks'), 'ParameterConnections')
-            for first, second in (
-                (r'\Program0.Ready', r'\Program1.ReadyIn'),
-                (r'\Program1.TextReady', r'\Program2.Signal'),
-                (r'\Program2.DiagramReady', r'\Program3.Proceed'),
-            ):
-                ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
+            if not direct:
+                rows = ET.SubElement(controller.find('Tasks'), 'ParameterConnections')
+                for first, second in (
+                    (r'\Program0.Ready', r'\Program1.ReadyIn'),
+                    (r'\Program1.TextReady', r'\Program2.Signal'),
+                    (r'\Program2.DiagramReady', r'\Program3.Proceed'),
+                ):
+                    ET.SubElement(rows, 'ParameterConnection', EndPoint1=first, EndPoint2=second)
 
         specs = [dict(Priority=str(priority)) for priority in range(1, 5)]
-        engine = fixtures.TaskSchedulerTests.engine(
+        return fixtures.TaskSchedulerTests.engine(
             self, specs, [['XIC(StartPB)OTE(Ready);'], ['NOP();'], ['NOP();'], ['NOP();']],
             mutate=configure,
         )
-        self.assertEqual(engine.blockers, [])
-        engine.step()
-        self.assertTrue(engine.memory.read('Waiting.X'))
-        engine.memory.write('StartPB', True)
-        engine.step()
-        self.assertTrue(engine.memory.read('StartResult'))
-        engine.step()
-        self.assertTrue(engine.memory.read('Running.X'))
+    def test_ladder_st_fbd_and_sfc_share_the_program_pipeline(self):
+        for direct in (False, True):
+            with self.subTest(direct=direct):
+                engine = self.all_languages_engine(direct=direct)
+                self.assertEqual(engine.blockers, [])
+                engine.step()
+                self.assertTrue(engine.memory.read('Waiting.X'))
+                engine.memory.write('StartPB', True)
+                engine.step()
+                self.assertTrue(engine.memory.read('StartResult'))
+                engine.step()
+                self.assertTrue(engine.memory.read('Running.X'))

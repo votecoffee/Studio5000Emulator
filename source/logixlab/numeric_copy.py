@@ -22,7 +22,7 @@ MAX_STATIC_ALIAS_HOPS = 8
 
 _STATIC_INDEX = rf'\s*(?:\d+|{RADIX})\s*'
 _STATIC_REFERENCE = re.compile(
-    r'(?:Program:(\w+)\.)?([A-Za-z_]\w*)'
+    r'(?:(?:Program:|\\)(\w+)\.)?([A-Za-z_]\w*)'
     rf'((?:\[{_STATIC_INDEX}(?:,{_STATIC_INDEX})*\]|\.\w+|\.\[{_STATIC_INDEX}\])*)'
 )
 
@@ -123,7 +123,9 @@ def static_reference(memory, ref, scope, *, follow_aliases=False, follow_binding
             ref, scope = target + suffix, bound_scope
             continue
         key = f'Program:{owner or scope}.{name}'.lower()
-        tag = memory.project.tags.get(key) or memory.project.tags.get(name.lower())
+        tag = memory.project.tags.get(key)
+        if tag is None and not ref.startswith('\\'):
+            tag = memory.project.tags.get(name.lower())
         if tag is None:
             return False
         if not tag.alias:

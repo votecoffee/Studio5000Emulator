@@ -53,8 +53,10 @@ def selector_references(memory, ref, scope, seen=()):
     if identity in seen or len(seen) > 32:
         raise ModelError('Array reference cycle or nesting limit')
     seen = (*seen, identity)
-    explicit = re.match(r'Program:(\w+)\.(.+)', ref, re.I)
+    explicit = re.match(r'(?:Program:|\\)(\w+)\.(.+)', ref, re.I)
     owner, local = explicit.groups() if explicit else (scope, ref)
+    direct = ref.startswith('\\')
+    selector_scope = scope if direct else owner
     match = re.match(r'[A-Za-z_][\w:]*', local)
     if not match:
         raise ModelError('Invalid array start reference')
@@ -70,8 +72,8 @@ def selector_references(memory, ref, scope, seen=()):
             if depth == 0:
                 for subscript in split_indices(local[start:position]):
                     for selector in parse_subscript(subscript).refs:
-                        yield selector, owner
-                        yield from selector_references(memory, selector, owner, seen)
+                        yield selector, selector_scope
+                        yield from selector_references(memory, selector, selector_scope, seen)
     if depth:
         raise ModelError('Unclosed array start subscript')
 
@@ -81,7 +83,9 @@ def selector_references(memory, ref, scope, seen=()):
         if binding:
             yield from selector_references(memory, *binding, seen)
     else:
-        tag = memory.project.tags.get(f'Program:{owner}.{name}'.lower()) or memory.project.tags.get(name)
+        tag = memory.project.tags.get(f'Program:{owner}.{name}'.lower())
+        if tag is None and not direct:
+            tag = memory.project.tags.get(name)
         if tag is not None and tag.alias:
             yield from selector_references(memory, tag.alias, tag.alias_scope, seen)
 
@@ -178,7 +182,7 @@ class Expression:
                 if text[pos] in '<>=!':self.tokens.append((text[pos],text[pos]));pos+=1;continue
             if text[pos] in '+-*/(),':
                 self.tokens.append((text[pos], text[pos])); pos += 1; continue
-            name = re.match(r'[A-Za-z_][\w:]*', text[pos:])
+            name = re.match(r'\\[A-Za-z_]\w*(?=\.[A-Za-z_])|[A-Za-z_][\w:]*', text[pos:])
             if not name: raise ModelError(f'Unsupported expression syntax near {text[pos:pos+30]!r}')
             start = pos; pos += len(name[0])
             word = name[0].upper()

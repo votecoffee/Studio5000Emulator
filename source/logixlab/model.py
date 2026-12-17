@@ -1414,7 +1414,7 @@ class Memory:
         cache_key = (ref.lower(), scope_key)
         # Frame bindings can change between calls. Cache their resolved
         # canonical targets only, even if the frame is currently absent.
-        cacheable = not scope_key.startswith('@aoi:')
+        cacheable = not (scope_key.startswith('@aoi:') or ref.startswith('\\'))
         if cacheable and cache_key in self._resolved:
             return self._resolved[cache_key]
         if ref.lower() == "s:fs":
@@ -1423,6 +1423,17 @@ class Memory:
         explicit = re.match(r"Program:([\w]+)\.(.+)", ref, re.I)
         if explicit and scope in self.frames:raise ModelError('AOI logic can access only its parameters and locals')
         if explicit: scope, ref = explicit.groups()
+        direct = re.match(r"\\([A-Za-z_]\w*)\.([A-Za-z_].*)", ref)
+        owner = scope
+        if direct:
+            from .integer_math import CONTROLLERS
+            if scope in self.frames:
+                raise ModelError('AOI logic can access only its parameters and locals')
+            if self.project.version != '35' or self.project.processor.upper() not in CONTROLLERS:
+                raise ModelError('Direct Program parameters require the v35 ControlLogix 5580 software profile')
+            # The Program name selects storage. Operands inside a subscript
+            # still belong to the routine evaluating the reference.
+            owner, ref = direct.groups()
         m = re.match(r"([A-Za-z_][\w:]*)", ref)
         if not m: raise ModelError(f"Invalid tag reference {ref}")
         name = m[1]
@@ -1437,9 +1448,15 @@ class Memory:
                     raise NullInOutReferenceError(ref)
             target,owner=binding
             return self.resolve(target+self.bound_suffix(ref[m.end():],scope),owner,seen,writable=writable)
-        key = f"Program:{scope}.{name}".lower()
-        if key not in self.project.tags: key = name.lower()
+        key = f"Program:{owner}.{name}".lower()
+        if not direct and key not in self.project.tags: key = name.lower()
         tag = self.project.tags.get(key)
+        if direct:
+            if tag is None:
+                raise ModelError(f'Unknown Program parameter {owner}.{name}')
+            if (tag.usage not in ('Input', 'Public') or tag.tag_class != 'Standard'
+                    or self.project.programs[tag.scope]['class'] != 'Standard'):
+                raise ModelError(f'{tag.key} requires a Standard Input or Public parameter for direct access')
         if tag is None: raise ModelError(f"Unknown tag {ref} in {scope or 'controller'}")
         if tag.problem: raise ModelError(f"{tag.key}: {tag.problem}")
         if key in seen: raise ModelError("Alias cycle")

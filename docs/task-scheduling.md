@@ -101,12 +101,31 @@ harness reads the saved tags directly. Project preflight reports unresolved
 or unqualified buffered connections, including alias endpoints, variable
 subscripts, and incompatible types. Packed-bit destinations require a known BOOL and a
 known backing word so the copy preserves the other bits. Aggregate copies
-count toward the advance's instruction budget. Native direct-access syntax
-and interruption within a hardware copy remain unqualified.
+count toward the advance's instruction budget. Interruption within a hardware
+copy remains unqualified.
 
 [Rockwell Program Parameters manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=15)
 · [Output connection restrictions](https://www.rockwellautomation.com/en-nz/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-set-parameter-connection-properties.html)
 · [L5X connection format](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=316)
+
+### Direct Program parameter access
+
+Ladder operands and expressions, Structured Text, FBD references, and SFC
+actions and Boolean transitions can use `\Program.Parameter` for Standard
+Input and Public parameters in the v35 ControlLogix 5580 profile. These
+references use live storage and require no connection row. Higher-priority
+Event tasks can read the current value before the writing Program finishes.
+A live subscript is evaluated in the calling Program, even when the selected
+array belongs to another Program.
+
+For example, `MOV(Target,\Worker.Request)` can write an unconnected Input.
+`Ready := \Worker.Request > 0;` can read it. Another Program can still read a
+connected Input through this syntax, but cannot write its connected fields.
+Writes participate in scan rollback. Direct access to Output parameters
+requires separate handling of completed values and is pending. Local tags
+and InOut parameters remain private to their own Program.
+
+[Rockwell direct access documentation](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=33)
 
 ### Program InOut bindings
 

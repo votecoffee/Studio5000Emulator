@@ -168,6 +168,8 @@ describes current semantics. The [roadmap](roadmap.md) sets implementation order
   [Program connections](task-scheduling.md#program-parameter-connections)
   share buffered scalar, array, string and UDT transfers across the four routine languages.
   Fixed members, array elements and packed bits can connect separately.
+  [Direct access](task-scheduling.md#direct-program-parameter-access) allows all four
+  routine languages to share live Inputs and Public parameters.
   [Program InOuts](task-scheduling.md#program-inout-bindings) can access live
   controller tags, Inputs and Public parameters with writable or read-only bindings.
   Read-only InOuts can also use the producer's last completed Output.

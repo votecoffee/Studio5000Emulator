@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.085955` adds [direct Program parameter access](task-scheduling.md#direct-program-parameter-access).
+Ladder, ST, FBD and SFC can use the same live Input and Public parameters without connection rows.
+
 Version `26.1217.085018` validates [Program Output destinations](task-scheduling.md#program-parameter-connections).
 A Program can publish to disjoint fields or bits. Different Programs can publish to shared storage in completion order.
 
