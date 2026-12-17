@@ -403,6 +403,60 @@ class ProgramParameterTests(unittest.TestCase):
         self.assertTrue(memory.read('FlagMirror'))
         self.assertTrue(memory.read('Program:Program1.PriorFlag'))
 
+    def input_snapshot_engine(self, *, reverse_rows=False, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, _ = controller.findall('./Programs/Program')
+            tags = producer.find('Tags')
+            tag(tags, 'LocalWord', value=5)
+            tag(tags, 'Remembered', 'Input', 0, 'BOOL')
+            for name, usage, dtype, target in (
+                ('WordInput', 'Input', 'DINT', 'LocalWord'),
+                ('LiveBit', 'Public', 'BOOL', 'LocalWord.0'),
+            ):
+                ET.SubElement(tags, 'Tag', Name=name, Usage=usage, DataType=dtype,
+                              TagType='Alias', AliasFor=target)
+            tag(controller.find('Tags'), 'RecordedBit', dtype='BOOL')
+            paths = [
+                ('SpeedSetpoint', r'\Program0.WordInput'),
+                (r'\Program0.LiveBit', r'\Program0.Remembered'),
+            ]
+            for source, dest in reversed(paths) if reverse_rows else paths:
+                ET.SubElement(rows, 'ParameterConnection', EndPoint1=source, EndPoint2=dest)
+            rung = ET.SubElement(producer.find('.//RLLContent'), 'Rung', Number='1', Type='N')
+            ET.SubElement(rung, 'Text').text = 'XIC(Remembered)OTE(RecordedBit);'
+
+        return self.engine(mutate=configure, fault=fault)
+
+    def test_input_refresh_reads_entry_values_before_overlapping_stores_in_either_order(self):
+        for reverse_rows in (False, True):
+            with self.subTest(reverse_rows=reverse_rows):
+                engine = self.input_snapshot_engine(reverse_rows=reverse_rows)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for requested, remembered in ((8, True), (9, False)):
+                    memory.write('SpeedSetpoint', requested)
+                    engine.step()
+                    self.assertEqual(memory.read('Program:Program0.LocalWord'), requested)
+                    self.assertEqual(memory.read('Program:Program0.Remembered'), remembered)
+                    self.assertEqual(memory.read('RecordedBit'), remembered)
+
+    def test_input_entry_captures_roll_back_after_a_failed_advance(self):
+        engine = self.input_snapshot_engine(fault=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 8)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.read('Program:Program0.LocalWord'), 5)
+        self.assertFalse(memory.read('Program:Program0.Remembered'))
+        self.assertFalse(memory.read('RecordedBit'))
+
+        memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(memory.read('Program:Program0.LocalWord'), 8)
+        self.assertTrue(memory.read('RecordedBit'))
+
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])

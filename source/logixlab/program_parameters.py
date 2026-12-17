@@ -240,6 +240,10 @@ class DestinationClaims:
         return True
 
 
+def overlapping_sources(connections, destinations):
+    return tuple(dict.fromkeys(source for source, _ in connections if destinations.overlaps(source)))
+
+
 def alias_overlap_problems(memory, addresses):
     project = memory.project
     claims = defaultdict(DestinationClaims)
@@ -264,6 +268,7 @@ class ProgramConnections:
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
         self.inout_outputs = defaultdict(list)
+        self.overwritten_inputs = {}
         self.overwritten_outputs = {}
         self.direct_outputs = defaultdict(list)
         self.problems = []
@@ -279,7 +284,7 @@ class ProgramConnections:
                 producer = project.tags[source.key].scope.casefold()
                 self.inout_outputs[producer].append((source, dest))
 
-        supplied_inputs = DestinationClaims()
+        supplied_inputs = defaultdict(DestinationClaims)
         published_outputs = defaultdict(DestinationClaims)
         seen = set()
         for first, second in project.parameter_connections:
@@ -298,11 +303,12 @@ class ProgramConnections:
                     raise ModelError(f'Destination {protected.key} is constant')
 
                 if dest_usage == 'Input':
-                    if not supplied_inputs.claim(write):
+                    receiver = dest_tag.scope.casefold()
+                    if not supplied_inputs[receiver].claim(write):
                         raise ModelError(f'Input {write.ref} allows one sourcing connection per overlapping address')
                     memory.connected_input_paths.setdefault(write.key, set()).add(write.parts)
                     if enabled:
-                        self.inputs[dest_tag.scope.casefold()].append((read, write))
+                        self.inputs[receiver].append((read, write))
                         if source_usage == 'Output':
                             self.buffered[source_tag.scope.casefold()].add(read)
                 else:
@@ -317,11 +323,14 @@ class ProgramConnections:
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
+        for receiver, connections in self.inputs.items():
+            overlapping = overlapping_sources(connections, supplied_inputs[receiver])
+            if overlapping:
+                self.overwritten_inputs[receiver] = overlapping
         for producer, destinations in published_outputs.items():
-            sources = dict.fromkeys(source for source, _ in chain(
+            overlapping = overlapping_sources(chain(
                 self.outputs.get(producer, ()), self.inout_outputs.get(producer, ())
-            ))
-            overlapping = tuple(source for source in sources if destinations.overlaps(source))
+            ), destinations)
             if overlapping:
                 self.overwritten_outputs[producer] = overlapping
 
@@ -346,11 +355,26 @@ class ProgramConnections:
             self.charge(engine, source.size)
             value = source.read(memory)
             active_outputs[source] = deepcopy(value) if source.size else value
+        # Sample live sources that an earlier Input copy could overwrite.
+        # Previously buffered Outputs already have independent storage.
+        captured = self.capture(engine, (source for source in self.overwritten_inputs.get(program, ())
+                                         if source not in active_outputs))
         for source, dest in self.inputs.get(program, ()):
             self.charge(engine, source.size)
-            value = active_outputs[source] if source in active_outputs else source.read(memory)
+            if source in active_outputs:
+                value = active_outputs[source]
+            else:
+                value = captured[source] if source in captured else source.read(memory)
             with memory.program_write_context(program):
                 dest.store(memory, value)
+
+    def capture(self, engine, sources):
+        captured = {}
+        for source in sources:
+            self.charge(engine, source.size)
+            value = source.read(engine.memory)
+            captured[source] = deepcopy(value) if source.size else value
+        return captured
 
     def complete(self, program, engine, active_outputs):
         memory = engine.memory
@@ -360,11 +384,7 @@ class ProgramConnections:
             del active_outputs[source]
         # A publication can overwrite the backing storage of another Output.
         # Preserve those completed values before any destination is changed.
-        captured = {}
-        for source in self.overwritten_outputs.get(program, ()):
-            self.charge(engine, source.size)
-            value = source.read(memory)
-            captured[source] = deepcopy(value) if source.size else value
+        captured = self.capture(engine, self.overwritten_outputs.get(program, ()))
         for source, dest in self.outputs.get(program, ()):
             self.charge(engine, source.size)
             value = captured[source] if source in captured else source.read(memory)

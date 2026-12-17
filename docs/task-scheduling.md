@@ -84,6 +84,9 @@ aggregate copy has independent storage and preserves omitted values.
   parameter, or Output parameter. Separate members can have separate sources.
   A connection to an entire record or word overlaps all of its members or
   bits. The receiving Program samples Inputs before its main routine runs.
+  If one refresh could overwrite another source, the emulator captures the
+  affected source at Program entry. Both Inputs then receive the same values
+  in either connection order.
 - One Output can supply multiple Inputs. A higher-priority Event Program
   that interrupts the producer samples its last completed Output, even if
   the producer has changed an array element or record member in place.

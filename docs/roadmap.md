@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.115908` preserves [scan-entry Input values when refreshes overlap a source](task-scheduling.md#program-parameter-connections).
+Input connections with shared backing storage produce the same values in either connection order.
+
 Version `26.1217.115432` preserves [completed Output values across overlapping publication sources](task-scheduling.md#program-parameter-connections).
 Controller and Public destinations and constant InOuts receive the same sampled value regardless of connection order.
 
