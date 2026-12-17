@@ -112,20 +112,25 @@ copy remains unqualified.
 
 Ladder operands and expressions, Structured Text, FBD references, and SFC
 actions and Boolean transitions can use `\Program.Parameter` for Standard
-Input and Public parameters in the v35 ControlLogix 5580 profile. These
-references use live storage and require no connection row. Higher-priority
-Event tasks can read the current value before the writing Program finishes.
+Input, Output and Public parameters in the v35 ControlLogix 5580 profile.
+These references require no connection row. Input and Public references
+use live storage, so Event tasks can see updates while a Program is running.
+A direct Output read from another Program sees the last completed value,
+even during an Event interrupt. The owner continues to work on its live Output.
 A live subscript is evaluated in the calling Program, even when the selected
 array belongs to another Program.
 
 For example, `MOV(Target,\Worker.Request)` can write an unconnected Input.
 `Ready := \Worker.Request > 0;` can read it. Another Program can still read a
 connected Input through this syntax, but cannot write its connected fields.
-Writes participate in scan rollback. Direct access to Output parameters
-requires separate handling of completed values and is pending. Local tags
-and InOut parameters remain private to their own Program.
+Writes and completed Output values roll back if the advance fails. Direct
+Output references are read-only. When an Output is directly referenced,
+only that tag is eligible for an entry snapshot. Supported arrays, strings
+and records preserve their members, bits and omitted values. Aggregate
+snapshot work counts toward the existing scan budget. Local tags and InOut
+parameters remain private to their own Program.
 
-[Rockwell direct access documentation](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=33)
+[Rockwell direct access documentation](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=28)
 
 ### Program InOut bindings
 

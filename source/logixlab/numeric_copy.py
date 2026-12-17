@@ -645,7 +645,7 @@ def execute(engine, specification, *, forward_distance=0):
     if isinstance(source.paths, range) and isinstance(dest.paths, range):
         start = source.paths.start
         target = dest.paths.start
-        array = memory.values[source.key]
+        array = memory.at(source.key, (), mutable=False)
         distance = target - start
         if source.key == dest.key and 0 < distance < source_count:
             # A forward overlap reads its own writes after this initial seed.

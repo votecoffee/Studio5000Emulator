@@ -21,7 +21,7 @@ def starting_array(memory, ref, scope, *, writable=False, structural=False):
         key,parts,dtype=(memory.check_writable if writable else memory.resolve)(ref,scope)
         if dtype!='DINT' or any(isinstance(part,tuple) for part in parts):
             raise ModelError('Sequencer table must be a DINT array')
-        value = memory.values[key]
+        value = memory.at(key, (), mutable=False)
         within_array = False
         for part in parts:
             within_array |= isinstance(value, list)

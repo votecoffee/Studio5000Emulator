@@ -589,7 +589,7 @@ class FunctionBlocks:
         return value
 
     def raw(self,ref,scope):
-        key,parts,_=self.memory.resolve(ref,scope);value=self.memory.values[key]
+        key,parts,_=self.memory.resolve(ref,scope);value=self.memory.at(key, (), mutable=False)
         for part in parts:
             if value is None:return None
             value=bool((value>>part[1])&1) if isinstance(part,tuple) else value[part]

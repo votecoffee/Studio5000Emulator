@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.090855` supports [direct Program Output reads](task-scheduling.md#direct-program-parameter-access).
+A preempting Event samples the last completed Output, including array elements and packed bits.
+
 Version `26.1217.085955` adds [direct Program parameter access](task-scheduling.md#direct-program-parameter-access).
 Ladder, ST, FBD and SFC can use the same live Input and Public parameters without connection rows.
 

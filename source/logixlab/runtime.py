@@ -215,6 +215,8 @@ class Engine:
         self._scan_controller_status = None
         self._event_dispatch = None
         self._plan()
+        if mode == 'project':
+            self.program_connections.register_direct_outputs(self.memory)
         # Explicit AOI Prescan routines can read the initial timing snapshot.
         if self.mode=='project' and not self.blockers:
             for name in self._no_main_programs:self._program_timings[name]=ProgramTiming()
@@ -1135,13 +1137,14 @@ class Engine:
                         programs.scanned.add(name)
                         if self.mode == 'project':
                             self._executing_program = name
-                        self.program_connections.begin(name, self, active_outputs)
-                        if name in timings:
-                            start=perf_counter_ns()
-                            self._routine(entry, 0)
-                            timings[name]=timings[name].record(perf_counter_ns()-start)
-                        else:self._routine(entry, 0)
-                        self.program_connections.complete(name, self, active_outputs)
+                        with self.memory.program_write_context(name):
+                            self.program_connections.begin(name, self, active_outputs)
+                            if name in timings:
+                                start=perf_counter_ns()
+                                self._routine(entry, 0)
+                                timings[name]=timings[name].record(perf_counter_ns()-start)
+                            else:self._routine(entry, 0)
+                            self.program_connections.complete(name, self, active_outputs)
                     if self._event_dispatch is not None:self._event_dispatch.complete_task(task)
                     if (task in self._output_defaults and self._module_connections
                             and not self._task_scheduler.output_update_overrides.get(task, self._output_defaults[task])):
@@ -1215,6 +1218,7 @@ class Engine:
             self.fault = str(e) or type(e).__name__
             raise ModelError(f"Scan rolled back: {e}") from e
         finally:
+            self.memory.active_direct_outputs.clear()
             self._event_dispatch=None
             self._timing_advance=None
             self._program_advance=None

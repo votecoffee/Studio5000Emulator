@@ -182,6 +182,7 @@ class ProgramConnections:
         self.outputs = defaultdict(list)
         self.buffered = defaultdict(set)
         self.inout_outputs = defaultdict(list)
+        self.direct_outputs = defaultdict(list)
         self.problems = []
         if not project.parameter_connections:
             return
@@ -233,34 +234,44 @@ class ProgramConnections:
             except ModelError as error:
                 self.problems.append(f'Program connection {first!r} / {second!r}: {error}')
 
-    def charge(self, engine, source):
-        engine.budget -= source.size
+    def register_direct_outputs(self, memory):
+        for key, size in memory.direct_output_sizes.items():
+            self.direct_outputs[memory.project.tags[key].scope.casefold()].append((key, size))
+
+    def charge(self, engine, size):
+        engine.budget -= size
         if engine.budget < 0:
             raise ModelError('Program connection scalar-member budget exceeded')
 
     def begin(self, program, engine, active_outputs):
         memory = engine.memory
+        for key, size in self.direct_outputs.get(program, ()):
+            self.charge(engine, size)
+            value = memory.values[key]
+            memory.active_direct_outputs[key] = deepcopy(value) if size else value
         # A higher priority event may sample these outputs while their Program
         # is still running. In that case the buffer retains the last completed value.
         for source in self.buffered.get(program, ()):
-            self.charge(engine, source)
+            self.charge(engine, source.size)
             value = source.read(memory)
             active_outputs[source] = deepcopy(value) if source.size else value
         for source, dest in self.inputs.get(program, ()):
-            self.charge(engine, source)
+            self.charge(engine, source.size)
             value = active_outputs[source] if source in active_outputs else source.read(memory)
             with memory.program_write_context(program):
                 dest.store(memory, value)
 
     def complete(self, program, engine, active_outputs):
         memory = engine.memory
+        for key, _ in self.direct_outputs.get(program, ()):
+            del memory.active_direct_outputs[key]
         for source in self.buffered.get(program, ()):
             del active_outputs[source]
         for source, dest in self.outputs.get(program, ()):
-            self.charge(engine, source)
+            self.charge(engine, source.size)
             dest.store(memory, source.read(memory))
         for source, dest in self.inout_outputs.get(program, ()):
-            self.charge(engine, source)
+            self.charge(engine, source.size)
             memory.publish_program_output(dest, source.read(memory))
 
     def description(self):
@@ -268,5 +279,6 @@ class ProgramConnections:
             'input_connections': sum(map(len, self.inputs.values())),
             'output_connections': sum(map(len, self.outputs.values())),
             'inout_output_connections': sum(map(len, self.inout_outputs.values())),
+            'direct_output_tags': sum(map(len, self.direct_outputs.values())),
             'policy': 'Input copies at Program entry; Output publication at completion',
         }

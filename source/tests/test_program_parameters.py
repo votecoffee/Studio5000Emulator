@@ -729,10 +729,9 @@ class ProgramParameterTests(unittest.TestCase):
         engine.step()
         self.assertEqual(engine.memory.read('Program:Program0.PublishedCode'), 43)
 
-    def test_direct_parameters_do_not_fall_back_or_expose_locals_and_outputs(self):
+    def test_direct_parameters_do_not_fall_back_or_expose_locals(self):
         for observe, error in ((r'\Missing.SpeedSetpoint', 'Unknown Program parameter'),
-                               (r'\Program0.Private', 'Input or Public'),
-                               (r'\Program0.Result', 'Input or Public')):
+                               (r'\Program0.Private', 'Input, Output or Public')):
             with self.subTest(observe=observe):
                 self.assertIn(error, ' '.join(self.direct_access_engine(observe=observe).blockers))
 
@@ -744,11 +743,78 @@ class ProgramParameterTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.values, previous)
 
+    def direct_output_engine(self, *, fault=False, writable=False, event=True):
+        def configure(root, _rows):
+            producer, consumer = root.findall('./Controller/Programs/Program')
+            tag(producer.find('Tags'), 'LiveResult', 'Public')
+            content = producer.find('.//RLLContent')
+            content.find('./Rung[1]/Text').text = 'ADD(Result,10,Result)MOV(Result,LiveResult);'
+            text = consumer.find('.//STContent/Line')
+            text.text = r'Observed := \Program0.Result / Divisor;'
+            if writable:
+                text.text += r' \Program0.Result := 111;'
+        return self.engine(event=event, fault=fault, mutate=configure)
+
+    def test_direct_output_samples_last_completion_across_event_preemption(self):
+        engine = self.direct_output_engine()
+        self.assertEqual(engine.blockers, [])
+        for previous, completed in ((5, 15), (15, 25)):
+            engine.step()
+            self.assertEqual(engine.memory.read('Observed'), previous)
+            self.assertEqual(engine.memory.read('Program:Program0.LiveResult'), completed)
+            self.assertEqual(engine.memory.read(r'\Program0.Result', 'Program1'), completed)
+
+        serial = self.direct_output_engine(event=False)
+        self.assertEqual(serial.blockers, [])
+        serial.step()
+        self.assertEqual(serial.memory.read('Observed'), 15)
+
+    def test_direct_output_write_is_rejected(self):
+        self.assertIn('Direct Program Output is read-only',
+                      ' '.join(self.direct_output_engine(writable=True).blockers))
+
+    def test_direct_output_completion_rolls_back_when_a_later_program_faults(self):
+        engine = self.direct_output_engine(fault=True, event=False)
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read(r'\Program0.Result', 'Program1'), 5)
+        engine.memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('Observed'), 15)
+
+    def test_preempting_fbd_reads_completed_output_array_elements_and_bits(self):
+        def configure(root, _rows):
+            controller = root.find('Controller')
+            tags = controller.find('Tags')
+            tag(tags, 'SeenBit', dtype='BOOL')
+            tag(tags, 'SeenCode')
+            routine = controller.find('./Programs/Program[2]//Routine')
+            routine.set('Type', 'FBD')
+            routine.remove(routine.find('STContent'))
+            sheet = ET.SubElement(ET.SubElement(routine, 'FBDContent'), 'Sheet', Number='1')
+            for ident, source, dest in (
+                (1, r'\Program0.Packet.Codes[0]', 'SeenCode'),
+                (3, r'\Program0.Packet.Flags.0', 'SeenBit'),
+            ):
+                ET.SubElement(sheet, 'IRef', ID=str(ident), Operand=source)
+                ET.SubElement(sheet, 'ORef', ID=str(ident + 1), Operand=dest)
+                ET.SubElement(sheet, 'Wire', FromID=str(ident), ToID=str(ident + 1))
+            rung = controller.find('./Programs/Program[1]//Rung/Text')
+            rung.text = 'ADD(Packet.Codes[0],1,Packet.Codes[0])OTL(Packet.Flags.0);'
+
+        engine = self.aggregate_engine(partial=True, mutate=configure)
+        self.assertEqual(engine.blockers, [])
+        for code, bit in ((7, False), (8, True)):
+            engine.step()
+            self.assertEqual(engine.memory.read('SeenCode'), code)
+            self.assertEqual(engine.memory.read('SeenBit'), bit)
+
     def all_languages_engine(self, *, direct=False):
         def configure(root):
             controller = root.find('Controller')
             producer, text, diagram, chart = controller.findall('./Programs/Program')
-            tag(producer.find('Tags'), 'Ready', 'Public' if direct else 'Output', 0, 'BOOL')
+            tag(producer.find('Tags'), 'Ready', 'Output', 0, 'BOOL')
             if direct:
                 tag(producer.find('Tags'), 'ChartGate', 'Public', 0, 'BOOL')
             tag(text.find('Tags'), 'ReadyIn', 'Input', 0, 'BOOL')

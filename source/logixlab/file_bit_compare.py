@@ -37,7 +37,7 @@ def region(memory, ref, count, scope, *, writable=False, structural=False):
             paths = logical_paths(parts, (boundary, array), count)
             return key, paths, (key, boundary)
 
-        value=memory.values[key];boundary=None
+        value=memory.at(key, (), mutable=False);boundary=None
         for i,part in enumerate(parts):
             if isinstance(value,list) and (i==0 or not isinstance(parts[i-1],int)):boundary=parts[:i]
             value=value[part]

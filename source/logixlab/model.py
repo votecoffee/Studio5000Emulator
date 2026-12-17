@@ -1256,6 +1256,8 @@ class Memory:
         self.structural_constant_indices = False
         self.connected_input_paths: dict[str, set[tuple]] = {}
         self._program_writer = ''
+        self.direct_output_sizes = {}
+        self.active_direct_outputs = {}
 
     @contextmanager
     def track_values(self, *, rollback=False, track_resolutions=False):
@@ -1454,9 +1456,22 @@ class Memory:
         if direct:
             if tag is None:
                 raise ModelError(f'Unknown Program parameter {owner}.{name}')
-            if (tag.usage not in ('Input', 'Public') or tag.tag_class != 'Standard'
+            if (tag.usage not in ('Input', 'Output', 'Public') or tag.tag_class != 'Standard'
                     or self.project.programs[tag.scope]['class'] != 'Standard'):
-                raise ModelError(f'{tag.key} requires a Standard Input or Public parameter for direct access')
+                raise ModelError(f'{tag.key} requires a Standard Input, Output or Public parameter for direct access')
+            if tag.usage == 'Output':
+                if writable:
+                    raise ModelError(f'Direct Program Output is read-only: {tag.key}')
+                if key not in self.direct_output_sizes:
+                    from .fifo_values import record_type
+                    from .numeric_fill import scalar_count
+                    if tag.alias or tag.problem or (
+                        tag.dtype.upper() not in PRIMITIVE_ARRAY_TYPES
+                        and not record_type(self.project, tag.dtype)
+                    ):
+                        raise ModelError(f'Direct Program Output requires supported base storage: {tag.key}')
+                    value = self.values[key]
+                    self.direct_output_sizes[key] = scalar_count(value) if isinstance(value, (list, dict)) else 0
         if tag is None: raise ModelError(f"Unknown tag {ref} in {scope or 'controller'}")
         if tag.problem: raise ModelError(f"{tag.key}: {tag.problem}")
         if key in seen: raise ModelError("Alias cycle")
@@ -1760,7 +1775,7 @@ class Memory:
             dims=[]
             while isinstance(value,list):dims.append(len(value));value=value[0] if value else None
             return array_default(self.project.default(dtype),tuple(dims))
-        value = self.values[key]
+        buffered, value = self._read_root(key)
         for p in parts:
             if value is None:
                 if self.validating and scope in self.frames:return self.project.default(dtype)
@@ -1771,6 +1786,8 @@ class Memory:
             raise UnknownValueError(f'Unknown initial byte/value omitted by export: {ref}')
         # Instruction handlers can edit returned records and arrays in place.
         if mutable and isinstance(value, (dict, list)):
+            if buffered:
+                return copy.deepcopy(value)
             self._remember(key)
         if not parts and key in self.project.message_configs:
             from .ladder_message import status_members
@@ -1840,6 +1857,7 @@ class Memory:
                     raise ModelError(f'Constant AOI InOut is read-only: {ref}')
         key,parts,dtype=self.resolve(ref,scope,writable=True)
         if key is None or self.project.tags[key].constant:raise ModelError(f'Read-only destination {ref}')
+        self._check_active_output_write(key)
         if key in self.connected_input_paths:
             from .numeric_copy import static_reference
             if not self.structural or static_reference(self, ref, scope, follow_aliases=True, follow_bindings=True):
@@ -1862,11 +1880,24 @@ class Memory:
         if any(path[:len(other)] == other or other[:len(path)] == path for other in connected):
             raise ModelError('Connected Program Input is read-only outside its Program: ' + self.address(key, path))
 
+    def _read_root(self, key):
+        if (key in self.active_direct_outputs
+                and self._program_writer != self.project.tags[key].scope.casefold()):
+            return True, self.active_direct_outputs[key]
+        return False, self.values[key]
+
+    def _check_active_output_write(self, key):
+        if (key in self.active_direct_outputs
+                and self._program_writer != self.project.tags[key].scope.casefold()):
+            raise ModelError(f'Direct Program Output is read-only: {self.project.tags[key].key}')
+
     def at(self,key,parts,*,mutable=True):
         """Access a resolved value and track aggregates that may be edited."""
-        value=self.values[key]
+        buffered, value = self._read_root(key)
         for part in parts:value=value[part]
         if mutable and isinstance(value, (dict, list)):
+            if buffered:
+                return copy.deepcopy(value)
             self._remember(key)
         return value
 
@@ -1891,6 +1922,7 @@ class Memory:
         self._store_value(key, (), value)
 
     def store(self,key,parts,value):
+        self._check_active_output_write(key)
         if self.project.tags[key].constant:raise ModelError('Constant destination')
         if not self.structural and key in self.connected_input_paths:
             self._check_connected_input_write(key, tuple(parts), self._program_writer)
@@ -1915,6 +1947,7 @@ class Memory:
 
     def store_numeric_window(self, key, start, values):
         """Store matching primitive values into a flat array with scan and local undo."""
+        self._check_active_output_write(key)
         tag = self.project.tags[key]
         array = self.values[key]
         end = start + len(values)
