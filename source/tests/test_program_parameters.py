@@ -7,6 +7,9 @@ from xml.etree import ElementTree as ET
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 import test_task_scheduler as fixtures
+from test_st_counter import record as counter_record
+from test_st_oneshot import record as oneshot_record
+from test_st_timers import logic as st_logic, record as timer_record
 
 
 def tag(tags, name, usage='Local', value=0, dtype='DINT'):
@@ -49,6 +52,39 @@ def connections(root, *, event=False, fault=False):
     return rows
 
 
+def instruction_inout_fixture(root, *, language, constant=False, fault=False):
+    controller = root.find('Controller')
+    controller_tags = controller.find('Tags')
+    producer, consumer = controller.findall('./Programs/Program')
+    rows = ET.SubElement(controller, 'ParameterConnections')
+    blocks = (
+        ('Timing', 'SharedTimer', 'FBD_TIMER', 'TONR', timer_record, {'PRE': 20, 'TimerEnable': True}),
+        ('Counting', 'SharedCounter', 'FBD_COUNTER', 'CTUD', counter_record, {'PRE': 1}),
+        ('Pulsing', 'SharedPulse', 'FBD_ONESHOT', 'OSRI', oneshot_record, {}),
+    )
+    for name, base, dtype, _, add_record, values in blocks:
+        add_record(controller_tags, base, values)
+        add_record(producer.find('Tags'), base, values)
+        ET.SubElement(producer.find('Tags'), 'Tag', Name=name, Usage='InOut',
+                      TagType='Base', DataType=dtype, Constant=str(constant).lower())
+        ET.SubElement(rows, 'ParameterConnection', EndPoint1=base,
+                      EndPoint2=rf'\{producer.get("Name")}.{name}')
+
+    routine = producer.find('./Routines/Routine')
+    if language == 'ST':
+        st_logic(routine, [f'{instruction}({name});' for name, _, _, instruction, _, _ in blocks])
+    else:
+        routine.remove(routine.find('RLLContent'))
+        routine.set('Type', 'FBD')
+        sheet = ET.SubElement(ET.SubElement(routine, 'FBDContent'), 'Sheet', Number='1')
+        for identity, (name, _, _, instruction, _, _) in enumerate(blocks, start=1):
+            ET.SubElement(sheet, 'Block', ID=str(identity), Type=instruction, Operand=name)
+
+    if fault:
+        tag(controller_tags, 'AdvanceDivisor', value=1)
+        st_logic(consumer.find('./Routines/Routine'), ['Count1 := 1 / AdvanceDivisor;'])
+
+
 class ProgramParameterTests(unittest.TestCase):
     setUp = fixtures.TaskSchedulerTests.setUp
 
@@ -68,6 +104,60 @@ class ProgramParameterTests(unittest.TestCase):
         return tuple(engine.memory.read(name) for name in (
             'Program:Program0.Command', 'Program:Program0.Result', 'Program:Program1.Sample',
             'Observed', 'Mirrored', 'Program:Program1.Published'))
+
+    def instruction_inout_engine(self, **options):
+        return fixtures.TaskSchedulerTests.engine(
+            self, [dict(Priority='5'), dict(Priority='10')], [['NOP();'], ['NOP();']],
+            mutate=lambda root: instruction_inout_fixture(root, **options),
+        )
+
+    def test_instruction_records_execute_through_inouts_in_st_and_fbd(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                engine = self.instruction_inout_engine(language=language)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                self.assertFalse(memory.read('SharedTimer.EnableOut'))
+                self.assertFalse(memory.read('SharedCounter.EnableOut'))
+                engine.step()
+                memory.write('SharedCounter.CUEnable', True)
+                memory.write('SharedPulse.InputBit', True)
+                engine.step()
+                self.assertEqual(memory.read('SharedTimer.ACC'), 10)
+                self.assertEqual(memory.read('SharedCounter.ACC'), 1)
+                self.assertTrue(memory.read('SharedPulse.OutputBit'))
+                self.assertEqual(memory.read('Program:Program0.Counting.ACC'), 1)
+                engine.step()
+                self.assertTrue(memory.read('SharedTimer.DN'))
+                self.assertFalse(memory.read('SharedPulse.OutputBit'))
+                self.assertEqual(memory.read('Program:Program0.SharedTimer.ACC'), 0)
+                self.assertEqual(memory.read('Program:Program0.SharedCounter.ACC'), 0)
+
+    def test_instruction_inout_rollback_restores_timer_and_edges_for_retry(self):
+        engine = self.instruction_inout_engine(language='FBD', fault=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        memory.write('SharedCounter.CUEnable', True)
+        memory.write('SharedPulse.InputBit', True)
+        memory.write('AdvanceDivisor', 0)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.time_ms, 10)
+        self.assertEqual(memory.read('SharedTimer.ACC'), 0)
+        self.assertEqual(memory.read('SharedCounter.ACC'), 0)
+        self.assertFalse(memory.read('SharedPulse.OutputBit'))
+        memory.write('AdvanceDivisor', 1)
+        engine.step()
+        self.assertEqual(memory.read('SharedTimer.ACC'), 10)
+        self.assertEqual(memory.read('SharedCounter.ACC'), 1)
+        self.assertTrue(memory.read('SharedPulse.OutputBit'))
+
+    def test_instruction_inout_preserves_constant_write_protection(self):
+        for language in ('ST', 'FBD'):
+            with self.subTest(language=language):
+                engine = self.instruction_inout_engine(language=language, constant=True)
+                self.assertIn('Constant Program InOut is read-only', ' '.join(engine.blockers))
 
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()

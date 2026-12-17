@@ -16,6 +16,7 @@ NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 SELECTION = rf'(?:\.(?:{NAME}|[0-9]{{1,3}})|\[[0-9]{{1,6}}(?:\s*,\s*[0-9]{{1,6}}){{0,2}}\])*'
 ENDPOINT = re.compile(rf'(?P<tag>{NAME})(?P<selection>{SELECTION})')
 PARAMETER_ALIAS_TYPES = frozenset(('BOOL', 'REAL', *INT_BITS, *TIME_TYPES))
+LIVE_INSTRUCTION_RECORDS = frozenset(('FBD_TIMER', 'FBD_COUNTER', 'FBD_ONESHOT'))
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ def declared_endpoint(project, reference):
     return tag, suffix, tag.usage if tag.scope else 'Controller'
 
 
-def endpoint(memory, endpoint_spec, addresses):
+def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
     tag, suffix, usage = endpoint_spec
     project = memory.project
     base, selection = tag, suffix
@@ -93,7 +94,9 @@ def endpoint(memory, endpoint_spec, addresses):
 
     if tag.problem or base.alias or base.problem:
         raise ModelError(f'Endpoint {tag.key!r} requires a supported base tag')
-    if base.dtype.upper() not in PRIMITIVE_ARRAY_TYPES and not record_type(project, base.dtype):
+    base_type = base.dtype.upper()
+    live_record = live_reference and base_type in LIVE_INSTRUCTION_RECORDS and base_type.lower() not in project.udts
+    if not live_record and base_type not in PRIMITIVE_ARRAY_TYPES and not record_type(project, base_type):
         raise ModelError(f'{base.dtype} lacks a supported logical value-copy schema')
     key, parts, dtype = memory.resolve(base.key + selection)
     parts = tuple(parts)
@@ -158,7 +161,7 @@ def bind_inouts(project):
                 raise ModelError('Program InOut requires a controller tag, Input or Public parameter')
             if formal.inout_dimensions and target_suffix:
                 raise ModelError('Program InOut arrays require a whole array target')
-            selected, _, _ = endpoint(memory, second, addresses)
+            selected, _, _ = endpoint(memory, second, addresses, live_reference=target_usage != 'Output')
             if not formal.constant and (target.constant or project.tags[selected.key].constant):
                 raise ModelError('Writable Program InOut requires a writable target')
             if formal.dtype.upper() != selected.dtype:

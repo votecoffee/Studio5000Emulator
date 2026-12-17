@@ -582,6 +582,8 @@ position from the MESSAGE control's LocalIndex.
 [Program InOuts](docs/ladder-message.md#program-inout-connections) can bind to a
 configured controller MESSAGE for ladder and Structured Text calls. MSG payloads
 also follow fixed Program InOut bindings to controller tags.
+Structured Text and FBD can run [timer, counter and one-shot records](docs/task-scheduling.md#program-inout-bindings)
+through writable Program InOuts.
 [Ladder AOIs](docs/ladder-message.md#ladder-aois) can execute MSG through a
 writable MESSAGE InOut parameter. An authored prescan can queue a request
 for service after Run entry. The MSG faceplate shows the bound tag, and its
