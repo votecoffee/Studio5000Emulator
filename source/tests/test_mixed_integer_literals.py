@@ -103,12 +103,14 @@ class MixedIntegerLiteralTests(unittest.TestCase):
             self.assertEqual(e.memory.read('OutputA[0]'), 18014398509481988)
             self.assertEqual(e.memory.read('DriverA.Scratch[0]'), 9007199254740995)
 
-    def test_st_and_other_controller_profiles_keep_existing_limits(self):
+    def test_st_uses_exact_mixed_literals_and_other_controller_profiles_stay_bounded(self):
         def st(root):
             routine = root.find('./Controller/Programs/Program/Routines/Routine')
             routine.set('Type', 'ST');routine.remove(routine.find('RLLContent'))
             E.SubElement(E.SubElement(routine, 'STContent'), 'Line', Number='0').text = 'Queue[0] := Queue[0]+Small+1L;'
-        self.assertTrue(self.engine(mutate=st).blockers)
+        engine = self.checked(mutate=st, queue=(9007199254740993, 99))
+        engine.step()
+        self.assertEqual(engine.memory.read('Queue[0]'), 9007199254740997)
         for processor, revision in [('1756-L75', '35'), ('1756-L85E', '34')]:
             def target(root):root.find('Controller').set('ProcessorType', processor);root.find('Controller').set('MajorRev', revision)
             self.assertTrue(self.engine('Queue[Ctl.POS]+Small+1L', mutate=target).blockers)
