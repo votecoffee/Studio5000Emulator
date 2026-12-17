@@ -85,6 +85,61 @@ def instruction_inout_fixture(root, *, language, constant=False, fault=False):
         st_logic(consumer.find('./Routines/Routine'), ['Count1 := 1 / AdvanceDivisor;'])
 
 
+def nested_instruction_inout_fixture(root, *, buffered=False):
+    controller = root.find('Controller')
+    types = controller.find('DataTypes')
+    for name, fields in (
+        ('StationState', (('Delay', 'FBD_TIMER', '0'), ('Counter', 'FBD_COUNTER', '0'))),
+        ('BankState', (('Stations', 'StationState', '2'),)),
+    ):
+        members = ET.SubElement(ET.SubElement(types, 'DataType', Name=name, Class='User'), 'Members')
+        for member, dtype, size in fields:
+            ET.SubElement(members, 'Member', Name=member, DataType=dtype, Dimension=size)
+
+    tags = controller.find('Tags')
+    state = ET.SubElement(tags, 'Tag', Name='Bank', DataType='BankState', TagType='Base')
+    root_value = ET.SubElement(ET.SubElement(state, 'Data', Format='Decorated'),
+                               'Structure', DataType='BankState')
+    stations = ET.SubElement(root_value, 'ArrayMember', Name='Stations',
+                             DataType='StationState', Dimensions='2')
+    for index in range(2):
+        item = ET.SubElement(ET.SubElement(stations, 'Element', Index=f'[{index}]'),
+                             'Structure', DataType='StationState')
+        # Use the complete saved records from the existing instruction fixtures.
+        temporary = ET.Element('Tags')
+        timer_record(temporary, 'Delay', {'PRE': 20, 'TimerEnable': True})
+        counter_record(temporary, 'Counter', {'PRE': 1})
+        for saved in temporary:
+            record = saved.find('Data/Structure')
+            record.tag = 'StructureMember'
+            record.set('Name', saved.get('Name'))
+            item.append(record)
+    tag(tags, 'StationIndex')
+
+    producer, consumer = controller.findall('./Programs/Program')
+    parameter = ET.SubElement(producer.find('Tags'), 'Tag', Name='State', DataType='BankState',
+                              Usage='Input' if buffered else 'InOut', TagType='Base')
+    if buffered:
+        parameter.append(deepcopy(state.find('Data')))
+    ET.SubElement(producer.find('Tags'), 'Tag', Name='BankView', DataType='BankState',
+                  Usage='Public', TagType='Alias', AliasFor='Bank')
+    ET.SubElement(consumer.find('Tags'), 'Tag', Name='CounterState', DataType='FBD_COUNTER',
+                  Usage='InOut', TagType='Base')
+    rows = ET.SubElement(controller, 'ParameterConnections')
+    ET.SubElement(rows, 'ParameterConnection', EndPoint1='Bank', EndPoint2=r'\Program0.State')
+    ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.BankView.Stations[1].Counter',
+                  EndPoint2=r'\Program1.CounterState')
+
+    st_logic(producer.find('./Routines/Routine'), ['TONR(State.Stations[StationIndex].Delay);'])
+    routine = consumer.find('./Routines/Routine')
+    routine.remove(routine.find('RLLContent'))
+    routine.set('Type', 'FBD')
+    sheet = ET.SubElement(ET.SubElement(routine, 'FBDContent'), 'Sheet', Number='1')
+    ET.SubElement(sheet, 'IRef', ID='1', Operand='Bank.Stations[1].Delay.DN')
+    ET.SubElement(sheet, 'Block', ID='2', Type='CTUD', Operand='CounterState')
+    ET.SubElement(sheet, 'Wire', FromID='1', ToID='2', ToParam='CUEnable')
+
+
 class ProgramParameterTests(unittest.TestCase):
     setUp = fixtures.TaskSchedulerTests.setUp
 
@@ -158,6 +213,35 @@ class ProgramParameterTests(unittest.TestCase):
             with self.subTest(language=language):
                 engine = self.instruction_inout_engine(language=language, constant=True)
                 self.assertIn('Constant Program InOut is read-only', ' '.join(engine.blockers))
+
+    def nested_instruction_inout_engine(self, *, buffered=False):
+        return fixtures.TaskSchedulerTests.engine(
+            self, [dict(Priority='5'), dict(Priority='10')], [['NOP();'], ['NOP();']],
+            mutate=lambda root: nested_instruction_inout_fixture(root, buffered=buffered),
+        )
+
+    def test_nested_instruction_records_share_live_udt_and_fixed_member_bindings(self):
+        engine = self.nested_instruction_inout_engine()
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('Bank.Stations[0].Delay.ACC'), 10)
+        self.assertEqual(memory.read('Bank.Stations[1].Delay.ACC'), 0)
+
+        memory.write('StationIndex', 1)
+        for elapsed in (0, 10, 20, 20):
+            engine.step()
+            self.assertEqual(memory.read('Bank.Stations[1].Delay.ACC'), elapsed)
+            self.assertEqual(memory.read('Bank.Stations[1].Counter.ACC'), int(elapsed == 20))
+        self.assertEqual(memory.read('Program:Program1.CounterState.ACC'), 1)
+        self.assertEqual(memory.read('Bank.Stations[0].Counter.ACC'), 0)
+        self.assertEqual(memory.read('Bank.Stations[0].Delay.ACC'), 10)
+
+    def test_nested_live_instruction_records_still_require_a_supported_buffered_schema(self):
+        engine = self.nested_instruction_inout_engine(buffered=True)
+        self.assertEqual(len(engine.blockers), 1)
+        self.assertIn('BankState lacks a supported logical value-copy schema', engine.blockers[0])
 
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()

@@ -16,7 +16,10 @@ def supported(memory,dtype):
     return record_type(project,dtype)
 
 
-def record_type(project,dtype,seen=()):
+def record_type(project,dtype,seen=(),*,additional_records=()):
+    # Callers may qualify additional built-in records for their own storage profile.
+    if dtype.upper() in additional_records:
+        return dtype.casefold() not in project.udts
     if dtype.upper() == 'PID':return 'pid' not in project.udts
     if dtype.upper() in BASIC_RECORDS or project.string_capacity(dtype) is not None:return True
     name=dtype.casefold();definition=project.udts.get(name)
@@ -24,7 +27,8 @@ def record_type(project,dtype,seen=()):
             or name in ('timer','counter','control') or any(name==item.casefold()
             for item in (*project.data_only_types,*project.aois))):return False
     return all(member.get('DataType','').upper() in (*INT_BITS,*time_values.TYPES,'BOOL','REAL','LREAL','BIT')
-               or record_type(project,member.get('DataType',''),seen+(name,))
+               or record_type(project, member.get('DataType', ''), seen + (name,),
+                              additional_records=additional_records)
                for member in definition.findall('./Members/Member') if member.get('Hidden','false')!='true')
 
 

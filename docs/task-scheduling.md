@@ -213,8 +213,12 @@ queue and status record across both references.
 `FBD_TIMER`, `FBD_COUNTER` and `FBD_ONESHOT` tags. Structured Text and FBD
 both use the resolved record and its existing timer or edge history.
 A fault later in the advance restores the record and that history together.
-Instructions that update the record require a writable binding. These
-backing records are supported for live references in this profile.
+Instructions that update the record require a writable binding. This also
+supports user-defined types containing these records, including arrays
+nested within the user-defined type. A Program can bind the whole structure
+and choose a member at runtime. Another Program can bind a fixed member of
+the same structure through a Public alias. These schemas are supported for
+live references in this profile.
 [Rockwell Program InOut reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=23)
 · [Rockwell Input parameter usage rules](https://www.rockwellautomation.com/en-id/docs/studio-5000-logix-designer/37-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/input-parameter-usage-rules.html)
 

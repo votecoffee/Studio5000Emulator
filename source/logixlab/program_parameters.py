@@ -95,8 +95,10 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
     if tag.problem or base.alias or base.problem:
         raise ModelError(f'Endpoint {tag.key!r} requires a supported base tag')
     base_type = base.dtype.upper()
-    live_record = live_reference and base_type in LIVE_INSTRUCTION_RECORDS and base_type.lower() not in project.udts
-    if not live_record and base_type not in PRIMITIVE_ARRAY_TYPES and not record_type(project, base_type):
+    additional_records = LIVE_INSTRUCTION_RECORDS if live_reference else ()
+    if base_type not in PRIMITIVE_ARRAY_TYPES and not record_type(
+        project, base_type, additional_records=additional_records
+    ):
         raise ModelError(f'{base.dtype} lacks a supported logical value-copy schema')
     key, parts, dtype = memory.resolve(base.key + selection)
     parts = tuple(parts)

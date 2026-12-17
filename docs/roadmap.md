@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.113541` supports [nested timer, counter and one-shot records through Program InOuts](task-scheduling.md#program-inout-bindings).
+Programs can share the entire user-defined type and bind individual fixed members.
+
 Version `26.1217.113058` runs [timer, counter and one-shot records through Program InOuts](task-scheduling.md#program-inout-bindings).
 Structured Text and FBD update the bound record and roll back its execution state after a fault.
 
