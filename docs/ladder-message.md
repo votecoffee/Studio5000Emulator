@@ -551,8 +551,12 @@ for native Audit Value and Changes to Detect behavior.
   such as `SelectedBatch.Samples[*]` or `BatchArray[2].Samples[0]`.
   An alias fixed to one record can still select an array span within a
   member of that record.
-  Alias targets resolve in the alias declaration's scope. Remote access
-  checks each alias, the base tag and the selected member path. Cycles,
+  Ordinary aliases resolve in their declaration scope. Fixed Program InOut
+  payload bindings use the resolved address from the connection. A controller
+  target stays controller-scoped even when its name also exists locally.
+  This applies to Data Table sources and destinations and Generic request
+  and reply buffers. Remote access checks each alias, the base tag and the
+  selected member path. Cycles,
   chains longer than eight aliases, and wildcard targets in AliasFor
   report an invalid path.
 - Data Table endpoints can also use the same explicit UDT type. The

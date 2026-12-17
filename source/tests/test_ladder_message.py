@@ -211,6 +211,46 @@ def program_message_inout_fixture(root, *, language='RLL', target='ReadControl',
         )
 
 
+def message_inout_payload_fixture(root):
+    controller = root.find('./Controller')
+    controller_tags = controller.find('Tags')
+    program = controller.find('./Programs/Program')
+    local_tags = program.find('Tags')
+    rows = ET.SubElement(controller, 'ParameterConnections')
+    for name, target, dtype, size in (
+        ('ReadPayload', 'ReadValue', 'DINT', ''),
+        ('WritePayload', 'WriteValue', 'DINT', ''),
+        ('AttributeRequest', 'IdentityListRequest', 'INT', '3'),
+        ('AttributeReply', 'IdentityListReply', 'INT', '9'),
+    ):
+        parameter = ET.SubElement(local_tags, 'Tag', Name=name, DataType=dtype, TagType='Base', Usage='InOut')
+        if size:
+            parameter.set('Dimensions', size)
+        ET.SubElement(rows, 'ParameterConnection', EndPoint1=target,
+                      EndPoint2=rf'\{program.get("Name")}.{name}')
+        shadow = copy.deepcopy(controller_tags.find(f'Tag[@Name="{target}"]'))
+        shadow.set('Usage', 'Local')
+        saved = shadow.find('.//DataValue')
+        if saved is not None:
+            saved.set('Value', '-77')
+        entry = shadow.find('.//Element')
+        if entry is not None:
+            entry.set('Value', '-77')
+        local_tags.append(shadow)
+    for name, changes in (
+        ('LocalReadControl', {'LocalElement': 'ReadPayload'}),
+        ('LocalWriteControl', {'LocalElement': 'WritePayload'}),
+    ):
+        local_tags.find(f'Tag[@Name="{name}"]//MessageParameters').attrib.update(changes)
+    generic = controller_tags.find('Tag[@Name="IdentityListControl"]')
+    controller_tags.remove(generic)
+    generic.set('Usage', 'Local')
+    generic.find('.//MessageParameters').attrib.update(
+        LocalElement='AttributeRequest[0]', DestinationTag='AttributeReply[0]',
+    )
+    local_tags.append(generic)
+
+
 class MessageTests(unittest.TestCase):
     def engine(self, mutate=None, **options):
         path = SAMPLE
@@ -359,6 +399,35 @@ class MessageTests(unittest.TestCase):
             engine.step()
         self.assertEqual(memory.read('VirtualValue'), 42)
         self.assert_flags(engine, 'WriteControl', EN=False, DN=True, ER=False)
+
+    def test_local_data_table_messages_use_bound_payloads_despite_local_name_collisions(self):
+        engine = self.engine(message_inout_payload_fixture)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendLocalMessages', True)
+        engine.step()
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('ReadValue'), 17)
+        self.assertEqual(memory.read('LocalEcho'), 42)
+        self.assertEqual(memory.read('Program:MainProgram.ReadValue'), -77)
+        self.assertEqual(memory.read('Program:MainProgram.WriteValue'), -77)
+        self.assert_flags(engine, 'Program:MainProgram.LocalReadControl', DN=True, ER=False)
+        self.assert_flags(engine, 'Program:MainProgram.LocalWriteControl', DN=True, ER=False)
+
+    def test_generic_request_and_reply_use_bound_arrays_and_capture_the_request(self):
+        engine = self.engine(message_inout_payload_fixture)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SendIdentityList', True)
+        engine.step()
+        self.assert_flags(engine, 'Program:MainProgram.IdentityListControl', EW=True)
+        memory.write('IdentityListRequest[1]', 5)
+        engine.step()
+        engine.step()
+        self.assertEqual(memory.read('IdentityListReply'), [2, 4, 0, 0x0B23, 6, 0, 1, 0x4C4C, 91])
+        self.assertEqual(memory.read('Program:MainProgram.IdentityListReply'), [None] * 8 + [-77])
+        self.assert_flags(engine, 'Program:MainProgram.IdentityListControl', DN=True, ER=False, DN_LEN=16)
 
     def test_program_message_inout_shares_control_in_ladder_st_and_aois(self):
         for language in ('RLL', 'ST', 'AOI'):

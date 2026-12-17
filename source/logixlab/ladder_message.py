@@ -570,7 +570,7 @@ def _follow_aliases(project, endpoint, start, count, *, remote=False, write=Fals
             if start or count != 1:
                 raise TransferError(0x05)
             start = target.coordinates
-        endpoint = _scope_endpoint(project, target, tag.scope)
+        endpoint = _scope_endpoint(project, target, tag.alias_scope)
         tag = _endpoint_tag(project, endpoint, scope)
     return tag, endpoint, start
 

@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.112504` resolves [MSG payloads through Program InOut bindings](ladder-message.md).
+Same-named Program-local tags are kept separate from the bound controller buffers.
+
 Version `26.1217.111838` binds [configured MESSAGE controls to Program InOuts](ladder-message.md#program-inout-connections).
 Ladder, Structured Text and called ladder AOIs share the same message queue and status.
 

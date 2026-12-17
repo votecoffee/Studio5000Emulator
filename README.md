@@ -580,7 +580,8 @@ INT, DINT or LINT reply buffers addressed directly or through static aliases
 and numeric UDT members. A buffer with a `[*]` selector takes its starting
 position from the MESSAGE control's LocalIndex.
 [Program InOuts](docs/ladder-message.md#program-inout-connections) can bind to a
-configured controller MESSAGE for ladder and Structured Text calls.
+configured controller MESSAGE for ladder and Structured Text calls. MSG payloads
+also follow fixed Program InOut bindings to controller tags.
 [Ladder AOIs](docs/ladder-message.md#ladder-aois) can execute MSG through a
 writable MESSAGE InOut parameter. An authored prescan can queue a request
 for service after Run entry. The MSG faceplate shows the bound tag, and its
