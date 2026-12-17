@@ -243,7 +243,10 @@ class ProgramParameterTests(unittest.TestCase):
         self.assertEqual(len(engine.blockers), 1)
         self.assertIn('BankState lacks a supported logical value-copy schema', engine.blockers[0])
 
-    def controller_alias_engine(self, *, overlapping=False, protected='', target='AliasBuffer[1]', fault=False):
+    def controller_alias_engine(self, *, overlapping=False, protected='', target=None, fault=False, via_public=False):
+        if target is None:
+            target = 'AliasBuffer' if via_public else 'AliasBuffer[1]'
+
         def configure(root, rows):
             controller = root.find('Controller')
             tags = controller.find('Tags')
@@ -257,16 +260,28 @@ class ProgramParameterTests(unittest.TestCase):
                               ('PublishCell', target), ('PublishedView', 'PublishCell')):
                 ET.SubElement(tags, 'Tag', Name=name, DataType='DINT', TagType='Alias', AliasFor=ref,
                               Constant=str(name == protected).lower())
-            rows[0].set('EndPoint1', 'CommandView')
-            rows[2].set('EndPoint1', 'PublishedView')
-            consumer = controller.find('./Programs/Program[2]')
+            producer, consumer = controller.findall('./Programs/Program')
+            command, published, inout_target = 'CommandView', 'PublishedView', 'PublishedView'
+            if via_public:
+                for owner, name, backing in (
+                    (consumer, 'PublicCommand', 'CommandView'),
+                    (consumer, 'PublicBuffer', 'PublishedView'),
+                    (producer, 'LiveBuffer', 'PublishedView'),
+                ):
+                    ET.SubElement(owner.find('Tags'), 'Tag', Name=name, TagType='Alias',
+                                  Usage='Public', AliasFor=backing)
+                # The controller chain stays at controller scope on each hop.
+                tag(consumer.find('Tags'), 'AliasBuffer', value=88)
+                command = r'\Program1.PublicCommand'
+                published, inout_target = r'\Program1.PublicBuffer[1]', r'\Program0.LiveBuffer[1]'
+            rows[0].set('EndPoint1', command)
+            rows[2].set('EndPoint1', published)
             ET.SubElement(consumer.find('Tags'), 'Tag', Name='LiveCell', DataType='DINT',
                           TagType='Base', Usage='InOut')
-            ET.SubElement(rows, 'ParameterConnection', EndPoint1='PublishedView', EndPoint2=r'\Program1.LiveCell')
+            ET.SubElement(rows, 'ParameterConnection', EndPoint1=inout_target, EndPoint2=r'\Program1.LiveCell')
             consumer.find('.//STContent/Line').text += ' LiveCell := LiveCell + 100;'
             if overlapping:
-                producer_tags = controller.find('./Programs/Program[1]/Tags')
-                tag(producer_tags, 'OtherResult', 'Output', 23)
+                tag(producer.find('Tags'), 'OtherResult', 'Output', 23)
                 ET.SubElement(rows, 'ParameterConnection', EndPoint1=r'\Program0.OtherResult',
                               EndPoint2='AliasBuffer[1]')
 
@@ -304,6 +319,33 @@ class ProgramParameterTests(unittest.TestCase):
         engine.memory.write('Divisor', 1)
         engine.step()
         self.assertEqual(engine.memory.read('AliasBuffer'), [99, 112, 77])
+
+    def test_public_parameters_follow_controller_alias_chains_for_all_connection_directions(self):
+        engine = self.controller_alias_engine(via_public=True, fault=True)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('SpeedSetpoint', 10)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(memory.read('AliasBuffer'), [99, -1, 77])
+
+        memory.write('Divisor', 1)
+        engine.step()
+        self.assertEqual(memory.read('Observed'), 12)
+        self.assertEqual(memory.read('Program:Program1.LiveCell'), 112)
+        self.assertEqual(memory.read('AliasBuffer'), [99, 112, 77])
+        self.assertEqual(memory.read('Program:Program1.AliasBuffer'), 88)
+
+    def test_public_parameters_follow_controller_alias_overlap_constants_and_cycles(self):
+        for options, reasons in (
+            ({'overlapping': True}, ('Outputs overlap at AliasBuffer[1]',)),
+            ({'protected': 'PublishCell'}, ('Destination PublishCell is constant', 'requires a writable target')),
+            ({'target': 'PublishedView'}, ('Controller alias cycle',)),
+        ):
+            with self.subTest(options=options):
+                blockers = ' '.join(self.controller_alias_engine(via_public=True, **options).blockers)
+                for reason in reasons:
+                    self.assertIn(reason, blockers)
 
     def test_ladder_output_fans_out_and_structured_text_pulls_at_entry(self):
         engine = self.engine()

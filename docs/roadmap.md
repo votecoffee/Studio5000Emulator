@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.114852` follows [controller alias chains through Public parameters](task-scheduling.md#program-parameter-aliases).
+Buffered and live connections use the same canonical controller address.
+
 Version `26.1217.114424` resolves [fixed controller aliases in Program connections](task-scheduling.md#program-parameter-aliases).
 Buffered Inputs, Output publications, and live InOuts use the resolved controller storage.
 

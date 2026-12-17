@@ -73,9 +73,8 @@ def declared_endpoint(project, reference):
     return tag, suffix, tag.usage if tag.scope else 'Controller'
 
 
-def controller_alias_target(project, tag, selection):
+def controller_alias_target(project, tag, selection, protected):
     seen = set()
-    protected = None
     while tag.alias:
         key = tag.key.casefold()
         if key in seen:
@@ -99,9 +98,7 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
     project = memory.project
     base, selection = tag, suffix
     protected = tag if tag.constant else None
-    if tag.alias and usage == 'Controller':
-        base, selection, protected = controller_alias_target(project, tag, suffix)
-    elif tag.alias and usage in ('Input', 'Output', 'Public'):
+    if tag.alias and usage in ('Input', 'Output', 'Public'):
         match = ENDPOINT.fullmatch(tag.alias.strip())
         if match is None:
             allowed = 'local or controller' if usage == 'Public' else 'local'
@@ -116,6 +113,8 @@ def endpoint(memory, endpoint_spec, addresses, *, live_reference=False):
             raise ModelError(f'Public alias {tag.key} must target a Local tag or controller tag of Standard class')
         selection = match['selection'] + suffix
 
+    if not base.scope and base.alias and usage in ('Controller', 'Public'):
+        base, selection, protected = controller_alias_target(project, base, selection, protected)
     if tag.problem or base.alias or base.problem:
         raise ModelError(f'Endpoint {tag.key!r} requires a supported base tag')
     base_type = base.dtype.upper()

@@ -112,6 +112,7 @@ copy remains unqualified.
 
 A Public parameter can alias a fixed Standard controller tag or a Local tag
 in the same Program, including a supported member, element or packed bit.
+A Public parameter can also name a fixed controller alias chain.
 For example, when Public parameter `\Cell.Recipe` aliases a controller array,
 `\Cell.Recipe[2]` in a connection addresses that array's third element. The
 alias uses its backing storage for Output publications, buffered Input
