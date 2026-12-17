@@ -517,6 +517,12 @@ the AOIs. The selected counter address stays fixed for that loop invocation.
 An out-of-range selector or a live limit that resolves to the same member
 as the counter rolls back the advance.
 
+A loop can update an independent member in an indexed record that also
+holds its limit. For example, a loop bounded by `Rows[Station].Limit` can
+write `Rows[Station].Result`. Preflight checks possible array positions and
+still rejects writes that can reach the limit, its containing record, or the
+selector used to find it.
+
 ### Subroutine calls in Structured Text FOR loops
 
 An ST FOR with a tag-based limit or BY increment can call a ladder or

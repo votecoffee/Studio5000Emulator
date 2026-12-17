@@ -16,6 +16,14 @@ from .alarm_instructions import MODELS as ALARM_MODELS
 ST_CALLS={'COP','CPS','FLL','SIZE','CONCAT','MID','DTOS','STOD','FIND','INSERT','DELETE','LOWER','UPPER','STOR','RTOS','EVENT','UID','UIE','JSR','SBR','RET','SFP','SFR','TND','EOT','GSV','SSV','IOT','MSG','SWPB','HMIBC','ASO','SRT',*ALARM_MODELS,*st_timers.INSTRUCTIONS,*st_counter.INSTRUCTIONS,*st_oneshot.INSTRUCTIONS,*st_scale.INSTRUCTIONS,*st_signal.INSTRUCTIONS,*st_rate.INSTRUCTIONS,*st_moving.INSTRUCTIONS,*st_capture.INSTRUCTIONS,*st_filter.INSTRUCTIONS,*st_digital.INSTRUCTIONS,*st_accumulate.INSTRUCTIONS,*st_discrete.INSTRUCTIONS,*st_select.INSTRUCTIONS,*st_derivative.INSTRUCTIONS,*st_curves.INSTRUCTIONS,*st_pi.INSTRUCTIONS,*st_split_range.INSTRUCTIONS,*st_position_proportional.INSTRUCTIONS,*st_ramp_soak.INSTRUCTIONS,*st_process_alarm.INSTRUCTIONS,*st_pide.INSTRUCTIONS,*st_imc.INSTRUCTIONS,*st_cc.INSTRUCTIONS,*st_mmc.INSTRUCTIONS,*st_bit_moves.INSTRUCTIONS}
 
 
+def loop_path_overlap(write, bound, *, indirect):
+    """Match candidate array indices while keeping structure member names exact."""
+    return all(
+        left == right or (indirect and isinstance(left, int) and isinstance(right, int))
+        for left, right in zip(write, bound)
+    )
+
+
 @dataclass
 class Statement:
     kind:str
@@ -303,17 +311,18 @@ class Structured:
                     positions={'COP':[1],'CPS':[1],'FLL':[1],'SIZE':[2],'CONCAT':[2],'MID':[3],'DTOS':[1],'STOD':[1],'LOWER':[1],'UPPER':[1],'STOR':[1],'RTOS':[1],'FIND':[3],'INSERT':[3],'DELETE':[3],
                                'SWPB':[2],'MSG':[0],'SBR':list(range(len(op.args)))}.get(op.name,[])
                     writes.extend(op.args[i] for i in positions if i<len(op.args))
-        indirect_bounds = any(dep.deferred_overlap for dep in dependencies)
+        effects = [(key, parts, False) for key, parts in extra_writes]
+        indirect = numeric_copy.available(self.engine.project)
         for ref in writes:
             key, parts, _ = self.memory.resolve(ref, scope)
-            if indirect_bounds and not numeric_copy.static_reference(
+            dynamic = indirect and not numeric_copy.static_reference(
                 self.memory, ref, scope, follow_aliases=True, follow_bindings=True
-            ):
-                parts = []
-            extra_writes.append((key, parts))
-        for key,parts in extra_writes:
-            if any(dep.key == key and (dep.deferred_overlap or parts[:len(dep.parts)] == dep.parts
-                                      or dep.parts[:len(parts)] == parts) for dep in dependencies):
+            )
+            effects.append((key, parts, dynamic))
+        for key, parts, dynamic in effects:
+            if any(dep.key == key and loop_path_overlap(
+                parts, dep.parts, indirect=dynamic or dep.deferred_overlap
+            ) for dep in dependencies):
                 raise ModelError('FOR body cannot modify tags used by its bounds/step')
 
     def validate(self,routine,scope):

@@ -1161,6 +1161,28 @@ class StructuredTests(unittest.TestCase):
         self.nested_aoi_array_loop(limit='Work[Step].Limit', body='Step := 0;')
         self.assertIn('FOR body cannot modify tags used by its bounds/step', str(self.engine().blockers))
 
+    def test_nested_st_aoi_for_writes_a_different_member_of_the_indexed_record(self):
+        self.nested_aoi_array_loop(
+            limit='Work[Step].Limit',
+            body='Work[Step].Result := Work[Step].Cursor * 2; Total := Work[Step].Result;',
+        )
+        controller = self.root.find('Controller')
+        E.SubElement(controller.find('./DataTypes/DataType/Members'), 'Member',
+                     Name='Result', DataType='DINT', Dimension='0')
+        for row in controller.findall('./Tags/Tag[@Name="Rows"]/Data/Array/Element/Structure'):
+            E.SubElement(row, 'DataValueMember', Name='Result', DataType='DINT', Value='99')
+        engine = self.engine()
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('State'), 10)
+        self.assertEqual(engine.memory.read('Rows[0].Result'), 99)
+        self.assertEqual(engine.memory.read('Rows[1].Result'), 10)
+        self.assertEqual(engine.memory.read('Rows[1].Limit'), 5)
+
+    def test_nested_st_aoi_for_blocks_an_indexed_write_to_a_fixed_limit_member(self):
+        self.nested_aoi_array_loop(limit='Work[1].Limit', body='Work[Step].Limit := 0;')
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(self.engine().blockers))
+
     def test_trace_preserves_st_line_and_instance_context(self):
         e=self.engine();e.step();st=[t for t in e.trace if t.get('language')=='ST']
         self.assertTrue(any(t['routine']=='MainProgram/MainRoutine' and t['statement']=='for' for t in st))
