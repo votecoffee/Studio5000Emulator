@@ -720,7 +720,7 @@ class ProgramParameterTests(unittest.TestCase):
     def test_input_alias_requires_fixed_local_scalar_storage(self):
         for target, error in (
             ('SpeedSetpoint', 'must target a Standard Local tag'),
-            ('PacketIn.Codes', 'requires one BOOL'),
+            ('PacketIn.Codes', 'requires a supported BOOL'),
             ('PacketIn.Codes[SpeedSetpoint]', 'requires a fixed local target'),
         ):
             with self.subTest(target=target):
@@ -824,6 +824,74 @@ class ProgramParameterTests(unittest.TestCase):
             self.assertEqual(engine.memory.read('DirectReady'), previous)
             self.assertEqual(engine.memory.read('PublishedWord'), 9)
             self.assertEqual(engine.memory.read('Program:Program0.LocalWord'), 6)
+
+    def typed_alias_engine(self, dtype, initial, requested, *, fault=False):
+        def configure(root, rows):
+            controller = root.find('Controller')
+            producer, consumer = controller.findall('./Programs/Program')
+            producer_tags = producer.find('Tags')
+            consumer_tags = consumer.find('Tags')
+            for tags, name in ((producer_tags, 'Command'), (producer_tags, 'Result'),
+                               (consumer_tags, 'Sample'), (consumer_tags, 'Published'),
+                               (controller.find('Tags'), 'Mirrored')):
+                tags.remove(tags.find(f"Tag[@Name='{name}']"))
+            tag(controller.find('Tags'), 'TypedRequest', value=requested, dtype=dtype)
+            tag(controller.find('Tags'), 'Mirrored', value=initial, dtype=dtype)
+            tag(controller.find('Tags'), 'ObservedDirect', value=initial, dtype=dtype)
+            tag(controller.find('Tags'), 'ObservedLatched', value=initial, dtype=dtype)
+            tag(producer_tags, 'LocalCommand', value=initial, dtype=dtype)
+            tag(producer_tags, 'LocalResult', value=initial, dtype=dtype)
+            tag(consumer_tags, 'Sample', 'Input', initial, dtype)
+            tag(consumer_tags, 'Published', 'Public', initial, dtype)
+            for name, usage, target in (('Command', 'Input', 'LocalCommand'),
+                                        ('Result', 'Output', 'LocalResult')):
+                ET.SubElement(producer_tags, 'Tag', Name=name, Usage=usage, TagType='Alias',
+                              DataType=dtype, AliasFor=target)
+            rows[0].set('EndPoint1', 'TypedRequest')
+            routine = producer.find('.//Routine')
+            routine.remove(routine.find('RLLContent'))
+            routine.set('Type', 'ST')
+            ET.SubElement(ET.SubElement(routine, 'STContent'), 'Line', Number='0').text = (
+                'LocalResult := Command; EVENT(Task1);'
+            )
+            consumer.find('.//STContent/Line').text = (
+                r'ObservedDirect := \Program0.Result; ObservedLatched := Sample;'
+                ' Observed := 1 / Divisor;'
+            )
+
+        return self.engine(event=True, fault=fault, mutate=configure)
+
+    def test_program_aliases_keep_exact_wide_integer_and_time_values(self):
+        for dtype, initial, requested in (
+            ('USINT', 3, 255),
+            ('UINT', 3, 65_535),
+            ('UDINT', 3, 4_294_967_295),
+            ('LINT', -9_007_199_254_740_993, -9_007_199_254_740_991),
+            ('ULINT', 18_446_744_073_709_551_614, 18_446_744_073_709_551_615),
+            ('TIME32', -1_001, 1001),
+            ('TIME', -2_700_000_001, 2_700_000_001),
+            ('LTIME', -1_001, 1001),
+            ('DT', 1_767_225_600_123_456, 1_767_225_600_123_457),
+            ('LDT', 1_767_225_600_123_456_789, 1_767_225_600_123_456_790),
+        ):
+            with self.subTest(dtype=dtype):
+                engine = self.typed_alias_engine(dtype, initial, requested)
+                self.assertEqual(engine.blockers, [])
+                for previous in (initial, requested):
+                    engine.step()
+                    values = tuple(engine.memory.read(name, allow_time=True) for name in (
+                        'ObservedDirect', 'ObservedLatched', 'Mirrored', 'Program:Program1.Published',
+                    ))
+                    self.assertEqual(values, (previous, previous, requested, requested))
+
+    def test_time_alias_fault_rolls_back_buffered_and_backing_values(self):
+        engine = self.typed_alias_engine('LDT', 1_767_225_600_123_456_789,
+                                         1_767_225_600_123_456_790, fault=True)
+        self.assertEqual(engine.blockers, [])
+        before = deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
 
     def public_alias_engine(self, *, fault=False, writable=True, target='SharedValue', constant=False):
         def configure(root, rows):

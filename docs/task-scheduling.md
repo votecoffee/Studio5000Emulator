@@ -119,8 +119,10 @@ sources and live InOut bindings. The backing tag's type and write protection
 apply, and two destination aliases to overlapping fields share the same
 overlap check.
 
-An Input alias can select a fixed BOOL, SINT, INT, DINT or REAL value in
-a Standard Local tag in its own Program. At Program entry, the connection
+An Input alias can select a fixed scalar in a Standard Local tag in its
+own Program. The emulator supports BOOL, REAL, all eight integer types,
+and TIME32, TIME, LTIME, DT and LDT. Copies preserve every integer bit
+and use the matching time/date type's original ticks. At Program entry, the connection
 copies into the backing value, which is visible through ordinary local
 logic or a live InOut binding. The connected address keeps its write guard,
 including when another Program tries writing through a separate Public
@@ -140,6 +142,7 @@ this profile.
 
 [Rockwell Public parameter rules](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm021_-en-p.pdf#page=22)
 · [Rockwell Input and Output alias target rules](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-02/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-modify-props-parameter-local-tag.html)
+· [Rockwell extended scalar parameter types](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/38-03/contents-ditamap/studio-5000-logix-designer/tag-editor-and-data-monitor/troubleshoot-tags/failed-to-create-a-new-tag.html)
 
 ### Direct Program parameter access
 

@@ -7,13 +7,15 @@ import re
 from .calls import shape
 from .fifo_values import record_type
 from .integer_math import CONTROLLERS
-from .model import Memory, ModelError, PRIMITIVE_ARRAY_TYPES, UnknownValueError
+from .model import INT_BITS, Memory, ModelError, PRIMITIVE_ARRAY_TYPES, UnknownValueError
 from .numeric_fill import scalar_count
+from .time_values import TYPES as TIME_TYPES
 
 
 NAME = r'[A-Za-z_][A-Za-z_0-9]*'
 SELECTION = rf'(?:\.(?:{NAME}|[0-9]{{1,3}})|\[[0-9]{{1,6}}(?:\s*,\s*[0-9]{{1,6}}){{0,2}}\])*'
 ENDPOINT = re.compile(rf'(?P<tag>{NAME})(?P<selection>{SELECTION})')
+PARAMETER_ALIAS_TYPES = frozenset(('BOOL', 'REAL', *INT_BITS, *TIME_TYPES))
 
 
 @dataclass(frozen=True)
@@ -105,8 +107,8 @@ def endpoint(memory, endpoint_spec, addresses):
     if usage in ('Input', 'Output') and tag.alias:
         if suffix:
             raise ModelError(f'{usage} alias {tag.key} requires a whole scalar parameter endpoint')
-        if address.dims or address.dtype not in ('BOOL', 'SINT', 'INT', 'DINT', 'REAL'):
-            raise ModelError(f'{usage} alias {tag.key} requires one BOOL, SINT, INT, DINT or REAL value')
+        if address.dims or address.dtype not in PARAMETER_ALIAS_TYPES:
+            raise ModelError(f'{usage} alias {tag.key} requires a supported BOOL, integer, REAL or time/date scalar')
     return address, tag, usage
 
 

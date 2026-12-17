@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1217.110127` adds [wide integer and time/date parameter aliases](task-scheduling.md#program-parameter-aliases).
+Buffered and direct aliases preserve exact values, including LDT nanoseconds and full-width ULINTs.
+
 Version `26.1217.093008` adds [direct reads of scalar Output aliases](task-scheduling.md#program-parameter-aliases).
 A direct Output read sees the last completion while a Public alias to the same backing tag sees the live value.
 
