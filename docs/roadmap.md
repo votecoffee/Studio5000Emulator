@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.091614` lets [incremental FAL and FSC resume clean enabled saves](file-incremental.md#resume-an-enabled-saved-control).
+The next element waits for an observed false scan followed by a true scan.
+
 Version `26.1221.090747` lets [Structured Text CASE select ELSE for stored NaN and infinity](st-case-selection.md#execution-and-faults).
 The direct selector uses the same ordering as floating comparisons.
 

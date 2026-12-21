@@ -18,6 +18,13 @@ def completed_source(saved):
             and 0 <= saved['POS'] <= saved['LEN'])
 
 
+def enabled_source(saved):
+    # A nonzero last-processed index avoids mistaking element zero for idle.
+    return (saved['EN'] is True and type(saved['LEN']) is int and type(saved['POS']) is int
+            and 0 < saved['POS'] < saved['LEN'] - 1
+            and all(saved[flag] is False for flag in controls.FLAGS if flag != 'EN'))
+
+
 def identity(engine, ref, scope):
     key, parts, _ = engine.memory.resolve(ref, scope)
     return key, tuple(parts)
@@ -40,10 +47,10 @@ def preflight(engine, ref, scope):
 
 
 def validate_source(saved):
-    if completed_source(saved):return
+    if completed_source(saved) or enabled_source(saved):return
     if (type(saved['POS']) is not int or saved['POS']!=0
             or any(saved[flag] is not False for flag in controls.FLAGS)):
-        raise ModelError('INC requires an idle source CONTROL or a known completed one; saved hidden progress is unavailable')
+        raise ModelError('INC requires an idle source CONTROL, a known completed one, or a clean enabled nonzero position; saved hidden progress is unavailable')
 
 
 def execute(engine, name, power, obj, key, update_control, operation):
@@ -60,6 +67,13 @@ def execute(engine, name, power, obj, key, update_control, operation):
     if key not in engine._file_incremental and key not in engine._file_arithmetic_retry and completed_source(saved) and controls.integer(obj,'POS') != 0:
         raise ModelError('Imported completed INC requires completed false cleanup or RES before nonzero resume; saved hidden progress is unavailable')
     enabled=controls.flag(obj,'EN')
+    if (enabled_source(saved) and key not in engine._file_incremental
+            and key not in engine._file_arithmetic_retry):
+        position = controls.integer(obj, 'POS')
+        if enabled and position == saved['POS']:
+            engine.set_instruction_flag(engine._file_incremental, key, True)
+        elif power and position != 0:
+            raise ModelError('Imported enabled INC requires its saved enable and position, or RES before restarting')
     if not power:
         update_control({'EN': False})
         return False
@@ -84,7 +98,7 @@ def execute(engine, name, power, obj, key, update_control, operation):
 
 def description():
     return dict(edge='One element per observed false-to-true EN transition; held true does not iterate',
-                startup='Idle source CONTROL or known completed DN with ER clear, known flags and 0 <= POS <= LEN; no saved partial/hidden-state import',
+                startup='Idle source CONTROL, completed CONTROL, or an enabled saved CONTROL with 0 < POS < LEN-1 and all other flags clear. The enabled case resumes after a false scan.',
                 control_selection='Indirect AOI indices and caller bindings are checked at the reached call. Unavailable saved indices also defer eligibility to execution.',
                 progress='Canonical CONTROL identity, including aliases/selected members; separate from public flags',
                 lifecycle='False partial clears EN; false completed with no inhibit clears DN/POS/progress; RES clears progress',

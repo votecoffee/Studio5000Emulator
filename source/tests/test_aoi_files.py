@@ -33,7 +33,7 @@ def add_file_control_slots(root, partial):
             for slot in (0, 1):
                 active = name == partial and slot == 0
                 control_data(E.SubElement(array, 'Element', Index=f'[{slot}]'), 4,
-                             position=int(active), EN=active)
+                             position=int(active), EN=active, ER=active)
 
 
 

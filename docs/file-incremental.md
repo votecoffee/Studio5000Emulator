@@ -47,17 +47,29 @@ and known nonnegative LEN/POS with POS no greater than LEN. A held completed cal
 consumes no expression data. A completed false call clears EN/DN/POS, so the next
 enable edge starts at zero. FSC IN still inhibits cleanup until cleared.
 
-Clearing imported DN alone does not authorize a nonzero resume without observed
-simulator progress. Use completed false cleanup or CONTROL RES first. Saved
-partial, error or unknown controls remain blocked; no native hidden progress is
-reconstructed. ALL/numeric modes retain their existing saved-state profiles.
+Clearing imported DN alone does not authorize a nonzero resume. Use completed
+false cleanup or CONTROL RES first. ALL/numeric modes retain their existing
+saved-state profiles.
+
+### Resume an enabled saved control
+
+An imported `FAL` or `FSC` can resume when the saved CONTROL has EN set,
+every other status flag clear, and `0 < POS < LEN - 1`. The first reached call
+treats the saved position as the last processed element. A held true rung
+keeps that position without reading the expression. Observe a false rung and
+then a true rung to process `POS + 1`. RES restarts at element zero.
+
+POS zero, saved errors or matches, and other ambiguous partial states still
+block when they do not match the idle or completed rules. The emulator uses
+the public CONTROL and its own transaction history. Native restoration from
+saved controller state remains unverified.
 
 ### Indirect CONTROL selection
 
 FAL and FSC can load with an unknown or out-of-bounds saved CONTROL index.
 A reached call still needs a valid address, including on a false rung, and
 uses the selected record's saved state to check INC eligibility. If the
-selected saved record is partial, the call faults before changing state.
+selected record has an ambiguous saved state, the call faults before changing state.
 Preflight checks the saved state of statically resolved CONTROL records.
 A caller can also bind a CONTROL through an indirect InOut argument, including
 through an alias or a nested AOI. Preflight checks the operand's structure.
@@ -101,11 +113,11 @@ their progress, preserving LEN and the arrays. See
 
 ## Qualification limits
 
-Native hidden-bit encoding, restoration from a saved partial snapshot, copying
+Native hidden-bit encoding, restoration of other saved partial snapshots, copying
 hidden progress through aggregate transfers, mixed consumers of one CONTROL,
 final-cursor parity, native status/fault records and partial-write behavior
 remain unqualified. [RLL AOI execution](aoi-file-operations.md) now shares
-the same idle/completed-source gate and canonical progress. ST/FBD instruction calls,
+the same saved-state rules and canonical progress. ST/FBD instruction calls,
 additional types/expressions and broader AOI lifecycle/schema remain unfinished. These are software-model checks; native
 controller and Studio acceptance are separate.
 

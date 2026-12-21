@@ -21,6 +21,12 @@ class IncrementalFileTests(unittest.TestCase):
             obj.find(f'DataValueMember[@Name="{member}"]').set('Value',str(value))
 
     @staticmethod
+    def in_progress(root):
+        obj = root.find('./Controller/Tags/Tag[@Name="Ctl"]/Data/Structure')
+        for member in ('EN', 'POS'):
+            obj.find(f'DataValueMember[@Name="{member}"]').set('Value', '1')
+
+    @staticmethod
     def call(kind,control='Ctl',*,operand='Incoming'):
         expression=f'Queue[{control}.POS]>{operand}' if kind=='FSC' else f'Queue[{control}.POS],{operand}'
         return f'{kind}({control},?,?,INC,{expression});'
@@ -118,6 +124,44 @@ class IncrementalFileTests(unittest.TestCase):
                 self.assertFalse(e.memory.read('Ctl.DN'))
                 self.assertEqual(len(e._file_incremental),1)
                 if kind=='FAL':self.assertEqual(e.memory.read('Queue[0]'),20)
+
+    def test_saved_enabled_nonzero_controls_resume_at_next_element_after_a_false_scan(self):
+        for kind in ('FAL', 'FSC'):
+            with self.subTest(kind=kind):
+                engine = self.checked(['XIC(StartPB)' + self.call(kind, operand='Incoming+0')], mutate=self.in_progress)
+                memory = engine.memory
+                memory.write('StartPB', True)
+                memory.values['incoming'] = None
+                engine.step()
+                self.assertEqual(memory.read('Ctl.POS'), 1)
+                self.assertEqual(memory.read('Queue'), [2, 4, 6, 8, 999])
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertFalse(memory.read('Ctl.EN'))
+                memory.write('StartPB', True)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                memory.write('Incoming', 5)
+                engine.step()
+                self.assertEqual(memory.read('Ctl.POS'), 2)
+                if kind == 'FAL':
+                    self.assertEqual(memory.read('Queue'), [2, 4, 5, 8, 999])
+                else:
+                    self.assertTrue(memory.read('Ctl.FD'))
+
+    def test_reset_restarts_saved_enabled_nonzero_control_at_element_zero(self):
+        engine = self.checked(['XIC(RunLatch)RES(Ctl);', 'XIC(StartPB)' + self.call('FAL')],
+                              mutate=self.in_progress)
+        engine.memory.write('RunLatch', True)
+        engine.step()
+        engine.memory.write('RunLatch', False)
+        engine.memory.write('StartPB', True)
+        engine.memory.write('Incoming', 31)
+        engine.step()
+        self.assertEqual(engine.memory.read('Ctl.POS'), 0)
+        self.assertEqual(engine.memory.read('Queue'), [31, 4, 6, 8, 999])
 
     def test_saved_completed_boundary_positions_need_no_expression_or_hidden_state(self):
         for kind in ('FAL','FSC'):
@@ -267,7 +311,7 @@ class IncrementalFileTests(unittest.TestCase):
                                  'Array', DataType='CONTROL', Dimensions='3')
             for slot in range(3):
                 control_data(E.SubElement(array, 'Element', Index=f'[{slot}]'), 3,
-                             position=int(slot == 2), EN=slot == 2)
+                             position=int(slot == 2), EN=slot == 2, ER=slot == 2)
             E.SubElement(tags, 'Tag', Name='SelectedControl', TagType='Alias',
                          AliasFor='FileControls[ControlIndex]')
 

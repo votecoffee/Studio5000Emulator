@@ -133,7 +133,8 @@ for indirect CONTROL selection remains unverified.
 
 [INC mode](file-incremental.md) now supports one iteration per enable edge for
 idle or completed source controls, with separate transactional progress and RES
-integration. Saved partial INC controls and ST/FBD FAL calls remain blocked.
+integration. [Clean enabled saved INC controls](file-incremental.md#resume-an-enabled-saved-control)
+can resume after a new rung edge. Other saved partial states and ST/FBD FAL calls remain blocked.
 [RLL AOI execution](aoi-file-operations.md) now supports exact InOut and
 represented local operands with the same bounded expressions and modes.
 No private native edge state or target-specific fault behavior is fabricated.
