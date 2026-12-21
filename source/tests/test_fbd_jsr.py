@@ -379,6 +379,84 @@ class FunctionBlockCallTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('Results'), [102, 202])
         self.assertEqual(engine.memory.read('Published'), 102)
 
+    @staticmethod
+    def indexed_wire_destinations(root):
+        FunctionBlockCallTests.indexed_calls(root)
+        tags = root.find('./Controller/Tags')
+        for source, name in (('Received', 'WiredInputs'), ('Results', 'WiredReturns')):
+            tag = copy.deepcopy(tags.find(f'Tag[@Name="{source}"]'))
+            tag.set('Name', name)
+            tags.append(tag)
+        jsr = root.find('.//JSR')
+        jsr.attrib.update(In='CallValue WiredInputs[CallValue]', Ret='CallResult Results[Slot]')
+        caller = root.find('.//JSR/..')
+        caller.find('Wire[@ToParam="CallValue"]').set('ToParam', 'WiredInputs[CallValue]')
+        E.SubElement(caller, 'IRef', ID='3', Operand='NextSlot')
+        # Put the selector wire first so an eager write would redirect the second.
+        caller.insert(0, E.Element('Wire', FromID='3', ToID='10', ToParam='CallValue'))
+
+        callee = root.find('.//RET/..')
+        callee.find('RET').set('Ret', 'Scaled WiredReturns[Scaled]')
+        callee.find('Wire[@ToParam="Scaled"]').set('ToParam', 'WiredReturns[Scaled]')
+        E.SubElement(callee, 'IRef', ID='3', Operand='NextSlot')
+        callee.insert(0, E.Element('Wire', FromID='3', ToID='20', ToParam='Scaled'))
+
+    def test_indexed_wired_jsr_and_ret_capture_before_their_wires_change_indices(self):
+        engine = self.engine(self.indexed_wire_destinations, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for before, after, raw, result in ((0, 1, 7, 21), (1, 0, 8, 24)):
+            memory.write('NextSlot', after)
+            memory.write('RawValue', raw)
+            engine.step()
+            self.assertEqual(memory.read('Program:MainProgram.CallValue'), after)
+            self.assertEqual(memory.read('Program:MainProgram.Scaled'), after)
+            self.assertEqual(memory.read(f'WiredInputs[{before}]'), raw)
+            self.assertEqual(memory.read(f'WiredReturns[{before}]'), result)
+            self.assertEqual(memory.read('Published'), result)
+            visits = {visit['detail']: visit for visit in engine.trace}
+            self.assertEqual(visits['JSR']['pin_samples']['WiredInputs[CallValue]']['value'], raw)
+            self.assertEqual(visits['RET']['pin_samples']['WiredReturns[Scaled]']['value'], result)
+        self.assertEqual(memory.read('WiredInputs'), [7, 8])
+        self.assertEqual(memory.read('WiredReturns'), [21, 24])
+
+    def test_disabled_jsr_skips_indexed_wire_destination_until_enabled(self):
+        engine = self.engine(self.indexed_wire_destinations, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Program:MainProgram.CallValue', 2)
+        memory.write('ExecuteCall', False)
+        engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [101, 102])
+        self.assertEqual(memory.read('Published'), 201)
+        memory.write('ExecuteCall', True)
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 2)
+        memory.write('Program:MainProgram.CallValue', 0)
+        engine.step()
+        self.assertEqual(memory.read('Published'), 21)
+
+    def test_indexed_wire_overlap_rolls_back_the_caller_and_recovers_at_a_distinct_slot(self):
+        def overlap(root):
+            self.indexed_wire_destinations(root)
+            root.find('.//RET').set('Ret', 'WiredReturns[0] WiredReturns[Scaled]')
+            root.find('.//Wire[@ToParam="Scaled"]').set('ToParam', 'WiredReturns[0]')
+
+        engine = self.engine(overlap, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        with self.assertRaisesRegex(ModelError, r'FBD wired parameter overlap at WiredReturns\[0\]'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(memory.read('WiredInputs'), [101, 102])
+        self.assertEqual(memory.read('WiredReturns'), [201, 202])
+        memory.write('Program:MainProgram.Scaled', 1)
+        engine.step()
+        self.assertEqual(memory.read('WiredReturns'), [1, 21])
+        self.assertEqual(memory.read('Published'), 21)
+
     def test_wired_ret_can_use_an_operand_named_enablein(self):
         def return_name(root):
             tag = root.find('.//Tag[@Name="Scaled"]')

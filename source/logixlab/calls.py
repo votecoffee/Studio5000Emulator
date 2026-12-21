@@ -177,18 +177,19 @@ class Calls:
             for ref in op.args[2+count:]:self.operand(ref,scope,writable=True,indirect=indirect)
         finally:self.memory.structural=previous
 
-    def _callee_operands(self,op,scope,*,indirect,structural=False):
+    def _callee_operands(self,op,scope,*,indirect,structural=False,wired_sources=None):
         previous=self.memory.structural
         if structural and indirect:self.memory.structural=True
+        captured = wired_sources or {}
         try:
-            return [self.operand(ref,scope,writable=op.name=='SBR',indirect=indirect)
+            return [captured.get(ref) or self.operand(ref,scope,writable=op.name=='SBR',indirect=indirect)
                     for ref in op.args]
         finally:self.memory.structural=previous
 
-    def call_spec(self,op,scope,*,execute=False):
+    def call_spec(self,op,scope,*,execute=False,wired_sources=None):
         previous=self.memory.structural
         if not execute and self.indirect_profile(scope):self.memory.structural=True
-        try:return self._call_spec(op,scope)
+        try:return self._call_spec(op,scope,wired_sources or {})
         finally:self.memory.structural=previous
 
     def _caller_operand(self, op, ref, scope, *, writable=False):
@@ -197,7 +198,7 @@ class Calls:
         except ArrayBoundsError as error:
             raise CallOperandBoundsError(op, str(error)) from error
 
-    def _call_spec(self,op,scope):
+    def _call_spec(self,op,scope,wired_sources):
         problem=operand_problem(op)
         if problem:raise ModelError(problem)
         key=(scope+'/'+op.args[0]).lower();routine=self.engine.project.routines.get(key)
@@ -206,7 +207,7 @@ class Calls:
             raise ModelError('Normal calls to a Program fault routine are outside the emulator profile')
         if routine.name.lower()==self.engine.project.programs[scope]['main'].lower():raise ModelError('JSR cannot call a main routine')
         header,returns=self.signature(routine);count=int(op.args[1])
-        sources=[self._caller_operand(op,x,scope) for x in op.args[2:2+count]]
+        sources=[wired_sources.get(ref) or self._caller_operand(op,ref,scope) for ref in op.args[2:2+count]]
         indirect=self.indirect_profile(scope) and routine.kind in INDIRECT_CALLEE_LANGUAGES
         inputs=self._callee_operands(header,scope,indirect=indirect,structural=True) if header else []
         self.check_pairs(sources,inputs)
@@ -368,10 +369,10 @@ class Calls:
             frame['transition_result'] = True
         return result
 
-    def call(self,op,scope,depth,event=None,*,transition=False):
+    def call(self,op,scope,depth,event=None,*,transition=False,wired_sources=None):
         """Return the captured caller destinations or the SFC transition result."""
         if len(self.stack)>=MAX_NESTING:raise ModelError(f'JSR nesting limit of {MAX_NESTING} exceeded')
-        key,sources,destinations=self.call_spec(op,scope,execute=True)
+        key,sources,destinations=self.call_spec(op,scope,execute=True,wired_sources=wired_sources)
         frame={'key':key,'sources':sources,'values':self.values(sources),'destinations':destinations,'received':False,'returned':False}
         if event is not None:
             frame['operand_samples'] = [None, None, *transfer_samples(sources, frame['values'])]
@@ -403,13 +404,13 @@ class Calls:
             event['operand_samples'] = transfer_samples(destinations, frame['values'])
         return destinations
 
-    def returned(self,op,scope,event=None):
+    def returned(self,op,scope,event=None,*,wired_sources=None):
         if not self.stack:
             if op.args:raise ModelError('RET has no JSR caller')
             return
         frame=self.stack[-1]
         indirect=self.indirect_profile(scope) and self.engine._executing_routine.kind in INDIRECT_CALLEE_LANGUAGES
-        sources=self._callee_operands(op,scope,indirect=indirect)
+        sources = self._callee_operands(op, scope, indirect=indirect, wired_sources=wired_sources)
         self.check_pairs(sources,frame['destinations'])
         values = self.values(sources)
         self.store(frame['destinations'],values);frame['returned']=True

@@ -1,6 +1,7 @@
 """Bounded FBD execution with typed wires, named connectors and feedback."""
 import heapq
 import re
+from dataclasses import replace
 from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_compare, fbd_functions, time_values
@@ -405,7 +406,7 @@ class FunctionBlocks:
                 types[ident] = {}
                 for ref in node['parameters']:
                     if kind=='SBR' and (ident,ref) in sources:
-                        types[ident][ref] = self.transfer_operand(ref, scope, indexed=True).dtype
+                        types[ident][ref] = self.transfer_operand(ref, scope).dtype
                     elif kind=='RET' and (ident,ref) in drivers:
                         operand = self.transfer_operand(ref,scope,writable=True)
                         types[ident][ref] = operand.dtype
@@ -456,7 +457,7 @@ class FunctionBlocks:
                     if (ident,parameter) in sources:
                         if parameter.casefold() in {pin.casefold() for pin in pins}:
                             raise ModelError('FBD JSR input and output pin names must be distinct')
-                        pins[parameter] = self.transfer_operand(parameter, scope, writable=True, indexed=True).dtype
+                        pins[parameter] = self.transfer_operand(parameter, scope, writable=True).dtype
                 types[ident]=pins
             else:
                 if alarm_operands.is_operand(ref):
@@ -483,10 +484,15 @@ class FunctionBlocks:
         # record or an ORef will update. Array and AOI bindings read live data.
         live_refs = readers + records
         conflict_message = 'FBD ORef overlap with another output, backing record, array or routine parameter'
-        for i, value in enumerate(writers):
-            if any(overlaps(value, other) for other in live_refs + input_refs + writers[:i]):
+        # Indexed transfers claim actual cells against other transfers at runtime.
+        # Reserve their tags against graph references that execute at other phases.
+        transfer_regions = [replace(writer, parts=[]) if writer.deferred_overlap else writer
+                            for writer in writers]
+        for i, (writer, region) in enumerate(zip(writers, transfer_regions)):
+            if (any(overlaps(region, other) for other in live_refs + input_refs)
+                    or any(overlaps(writer, other) for other in writers[:i])):
                 raise ModelError(conflict_message)
-        live_and_transfer_refs = live_refs + writers
+        live_and_transfer_refs = live_refs + transfer_regions
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
         # A deferred subscript can select any cell under its fixed base.
         if any(overlaps(base, other) for base in indexed_output_bases for other in live_and_transfer_refs):
@@ -574,19 +580,16 @@ class FunctionBlocks:
             raise ModelError('FBD references require a supported scalar tag or literal')
         return value
 
-    def transfer_operand(self, ref, scope, *, writable=False, indexed=False):
-        fixed = static_reference(self.memory, ref, scope, follow_aliases=True)
-        if fixed:
+    def transfer_operand(self, ref, scope, *, writable=False):
+        if static_reference(self.memory, ref, scope, follow_aliases=True):
             operand = self.operand(ref, scope, writable=writable)
-        elif indexed:
+        else:
             structural, constants = self.memory.structural, self.memory.structural_constant_indices
             self.memory.structural = self.memory.structural_constant_indices = True
             try:
                 operand = self.engine.calls.operand(ref, scope, writable=writable, indirect=True)
             finally:
                 self.memory.structural, self.memory.structural_constant_indices = structural, constants
-        else:
-            raise ModelError('FBD wired parameter inputs require fixed tag addresses: ' + ref)
         if operand.key is None or operand.dtype not in SCALARS or operand.dims:
             raise ModelError('FBD wired parameters require supported scalar tags')
         return operand
@@ -636,18 +639,30 @@ class FunctionBlocks:
         except (ModelError, ValueError, OverflowError) as error:
             raise ModelError(f'FBD wire to {ref}: {error}') from error
 
-    def transfer_inputs(self, wires, values, scope):
-        samples={}
+    def transfer_inputs(self, wires, values, scope, claimed):
+        operands = {}
+        pending = []
         for wire in wires:
-            ref=wire['target_pin']
+            ref = wire['target_pin']
             self.charge()
-            value=values[(wire['source'],wire['source_pin'])]
-            if value is None:raise ModelError('FBD parameter input is unknown: '+ref)
-            self.memory.write(ref,value,scope)
-            samples[ref]=pin_sample(self.memory.resolve(ref,scope)[2],value)
-        return samples
+            value = values[(wire['source'], wire['source_pin'])]
+            if value is None:
+                raise ModelError('FBD parameter input is unknown: ' + ref)
+            dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+            if any(overlaps(dest, other) for other in claimed):
+                raise ModelError(f'FBD wired parameter overlap at {dest.ref}')
+            claimed.append(dest)
+            operands[ref] = dest
+            pending.append((ref, dest, value))
 
-    def execute_call(self, node, wires, output_pins, values, scope, depth):
+        # Capture every destination before a parameter can write another's index.
+        samples = {}
+        for ref, dest, value in pending:
+            self.memory.write(dest.ref, value, dest.scope)
+            samples[ref] = pin_sample(dest.dtype, value)
+        return samples, operands
+
+    def execute_call(self, node, wires, output_pins, values, scope, depth, claimed):
         # Decide enable before copying any parameter wires into their tags.
         samples={}
         enable=next((wire for wire in wires if wire['target_pin']=='EnableIn'),None)
@@ -658,8 +673,10 @@ class FunctionBlocks:
             if type(enabled) is not bool:raise ModelError('FBD JSR EnableIn is unknown or not BOOL')
             samples['EnableIn']=pin_sample('BOOL',enabled)
         if enabled:
-            samples.update(self.transfer_inputs((wire for wire in wires if wire is not enable),values,scope))
-            destinations = self.engine.calls.call(jump(node), scope, depth)
+            inputs, sources = self.transfer_inputs((wire for wire in wires if wire is not enable),
+                                                   values, scope, claimed)
+            samples.update(inputs)
+            destinations = self.engine.calls.call(jump(node), scope, depth, wired_sources=sources)
             operands = dict(zip(node['returns'], destinations, strict=True))
         else:
             operands = {ref: self.engine.calls.operand(ref, scope, indirect=True) for ref in output_pins}
@@ -726,6 +743,7 @@ class FunctionBlocks:
         conversions=self.wire_conversions[routine.key]
         inout_writes = self.inout_writes[routine.key]
         claimed = []
+        transfer_writes = []
         for node in graph['nodes']:
             if node['kind']!='IRef':continue
             self.charge();ref=node['operand']
@@ -740,7 +758,8 @@ class FunctionBlocks:
             self.charge()
             pin_samples=None
             if kind=='JSR':
-                enabled,pin_samples=self.execute_call(node,inputs[ident],outputs[ident],values,scope,depth)
+                enabled,pin_samples=self.execute_call(node, inputs[ident], outputs[ident], values,
+                                                      scope, depth, transfer_writes)
             elif kind=='Function':
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
@@ -801,8 +820,8 @@ class FunctionBlocks:
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()
-            pin_samples=self.transfer_inputs(inputs[node['id']],values,scope)
-            self.engine.calls.returned(Op('RET',node['parameters']),scope)
+            pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, scope, transfer_writes)
+            self.engine.calls.returned(Op('RET', node['parameters']), scope, wired_sources=sources)
             self.visit(routine,node,context,True,pin_samples or None)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
 
@@ -818,7 +837,7 @@ def description():
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks or functions',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. '
-                      'JSR and SBR output wires read the selected element of an indexed parameter. '
+                      'JSR, SBR and RET support indexed wired scalar parameters. '
                       'SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
                      'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',

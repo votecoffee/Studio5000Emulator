@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.114325` supports [wire-driven indexed JSR inputs and RET sources](function-blocks.md#wired-subroutine-parameters).
+The diagram and routine call use the same cells even when a wire changes an index.
+
 Version `26.1221.113427` supports [indexed JSR and SBR output wires](function-blocks.md#wired-subroutine-parameters).
 They read the cells selected by the shared routine transfer even if the index changes.
 

@@ -44,7 +44,7 @@ static nested/array members work. Built-in block inputs, AOI inputs, and
 output references support [numeric wire conversions](#numeric-wire-conversions).
 Program routines and FBD AOI bodies also support indexed scalar
 [inputs](#indexed-input-references) and [outputs](#indexed-output-references).
-JSR and SBR output pins can use indexed scalar parameters. Every ORef needs
+JSR, SBR and RET wires can use indexed scalar parameters. Every ORef needs
 one input. Unwired block input pins use
 the record's current value. Unwired EnableIn is true on each reached invocation.
 
@@ -276,16 +276,21 @@ last wired values.
 Use the configured parameter name as the wire endpoint. Wires can drive JSR
 input tags and RET source tags, and can read JSR return tags and SBR input
 tags. Each wired parameter uses a scalar BOOL, integer, REAL, LREAL or time/date
-address and a matching wire type. Wire-driven JSR inputs and RET sources use
-fixed addresses. Named connectors can carry the values
+address and a matching wire type. Named connectors can carry the values
 across sheets. An enabled JSR copies its wired inputs before the call and
 publishes the resulting output values afterward. An indexed JSR output such
 as `Results[Slot]` reads the destination selected at call entry, even when
 the subroutine changes `Slot`. A disabled JSR reads the saved value at the
 currently selected output address. An indexed SBR output reads the cell
 selected when inputs were received. RET receives its wired values after
-graph execution. Prescan skips the data transfers. Native import and
-execution of indexed wired endpoints remain unverified.
+graph execution. For wire-driven JSR inputs and RET sources, the emulator
+selects every destination before writing any of those parameters. The transfer
+then uses the same selected cells even if one wire updates another wire's
+index. Two reached parameter wires targeting the same cell cause scan
+rollback. Arrays with indexed parameter writes must be separate from IRefs,
+ORefs, backing records and AOI live bindings in the same routine. Prescan
+skips the data transfers. Native import and execution of indexed wired
+endpoints remain unverified.
 [Rockwell FBD subroutine example](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
 
 ## Tagless function lab
