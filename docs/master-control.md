@@ -58,7 +58,17 @@ JMP within one zone is supported; ordinary jumps can also skip a complete zone.
 Skipping a whole zone retains its outputs because its body was not scanned.
 Jumps into, out of or between zones are blocked. For this check, a conditional
 MCR keeps later rungs in the same region until a standalone MCR or routine
-end. SBR/RET/TND/BRK inside that region remain unqualified.
+end.
+
+### Return, temporary end and loop break
+
+RET, TND and BRK can appear in the body of an MCR zone. When the zone forces
+false input, they scan without transferring control or reading RET values.
+On true input, RET returns to the caller with its declared values and TND ends
+the current routine. BRK exits the nearest active ladder FOR in the current
+task, skipping that iteration's index increment. Normal call rules still
+apply, including the first-instruction requirement for SBR and required
+return values for JSR.
 Malformed forms block before scanning, including in unreachable code.
 
 The existing instruction budget applies even to disabled instructions. Faults

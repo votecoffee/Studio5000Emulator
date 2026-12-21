@@ -210,10 +210,25 @@ class LadderLoopTests(unittest.TestCase):
         self.assertEqual(len(e.active),2);self.assertEqual(e.prescan_count,1);self.assertFalse(e.memory.read('Completed'))
         e.step();self.assertEqual(e.memory.read('Iterations'),2)
 
-    def test_disabled_mcr_does_not_call_for_and_break_in_zone_blocks(self):
+    def test_disabled_mcr_does_not_call_for(self):
         e=self.checked(['AFI()MCR();','FOR(Accumulate,Index,0,4,1);','MCR();']);e.step()
         self.assertEqual(self.values(e,'Index','Iterations'),(99,0))
-        self.assertTrue(self.engine(['MCR();','BRK();','MCR();']).blockers)
+
+    def test_brk_in_a_zone_unwinds_only_on_true_input(self):
+        self.routine('Accumulate', [
+            'XIC(BreakEnabled)MCR();', 'EQU(Index,2)BRK();', 'MCR();',
+            'ADD(Total,Index,Total);',
+        ])
+        engine = self.checked(['FOR(Accumulate,Index,0,4,1)ADD(Scans,1,Scans);'])
+        engine.step()
+        self.assertEqual(self.values(engine, 'Index', 'Total', 'Scans'), (5, 10, 1))
+        self.assertEqual(engine.calls.stack, [])
+
+        engine.memory.write('Total', 0)
+        engine.memory.write('BreakEnabled', True)
+        engine.step()
+        self.assertEqual(self.values(engine, 'Index', 'Total', 'Scans'), (2, 1, 2))
+        self.assertEqual(engine.calls.stack, [])
 
     def test_other_profiles_and_st_instruction_forms_block(self):
         for version,processor in (('34','1756-L85E'),('35','1756-L73')):

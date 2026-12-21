@@ -185,8 +185,47 @@ class McrTests(unittest.TestCase):
         self.assertEqual(e.memory.values,before);self.assertEqual(e.scheduler_description(),schedule)
         e.memory.write('ZoneEnable',False);e.step();self.assertEqual(e.memory.read('ZoneScans'),0);self.assertEqual(e.memory.read('AfterZone'),1)
 
-    def test_tnd_ret_and_sbr_inside_zone_are_unqualified(self):
-        for op in ('TND();','RET();','SBR();'):self.assertTrue(self.engine(self.zone([op])).blockers,op)
+    def test_tnd_ends_enabled_zone_and_continues_scanning_a_disabled_zone(self):
+        engine = self.checked(self.zone(['TND();', 'OTE(ZoneOutput);']))
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('AfterZone'), 0)
+        self.assertEqual(engine.trace[-1]['control'], 'return')
+
+        memory.write('ZoneEnable', False)
+        memory.write('ZoneOutput', True)
+        engine.step()
+        self.assertFalse(memory.read('ZoneOutput'))
+        self.assertEqual(memory.read('AfterZone'), 1)
+
+    def test_ret_in_zone_transfers_only_on_true_input(self):
+        def child(root):
+            routine = E.SubElement(root.find('./Controller/Programs/Program/Routines'),
+                                   'Routine', Name='Child', Type='RLL')
+            rungs(E.SubElement(routine, 'RLLContent'),
+                  self.zone(['RET(ZoneScans);', 'ADD(AfterZone,100,AfterZone);']) +
+                  ['RET(11);'])
+
+        engine = self.checked(['JSR(Child,0,Incoming);', 'ADD(AfterZone,10,AfterZone);'],
+                              mutate=child)
+        memory = engine.memory
+        memory.write('ZoneScans', 7)
+        engine.step()
+        self.assertEqual((memory.read('Incoming'), memory.read('AfterZone')), (7, 10))
+
+        memory.write('ZoneEnable', False)
+        memory.values['zonescans'] = None
+        engine.step()
+        self.assertEqual((memory.read('Incoming'), memory.read('AfterZone')), (11, 21))
+
+    def test_sbr_still_requires_the_first_unbranched_instruction(self):
+        def child(root):
+            routine = E.SubElement(root.find('./Controller/Programs/Program/Routines'),
+                                   'Routine', Name='Child', Type='RLL')
+            rungs(E.SubElement(routine, 'RLLContent'), self.zone(['SBR();']))
+
+        engine = self.engine(['JSR(Child,0);'], mutate=child)
+        self.assertIn('SBR must be the first unbranched instruction', str(engine.blockers))
 
     def test_prescan_visits_body_without_reading_zone_gate(self):
         def saved(root):

@@ -37,8 +37,6 @@ def plan(project,routine,labels):
             result[index] = 'toggle'
     for index,rung in enumerate(routine.rungs):
         for op in operations(rung['nodes']):
-            if index in zones and op.name in ('SBR','RET','TND','BRK'):
-                raise ModelError('SBR/RET/TND/BRK inside an MCR zone remain unqualified')
             if op.name=='JMP' and len(op.args)==1:
                 target=labels.get(op.args[0].casefold())
                 if target is not None and zones.get(index)!=zones.get(target):
@@ -54,5 +52,6 @@ def description():
                 disabled='Every body instruction receives false rung input; normal false execution is retained',
                 scope='Per routine invocation, including supported RLL AOIs; no stored override between calls',
                 prescan='MCR has no action; normal routine prescan still visits the body',native_runtime_parity=False,
-                remaining=['Cross-boundary jumps and SBR/RET/TND/BRK inside zones',
+                control_transfers='RET/TND/BRK follow normal ladder rules; forced-false input suppresses the transfer',
+                remaining=['Cross-boundary jumps',
                            'MCR-rung side effects','Other controller profiles and native scan/fault/CPU parity'])

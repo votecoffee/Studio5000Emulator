@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.093858` runs [RET, TND and BRK inside ladder MCR zones](master-control.md#return-temporary-end-and-loop-break).
+Forced-false input suppresses the transfer.
+
 Version `26.1221.093409` supports [conditional and routine-end MCR zones](master-control.md).
 MCR toggles false scanning on false input, and the override clears on routine return.
 

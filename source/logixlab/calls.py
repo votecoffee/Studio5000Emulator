@@ -309,7 +309,7 @@ class Calls:
                     overflow='Modeled DINT overflow and budget exhaustion roll back the entire advance',
                     native_runtime_parity=False,
                     remaining=['Native live-operand sampling, overflow/status/watchdog parity','Recursive calls and other controller profiles',
-                               'AOI FOR/BRK, BRK inside MCR zones and SFC targets','Native postscan and hardware scheduling'])
+                               'AOI FOR/BRK and SFC targets','Native postscan and hardware scheduling'])
 
     def values(self,operands):
         return [

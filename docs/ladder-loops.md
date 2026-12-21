@@ -64,7 +64,7 @@ no return values. Calls that require explicit RET values retain that check.
 These cases use the installed v35 help topic 14678 and the published
 [Temporary End reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/program-control-instructions/temporary-end--tnd-.html).
 The emulator verifies scheduled and called routine transfers. Native controller
-execution and previously bounded MCR and fault-handler contexts remain separate.
+execution and fault-handler contexts remain separate.
 
 ## Scheduling, lifecycle and faults
 
@@ -85,8 +85,9 @@ cannot break the suspended caller's loop or consume its SBR/RET parameters.
 Returning from the Event restores the caller's frames. Periodic and deferred
 Event execution still uses the scheduler's shared transaction and budgets.
 
-Disabled MCR bodies give FOR false rung input. BRK within an MCR zone remains
-blocked. Recursive call graphs, FOR/BRK within AOIs, SFC targets, native postscan,
+Disabled MCR bodies give FOR and BRK false rung input. An enabled zone can
+execute BRK using the same task-local loop stack. Recursive call graphs,
+FOR/BRK within AOIs, SFC targets, native postscan,
 other controller profiles and native scheduling/fault parity remain unfinished.
 No changes to Studio upload/download or native online-edit support are implied.
 
