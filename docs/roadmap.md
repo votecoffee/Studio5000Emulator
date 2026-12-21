@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.095700` supports [REAL and LREAL inputs to tagless FBD bitwise functions](function-blocks.md#tagless-logic-function-lab)
+using the same integer conversion as ladder.
+
 Version `26.1221.094852` uses [the first decimal group for STOR](string-conversions.md#decimal-and-real-policy)
 when followed by E/e, including in a partially exported ladder string.
 

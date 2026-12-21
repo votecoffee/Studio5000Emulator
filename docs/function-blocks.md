@@ -328,16 +328,20 @@ Select a gate or comparison to inspect last-scan pin values.
 `BAND_F`, `BOR_F` and `BXOR_F` take two BOOL inputs, `In1` and `In2`.
 `BNOT_F` takes one BOOL input, `In`. All four publish `Out`.
 `AND_F`, `OR_F`, `XOR_F`, and `NOT_F` accept signed and unsigned
-integer inputs. Results use DINT, UDINT, LINT, or ULINT according to the
-highest-ranked input. Promotion zero-fills above each operand's declared
-width. `NOT_F` complements the entire promoted word. `MEQ_F` uses the
-same zero-fill rule for `Source`, `Mask`, and `Compare` and returns BOOL.
+integers, REAL, and LREAL. The emulator uses the same conversion as ladder.
+It rounds REAL to DINT and LREAL to LINT at their declared source precision,
+with ties to even. Results use DINT, UDINT, LINT, or ULINT according to the
+highest-ranked converted input. Promotion zero-fills above each converted
+or declared integer width. `NOT_F` complements the entire promoted word.
+Nonfinite and out-of-range floating inputs fault and roll back the scan.
+`MEQ_F` uses the zero-fill rule with integer `Source`, `Mask`, and
+`Compare` and returns BOOL.
 
 The bottom of the sheet ORs bit 63 of `WideStatus` with the eight
 set bits in `LowStatus` (SINT `-1`). `CombinedStatus` reads
 9223372036854776063, and `HighStatusSet` is true. Set `WideStatus` to 0
 and step again. The output reads 255, and the high-bit check clears.
-The implemented bitwise forms accept integer operands. [Rockwell XOR reference](https://www.rockwellautomation.com/en-ie/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/move-logical-instructions/bitwise-exclusive-or--xor-.html) ·
+[Rockwell FBD bitwise input and output types](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/move-logical-instructions/bitwise-inclusive-or--or-.html) ·
 [Rockwell MEQ reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/mask-equal-to--meq-.html)
 
 `LIM_F` promotes numeric inputs like the other comparisons and

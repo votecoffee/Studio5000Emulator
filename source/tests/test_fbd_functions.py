@@ -263,6 +263,50 @@ class FBDFunctionTests(unittest.TestCase):
                 self.assertEqual(visit['pin_samples']['Dest'], {'type': 'ULINT', 'value': str(expected)})
                 self.assertIs(engine.memory.read('HighStatusSet'), bool(expected & (1 << 63)))
 
+    def test_floating_bitwise_functions_round_and_return_integer_patterns(self):
+        cases = (
+            ('AND_F', 'SampleValue', '7', 2.5, 'DINT', 2),
+            ('OR_F', 'SampleValue', '16#0000_0001', 3.5, 'DINT', 5),
+            ('XOR_F', 'WideFloat', 'SampleValue', 4294967296.5, 'LINT', '8589934591'),
+            ('NOT_F', 'WideFloat', None, -2.5, 'LINT', '1'),
+        )
+        for name, source, other, value, dtype, expected in cases:
+            def edit(root, sheet):
+                tags = root.find('Controller/Tags')
+                tag = ET.SubElement(tags, 'Tag', Name='WideFloat', DataType='LREAL', TagType='Base')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType='LREAL', Value='0')
+                sheet.find('Function[@ID="10"]').set('Type', name)
+                sheet.find('IRef[@ID="1"]').set('Operand', source)
+                if other is None:
+                    sheet.remove(sheet.find('Wire[@FromID="2"]'))
+                    sheet.find('Wire[@FromID="1"]').set('ToParam', 'Source')
+                else:
+                    sheet.find('IRef[@ID="2"]').set('Operand', other)
+
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=LOGIC_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('SampleValue', -1.0)
+                engine.memory.write(source, value)
+                engine.step(10)
+                visit = next(row for row in engine.trace if row['number'] == '10')
+                self.assertEqual(visit['pin_samples']['Dest'], {'type': dtype, 'value': expected})
+
+    def test_floating_bitwise_input_range_fault_rolls_back_scan(self):
+        def edit(_, sheet):
+            sheet.find('IRef[@ID="1"]').set('Operand', 'SampleValue')
+
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        trace = engine.trace
+        engine.memory.write('SampleValue', float(2**31))
+        with self.assertRaisesRegex(ModelError, 'DINT overflow'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(engine.trace, trace)
+
     def test_wide_masked_compare_zero_fills_narrow_operand(self):
         def edit(_, sheet):
             source = sheet.find('Wire[@ToID="35"][@ToParam="Source"]')
@@ -466,7 +510,7 @@ class FBDFunctionTests(unittest.TestCase):
                 self.assertEqual(engine.trace, prior)
 
     def test_boolean_and_word_pins_require_the_expected_type(self):
-        for tag, invalid, expected in (('1', '0.0', 'AND_F requires integer'),
+        for tag, invalid, expected in (('1', 'Inhibit', 'AND_F requires numeric'),
                                        ('3', '0.0', 'MEQ_F requires integer'),
                                        ('8', '0', 'BNOT_F requires BOOL')):
             def edit(_, sheet):

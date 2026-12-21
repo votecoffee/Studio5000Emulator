@@ -797,7 +797,7 @@ def description():
                 aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
                      'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
-                               inputs='BOOL gates, signed and unsigned integer bitwise and masked comparisons, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
+                               inputs='BOOL gates, integer masked comparisons, integer and rounded REAL/LREAL bitwise operands, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. No backing tag or enable pin.'),
                 references='Scalar tags and tag-based alarm attributes, indexed tag references in programs and FBD AOI bodies, integer and floating-point wire conversion, time/date moves, and distinct output destinations',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),

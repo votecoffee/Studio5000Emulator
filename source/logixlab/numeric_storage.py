@@ -3,13 +3,21 @@ import math
 import re
 from . import string_operations, time_values
 from .st_literals import scan as typed_integer
-from .integer_math import (CONTROLLERS, NARROW_RESULT_TYPES, WIDE_TYPES, bit_value,
+from .integer_math import (CONTROLLERS, NARROW_RESULT_TYPES, WIDE_TYPES, bit_pattern, bit_value,
                            narrow_dint_result, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
 from .real_math import real, round_ratio_to_real
 
 INSTRUCTIONS = frozenset(('MOV', 'CLR'))
 TYPES = frozenset((*INT_BITS, 'REAL', 'LREAL'))
+BITWISE_FLOATS = {'REAL': 'DINT', 'LREAL': 'LINT'}
+
+
+def floating_bitwise_pattern(value, dtype):
+    """Round a floating operand at its declared precision and return its integer bits."""
+    number = real(value) if dtype == 'REAL' else coerce(value, dtype)
+    integer = BITWISE_FLOATS[dtype]
+    return bit_pattern(coerce(number, integer), integer)
 
 
 def available(project):

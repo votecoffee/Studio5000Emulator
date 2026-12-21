@@ -9,13 +9,13 @@ from .integer_math import CONTROLLERS, WIDE_TYPES, bit_value, bitwise_immediate_
 from .integer_math import (CARRY_INSTRUCTIONS, NARROW_RESULT_TYPES, SIGNED_UNARY_INSTRUCTIONS,
                            SIGNED_WRAP_TYPES, record_carry, signed_floating_exception)
 from .model import INT_BITS, UNSIGNED_BITS, ModelError, UnknownValueError, coerce, literal
-from .numeric_storage import (floating_math_profile, lreal_math_source, math_source_type, real_math_source,
+from .numeric_storage import (BITWISE_FLOATS, floating_bitwise_pattern, floating_math_profile,
+                              lreal_math_source, math_source_type, real_math_source,
                               typed_literal, write_exceptional_result, write_lreal_math_result,
                               write_real_math_result)
 from .real_math import real
 
 BITWISE = frozenset(('AND', 'OR', 'XOR', 'NOT'))
-BITWISE_FLOATS = {'REAL': 'DINT', 'LREAL': 'LINT'}
 ARITHMETIC = frozenset(('ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'NEG', 'ABS'))
 INSTRUCTIONS = BITWISE | ARITHMETIC
 
@@ -233,9 +233,8 @@ def execute_bitwise(engine, op, scope):
     values = []
     for ref, width, kind in zip(op.args[:-1], widths, source_types, strict=True):
         if kind in BITWISE_FLOATS:
-            number = real(memory.read(ref, scope)) if kind == 'REAL' else lreal_math_source(memory, ref, scope, execute=True)
-            rounded = coerce(number, BITWISE_FLOATS[kind])
-            values.append(rounded & ((1 << width) - 1))
+            number = memory.read(ref, scope) if kind == 'REAL' else lreal_math_source(memory, ref, scope, execute=True)
+            values.append(floating_bitwise_pattern(number, kind))
         else:
             try:
                 values.append(pattern(memory, ref, scope, width, radix=True))

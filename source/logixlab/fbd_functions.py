@@ -5,7 +5,7 @@ from .arithmetic import binary
 from .bitwise import BITWISE_BINARY, masked_match
 from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
-from .numeric_storage import convert
+from .numeric_storage import BITWISE_FLOATS, convert, floating_bitwise_pattern
 from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
@@ -49,7 +49,7 @@ def types(name, pin_types):
         if any(dtype != 'BOOL' for dtype in pin_types):
             raise ModelError(f'FBD {name} requires BOOL inputs')
         return 'BOOL', 'BOOL'
-    if operation in WORD_FUNCTIONS and any(dtype not in INT_BITS for dtype in pin_types):
+    if operation == 'MEQ' and any(dtype not in INT_BITS for dtype in pin_types):
         raise ModelError(f'FBD {name} requires integer inputs')
     if operation == 'TRN':
         source, = pin_types
@@ -62,6 +62,8 @@ def types(name, pin_types):
         # The v35 ABS_F pin table includes the narrow integer result types.
         source, = pin_types
         return source, source
+    if operation in WORD_FUNCTIONS:
+        pin_types = tuple(BITWISE_FLOATS.get(dtype, dtype) for dtype in pin_types)
     widest = next((dtype for dtype in reversed(PROMOTED_TYPES) if dtype in pin_types), 'DINT')
     if operation in FLOAT_FUNCTIONS and widest not in ('REAL', 'LREAL'):
         return 'REAL', 'REAL'
@@ -86,7 +88,7 @@ def evaluate(name, args, operand_type, result_type, input_types):
         return coerce(truncate_floating_source(args[0], operand_type), result_type)
     if operation in WORD_FUNCTIONS:
         # Preserve each source pattern at its own width before zero extension.
-        args = [bit_pattern(value, source)
+        args = [floating_bitwise_pattern(value, source) if source in BITWISE_FLOATS else bit_pattern(value, source)
                 for value, source in zip(args, input_types, strict=True)]
     else:
         args = promote(args, input_types, operand_type)

@@ -289,7 +289,8 @@ numerical/status/fault/lifecycle parity remain open.
   [Advanced math functions](function-blocks.md#tagless-advanced-function-lab)
   share this promotion, including exact integer square root and powers.
   [Bitwise functions](function-blocks.md#tagless-logic-function-lab) support signed
-  and unsigned integer widths, zero extension, and masked BOOL comparison.
+  and unsigned integer widths, conversion from REAL and LREAL, zero extension,
+  and integer masked comparison with a BOOL result.
   [Numeric wire conversions](function-blocks.md#numeric-wire-conversions) support integers, REAL,
   and LREAL at built-in block inputs, AOI inputs and output references, including
   conversion of latched AOI feedback and zero extension at bitwise block inputs.
