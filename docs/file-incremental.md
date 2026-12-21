@@ -59,6 +59,11 @@ treats the saved position as the last processed element. A held true rung
 keeps that position without reading the expression. Observe a false rung and
 then a true rung to process `POS + 1`. RES restarts at element zero.
 
+If the saved CONTROL already has EN clear with the same nonzero position
+and the other flags clear, the false edge has already rearmed the instruction.
+Its first true scan processes `POS + 1`. This also works if an initial false
+scan comes before the first true scan.
+
 POS zero without a confirmed search match, saved errors, and other ambiguous
 partial states still block when they do not match the idle or completed rules. The emulator uses
 the public CONTROL and its own transaction history. Native restoration from
@@ -72,6 +77,10 @@ its saved position, even on a false rung while IN is set. Clear IN, then scan
 the rung false and true to search the next element. FD retains the saved
 result until that search runs. A fault on the next element rolls back the
 advance so a retry uses that same element. RES restarts at zero.
+If the match was saved after rearming with FD set, EN and IN clear, and POS
+nonzero, the first true scan searches the next element. A rearmed control
+with FD set at POS zero still blocks because completed false cleanup leaves
+the same flags and position.
 [Rockwell FSC reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-search-and-compare-fsc.html)
 
 ### Indirect CONTROL selection

@@ -103,7 +103,7 @@ class IncrementalFileTests(unittest.TestCase):
 
     def test_saved_active_or_nonzero_controls_block_even_on_false_rungs(self):
         for kind in ('FAL','FSC'):
-            self.assertTrue(self.engine(['AFI()'+self.call(kind)],position=1).blockers)
+            self.assertTrue(self.engine(['AFI()'+self.call(kind)],position=3).blockers)
             for flag in (flag for flag in FLAGS if flag != 'DN'):
                 def saved(root):root.find(f'./Controller/Tags/Tag[@Name="Ctl"]/Data/Structure/DataValueMember[@Name="{flag}"]').set('Value','1')
                 e=self.engine(['AFI()'+self.call(kind)],mutate=saved)
@@ -162,6 +162,49 @@ class IncrementalFileTests(unittest.TestCase):
         engine.step()
         self.assertEqual(engine.memory.read('Ctl.POS'), 0)
         self.assertEqual(engine.memory.read('Queue'), [31, 4, 6, 8, 999])
+
+    def test_saved_rearmed_nonzero_position_resumes_on_first_true_scan(self):
+        for kind in ('FAL', 'FSC'):
+            with self.subTest(kind=kind):
+                engine = self.checked([self.call(kind, operand='Incoming+0')], position=1)
+                memory = engine.memory
+                memory.values['incoming'] = None
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine._file_incremental, set())
+                memory.write('Incoming', 5)
+                engine.step()
+                self.assertEqual(memory.read('Ctl.POS'), 2)
+                if kind == 'FAL':
+                    self.assertEqual(memory.read('Queue'), [2, 4, 5, 8, 999])
+                else:
+                    self.assertTrue(memory.read('Ctl.FD'))
+
+    def test_rearmed_nonzero_fsc_match_resumes_and_res_can_restart_it(self):
+        def match(root):
+            field = root.find('./Controller/Tags/Tag[@Name="Ctl"]/Data/Structure/DataValueMember[@Name="FD"]')
+            field.set('Value', '1')
+
+        engine = self.checked(['XIC(RunLatch)RES(Ctl);', 'XIC(StartPB)' + self.call('FSC')],
+                              mutate=match, position=1)
+        memory = engine.memory
+        memory.write('Incoming', 99)
+        engine.step()
+        self.assertTrue(memory.read('Ctl.FD'))
+        memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(memory.read('Ctl.POS'), 2)
+        self.assertFalse(memory.read('Ctl.FD'))
+        memory.write('StartPB', False)
+        memory.write('RunLatch', True)
+        engine.step()
+        memory.write('RunLatch', False)
+        memory.write('StartPB', True)
+        engine.step()
+        self.assertEqual(memory.read('Ctl.POS'), 0)
+        self.assertTrue(self.engine([self.call('FAL')], mutate=match).blockers)
 
     def test_saved_completed_boundary_positions_need_no_expression_or_hidden_state(self):
         for kind in ('FAL','FSC'):

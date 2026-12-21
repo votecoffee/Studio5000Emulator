@@ -18,12 +18,13 @@ def completed_source(saved):
             and 0 <= saved['POS'] <= saved['LEN'])
 
 
-def enabled_source(saved, *, search):
-    if (saved['EN'] is not True or type(saved['LEN']) is not int
+def partial_source(saved, *, search):
+    if (type(saved['EN']) is not bool or type(saved['LEN']) is not int
             or type(saved['POS']) is not int or not 0 <= saved['POS'] < saved['LEN'] - 1):
         return False
-    # A saved match establishes that even position zero has been processed.
-    if search and saved['FD'] is True and saved['IN'] is True:
+    # At zero, a disabled match is indistinguishable from completed false cleanup.
+    if (search and saved['FD'] is True and type(saved['IN']) is bool
+            and (saved['EN'] or (saved['POS'] > 0 and not saved['IN']))):
         return all(saved[flag] is False for flag in controls.FLAGS if flag not in ('EN', 'FD', 'IN'))
     return saved['POS'] > 0 and all(saved[flag] is False for flag in controls.FLAGS if flag != 'EN')
 
@@ -50,10 +51,10 @@ def preflight(engine, ref, scope, *, search=False):
 
 
 def validate_source(saved, *, search):
-    if completed_source(saved) or enabled_source(saved, search=search):return
+    if completed_source(saved) or partial_source(saved, search=search):return
     if (type(saved['POS']) is not int or saved['POS']!=0
             or any(saved[flag] is not False for flag in controls.FLAGS)):
-        raise ModelError('INC requires an idle source CONTROL, a known completed one, a clean enabled nonzero position, or a saved FSC match; saved hidden progress is unavailable')
+        raise ModelError('INC requires an idle source CONTROL, a known completed one, a clean nonzero position, or a saved FSC match; saved hidden progress is unavailable')
 
 
 def execute(engine, name, power, obj, key, update_control, operation):
@@ -70,13 +71,15 @@ def execute(engine, name, power, obj, key, update_control, operation):
     if key not in engine._file_incremental and key not in engine._file_arithmetic_retry and completed_source(saved) and controls.integer(obj,'POS') != 0:
         raise ModelError('Imported completed INC requires completed false cleanup or RES before nonzero resume; saved hidden progress is unavailable')
     enabled=controls.flag(obj,'EN')
-    if (enabled_source(saved, search=search) and key not in engine._file_incremental
+    if (partial_source(saved, search=search) and key not in engine._file_incremental
             and key not in engine._file_arithmetic_retry):
         position = controls.integer(obj, 'POS')
-        if enabled and position == saved['POS']:
+        # When the saved match is at zero, FD distinguishes it from RES.
+        saved_position = position == saved['POS'] and (position != 0 or controls.flag(obj, 'FD'))
+        if saved_position and (enabled or not saved['EN']):
             engine.set_instruction_flag(engine._file_incremental, key, True)
         elif power and (position != 0 or search and controls.flag(obj, 'FD')):
-            raise ModelError('Imported enabled INC requires its saved enable and position, or RES before restarting')
+            raise ModelError('Imported partial INC requires its saved enable and position, or RES before restarting')
     if not power:
         update_control({'EN': False})
         return False
@@ -101,8 +104,8 @@ def execute(engine, name, power, obj, key, update_control, operation):
 
 def description():
     return dict(edge='One element per observed false-to-true EN transition; held true does not iterate',
-                startup='Idle source CONTROL, completed CONTROL, or an enabled saved CONTROL with 0 < POS < LEN-1 and all other flags clear. The enabled case resumes after a false scan.',
-                saved_search_match='FSC can restore an incomplete match with EN/IN/FD set, all other flags clear and 0 <= POS < LEN-1. Clear IN and observe a new rising edge to continue.',
+                startup='Idle source CONTROL, completed CONTROL, or a saved CONTROL with known EN, 0 < POS < LEN-1 and all other flags clear. INC advances after an observed or saved false scan.',
+                saved_search_match='FSC can restore an incomplete match with FD set and 0 <= POS < LEN-1. Clear a set IN and observe a new rising edge to continue. If EN and IN were saved clear, a nonzero position resumes on the first true scan.',
                 control_selection='Indirect AOI indices and caller bindings are checked at the reached call. Unavailable saved indices also defer eligibility to execution.',
                 progress='Canonical CONTROL identity, including aliases/selected members; separate from public flags',
                 lifecycle='False partial clears EN; false completed with no inhibit clears DN/POS/progress; RES clears progress',

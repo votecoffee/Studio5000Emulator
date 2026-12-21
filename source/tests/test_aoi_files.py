@@ -224,7 +224,7 @@ class AOIFileTests(unittest.TestCase):
         self.assertEqual(e.prescan_count, 2)
 
     def test_inc_rejects_saved_active_or_unknown_controls_even_on_false_calls(self):
-        for target,field,value in (('CalcA','POS','1'),('FindA','IN','1'),('CalcB','EN','1'),('local','POS','1'),('local','EN',None)):
+        for target,field,value in (('CalcA','POS','4'),('FindA','IN','1'),('CalcB','EN','1'),('local','POS','4'),('local','EN',None)):
             def active(root):
                 path='./Controller/Tags/Tag[@Name="DriverA"]/Data/Structure/StructureMember[@Name="LocalCalc"]' if target=='local' else f'./Controller/Tags/Tag[@Name="{target}"]/Data/Structure'
                 obj=root.find(path);node=obj.find(f'DataValueMember[@Name="{field}"]')

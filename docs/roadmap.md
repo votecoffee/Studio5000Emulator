@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.092453` supports [incremental FAL and FSC saved between rung edges](file-incremental.md#resume-an-enabled-saved-control).
+A rearmed control resumes at the next element on the first true scan.
+
 Version `26.1221.092034` restores [incomplete saved FSC matches in INC mode](file-incremental.md#resume-a-saved-fsc-match).
 The search waits for inhibit clear and a new rung edge before reading the next element.
 
