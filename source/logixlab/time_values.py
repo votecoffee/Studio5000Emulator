@@ -287,7 +287,7 @@ def condition_profile(expression, memory, scope=''):
 
 def expression_profile(expression, memory, scope='', destination_type=None, *, consumer='CMP'):
     """Qualify temporal values, arithmetic and condition composition structurally."""
-    from .model import ModelError
+    from .model import INT_BITS, ModelError
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     if destination_type not in TYPES and not TYPES.intersection(declared.values()) and not expression.temporal_types:return None
     if consumer not in ('CPT','CMP','FAL','ST'):raise ModelError('Unsupported temporal expression consumer')
@@ -325,9 +325,12 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
                 types[ref]='bool'
             elif condition and memory.project.string_capacity(dtype) is not None:
                 memory.string(ref,scope);types[ref]='string'
+            elif st_condition and (dtype in INT_BITS or dtype in ('REAL', 'LREAL')):
+                types[ref] = 'number'
             else:raise ModelError('Temporal expressions require time/date operands; conditions also allow BOOL/string tags')
     finally:memory.structural=previous
     nodes={}
+    numeric_relations = {}
     def infer(node):
         result=category(node);nodes[id(node)]=result;return result
     def category(node):
@@ -342,6 +345,18 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
             if not st_condition and value in ('+','-') and operand=='duration':return 'duration'
             raise ModelError('Temporal unary operators require a duration, or condition BOOL negation')
         if kind!='binary':raise ModelError('Temporal expressions require declared temporal tags/literals; numeric constants and functions remain unqualified')
+        if st_condition and value in RELATIONS:
+            numeric = expression.independent_numeric_relation(node, declared)
+            if numeric is not None:
+                previous = memory.structural
+                memory.structural = True
+                try:
+                    if numeric.analyze(memory, scope)[0] != 'bool':
+                        raise ModelError('Expected a Boolean ST comparison')
+                finally:
+                    memory.structural = previous
+                numeric_relations[id(node)] = numeric
+                return 'bool'
         left,right=infer(node[2]),infer(node[3])
         if condition and value in RELATIONS:
             if left!=right or left=='bool' and value not in ('=','<>'):raise ModelError('Temporal comparison families and operand categories must match')
@@ -359,7 +374,8 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
     result=infer(expression.tree)
     expected='bool' if condition else 'date' if destination_type in DATE_TYPES else 'duration'
     if result!=expected:raise ModelError(consumer+' temporal result family must match its destination')
-    return dict(consumer=consumer,condition=condition,destination_type=destination_type,declared=declared,types=types,nodes=nodes)
+    return dict(consumer=consumer,condition=condition,destination_type=destination_type,declared=declared,
+                types=types,nodes=nodes,numeric_relations=numeric_relations)
 
 
 def negate_range(result):
@@ -471,6 +487,8 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
     def bounded(value,category):return coerce(value,'LDT' if category=='date' else 'LTIME')
     def visit(node):
         kind,value=node[:2];category=profile['nodes'][id(node)]
+        if (numeric := profile['numeric_relations'].get(id(node))) is not None:
+            return numeric.evaluate(memory, scope)
         if kind=='time_literal':return bounded(value*ns_per_tick(node[2]),category)
         if kind in ('literal','string'):return value
         if kind=='ref':
@@ -560,7 +578,7 @@ def expression_description(project):
                 legacy_timestamp_destination='A temporal tag or typed literal selects a scalar LINT destination for timestamp results stored as UTC nanoseconds in LDT range.',
                 failures='Required unknowns, bounds, fractional ticks, range and later faults roll back the advance; FAL temporal errors do not use REAL ER/prefix retry',
                 st_assignments='Same-family temporal scalar tags or typed literals with exact destination ticks and declared range',
-                st_comparisons='Direct same-family temporal relations combine with Boolean and string relations in ST conditions and SFC transitions.',
+                st_comparisons='Direct same-family temporal relations combine with Boolean, string and independently typed numeric relations in ST conditions and SFC transitions.',
                 st_arithmetic='One + or - between temporal scalar tags or typed literals; exact destination ticks and declared range required',
                 st_duration_signs='Unary + and - apply to one duration tag or typed duration literal. An omitted duration may propagate when every result fits exactly.',
                 excluded='Numeric mixtures, multiplication/division/functions, date + date, duration - date, compound ST temporal arithmetic, FBD and native numerical/status/fault/layout parity',

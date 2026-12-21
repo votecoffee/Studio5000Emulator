@@ -100,9 +100,14 @@ types with other timestamps. Both operands use exact integer nanoseconds
 during the comparison, so one-nanosecond differences survive.
 
 ST conditions and SFC transitions can combine those comparisons with BOOL
-tags, BOOL literals and [string relations](string-operations.md#structured-text-comparisons-with-partial-strings).
-For example, `Ready AND Delay > T#1s AND Command <> 'Idle'` evaluates each
-operand of the condition. Each time/date relation takes direct operands.
+tags, BOOL literals, [string relations](string-operations.md#structured-text-comparisons-with-partial-strings)
+and numeric comparisons. For example,
+`Ready AND (Delay > T#1s) AND (Count >= Target) AND (Command <> 'Idle')`
+evaluates each operand. Each time/date relation takes direct operands. Numeric
+comparisons use the regular ST evaluator with their own integer or floating-point
+precision, so a REAL comparison does not round a separate LINT comparison.
+For a legacy LINT timestamp, a direct comparison to DT or LDT provides the
+timestamp context, as in `SavedTicks = StartDate`.
 
 Preflight checks the operands even in a skipped branch. A skipped condition
 leaves live indices and values unevaluated. The same omitted-value rules apply

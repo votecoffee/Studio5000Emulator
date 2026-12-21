@@ -670,11 +670,45 @@ class StructuredTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.memory.read('State'), 7)
 
+    def test_temporal_conditions_compose_with_independent_numeric_relations(self):
+        self.time_tag('Delay', 'LTIME', 1001)
+        self.time_tag('StartStamp', 'DT', 1)
+        self.scalar_tags('LINT', LargeCount=9007199254740993, RawStamp=1000, SignedCount=-1)
+        self.scalar_tags('REAL', Speed=1.25)
+        engine = self.engine(
+            "Done := (Delay > T#1us) AND (LargeCount > 9007199254740992L) "
+            "AND (StartStamp = RawStamp) AND (SignedCount < 0) "
+            "AND (Speed * 2.0 = 2.5) AND ((Selector AND 3) = 1) AND (Message <> 'Idle');"
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write_string('Message', 'Run')
+        engine.memory.write('Selector', 5)
+        engine.step()
+        self.assertTrue(engine.memory.read('Done'))
+        engine.memory.write('LargeCount', 9007199254740992)
+        engine.step()
+        self.assertFalse(engine.memory.read('Done'))
+
+    def test_temporal_and_numeric_relations_still_evaluate_both_sides(self):
+        self.time_tag('Delay', 'LTIME', 0)
+        engine = self.engine('State := 42; Done := (Delay > T#1us) AND (10 / Selector > 1);')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('State', 7)
+        engine.memory.write('Selector', 0)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('State'), 7)
+        engine.memory.write('Selector', 2)
+        engine.step()
+        self.assertFalse(engine.memory.read('Done'))
+        self.assertEqual(engine.memory.read('State'), 42)
+
     def test_temporal_comparisons_require_direct_operands_and_matching_families(self):
         self.time_tag('Stamp', 'LDT', 1)
         self.time_tag('Delay', 'TIME', 0)
         for condition in ('Stamp>Delay', 'Stamp=1', 'Stamp+Delay>Stamp', '-Delay=Delay',
-                          'Stamp=Message', '(Stamp>Stamp) OR Delay'):
+                          'Stamp=Message', '(Stamp>Stamp) OR Delay', '(Stamp=Stamp) AND Selector'):
             with self.subTest(condition=condition):
                 e = self.engine(f'IF FALSE THEN IF {condition} THEN State:=1; END_IF; END_IF;')
                 self.assertTrue(e.blockers)

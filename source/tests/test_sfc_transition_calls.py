@@ -82,6 +82,24 @@ class TransitionCallTests(unittest.TestCase):
         self.assertTrue(memory.read('Running.X'))
         self.assertTrue(memory.read('StartResult'))
 
+    def test_direct_transition_combines_time_and_numeric_conditions(self):
+        def edit(root):
+            tags = root.find('./Controller/Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='Delay', TagType='Base', DataType='LTIME')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='LTIME', Value='1001')
+            content = root.find(".//Transition[@ID='1']/Condition/STContent")
+            content.find('Line').text = '(Delay > T#1us) AND (StChecks >= 2)'
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StChecks', 1)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Waiting.X'))
+        engine.memory.write('StChecks', 2)
+        engine.step(10)
+        self.assertTrue(engine.memory.read('Running.X'))
+
     def test_comments_in_transition_call_preserve_the_eot_result(self):
         def annotate(root):
             content = root.find(".//Transition[@ID='1']/Condition/STContent")

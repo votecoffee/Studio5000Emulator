@@ -1,4 +1,6 @@
 """Typed ST expression subset with ST's own operator precedence."""
+from copy import copy
+
 from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY
 from .expressions import Expression
@@ -42,6 +44,44 @@ class STExpression(Expression):
         if destination_type != 'LINT':
             raise ModelError('Alarm timestamp requires a direct assignment to LINT')
         return ref
+
+    def independent_numeric_relation(self, tree, declared):
+        """Keep a numeric comparison in its own ST precision and operand profile."""
+        refs, operators, functions, typed_types, literal_types = [], set(), set(), set(), set()
+        numeric = False
+        pending = [tree]
+        while pending:
+            node = pending.pop()
+            kind, value = node[:2]
+            if kind == 'time_literal':
+                return None
+            if kind == 'ref':
+                if declared[value] in time_values.TYPES:
+                    return None
+                refs.append(value)
+                numeric |= declared[value] in lreal_expressions.NUMERIC
+            elif kind in ('unary', 'binary', 'call'):
+                if node is not tree and kind == 'binary' and value in RELATIONS:
+                    return None  # The outer relation compares BOOL results.
+                (functions if kind == 'call' else operators).add(value)
+                pending.extend(reversed(node[2:]))
+            elif kind == 'typed_literal':
+                typed_types.add(node[2])
+                numeric = True
+            elif kind == 'lreal_literal':
+                literal_types.add('LREAL')
+                numeric = True
+            elif kind == 'literal':
+                numeric |= type(value) is not bool
+        if not numeric:
+            return None
+        relation = copy(self)
+        relation.tree = tree
+        relation.refs, relation.operators, relation.functions = refs, operators, functions
+        relation.typed_types, relation.literal_types = typed_types, literal_types
+        relation.radix_types = self.radix_types & typed_types
+        relation.temporal_types = set()
+        return relation
 
     def analyze(self,memory,scope='',destination_type=None,*,assignment=False):
         if self.alarm_refs:
