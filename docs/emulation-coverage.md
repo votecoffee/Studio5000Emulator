@@ -325,6 +325,7 @@ numerical/status/fault/lifecycle parity remain open.
   execute steps, Boolean and routine-backed transitions, all 11 action qualifiers, [direct ST calls and JSR from actions](sequential-function-charts.md#direct-instructions-in-actions), tag and expression presets, step time-limit alarms, CurrentActive and UntilFalse, Programmatic Reset, bounded Automatic Reset and Don't Scan, SFP pause/resume with optional timer holds, SFR reset, and independent Stops in nested and converging simultaneous paths. Complete
   other calls from actions, reset targets within simultaneous paths,
   additional scan modes, forces and general cross-language calls.
+  [Saved chart comments](sequential-function-charts.md#chart-comments) retain free-standing and attached text boxes in the Logic Monitor.
   [Computed chart expressions](sequential-function-charts.md#computed-timer-presets)
   reuse the ST comment parser in transitions, presets and alarm limits.
   Decorated [Step, Action and Stop status words](sequential-function-charts.md#packed-status-words)

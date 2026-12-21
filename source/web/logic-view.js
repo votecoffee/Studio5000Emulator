@@ -734,7 +734,22 @@
       const graph = current.routine.diagram;
       if (!graph?.order?.length) return;
       const transfer = graph.sbr_ret;
-      if (transfer?.in.length || transfer?.ret.length) {
+      const notes = new Map((graph.notes || []).map(note => [note.id, note]));
+      const attachments = new Map();
+      const attached = new Set();
+      for (const {source, target} of graph.attachments || []) {
+        const note = notes.get(source);
+        if (!attachments.has(target)) attachments.set(target, new Set());
+        attachments.get(target).add(note);
+        attached.add(source);
+      }
+      const appendNotes = (element, id) => {
+        for (const note of attachments.get(id) || []) {
+          element.append(html('p', 'lv-sfc-note', note.text));
+        }
+        attachments.delete(id);
+      };
+      if (transfer?.in.length || transfer?.ret.length || attachments.has(transfer?.id)) {
         const boundary = html('div', 'lv-sfc-node lv-sfc-boundary');
         const heading = html('div', 'lv-sfc-heading');
         heading.append(html('strong', '', 'SBR / RET'));
@@ -751,6 +766,7 @@
           row.append(html('span', '', label + ' ' + (index + 1) + ' '), html('code', '', address), value);
           boundary.append(row);
         });
+        appendNotes(boundary, transfer.id);
         canvas.append(boundary);
       }
       const branching = Object.keys(graph.parallel || {}).length > 0
@@ -769,6 +785,7 @@
         heading.append(html('strong', '', node.operand || node.kind),
                        html('span', 'lv-sfc-status', ''));
         item.append(heading);
+        appendNotes(item, id);
         if (node.kind === 'Step' || node.kind === 'Stop') {
           const diagnostics = html('div', 'lv-sfc-step-timer', '');
           diagnostics.dataset.sfcDiagnostics = id;
@@ -820,6 +837,7 @@
             row.append(indicator);
           }
           item.append(row);
+          appendNotes(item, action.id);
           if (action.source) item.append(html('pre', 'lv-sfc-code', action.source));
         }
         const join = graph.joins?.[id];
@@ -838,6 +856,7 @@
             if (join) option.append(html('span', '', 'Join when '));
             option.append(html('code', 'lv-sfc-condition', transition.condition),
                           html('span', 'lv-sfc-target', ' → ' + targets + forceLabel(transition)));
+            appendNotes(option, transitionId);
             options.append(option);
           }
           item.append(options);
@@ -849,6 +868,22 @@
         chart.lastElementChild.append(html('p', 'lv-sfc-loop', 'Return to ' + graph.nodes[loop].operand));
       }
       canvas.append(chart);
+      const unattached = [...notes.values()].filter(note => !attached.has(note.id));
+      if (unattached.length || attachments.size) {
+        const comments = html('section', 'lv-sfc-comments');
+        comments.setAttribute('aria-label', 'Chart comments');
+        for (const note of unattached.sort((a, b) => a.y - b.y || a.x - b.x)) {
+          comments.append(html('p', 'lv-sfc-note', note.text));
+        }
+        for (const [id] of attachments) {
+          const label = graph.annotation_targets?.[id] || graph.nodes[id]?.operand || 'Chart element';
+          const group = html('div', 'lv-sfc-comment-group');
+          group.append(html('strong', '', label));
+          appendNotes(group, id);
+          comments.append(group);
+        }
+        canvas.append(comments);
+      }
     }
     function rebuild() {
       endDrag();

@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.135811` preserves [SFC text boxes and attachments](sequential-function-charts.md#chart-comments) in the Logic Monitor.
+
 Version `26.1221.131021` protects [Structured Text FOR counters](execution-model.md#indirect-structured-text-for-operands)
 from body assignments and nested loops that select the same counter, including packed-bit writes.
 

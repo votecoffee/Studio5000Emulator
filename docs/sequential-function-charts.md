@@ -102,6 +102,16 @@ simulation force list.
 [Rockwell Remove Force command](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/38-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/remove-force-command.html) ·
 [Rockwell Force FALSE command](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-01/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/force-false-command.html)
 
+## Chart comments
+
+The Logic Monitor displays saved L5X text boxes beside their attached steps,
+transitions, actions, or SBR/RET boundary. Notes attached to branch elements
+appear below the chart alongside free-standing comments. Free-standing notes
+follow their saved top-to-bottom and left-to-right order. The **Comments**
+control shows or hides these notes. Notes do not change chart execution.
+
+[Rockwell L5X text box and attachment attributes](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=274)
+
 ## Nested SFC lab
 
 Open **Examples → Nested SFC lab**. Set `StartRequest` and step once to

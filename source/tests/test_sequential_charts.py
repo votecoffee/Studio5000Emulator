@@ -57,6 +57,43 @@ class SequentialChartTests(unittest.TestCase):
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
 
+    def test_chart_text_boxes_and_attachments_follow_drawing_ids(self):
+        def edit(_, chart):
+            for identity, text in (('50', 'Choose a path <before restarting>\nKeep the chart in view.'),
+                                   ('51', 'Chart-wide note')):
+                ET.SubElement(chart, 'TextBox', ID=identity, X='900', Y='35', Width='0').text = text
+            for target in ('2', '3', '9', '6', '7'):
+                ET.SubElement(chart, 'Attachment', FromID='50', ToID=target)
+
+        engine = self.checked(edit)
+        graph = engine.project.routines[CHART].diagram
+        self.assertEqual(graph['notes'], [
+            {'id': '50', 'text': 'Choose a path <before restarting>\nKeep the chart in view.', 'x': 900, 'y': 35},
+            {'id': '51', 'text': 'Chart-wide note', 'x': 900, 'y': 35},
+        ])
+        self.assertEqual(graph['attachments'], [{'source': '50', 'target': target}
+                                                for target in ('2', '3', '9', '6', '7')])
+        self.assertEqual(graph['annotation_targets'], {'6': 'Branch', '7': 'Branch leg'})
+        self.assertNotIn('50', graph['order'])
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+        engine.step(10)
+        self.assertEqual(engine.memory.read('WorkScans'), 1)
+
+    def test_invalid_chart_attachment_and_duplicate_text_box(self):
+        for identity, source, target, diagnostic in (
+                ('50', '50', '999', 'requires a text box and a chart element'),
+                ('50', '2', '3', 'requires a text box and a chart element'),
+                ('50', '50', '50', 'requires a text box and a chart element'),
+                ('3', '3', '2', 'Duplicate SFC element ID')):
+            def edit(_, chart):
+                ET.SubElement(chart, 'TextBox', ID=identity).text = 'Note'
+                ET.SubElement(chart, 'Attachment', FromID=source, ToID=target)
+
+            with self.subTest(identity=identity, source=source, target=target):
+                self.assertIn(diagnostic, ' '.join(self.engine(edit).blockers))
+
     def test_parallel_stops_allow_sibling_actions_in_both_execution_modes(self):
         for mode in ('CurrentActive', 'UntilFalse'):
             with self.subTest(mode=mode):

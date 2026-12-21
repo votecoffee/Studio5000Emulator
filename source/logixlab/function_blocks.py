@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 from functools import partial
 from graphlib import CycleError, TopologicalSorter
-from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_compare, fbd_functions, time_values
+from . import alarm_operands, diagram_annotations, fbd_aois, fbd_bitwise, fbd_blocks, fbd_compare, fbd_functions, time_values
 from .calls import overlaps
 from .comparisons import nonfinite_float
 from .integer_math import bit_pattern, bit_value
@@ -19,7 +19,6 @@ SCALARS = NUMERIC_TYPES | time_values.TYPES | {'BOOL'}
 MAX_NODES=512
 MAX_WIRES=4096
 MAX_SHEETS=512
-MAX_NOTE_CHARS=4096
 CONNECTORS=('ICon','OCon')
 TRANSFERS=('SBR','RET')
 BLOCK_KINDS=('Block',fbd_aois.KIND)
@@ -122,23 +121,14 @@ def parse_sheet(sheet, definitions):
         kind=child.tag
         if kind=='Description':continue
         if kind == 'TextBox':
-            if set(child.attrib) - {'ID', 'X', 'Y', 'Width'} or len(child):
-                raise ModelError('Unsupported FBD TextBox attributes/content')
+            note = diagram_annotations.text_box(child, uint, 'FBD', coordinate_limit=10000)
             ident = uint(child.get('ID'), 'TextBox ID')
             if ident in nodes or ident in notes:
                 raise ModelError('Duplicate FBD element ID')
-            text = child.text or ''
-            if len(text) > MAX_NOTE_CHARS:
-                raise ModelError('FBD TextBox exceeds the text limit')
-            uint(child.get('Width', '0'), 'TextBox Width')
-            notes[ident] = dict(id=ident, text=text, x=uint(child.get('X', '0'), 'X', 10000),
-                                y=uint(child.get('Y', '0'), 'Y', 10000))
+            notes[ident] = dict(id=ident, **note)
             continue
         if kind == 'Attachment':
-            if set(child.attrib) != {'FromID', 'ToID'} or len(child) or (child.text or '').strip():
-                raise ModelError('Unsupported FBD Attachment attributes/content')
-            attachments.append((uint(child.get('FromID'), 'Attachment FromID'),
-                                uint(child.get('ToID'), 'Attachment ToID')))
+            attachments.append(diagram_annotations.attachment(child, uint, 'FBD'))
             continue
         if kind not in ATTRS:raise ModelError('Unsupported FBD element '+kind)
         if set(child.attrib)-ATTRS[kind] or (kind not in BLOCK_KINDS and len(child)) or (child.text or '').strip():

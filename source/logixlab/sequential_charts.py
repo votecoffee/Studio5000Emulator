@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 import re
 
-from . import sfc_postscan
+from . import diagram_annotations, sfc_postscan
 from .integer_math import CONTROLLERS
 from .model import ModelError, Op, Routine, UnknownValueError, coerce, operand_problem, split_indices
 from .structured import Parser, clean_comments, walk
@@ -20,6 +20,7 @@ ACTION_QUALIFIERS = {'N': 'N', 'NonStored': 'N', 'S': 'S', 'Stored': 'S',
                      'D': 'D', 'TimeDelayed': 'D', 'L': 'L', 'TimeLimited': 'L',
                      'DS': 'DS', 'SD': 'SD', 'SL': 'SL'}
 MAX_NODES = 1024
+MAX_ATTACHMENTS = 4096
 REFERENCE = re.compile(r'[A-Za-z_]\w*(?:\[\d+(?:,\s*\d+)*\]|\.[A-Za-z_]\w*)*')
 
 @dataclass(frozen=True)
@@ -81,6 +82,12 @@ def element_id(element):
     if not re.fullmatch(r'0|[1-9][0-9]{0,9}', value) or int(value) > 0xffffffff:
         raise ModelError('SFC elements require unsigned numeric IDs')
     return value
+
+
+def annotation_number(value, label, limit=0xffffffff):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,10}', value) or int(value) > limit:
+        raise ModelError(f'SFC {label} must be a bounded unsigned integer')
+    return int(value)
 
 
 def subroutine_parameters(element, identity):
@@ -348,22 +355,30 @@ def parse(source, routine):
     if len(contents) != 1 or contents[0].get('OnlineEditType') not in (None, 'Original'):
         raise ModelError('SFC requires one saved, readable SFCContent')
     nodes, links, actions, branches = {}, [], {}, {}
+    notes, attachments = [], []
     used_ids = set()
     initial = None
     transfer = None
     for element in contents[0]:
         kind = element.tag
-        if kind in ('TextBox', 'Attachment'):
+        if kind == 'Attachment':
+            if len(attachments) >= MAX_ATTACHMENTS:
+                raise ModelError('SFC attachment limit exceeded')
+            start, target = diagram_annotations.attachment(element, annotation_number, 'SFC')
+            attachments.append({'source': str(start), 'target': str(target)})
             continue
         if kind == 'DirectedLink':
             links.append((element.get('FromID'), element.get('ToID')))
             continue
-        if kind not in ('Step', 'Transition', 'Stop', 'Branch', 'SbrRet'):
+        if kind not in ('Step', 'Transition', 'Stop', 'Branch', 'SbrRet', 'TextBox'):
             raise ModelError(f'SFC {kind} is outside the sequential chart profile')
         identity = element_id(element)
         if identity in used_ids or len(used_ids) >= MAX_NODES:
             raise ModelError('Duplicate SFC element ID or chart size limit exceeded')
         used_ids.add(identity)
+        if kind == 'TextBox':
+            notes.append(dict(id=identity, **diagram_annotations.text_box(element, annotation_number, 'SFC')))
+            continue
         if kind == 'SbrRet':
             if transfer is not None:
                 raise ModelError('SFC permits only one SbrRet element')
@@ -475,6 +490,21 @@ def parse(source, routine):
     if initial is None:
         raise ModelError('SFC requires exactly one initial step')
     diagram = compile_links(nodes, branches, links, initial)
+    if notes or attachments:
+        note_ids = {note['id'] for note in notes}
+        targets = used_ids - note_ids
+        if any(link['source'] not in note_ids or link['target'] not in targets for link in attachments):
+            raise ModelError('SFC attachment requires a text box and a chart element')
+        if notes:
+            diagram['notes'] = notes
+        if attachments:
+            chart_targets = {leg: 'Branch leg' for branch in branches.values() for leg in branch.legs}
+            chart_targets.update({identity: 'Branch' for identity in branches})
+            labels = {link['target']: chart_targets[link['target']] for link in attachments
+                      if link['target'] in chart_targets}
+            if labels:
+                diagram['annotation_targets'] = labels
+            diagram['attachments'] = attachments
     if transfer is not None:
         diagram['sbr_ret'] = transfer
     action_nodes = [action for node in nodes.values() for action in node.get('actions', ())]
@@ -1509,6 +1539,7 @@ class SequentialCharts:
 def description():
     return {'profile': 'v35-5580-sequential-chart',
             'supported': ['initial step', 'directed sequence and loop', 'BOOL ST transition', 'ladder or ST transition JSR with EOT',
+                          'free-standing text boxes and attached chart comments',
                           'reused BOOL transition result tags within one chart',
                           'opt-in simulation of saved SFC transition and simultaneous path forces',
                           'session-local SFC force installation, replacement and removal',
