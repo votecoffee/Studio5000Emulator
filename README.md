@@ -81,6 +81,7 @@ can combine integer masks, exact LINT comparisons and floating-point comparisons
 [Structured Text CASE](docs/st-case-selection.md#execution-and-faults) can route a stored NaN or infinity to ELSE.
 [Incremental FAL and FSC](docs/file-incremental.md#resume-an-enabled-saved-control)
 can resume from a clean saved in-progress CONTROL after a new rung edge.
+[Saved FSC matches](docs/file-incremental.md#resume-a-saved-fsc-match) retain their position until the inhibit is cleared and a new edge occurs.
 [Time and date comparisons](docs/time-date-conditions.md#structured-text-time-and-date-comparisons)
 can share Ladder CMP and FSC expressions, Structured Text conditions and SFC transitions with numeric comparisons.
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.

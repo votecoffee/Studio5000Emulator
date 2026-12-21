@@ -184,6 +184,47 @@ class IncrementalFileTests(unittest.TestCase):
         self.assertFalse(e.memory.read('Ctl.DN'));self.assertEqual(e.memory.read('Ctl.POS'),0)
         self.assertTrue(e.memory.read('Ctl.FD'))
 
+    def test_saved_inc_match_holds_until_inhibit_clears_and_a_new_edge_occurs(self):
+        for position in (0, 2):
+            with self.subTest(position=position):
+                def saved(root):
+                    obj = root.find('./Controller/Tags/Tag[@Name="Ctl"]/Data/Structure')
+                    for name, value in dict(EN=1, FD=1, IN=1, POS=position).items():
+                        obj.find(f'DataValueMember[@Name="{name}"]').set('Value', str(value))
+
+                engine = self.checked(['XIC(StartPB)' + self.call('FSC', operand='Incoming+0')], mutate=saved)
+                memory = engine.memory
+                memory.values['incoming'] = None
+                memory.write('StartPB', True)
+                engine.step()
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertTrue(memory.read('Ctl.EN'))
+                self.assertTrue(memory.read('Ctl.FD'))
+                self.assertEqual(memory.read('Ctl.POS'), position)
+
+                memory.write('Ctl.IN', False)
+                memory.write('StartPB', True)
+                engine.step()
+                self.assertEqual(memory.read('Ctl.POS'), position)
+                memory.write('StartPB', False)
+                engine.step()
+                self.assertFalse(memory.read('Ctl.EN'))
+                memory.write('StartPB', True)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'Unknown'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+
+                memory.write('Incoming', 99)
+                engine.step()
+                self.assertEqual(memory.read('Ctl.POS'), position + 1)
+                self.assertFalse(memory.read('Ctl.FD'))
+                self.assertFalse(memory.read('Ctl.IN'))
+                self.assertEqual(memory.read('Ctl.DN'), position == 2)
+
+                self.assertTrue(self.engine([self.call('FAL')], mutate=saved).blockers)
+
     def test_clearing_imported_done_alone_cannot_resume_an_unknown_nonzero_element(self):
         for kind in ('FAL','FSC'):
             e=self.checked(['XIC(RunLatch)RES(Ctl);','XIC(StartPB)'+self.call(kind)],mutate=self.completed)

@@ -59,10 +59,20 @@ treats the saved position as the last processed element. A held true rung
 keeps that position without reading the expression. Observe a false rung and
 then a true rung to process `POS + 1`. RES restarts at element zero.
 
-POS zero, saved errors or matches, and other ambiguous partial states still
-block when they do not match the idle or completed rules. The emulator uses
+POS zero without a confirmed search match, saved errors, and other ambiguous
+partial states still block when they do not match the idle or completed rules. The emulator uses
 the public CONTROL and its own transaction history. Native restoration from
 saved controller state remains unverified.
+
+### Resume a saved FSC match
+
+An imported incomplete FSC match can resume when EN, FD and IN are set, the
+other status flags are clear, and `0 <= POS < LEN - 1`. The match remains at
+its saved position, even on a false rung while IN is set. Clear IN, then scan
+the rung false and true to search the next element. FD retains the saved
+result until that search runs. A fault on the next element rolls back the
+advance so a retry uses that same element. RES restarts at zero.
+[Rockwell FSC reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/37-02/contents-ditamap/instruction-set/array-file-misc-instructions/file-search-and-compare-fsc.html)
 
 ### Indirect CONTROL selection
 

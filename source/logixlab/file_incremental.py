@@ -18,11 +18,14 @@ def completed_source(saved):
             and 0 <= saved['POS'] <= saved['LEN'])
 
 
-def enabled_source(saved):
-    # A nonzero last-processed index avoids mistaking element zero for idle.
-    return (saved['EN'] is True and type(saved['LEN']) is int and type(saved['POS']) is int
-            and 0 < saved['POS'] < saved['LEN'] - 1
-            and all(saved[flag] is False for flag in controls.FLAGS if flag != 'EN'))
+def enabled_source(saved, *, search):
+    if (saved['EN'] is not True or type(saved['LEN']) is not int
+            or type(saved['POS']) is not int or not 0 <= saved['POS'] < saved['LEN'] - 1):
+        return False
+    # A saved match establishes that even position zero has been processed.
+    if search and saved['FD'] is True and saved['IN'] is True:
+        return all(saved[flag] is False for flag in controls.FLAGS if flag not in ('EN', 'FD', 'IN'))
+    return saved['POS'] > 0 and all(saved[flag] is False for flag in controls.FLAGS if flag != 'EN')
 
 
 def identity(engine, ref, scope):
@@ -30,7 +33,7 @@ def identity(engine, ref, scope):
     return key, tuple(parts)
 
 
-def preflight(engine, ref, scope):
+def preflight(engine, ref, scope, *, search=False):
     memory = engine.memory
     # AOI inputs and indirect caller arguments select CONTROL at the call.
     if scope in memory.frames and not static_reference(
@@ -43,20 +46,20 @@ def preflight(engine, ref, scope):
         # Shape and literal indices were already checked structurally.
         # A late-bound selection still needs validation when it executes.
         return
-    validate_source(source_control(engine, key))
+    validate_source(source_control(engine, key), search=search)
 
 
-def validate_source(saved):
-    if completed_source(saved) or enabled_source(saved):return
+def validate_source(saved, *, search):
+    if completed_source(saved) or enabled_source(saved, search=search):return
     if (type(saved['POS']) is not int or saved['POS']!=0
             or any(saved[flag] is not False for flag in controls.FLAGS)):
-        raise ModelError('INC requires an idle source CONTROL, a known completed one, or a clean enabled nonzero position; saved hidden progress is unavailable')
+        raise ModelError('INC requires an idle source CONTROL, a known completed one, a clean enabled nonzero position, or a saved FSC match; saved hidden progress is unavailable')
 
 
 def execute(engine, name, power, obj, key, update_control, operation):
     saved = source_control(engine, key)
-    validate_source(saved)
     search = name == 'FSC'
+    validate_source(saved, search=search)
     if controls.flag(obj,'ER') or (search and controls.flag(obj,'IN')):return power
     if controls.flag(obj,'DN'):
         if not power:
@@ -67,12 +70,12 @@ def execute(engine, name, power, obj, key, update_control, operation):
     if key not in engine._file_incremental and key not in engine._file_arithmetic_retry and completed_source(saved) and controls.integer(obj,'POS') != 0:
         raise ModelError('Imported completed INC requires completed false cleanup or RES before nonzero resume; saved hidden progress is unavailable')
     enabled=controls.flag(obj,'EN')
-    if (enabled_source(saved) and key not in engine._file_incremental
+    if (enabled_source(saved, search=search) and key not in engine._file_incremental
             and key not in engine._file_arithmetic_retry):
         position = controls.integer(obj, 'POS')
         if enabled and position == saved['POS']:
             engine.set_instruction_flag(engine._file_incremental, key, True)
-        elif power and position != 0:
+        elif power and (position != 0 or search and controls.flag(obj, 'FD')):
             raise ModelError('Imported enabled INC requires its saved enable and position, or RES before restarting')
     if not power:
         update_control({'EN': False})
@@ -99,6 +102,7 @@ def execute(engine, name, power, obj, key, update_control, operation):
 def description():
     return dict(edge='One element per observed false-to-true EN transition; held true does not iterate',
                 startup='Idle source CONTROL, completed CONTROL, or an enabled saved CONTROL with 0 < POS < LEN-1 and all other flags clear. The enabled case resumes after a false scan.',
+                saved_search_match='FSC can restore an incomplete match with EN/IN/FD set, all other flags clear and 0 <= POS < LEN-1. Clear IN and observe a new rising edge to continue.',
                 control_selection='Indirect AOI indices and caller bindings are checked at the reached call. Unavailable saved indices also defer eligibility to execution.',
                 progress='Canonical CONTROL identity, including aliases/selected members; separate from public flags',
                 lifecycle='False partial clears EN; false completed with no inhibit clears DN/POS/progress; RES clears progress',

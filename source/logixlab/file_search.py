@@ -31,7 +31,7 @@ def validate(engine, op, scope, *, runtime=False):
             raise
     finally:memory.structural = previous
     if count == 'INC' and not runtime:
-        incremental.preflight(engine, op.args[0], scope)
+        incremental.preflight(engine, op.args[0], scope, search=True)
     return count, expression
 
 
