@@ -227,7 +227,12 @@ current result. [Rockwell FBD data latching](https://www.rockwellautomation.com/
 The dashed wire shows an L5X `FeedbackWire`, corresponding to **Assume Data
 Available** in Studio 5000. A wire from a block's output to its own input also
 uses the sampled value. A named connector can carry a delayed signal
-across sheets when the wire into the receiving block or function is marked as feedback.
+across sheets when the wire into the receiving block, function, JSR or RET is
+marked as feedback. A backed block can feed JSR's `EnableIn` or a wired input
+parameter. A wired RET source can use the same delayed signal. The emulator
+uses the value sampled at routine entry even when the producer has already
+executed. Native Studio 5000 import and execution for these call endpoints
+remain unverified.
 Feedback takes its initial value from the backing record after prescan and
 resamples that record on each reached call. It shares the existing tag rollback
 if the advance fails. [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=16)

@@ -23,7 +23,7 @@ MAX_NOTE_CHARS=4096
 CONNECTORS=('ICon','OCon')
 TRANSFERS=('SBR','RET')
 BLOCK_KINDS=('Block',fbd_aois.KIND)
-FEEDBACK_RECEIVERS=(*BLOCK_KINDS,'Function')
+FEEDBACK_RECEIVERS=(*BLOCK_KINDS,'Function','JSR','RET')
 INSTRUCTION_KINDS=(*BLOCK_KINDS,'Function','JSR',*TRANSFERS)
 WIRE_ATTRS={'FromID','FromParam','ToID','ToParam'}
 ATTRS={
@@ -203,7 +203,7 @@ def parse_sheet(sheet, definitions):
             raise ModelError('Invalid FBD wire direction')
         if wire.get('feedback') and (source['kind'] not in (*BLOCK_KINDS,'ICon')
                                      or target['kind'] not in FEEDBACK_RECEIVERS):
-            raise ModelError('FBD feedback requires a block output and a block or function input')
+            raise ModelError('FBD feedback requires a block output and a block, function, JSR or RET input')
         if wire['source']==wire['target']:wire['feedback']=True
         if source['kind'] in ('IRef','ICon') and not wire['source_pin']:wire['source_pin']='In'
         if target['kind'] in ('ORef','OCon') and not wire['target_pin']:wire['target_pin']='Out'
@@ -372,6 +372,11 @@ def execution_order(nodes,wires):
 def jump(node):
     inputs=node['inputs']
     return Op('JSR',[node['operand'],str(len(inputs)),*inputs,*node['returns']])
+
+
+def wire_sample(wire, current, prior):
+    samples = prior if wire.get('feedback') else current
+    return samples[wire['source'], wire['source_pin']]
 
 
 class FunctionBlocks:
@@ -639,13 +644,13 @@ class FunctionBlocks:
         except (ModelError, ValueError, OverflowError) as error:
             raise ModelError(f'FBD wire to {ref}: {error}') from error
 
-    def transfer_inputs(self, wires, values, scope, claimed, *, published=()):
+    def transfer_inputs(self, wires, values, prior, scope, claimed, *, published=()):
         operands = {}
         pending = []
         for wire in wires:
             ref = wire['target_pin']
             self.charge()
-            value = values[(wire['source'], wire['source_pin'])]
+            value = wire_sample(wire, values, prior)
             if value is None:
                 raise ModelError('FBD parameter input is unknown: ' + ref)
             dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
@@ -664,19 +669,19 @@ class FunctionBlocks:
             samples[ref] = pin_sample(dest.dtype, value)
         return samples, operands
 
-    def execute_call(self, node, wires, output_pins, values, scope, depth, claimed):
+    def execute_call(self, node, wires, output_pins, values, prior, scope, depth, claimed):
         # Decide enable before copying any parameter wires into their tags.
         samples={}
         enable=next((wire for wire in wires if wire['target_pin']=='EnableIn'),None)
         enabled=True
         if enable is not None:
             self.charge()
-            enabled=values[(enable['source'],enable['source_pin'])]
+            enabled=wire_sample(enable, values, prior)
             if type(enabled) is not bool:raise ModelError('FBD JSR EnableIn is unknown or not BOOL')
             samples['EnableIn']=pin_sample('BOOL',enabled)
         if enabled:
             inputs, sources = self.transfer_inputs((wire for wire in wires if wire is not enable),
-                                                   values, scope, claimed)
+                                                   values, prior, scope, claimed)
             samples.update(inputs)
             destinations = self.engine.calls.call(jump(node), scope, depth, wired_sources=sources)
             operands = dict(zip(node['returns'], destinations, strict=True))
@@ -764,13 +769,12 @@ class FunctionBlocks:
             pin_samples=None
             if kind=='JSR':
                 enabled,pin_samples=self.execute_call(node, inputs[ident], outputs[ident], values,
-                                                      scope, depth, transfer_writes)
+                                                      prior, scope, depth, transfer_writes)
             elif kind=='Function':
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
                     self.charge()
-                    wire_values=prior if wire.get('feedback') else values
-                    samples[wire['target_pin']]=wire_values[(wire['source'],wire['source_pin'])]
+                    samples[wire['target_pin']]=wire_sample(wire, values, prior)
                 operand_type,result_type,input_types=signatures[ident]
                 args=[samples[pin] for pin in fbd_functions.INPUTS[name]]
                 result=fbd_functions.evaluate(self.engine, name, args, operand_type, result_type,
@@ -786,8 +790,7 @@ class FunctionBlocks:
             elif kind in BLOCK_KINDS:
                 for wire in inputs[ident]:
                     self.charge()
-                    samples=prior if wire.get('feedback') else values
-                    value=samples[(wire['source'],wire['source_pin'])]
+                    value=wire_sample(wire, values, prior)
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
                     conversion = conversions.get((ident, wire['target_pin']))
                     compare_float = (kind == 'Block' and node['type'] in fbd_compare.INSTRUCTIONS
@@ -827,7 +830,7 @@ class FunctionBlocks:
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()
-            pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, scope, transfer_writes,
+            pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, prior, scope, transfer_writes,
                                                         published=published)
             self.engine.calls.returned(Op('RET', node['parameters']), scope, wired_sources=sources)
             self.visit(routine,node,context,True,pin_samples or None)
@@ -842,7 +845,7 @@ class FunctionBlocks:
 
 def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
-                graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks or functions',
+                graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks, functions, JSR or RET inputs',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. '
                       'JSR, SBR and RET support indexed wired scalar parameters. '

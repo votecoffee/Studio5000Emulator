@@ -232,6 +232,75 @@ class FunctionBlockCallTests(unittest.TestCase):
         for op, pin in (('JSR', 'CallValue'), ('SBR', 'Sample'), ('RET', 'Scaled'), ('JSR', 'CallResult')):
             self.assertEqual(visits[op]['pin_samples'][pin], {'type': 'LDT', 'value': str(expected)})
 
+    @staticmethod
+    def add_feedback_block(root, sheet, ident, name, opcode, dtype, inputs, output, saved):
+        tag = E.SubElement(root.find('./Controller/Tags'), 'Tag', Name=name, TagType='Base', DataType=dtype)
+        record = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Structure', DataType=dtype)
+        for member, kind, value in (('EnableIn', 'BOOL', '1'), ('EnableOut', 'BOOL', '0'), *inputs,
+                                    (output[0], output[1], saved)):
+            E.SubElement(record, 'DataValueMember', Name=member, DataType=kind, Value=value)
+        E.SubElement(sheet, 'Block', ID=ident, Type=opcode, Operand=name)
+
+    @staticmethod
+    def feedback_call_inputs(root):
+        sheet = root.find('.//JSR/..')
+        FunctionBlockCallTests.add_feedback_block(
+            root, sheet, '3', 'CallGate', 'BNOT', 'FBD_BOOLEAN_NOT',
+            (('In', 'BOOL', '0'),), ('Out', 'BOOL'), '0',
+        )
+        FunctionBlockCallTests.add_feedback_block(
+            root, sheet, '4', 'PreviousRaw', 'TRN', 'FBD_TRUNCATE',
+            (('Source', 'REAL', '0.0'),), ('Dest', 'DINT'), '4',
+        )
+        for arg, source, pin, current in (('EnableIn', '3', 'Out', 'In'),
+                                           ('CallValue', '4', 'Dest', 'Source')):
+            wire = sheet.find(f'Wire[@ToParam="{arg}"]')
+            E.SubElement(sheet, 'Wire', FromID=wire.get('FromID'), ToID=source, ToParam=current)
+            wire.tag = 'FeedbackWire'
+            wire.attrib.update(FromID=source, FromParam=pin)
+
+    def test_feedback_controls_jsr_enable_and_input_using_entry_values(self):
+        engine = self.engine(self.feedback_call_inputs, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for enable, raw, called, published in ((False, 7, False, 0),
+                                               (True, 8, True, 21),
+                                               (False, 9, False, 21),
+                                               (False, 10, True, 27)):
+            memory.write('ExecuteCall', enable)
+            memory.write('RawValue', raw)
+            engine.step()
+            self.assertIs(memory.read('CallGate.Out'), not enable)
+            self.assertEqual(memory.read('PreviousRaw.Dest'), raw)
+            self.assertEqual(memory.read('Published'), published)
+            self.assertEqual(self.call_trace(engine), [('10', called)])
+
+    def test_feedback_into_ret_uses_saved_then_previous_output_across_sheets(self):
+        def edit(root):
+            sheet = root.find('.//RET/..')
+            FunctionBlockCallTests.add_feedback_block(
+                root, sheet, '3', 'ReturnDelay', 'TRN', 'FBD_TRUNCATE',
+                (('Source', 'REAL', '0.0'),), ('Dest', 'DINT'), '4',
+            )
+            current = sheet.find('Wire[@ToParam="Scaled"]')
+            current.attrib.update(ToID='3', ToParam='Source')
+            E.SubElement(sheet, 'OCon', ID='23', Name='DelayedResult')
+            E.SubElement(sheet, 'Wire', FromID='3', FromParam='Dest', ToID='23')
+            body = root.find('.//Routine[@Name="ScaleSample"]/FBDContent')
+            late = E.SubElement(body, 'Sheet', Number='2')
+            ret = sheet.find('RET')
+            sheet.remove(ret)
+            late.append(ret)
+            E.SubElement(late, 'ICon', ID='24', Name='delayedresult')
+            E.SubElement(late, 'FeedbackWire', FromID='24', ToID='20', ToParam='Scaled')
+        engine = self.engine(edit, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        for raw, expected in ((7, 4), (8, 21), (9, 24)):
+            engine.memory.write('RawValue', raw)
+            engine.step()
+            self.assertEqual(engine.memory.read('ReturnDelay.Dest'), raw * 3)
+            self.assertEqual(engine.memory.read('Published'), expected)
+
     def test_transfer_pins_connect_across_sheets(self):
         def layout(root):
             graph = root.find('.//Routine[@Name="ScaleSample"]/FBDContent')
