@@ -6,6 +6,7 @@ from .bitwise import BITWISE_BINARY, masked_match
 from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import BITWISE_FLOATS, convert, floating_bitwise_pattern
+from .comparisons import nonfinite_float
 from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
@@ -70,12 +71,17 @@ def types(name, pin_types):
     return widest, 'BOOL' if operation in COMPARISONS or operation == 'MEQ' else widest
 
 
-def promote(args, input_types, dtype):
-    if dtype == 'REAL':
-        # Round wide integers directly to binary32, without an intermediate float.
-        return [convert(value, source, dtype) if source in ('LINT', 'ULINT') else real(value)
-                for value, source in zip(args, input_types, strict=True)]
-    return [coerce(value, dtype) for value in args]
+def promote(args, input_types, dtype, *, allow_nonfinite=False):
+    result = []
+    for value, source in zip(args, input_types, strict=True):
+        if allow_nonfinite and source in BITWISE_FLOATS and nonfinite_float(value):
+            result.append(value)
+        elif dtype == 'REAL':
+            # Round wide integers directly to binary32, without an intermediate float.
+            result.append(convert(value, source, dtype) if source in ('LINT', 'ULINT') else real(value))
+        else:
+            result.append(coerce(value, dtype))
+    return result
 
 
 def evaluate(name, args, operand_type, result_type, input_types):
@@ -91,7 +97,7 @@ def evaluate(name, args, operand_type, result_type, input_types):
         args = [floating_bitwise_pattern(value, source) if source in BITWISE_FLOATS else bit_pattern(value, source)
                 for value, source in zip(args, input_types, strict=True)]
     else:
-        args = promote(args, input_types, operand_type)
+        args = promote(args, input_types, operand_type, allow_nonfinite=operation in INSTRUCTION_RELATIONS)
     if operation in COMPARISONS:
         if operation == 'LIM':
             return within_limits(*args)

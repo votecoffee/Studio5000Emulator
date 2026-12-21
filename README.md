@@ -1670,8 +1670,9 @@ packet and see an integer bit pattern produce infinity.
 comparison MEQ and explicit-target MVMT. Choose **FBD bitwise lab** for bit
 patterns, masked merging and BOOL-driven selector/timer behavior.
 
-[FBD comparisons](docs/fbd-comparisons.md) adds EQU/NEQ/GRT/GEQ/LES/LEQ/LIM
-with finite REAL inputs, BOOL results and an **FBD comparison lab** connecting
+[FBD comparisons](docs/fbd-comparisons.md) run EQU/NEQ/GRT/GEQ/LES/LEQ/LIM
+with REAL inputs and BOOL results. Binary comparisons accept NaN and signed
+infinity. The **FBD comparison lab** connects
 conditions to a selector and timer.
 
 [ST/FBD target bit moves](docs/target-bit-moves.md) adds BTDT field transfer

@@ -5,11 +5,13 @@ from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
 from .calls import overlaps
+from .comparisons import nonfinite_float
 from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, Op, coerce
 from .numeric_copy import static_reference
 from .numeric_storage import convert
 from .real_math import real
+from .relations import INSTRUCTION_RELATIONS
 
 FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
 NUMERIC_TYPES = FLOAT_TYPES | INT_BITS.keys()
@@ -747,12 +749,17 @@ class FunctionBlocks:
                     samples=prior if wire.get('feedback') else values
                     value=samples[(wire['source'],wire['source_pin'])]
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
-                    value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), ref)
+                    conversion = conversions.get((ident, wire['target_pin']))
+                    compare_float = (kind == 'Block' and node['type'] in INSTRUCTION_RELATIONS
+                                     and dtype == 'REAL' and nonfinite_float(value)
+                                     and (conversion is None or conversion[0] in FLOAT_TYPES))
+                    if not compare_float:
+                        value = self.wire_value(value, conversion, ref)
                     if parts and isinstance(parts[-1], tuple):
                         if value is None:raise ModelError('FBD input bit value is unknown: '+ref)
                         self.memory.write(ref,value,scope)
                     else:
-                        self.memory.store(key,parts,None if value is None else coerce(value,dtype))
+                        self.memory.store(key,parts,value if compare_float or value is None else coerce(value,dtype))
                 wired_enable=any(w['target_pin']=='EnableIn' for w in inputs[ident])
                 if kind == fbd_aois.KIND:
                     enabled = self.raw(node['operand']+'.EnableIn',scope) if wired_enable else True

@@ -48,6 +48,39 @@ class FBDFunctionTests(unittest.TestCase):
         engine.step(10)
         self.assertIs(engine.memory.read('AtTarget'), True)
 
+    def test_tagless_comparisons_accept_nan_and_infinity_on_wide_input(self):
+        for name, expected in (
+                ('EQU_F', (False, False, False)),
+                ('NEQ_F', (True, True, True)),
+                ('GRT_F', (False, True, False)),
+                ('GEQ_F', (False, True, False)),
+                ('LES_F', (False, False, True)),
+                ('LEQ_F', (False, False, True))):
+            def edit(root, sheet):
+                tag = ET.SubElement(root.find('Controller/Tags'), 'Tag',
+                                    Name='WideInput', TagType='Base', DataType='LREAL')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType='LREAL', Value='0')
+                sheet.find('Function[@ID="10"]').set('Type', name)
+                sheet.find('IRef[@ID="1"]').set('Operand', 'WideInput')
+                sheet.find('IRef[@ID="2"]').set('Operand', '1.0')
+                sheet.remove(sheet.find('Wire[@FromID="10"]'))
+                sheet.find('Wire[@FromID="11"]').set('FromID', '10')
+                for wire in sheet.findall('Wire'):
+                    if wire.get('ToID') == '11':
+                        sheet.remove(wire)
+                sheet.remove(sheet.find('Function[@ID="11"]'))
+
+            with self.subTest(name=name):
+                engine = self.lab(edit, sample=LOGIC_SAMPLE)
+                self.assertEqual(engine.blockers, [])
+                key, parts, _ = engine.memory.resolve('WideInput')
+                for value, result in zip((math.nan, math.inf, -math.inf), expected, strict=True):
+                    engine.memory.store(key, parts, value)
+                    engine.step(10)
+                    visit = next(row for row in engine.trace if row['number'] == '10')
+                    self.assertEqual(visit['pin_samples']['Dest'], {'type': 'BOOL', 'value': result})
+
     def test_integer_arithmetic_reuses_operand_order_and_truncation(self):
         for name, result in (('ADD_F', -9), ('SUB_F', -17), ('MUL_F', -52), ('DIV_F', -3), ('MOD_F', -1)):
             def edit(_, first, *_sheets):

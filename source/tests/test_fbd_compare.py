@@ -131,14 +131,47 @@ class FBDCompareTests(unittest.TestCase):
             with self.subTest(tag=tag),self.assertRaisesRegex(ModelError,'unknown'):self.step(e)
             self.assertEqual(self.snapshot(e),before)
 
-    def test_nonfinite_inputs_are_explicitly_excluded_for_every_comparison(self):
-        for ident,tag in enumerate(RECORDS[:6],1):
-            def unwire(root):
-                sheet=self.sheet(root);sheet.remove(sheet.find(f'Wire[@ToID="{ident*100}"][@ToParam="SourceA"]'))
-            for value in (float('nan'),float('inf'),float('-inf')):
-                e=self.checked(unwire);key,parts,_=e.memory.resolve(tag+'.SourceA');e.memory.store(key,parts,value)
-                with self.subTest(tag=tag,value=value),self.assertRaisesRegex(ModelError,'finite REAL'):self.step(e)
-                self.assertIs(e.memory.at(key,parts),value);self.assertEqual(e.scan_count,0)
+    def test_wired_binary_comparison_blocks_accept_nonfinite_float_inputs(self):
+        def edit(root):
+            # Keep the original REAL limit input finite. Feed an LREAL only to
+            # the six binary comparisons, whose record pins are REAL.
+            tags = root.find('./Controller/Tags')
+            source = E.SubElement(tags, 'Tag', Name='WideInput', DataType='LREAL', TagType='Base')
+            E.SubElement(E.SubElement(source, 'Data', Format='Decorated'),
+                         'DataValue', DataType='LREAL', Value='0')
+            sheet = self.sheet(root)
+            source_a = sheet.find('IRef[@Operand="A"]')
+            E.SubElement(sheet, 'IRef', ID='990', X='0', Y='0', Operand='WideInput')
+            for wire in sheet.findall(f'Wire[@FromID="{source_a.get("ID")}"]'):
+                if wire.get('ToParam') == 'SourceA':
+                    wire.set('FromID', '990')
+
+        engine = self.checked(edit)
+        key, parts, _ = engine.memory.resolve('WideInput')
+        for value, expected in (
+                (float('nan'), (False, True, False, False, False, False)),
+                (float('inf'), (False, True, True, True, False, False)),
+                (float('-inf'), (False, True, False, False, True, True))):
+            with self.subTest(value=value):
+                engine.memory.store(key, parts, value)
+                self.assertEqual(self.step(engine)[:6], expected)
+                self.assertTrue(all(engine.memory.read(name + '.EnableOut') for name in RECORDS[:6]))
+
+    def test_unwired_binary_comparison_reads_saved_nan_and_limit_still_requires_finite_operands(self):
+        def edit(root):
+            sheet = self.sheet(root)
+            sheet.remove(sheet.find('Wire[@ToID="100"][@ToParam="SourceA"]'))
+
+        engine = self.checked(edit)
+        key, parts, _ = engine.memory.resolve('EqualState.SourceA')
+        engine.memory.store(key, parts, float('nan'))
+        self.assertIs(self.step(engine)[0], False)
+        key, parts, _ = engine.memory.resolve('HighLimit')
+        engine.memory.store(key, parts, float('inf'))
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'finite REAL'):
+            self.step(engine)
+        self.assertEqual(self.snapshot(engine), before)
 
     def test_bool_or_string_corruption_is_rejected_at_unwired_record_input(self):
         def unwire(root):

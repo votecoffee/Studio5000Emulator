@@ -345,8 +345,10 @@ and step again. The output reads 255, and the high-bit check clears.
 [Rockwell MEQ reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/mask-equal-to--meq-.html)
 
 `LIM_F` promotes numeric inputs like the other comparisons and
-accepts inclusive normal or reversed bounds. Both comparisons publish BOOL
-`Dest`. All wired inputs must have known values, including both sides of a gate.
+accepts inclusive normal or reversed bounds. The six binary comparison
+functions also accept stored NaN and signed infinities. Both comparison forms
+publish BOOL `Dest`. All wired inputs must have known values, including both
+sides of a gate.
 [Rockwell FBD function list](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=23)
 
 ## Tagless advanced function lab

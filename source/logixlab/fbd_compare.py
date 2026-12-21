@@ -1,4 +1,5 @@
-"""Finite REAL comparison/limit Block forms with BOOL results."""
+"""REAL comparison/limit Block forms with BOOL results."""
+from .comparisons import nonfinite_float
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .real_math import real
@@ -37,7 +38,7 @@ def execute(engine,op,scope):
     def read(name):
         value=obj[name]
         if type(value) not in (int,float):raise ModelError('FBD '+op.name+' '+name+' is unknown or not REAL')
-        return real(value)
+        return value if op.name in COMPARE and nonfinite_float(value) else real(value)
     if op.name=='LIM':
         low,test,high=read('LowLimit'),read('Test'),read('HighLimit')
         result=within_limits(low,test,high)
@@ -47,10 +48,10 @@ def execute(engine,op,scope):
 
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,language='FBD Block',
-                comparison='Two known finite float32 inputs produce a BOOL result, with no tolerance comparison',
+                comparison='Two known float32 inputs, including NaN and signed infinity, produce a BOOL result with no tolerance',
                 limits='Inclusive low<=Test<=high; reversed limits accept Test>=low or Test<=high',
                 lifecycle='No hidden state; prescan retains enables/Dest; disabled/skipped blocks retain Dest',
-                failures='Unknown/nonfinite required inputs fail the whole advance; no fabricated FALSE or TRUE',
+                failures='Unknown required inputs and nonfinite LIM operands fail the whole advance',
                 native_runtime_parity=False,
-                remaining=['NaN/infinity behavior, strings, integer/wide Block operands and packed layouts',
+                remaining=['Nonfinite LIM behavior, strings, integer/wide Block operands and packed layouts',
                            'Native lifecycle/nonfinite/fault/transfer qualification and later-version mnemonic aliases'])
