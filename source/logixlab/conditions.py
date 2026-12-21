@@ -1,5 +1,4 @@
 """Typed CMP expressions using the same bounded parser as CPT."""
-import math
 from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY, SYMBOLIC_BOOLEAN
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
@@ -147,7 +146,7 @@ class Condition(Expression):
                 x=samples[value]
                 if isinstance(x, UnknownValueError):
                     raise x
-                if relation_operand and types[value]=='number' and isinstance(x, float) and not math.isfinite(x):
+                if relation_operand and types[value]=='number' and comparisons.nonfinite_float(x):
                     return x
                 return number(x) if types[value]=='number' else bool(x)
             if kind=='call':

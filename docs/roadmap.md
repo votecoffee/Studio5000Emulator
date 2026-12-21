@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.081729` adds [NaN and infinity comparisons in Structured Text and SFC](numeric-comparisons.md#structured-text-and-sfc-comparisons).
+Mixed-language projects can compare exceptional REAL or LREAL values produced by ladder math.
+
 Version `26.1217.125051` adds [cyclic updates to the local peer relay](device-io.md#cyclic-produced-tag-updates).
 The receiving tag's RPI sets the cadence for data-only delivery on the producer's simulated clock.
 

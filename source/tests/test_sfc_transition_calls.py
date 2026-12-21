@@ -62,6 +62,26 @@ class TransitionCallTests(unittest.TestCase):
         self.assertTrue(engine.memory.read('StartResult'))
         self.assertEqual(engine.memory.read('StChecks'), 0)
 
+    def test_direct_transition_compares_stored_lreal_infinity(self):
+        def edit(root):
+            tags = root.find('./Controller/Tags')
+            tag = ET.SubElement(tags, 'Tag', Name='Reading', TagType='Base', DataType='LREAL')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='LREAL', Value='0')
+            content = root.find(".//Transition[@ID='1']/Condition/STContent")
+            content.find('Line').text = 'Reading > 100.0L'
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.values['reading'] = float('-inf')
+        engine.step(10)
+        self.assertTrue(memory.read('Waiting.X'))
+        memory.values['reading'] = float('inf')
+        engine.step(10)
+        self.assertTrue(memory.read('Running.X'))
+        self.assertTrue(memory.read('StartResult'))
+
     def test_comments_in_transition_call_preserve_the_eot_result(self):
         def annotate(root):
             content = root.find(".//Transition[@ID='1']/Condition/STContent")

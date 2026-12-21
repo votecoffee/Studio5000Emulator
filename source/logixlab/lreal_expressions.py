@@ -165,7 +165,7 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
             if profile['types'][value] == 'string':return memory.string(value, scope)
             result = memory.read(value, scope)
             dtype = profile['declared'][value]
-            if relation_operand and dtype in ('REAL', 'LREAL') and isinstance(result, float) and not math.isfinite(result):
+            if relation_operand and dtype in ('REAL', 'LREAL') and comparisons.nonfinite_float(result):
                 return result
             return coerce(result, 'BOOL') if dtype == 'BOOL' else number(coerce(result, dtype))
         if kind == 'unary':
@@ -241,6 +241,7 @@ def description(project):
                 failures='Required unknowns, bounds, nonfinite arithmetic, domain/zero and later faults roll back the modeled advance',
                 structured_text=dict(numeric_tags=sorted(NUMERIC), destination='Scalar numeric or BOOL',
                     literals='Bounded DINT, finite REAL, floating L/l and decimal or radix L/U/UL integers',
+                    comparisons='Direct REAL and LREAL operands may contain NaN or signed infinity',
                     destination_conversion='Evaluate in binary64, then convert once to a checked numeric destination',
                     native_runtime_parity=False),
                 native_runtime_parity=False, native_math_status=False,
@@ -258,6 +259,7 @@ def real_description(project):
                 priority='LREAL selection first; narrow REAL, exact integer, string-only and generic/index consumers retain their existing paths',
                 structured_text=dict(selection='REAL tag, untyped floating literal or REAL destination with a wide integer tag or typed integer literal',
                     operators='Existing ST arithmetic/functions, Boolean conditions, checked numeric assignments and numeric CASE; pure integer roots stay exact',
+                    comparisons='Direct REAL operands may contain NaN or signed infinity',
                     native_runtime_parity=False),
                 constants='Bounded DINT/finite REAL; declared decimal/radix L/U/UL words, signed DINT words and immediate unary range checks before float32 conversion',
                 arithmetic='Finite float32 sources and every numeric intermediate; existing unary math, arithmetic and bounded power',

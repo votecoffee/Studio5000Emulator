@@ -269,6 +269,8 @@ numerical/status/fault/lifecycle parity remain open.
   [String relations](string-operations.md#structured-text-comparisons-with-partial-strings)
   can resolve partially exported strings from known lengths and decisive bytes.
   The same condition can include mixed-width integer or floating-point relations.
+  [Direct REAL and LREAL comparisons](numeric-comparisons.md#structured-text-and-sfc-comparisons)
+  accept NaN and signed infinity in ST and SFC.
   [Time and date comparisons](time-date-conditions.md#structured-text-time-and-date-comparisons)
   support BOOL and string composition in ST and SFC.
   Ladder CMP and FSC also resolve decisive string comparisons in time/date conditions.

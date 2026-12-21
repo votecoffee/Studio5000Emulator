@@ -70,6 +70,8 @@ with sequences, default and user-defined selection priorities, shared BOOL
 transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
+[Direct REAL and LREAL comparisons](docs/numeric-comparisons.md#structured-text-and-sfc-comparisons)
+handle NaN and signed infinity in ladder, Structured Text and SFC.
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
 [Digital and analog alarms](docs/ladder-alarm.md#structured-text-and-function-block-diagram)
 share their alarm logic across ladder, Structured Text and FBD.

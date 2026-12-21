@@ -83,6 +83,22 @@ comparison against that endpoint still needs the saved value. Equality and
 inequality also check whether the known operand is an integer-valued float
 within the promoted range.
 
+### Structured Text and SFC comparisons
+
+In the v35 ControlLogix 5580 profile, a Structured Text comparison can read
+NaN or signed infinity directly from a scalar REAL or LREAL tag. This also
+applies to SFC transitions and actions that use Structured Text, and to ST
+inside an add-on instruction. For example, `Bad := Reading <> Reading;`
+sets `Bad` for NaN. `AboveLimit := Reading > Limit;` treats positive infinity
+as greater than every finite value. Negative infinity sorts below finite
+values. With NaN, inequality is true and the other five relations are false.
+
+This uses the same relation operators as ladder CMP and preserves the
+precision of each expression profile. A calculation such as
+`(Reading + 1.0) > Limit` still requires a finite `Reading`. Boolean
+composition still evaluates both operands. Native v35 execution remains
+unverified. [Rockwell comparison reference](https://www.rockwellautomation.com/en-ro/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/compare-instructions/not-equal-to--ne-.html)
+
 ### Floating LIM with an omitted integer
 
 LIM can use the declared integer range with one omitted Low, Test, or High

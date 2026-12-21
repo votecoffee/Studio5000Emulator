@@ -110,6 +110,46 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(e.memory.read('Root'), 3.0)
         self.assertIs(e.memory.read('Done'), True)
 
+    def test_floating_relations_accept_nan_and_signed_infinity(self):
+        self.scalar_tags('REAL', Single=0)
+        self.scalar_tags('LREAL', Double=0)
+        self.scalar_tags('ULINT', Wide=1 << 63)
+        self.scalar_tags('BOOL', RealRelation=0, WideRealRelation=0, DoubleRelation=0)
+        engine = self.engine(
+            'RealRelation := (Single <> Single) AND NOT (Single = Single); '
+            'WideRealRelation := NOT (Single < Wide) AND NOT (Wide >= Single); '
+            'DoubleRelation := (Double <= Double) AND (Double > Wide); '
+            'IF Double > 0.0L THEN State := 11; ELSIF Double < 0.0L THEN State := 22; END_IF;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.values.update(single=float('nan'), double=float('inf'))
+        engine.step()
+        self.assertTrue(engine.memory.read('RealRelation'))
+        self.assertTrue(engine.memory.read('WideRealRelation'))
+        self.assertTrue(engine.memory.read('DoubleRelation'))
+        self.assertEqual(engine.memory.read('State'), 11)
+
+        engine.memory.values.update(single=float('-inf'), double=float('-inf'))
+        engine.step()
+        self.assertFalse(engine.memory.read('RealRelation'))
+        self.assertFalse(engine.memory.read('WideRealRelation'))
+        self.assertFalse(engine.memory.read('DoubleRelation'))
+        self.assertEqual(engine.memory.read('State'), 22)
+
+    def test_arithmetic_inside_floating_relation_rejects_nonfinite_input(self):
+        self.scalar_tags('REAL', Single=0)
+        self.scalar_tags('LREAL', Double=0)
+        for dtype, name in (('REAL', 'Single'), ('LREAL', 'Double')):
+            with self.subTest(dtype=dtype):
+                engine = self.engine(f'State := 17; Done := ({name} + 0) > 0;')
+                self.assertEqual(engine.blockers, [])
+                engine.memory.write('State', 5)
+                engine.memory.values[name.lower()] = float('inf')
+                with self.assertRaisesRegex(ModelError, f'Nonfinite {dtype}'):
+                    engine.step()
+                self.assertEqual(engine.memory.read('State'), 5)
+                self.assertEqual(engine.scan_count, 0)
+
     def test_lreal_mixed_tags_preserve_stored_real_and_convert_integer_values(self):
         self.scalar_tags('LREAL', Delta=0)
         tags = self.root.find('./Controller/Tags')

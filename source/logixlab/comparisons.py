@@ -19,6 +19,10 @@ def available(project):
     return project.version == '35' and project.processor.upper() in integer_math.CONTROLLERS
 
 
+def nonfinite_float(value):
+    return isinstance(value, float) and not math.isfinite(value)
+
+
 def validate(engine, op, scope):
     """Validate types and references without requiring saved comparison values."""
     if op.name not in INSTRUCTIONS:

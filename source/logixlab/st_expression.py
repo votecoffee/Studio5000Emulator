@@ -5,7 +5,7 @@ from .expressions import Expression
 from .integer_math import expression_bitwise_operand
 from .relations import EXPRESSION_RELATIONS as RELATIONS
 from .model import ModelError,coerce
-from . import alarm_operands, lreal_expressions, string_operations, time_values, wide_st
+from . import alarm_operands, comparisons, lreal_expressions, string_operations, time_values, wide_st
 
 
 ALARM_LEAF = frozenset(('ref', 'literal', 'string'))
@@ -113,14 +113,16 @@ class STExpression(Expression):
                 return time_values.evaluate_expression(self, memory, scope, temporal)
             floating = lreal_expressions.analyze(self, memory, scope, destination_type, consumer='ST', precision=None)
             if floating is not None:
-                return lreal_expressions.evaluate(self, memory, scope, floating, partial_string_relations=True)
+                return lreal_expressions.evaluate(self, memory, scope, floating,
+                                                   allow_nonfinite_relations=True, partial_string_relations=True)
             wide=wide_st.analyze(self,memory,scope,destination_type,assignment=assignment)
             if wide is not None:
                 return wide_st.evaluate(self, memory, scope, wide, partial_string_relations=True,
                                         zero_extend_bitwise=True)
         _,real,types=self.analyze_standard(memory,scope)
+        compare_nonfinite = real and comparisons.available(memory.project)
         def number(x):return coerce(x,'REAL' if real else 'DINT')
-        def visit(node):
+        def visit(node, *, relation_operand=False):
             kind,value=node[:2]
             if kind=='literal':return value if isinstance(value,bool) else number(value)
             if kind=='string':return value
@@ -130,6 +132,8 @@ class STExpression(Expression):
                         return self.read_alarm(value, scope)[1]
                     return memory.string(value,scope)
                 x = self.read_alarm(value, scope)[1] if value in self.alarm_refs else memory.read(value,scope)
+                if relation_operand and types[value]=='number' and comparisons.nonfinite_float(x):
+                    return x
                 return bool(x) if types[value]=='bool' else number(x)
             if kind == 'call':
                 return number(self.function_map[value](*(visit(argument) for argument in node[2:])))
@@ -150,7 +154,8 @@ class STExpression(Expression):
                 result = string_operations.compare_condition_relation(memory, scope, types, node, relation)
                 if result is not None:
                     return result
-                return relation(visit(node[2]), visit(node[3]))
+                return relation(visit(node[2], relation_operand=compare_nonfinite),
+                                visit(node[3], relation_operand=compare_nonfinite))
             x,y=visit(node[2]),visit(node[3])
             if value in ('/','MOD') and not y:raise ModelError('ST divide by zero')
             if value=='**' and (abs(y)>1024 or not real and (not isinstance(y,int) or not 0<=y<=31)):
