@@ -1679,9 +1679,10 @@ conditions to a selector and timer.
 and ST MVMT calls. Choose **Target bit move lab** to compare both languages
 with dynamic bit positions, masks and explicit target values.
 
-[FBD conversions](docs/fbd-conversions.md) adds MOD remainder, TRN truncation and
-TOD/FRD BCD conversion with typed REAL/DINT wires. Choose **FBD conversion lab**
-for remainder-to-integer and packed BCD roundtrip examples.
+[FBD conversions](docs/fbd-conversions.md) include MOD remainder, TRN truncation
+and TOD/FRD BCD conversion. A zero MOD divisor produces zero and records a
+minor fault. Choose **FBD conversion lab** for remainder-to-integer and
+packed BCD roundtrip examples.
 
 [FBD advanced math](docs/fbd-advanced-math.md) adds roots, powers, logarithms,
 angle conversion and trigonometry over the existing REAL records. Choose

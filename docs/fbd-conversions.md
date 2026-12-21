@@ -15,8 +15,12 @@ overloads or implicit wire conversions are added.
 
 Each record also contains BOOL EnableIn and EnableOut. MOD uses host fmod on
 finite float32 inputs and rounds the result to float32. It preserves negative
-zero and does not use Python's divisor-sign modulo rule. Zero divisors fail the
-advance; the native zero-result/minor-fault path is not implemented.
+zero for ordinary remainder calculations. A divisor of positive or negative
+zero writes REAL zero and clears the block's EnableOut. The tagless MOD_F
+function publishes zero in its inferred result type. In a scheduled Program,
+both forms record Type 4 Code 4 and continue the scan. A later scan failure
+rolls back the result and fault record together.
+[Rockwell MOD execution reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compute-math-instructions/modulo--mod-.html)
 
 TRN reads a finite float32 value and truncates toward zero. The result must fit
 signed DINT; overflow fails rather than wrapping or substituting a value. REAL

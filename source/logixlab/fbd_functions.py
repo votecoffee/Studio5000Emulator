@@ -7,6 +7,7 @@ from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import BITWISE_FLOATS, convert, floating_bitwise_pattern
 from .comparisons import nonfinite_float
+from .fbd_math import zero_remainder
 from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
@@ -84,7 +85,7 @@ def promote(args, input_types, dtype, *, allow_nonfinite=False):
     return result
 
 
-def evaluate(name, args, operand_type, result_type, input_types):
+def evaluate(engine, name, args, operand_type, result_type, input_types):
     if any(value is None for value in args):
         raise ModelError(f'FBD {name} input is unknown')
     operation = name.removesuffix('_F')
@@ -120,7 +121,9 @@ def evaluate(name, args, operand_type, result_type, input_types):
             except (ValueError, OverflowError) as error:
                 raise ModelError(f'FBD {name} outside the finite {operand_type} math profile') from error
     else:
-        if operation in ('DIV', 'MOD') and args[1] == 0:
+        if operation == 'MOD' and args[1] == 0:
+            return coerce(zero_remainder(engine), result_type)
+        if operation == 'DIV' and args[1] == 0:
             raise ModelError(f'FBD {name} zero divisor')
         result = binary(operation, *args, integer=operand_type not in ('REAL', 'LREAL'))
     return real(result) if result_type == 'REAL' else coerce(result, result_type)

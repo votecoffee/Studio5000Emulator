@@ -62,10 +62,40 @@ class FBDConversionTests(unittest.TestCase):
         e=self.checked();self.settings(e,Value=-0.0);self.step(e);self.assertEqual(math.copysign(1,e.memory.read('Remainder')),-1);self.assertEqual(e.memory.read('Truncated'),0)
         self.settings(e,Value=16777217,Divisor=3);self.step(e);self.assertEqual(e.memory.read('Remainder'),1)
 
-    def test_mod_zero_divisor_rolls_back_without_native_zero_result_substitution(self):
-        e=self.checked();self.step(e);self.settings(e,Divisor=0);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'MOD zero-divisor minor-fault'):self.step(e)
-        self.assertEqual(self.snapshot(e),before)
+    def test_mod_zero_divisor_commits_zero_and_minor_fault(self):
+        def observe_minor(root):
+            root.find('Controller').set('ReportMinorOverflow', 'false')
+            body = root.find('.//Routine[@Name="MainRoutine"]/RLLContent')
+            rung = E.SubElement(body, 'Rung', Number='30', Type='N')
+            E.SubElement(rung, 'Text').text = 'XIC(S:MINOR)OTE(ConversionEnabled);'
+
+        engine = self.checked(observe_minor)
+        self.step(engine)
+        for divisor in (0.0, -0.0):
+            with self.subTest(divisor=divisor):
+                self.settings(engine, Divisor=divisor)
+                self.assertEqual(self.step(engine)[:2], (0.0, 0))
+                self.assertFalse(engine.memory.read('RemainderState.EnableOut'))
+                self.assertTrue(engine.memory.read('RemainderState.EnableIn'))
+                self.assertTrue(engine.memory.read('ConversionEnabled'))
+                self.assertEqual(engine._minor_fault_records['mainprogram'].code, 4)
+
+        self.settings(engine, Divisor=5)
+        self.assertEqual(self.step(engine)[:2], (2.75, 2))
+        self.assertTrue(engine.memory.read('RemainderState.EnableOut'))
+        self.assertFalse(engine.memory.read('ConversionEnabled'))
+
+    def test_later_fault_rolls_back_mod_zero_result_and_minor_record(self):
+        engine = self.checked()
+        self.step(engine)
+        self.settings(engine, Divisor=0, FaultDivisor=0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'zero'):
+            self.step(engine)
+        self.assertEqual(self.snapshot(engine), before)
+        self.assertFalse(engine._minor_fault_records)
+        self.settings(engine, FaultDivisor=1)
+        self.assertEqual(self.step(engine)[:2], (0.0, 0))
 
     def test_trn_truncates_both_signs_toward_zero(self):
         e=self.checked(lambda root:self.unwire(root,200,'Source'))

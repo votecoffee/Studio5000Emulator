@@ -312,7 +312,7 @@ promoted to ULINT. [Rockwell FBD function overloading](https://www.rockwellautom
 
 Functions execute when reached, with every pin wired and no backing tag or
 enable pin. Named connectors carry their outputs across sheets. Functions can
-receive feedback; the retained source needs a backing record. Unknown inputs, overflow and zero divisors roll back
+receive feedback; the retained source needs a backing record. Unknown inputs, overflow and DIV_F by zero roll back
 the advance in this profile. Additional operand types and native
 fault behavior remain open.
 [Rockwell FBD programming manual](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm009_-en-p.pdf#page=22)

@@ -1,5 +1,6 @@
 """Finite REAL math Block forms; native faults, flags and layouts unqualified."""
 from .arithmetic import binary
+from .fault_log import ARITHMETIC_OVERFLOW
 from .integer_math import CONTROLLERS
 from .model import ModelError
 from .real_math import FUNCTIONS,floating_result,real
@@ -34,6 +35,12 @@ def prescan(engine,op,scope):
     validate(engine,op,scope)
 
 
+def zero_remainder(engine):
+    """Use the documented FBD MOD result and record the fault in the active Program."""
+    engine._record_instruction_minor_fault(ARITHMETIC_OVERFLOW)
+    return 0
+
+
 def execute(engine,op,scope):
     _,_,obj=validate(engine,op,scope)
     def read(name):
@@ -49,7 +56,10 @@ def execute(engine,op,scope):
         value=read('Source');result=abs(value) if op.name=='ABS' else -value
     else:
         a,b=read('SourceA'),read('SourceB')
-        if op.name in ('DIV', 'MOD') and b == 0:
+        if op.name == 'MOD' and b == 0:
+            obj.update(EnableIn=True, EnableOut=False, Dest=float(zero_remainder(engine)))
+            return
+        if op.name == 'DIV' and b == 0:
             raise ModelError(f'FBD {op.name} zero-divisor minor-fault behavior remains outside the finite software profile')
         result = binary(op.name, a, b, integer=False)
     obj.update(EnableIn=True,EnableOut=True,Dest=real(result))
@@ -58,12 +68,12 @@ def execute(engine,op,scope):
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,language='FBD Block',
                 arithmetic='Known finite float32 inputs/results; host-double operation then float32 result rounding',
-                remainder='Finite host fmod, with dividend sign; zero-divisor native result/minor fault excluded',
+                remainder='Finite host fmod with dividend sign. A zero divisor publishes REAL zero, clears EnableOut and records Type 4 Code 4 in a scheduled Program.',
                 square_root='Absolute value of the finite source before square root, shared with the ladder model',
                 transcendental='Shared ladder host-math functions; radians for trig inputs and inverse-trig outputs; float32 values between blocks',
                 lifecycle='No hidden state; prescan leaves enables/Dest unchanged; disabled/skipped calls retain Dest',
-                failures='Unknown/nonfinite/domain/overflow and zero-divisor cases fail the whole advance transactionally',
-                zero_divisor='Native DIV/MOD result/minor-fault handling remains unsupported; no numeric substitute is produced',
+                failures='Unknown/nonfinite/domain/overflow and zero-divisor DIV cases fail the whole advance transactionally',
+                zero_divisor='MOD follows the documented zero-result path; DIV still uses scan rollback',
                 native_runtime_parity=False,
                 remaining=['Other math operations, wider Block operands and packed layouts',
-                           'Native underflow/overflow/nonfinite/zero-divisor, math flags, fault and lifecycle qualification'])
+                           'Native underflow/overflow/nonfinite, DIV by zero, math flags, fault and lifecycle qualification'])

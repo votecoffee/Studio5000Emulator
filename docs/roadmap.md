@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.101412` implements the [FBD MOD zero-divisor result](fbd-conversions.md).
+MOD and MOD_F publish zero and record a minor fault in a scheduled program.
+
 Version `26.1221.100524` supports [NaN and signed infinity in binary FBD comparisons](fbd-comparisons.md).
 Both record-backed blocks and tagless functions produce Boolean results.
 

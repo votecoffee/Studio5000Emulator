@@ -93,6 +93,22 @@ class FBDFunctionTests(unittest.TestCase):
                 engine.step(10)
                 self.assertEqual(engine.memory.read('Batches'), result)
 
+    def test_mod_function_zero_divisor_publishes_typed_zero_and_minor_fault(self):
+        def edit(_, first, second, *_sheets):
+            first.find('Function[@ID="10"]').set('Type', 'MOD_F')
+            second.find('Function[@ID="10"]').set('Type', 'MOD_F')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('UnitsPerBatch', 0)
+        engine.memory.write('Calibration', -0.0)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batches'), 0)
+        self.assertEqual(engine.memory.read('AdjustedBatches'), 0.0)
+        self.assertEqual(engine._minor_fault_records['mainprogram'].code, 4)
+        results = [row['pin_samples']['Dest'] for row in engine.trace if row.get('detail') == 'MOD_F']
+        self.assertEqual(results, [{'type': 'DINT', 'value': 0}, {'type': 'REAL', 'value': 0.0}])
+
     def test_unary_function_uses_single_pins_and_dint_result(self):
         for name, raw, expected in (('ABS_F', 13, 13), ('ABS_F', -13, 13), ('NEG_F', 13, -13)):
             def edit(_, first, *_sheets):
