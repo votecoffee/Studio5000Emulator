@@ -180,7 +180,7 @@
     },
     "fbd_compare_model": {
       "label": "FBD comparison model (bounded)",
-      "remaining": "Finite REAL EQU/NEQ/GRT/GEQ/LES/LEQ/LIM Block forms with BOOL results; nonfinite behavior, other types/forms, packed layouts and native lifecycle/transfer parity remain unfinished.",
+      "remaining": "REAL EQU/NEQ/GRT/GEQ/LES/LEQ/LIM Block forms handle NaN and signed infinity with BOOL results. Other types/forms, packed layouts and native lifecycle/transfer parity remain unfinished.",
       "source": "source/logixlab/fbd_compare.py"
     },
     "fbd_math_model": {

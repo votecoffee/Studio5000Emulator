@@ -3,7 +3,7 @@ import heapq
 import re
 from functools import partial
 from graphlib import CycleError, TopologicalSorter
-from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_functions, time_values
+from . import alarm_operands, fbd_aois, fbd_bitwise, fbd_blocks, fbd_compare, fbd_functions, time_values
 from .calls import overlaps
 from .comparisons import nonfinite_float
 from .integer_math import bit_pattern, bit_value
@@ -11,7 +11,6 @@ from .model import INT_BITS, ModelError, Op, coerce
 from .numeric_copy import static_reference
 from .numeric_storage import convert
 from .real_math import real
-from .relations import INSTRUCTION_RELATIONS
 
 FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
 NUMERIC_TYPES = FLOAT_TYPES | INT_BITS.keys()
@@ -750,7 +749,7 @@ class FunctionBlocks:
                     value=samples[(wire['source'],wire['source_pin'])]
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
                     conversion = conversions.get((ident, wire['target_pin']))
-                    compare_float = (kind == 'Block' and node['type'] in INSTRUCTION_RELATIONS
+                    compare_float = (kind == 'Block' and node['type'] in fbd_compare.INSTRUCTIONS
                                      and dtype == 'REAL' and nonfinite_float(value)
                                      and (conversion is None or conversion[0] in FLOAT_TYPES))
                     if not compare_float:

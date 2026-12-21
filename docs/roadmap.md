@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.111430` handles [NaN and signed infinity in FBD LIM and LIM_F](fbd-comparisons.md).
+NaN yields false in both forms and clears the LIM block's EnableOut.
+
 Version `26.1221.110753` preserves [independent integer and floating comparisons](numeric-comparisons.md#mixed-numeric-conditions)
 inside Ladder CMP and FSC using the same grouping as Structured Text.
 

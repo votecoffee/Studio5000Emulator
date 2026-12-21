@@ -66,7 +66,7 @@ DFF/JKFF/RESD/SETD, with strict BOOL pins and shared latch/clock state.
 | Block | Behavior |
 | --- | --- |
 | AND / OR / XOR / NOT / MEQ / MVMT | Signed DINT bitwise results, BOOL masked equality and explicit-target merging; per-family prescan rules. |
-| EQU / NEQ / GRT / GEQ / LES / LEQ / LIM | Finite REAL comparisons and inclusive/reversed limits with BOOL Dest and retained prescan values. |
+| EQU / NEQ / GRT / GEQ / LES / LEQ / LIM | REAL comparisons and inclusive/reversed limits with BOOL Dest and retained prescan values. NaN clears both Dest and EnableOut for LIM. |
 | BTDT | DINT bit field transferred into explicit Target; shared ST model, dynamic positions/length and clipped destination excess. |
 | MOD / TRN / TOD / FRD | Finite REAL remainder, typed REAL-to-DINT truncation and shared DINT BCD conversion; excluded ranges fail transactionally. |
 | SQR / LN / LOG / XPY / DEG / RAD / SIN / COS / TAN / ASN / ACS / ATN | Finite REAL host math shared with ladder; float32 block boundaries and transactional domain failures. |

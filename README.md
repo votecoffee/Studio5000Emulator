@@ -1675,9 +1675,9 @@ comparison MEQ and explicit-target MVMT. Choose **FBD bitwise lab** for bit
 patterns, masked merging and BOOL-driven selector/timer behavior.
 
 [FBD comparisons](docs/fbd-comparisons.md) run EQU/NEQ/GRT/GEQ/LES/LEQ/LIM
-with REAL inputs and BOOL results. Binary comparisons accept NaN and signed
-infinity. The **FBD comparison lab** connects
-conditions to a selector and timer.
+with REAL inputs and BOOL results. They accept NaN and signed infinity.
+NaN clears both outputs on the LIM block. The **FBD comparison lab**
+connects conditions to a selector and timer.
 
 [ST/FBD target bit moves](docs/target-bit-moves.md) adds BTDT field transfer
 and ST MVMT calls. Choose **Target bit move lab** to compare both languages

@@ -25,8 +25,16 @@ LREAL to its REAL input. [Rockwell FBD NEQ scan rules](https://www.rockwellautom
 LIM includes both boundaries. With LowLimit <= HighLimit, Dest is true when
 LowLimit <= Test <= HighLimit. Reversed limits select the outside region:
 Test >= LowLimit or Test <= HighLimit. Equal limits select their exact value.
-Every required operand must be known, even if another operand could determine
-the answer. Nonfinite LIM operands still fault and roll back the advance.
+Both the LIM block and LIM_F accept signed infinities as ordered values.
+For example, negative and positive infinity as limits include every known
+numeric value. A NaN on any of the three inputs yields false. On the block,
+NaN also clears EnableOut, as specified in the installed v35 help. The next
+enabled scan with ordered inputs recomputes both outputs.
+
+Every required operand must be known, including the other inputs when one is
+NaN. As with binary comparisons, the block accepts a stored exceptional value
+through a REAL wire or from an LREAL wire to its REAL input. The tagless function
+applies its normal input type selection. [Rockwell LIMIT reference](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/compare-instructions/limit--limit-.html)
 
 Prescan retains comparison enables/Dest, following the installed v35 N/A tables.
 Connected false EnableIn clears EnableOut and retains Dest; unwired EnableIn is

@@ -98,7 +98,7 @@ def evaluate(engine, name, args, operand_type, result_type, input_types):
         args = [floating_bitwise_pattern(value, source) if source in BITWISE_FLOATS else bit_pattern(value, source)
                 for value, source in zip(args, input_types, strict=True)]
     else:
-        args = promote(args, input_types, operand_type, allow_nonfinite=operation in INSTRUCTION_RELATIONS)
+        args = promote(args, input_types, operand_type, allow_nonfinite=operation in COMPARISONS)
     if operation in COMPARISONS:
         if operation == 'LIM':
             return within_limits(*args)

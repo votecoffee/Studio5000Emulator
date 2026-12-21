@@ -157,7 +157,7 @@ class FBDCompareTests(unittest.TestCase):
                 self.assertEqual(self.step(engine)[:6], expected)
                 self.assertTrue(all(engine.memory.read(name + '.EnableOut') for name in RECORDS[:6]))
 
-    def test_unwired_binary_comparison_reads_saved_nan_and_limit_still_requires_finite_operands(self):
+    def test_unwired_binary_comparison_reads_saved_nan(self):
         def edit(root):
             sheet = self.sheet(root)
             sheet.remove(sheet.find('Wire[@ToID="100"][@ToParam="SourceA"]'))
@@ -166,12 +166,48 @@ class FBDCompareTests(unittest.TestCase):
         key, parts, _ = engine.memory.resolve('EqualState.SourceA')
         engine.memory.store(key, parts, float('nan'))
         self.assertIs(self.step(engine)[0], False)
+
+    def test_limit_handles_nan_on_every_pin_and_recovers_on_finite_input(self):
+        def edit(root):
+            # A binary64 input is narrowed on the wire into the REAL limit record.
+            tag = root.find('./Controller/Tags/Tag[@Name="HighLimit"]')
+            tag.set('DataType', 'LREAL')
+            tag.find('Data/DataValue').set('DataType', 'LREAL')
+
+        engine = self.checked(edit)
+        self.assertTrue(self.step(engine)[6])
+        for ref, restored in (('LowLimit', 0), ('A', 6), ('HighLimit', 10)):
+            with self.subTest(ref=ref):
+                key, parts, _ = engine.memory.resolve(ref)
+                engine.memory.store(key, parts, float('nan'))
+                self.assertFalse(self.step(engine)[6])
+                self.assertTrue(engine.memory.read('RangeState.EnableIn'))
+                self.assertFalse(engine.memory.read('RangeState.EnableOut'))
+                self.assertFalse(engine.memory.read('OnDelay.TimerEnable'))
+                engine.memory.write(ref, restored)
+                self.assertTrue(self.step(engine)[6])
+                self.assertTrue(engine.memory.read('RangeState.EnableOut'))
+
+    def test_limit_orders_signed_infinity_and_rolls_back_after_a_later_fault(self):
+        engine = self.checked()
+        self.assertTrue(self.step(engine)[6])
+        key, parts, _ = engine.memory.resolve('A')
+        engine.memory.store(key, parts, -float('inf'))
+        self.assertFalse(self.step(engine)[6])
+        self.assertTrue(engine.memory.read('RangeState.EnableOut'))
+        key, parts, _ = engine.memory.resolve('LowLimit')
+        engine.memory.store(key, parts, -float('inf'))
+        self.assertTrue(self.step(engine)[6])
+        engine.memory.store(key, parts, 10.0)
         key, parts, _ = engine.memory.resolve('HighLimit')
         engine.memory.store(key, parts, float('inf'))
+        self.settings(engine, A=6, FaultDivisor=0)
         before = self.snapshot(engine)
-        with self.assertRaisesRegex(ModelError, 'finite REAL'):
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
             self.step(engine)
         self.assertEqual(self.snapshot(engine), before)
+        self.settings(engine, FaultDivisor=1)
+        self.assertFalse(self.step(engine)[6])
 
     def test_bool_or_string_corruption_is_rejected_at_unwired_record_input(self):
         def unwire(root):

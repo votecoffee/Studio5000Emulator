@@ -1,4 +1,6 @@
 """REAL comparison/limit Block forms with BOOL results."""
+import math
+
 from .comparisons import nonfinite_float
 from .integer_math import CONTROLLERS
 from .model import ModelError
@@ -38,20 +40,22 @@ def execute(engine,op,scope):
     def read(name):
         value=obj[name]
         if type(value) not in (int,float):raise ModelError('FBD '+op.name+' '+name+' is unknown or not REAL')
-        return value if op.name in COMPARE and nonfinite_float(value) else real(value)
+        return value if nonfinite_float(value) else real(value)
+    enabled = True
     if op.name=='LIM':
-        low,test,high=read('LowLimit'),read('Test'),read('HighLimit')
-        result=within_limits(low,test,high)
+        operands = tuple(read(pin) for pin in ('LowLimit', 'Test', 'HighLimit'))
+        enabled = not any(math.isnan(value) for value in operands)
+        result = within_limits(*operands)
     else:result=COMPARE[op.name](read('SourceA'),read('SourceB'))
-    obj.update(EnableIn=True,EnableOut=True,Dest=result)
+    obj.update(EnableIn=True,EnableOut=enabled,Dest=result)
 
 
 def description():
     return dict(instructions=sorted(TYPES),records=SCHEMAS,language='FBD Block',
                 comparison='Two known float32 inputs, including NaN and signed infinity, produce a BOOL result with no tolerance',
-                limits='Inclusive low<=Test<=high; reversed limits accept Test>=low or Test<=high',
+                limits='Inclusive bounds, reversed outside ranges and ordered infinities. NaN clears EnableOut and Dest.',
                 lifecycle='No hidden state; prescan retains enables/Dest; disabled/skipped blocks retain Dest',
-                failures='Unknown required inputs and nonfinite LIM operands fail the whole advance',
+                failures='Unknown required inputs fail the whole advance',
                 native_runtime_parity=False,
-                remaining=['Nonfinite LIM behavior, strings, integer/wide Block operands and packed layouts',
+                remaining=['Strings, integer/wide Block operands and packed layouts',
                            'Native lifecycle/nonfinite/fault/transfer qualification and later-version mnemonic aliases'])

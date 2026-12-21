@@ -267,6 +267,33 @@ class FBDFunctionTests(unittest.TestCase):
         visit = next(row for row in engine.trace if row['detail'] == 'LIM_F')
         self.assertEqual(visit['pin_samples']['Dest'], {'type': 'BOOL', 'value': False})
 
+    def test_tagless_limit_accepts_nan_and_signed_infinity_in_each_typed_pin(self):
+        def edit(root, sheet):
+            tags = root.find('./Controller/Tags')
+            for ident, name, dtype, initial in (
+                    ('5', 'LimitLow', 'REAL', '2'), ('7', 'LimitHigh', 'LREAL', '8')):
+                tag = ET.SubElement(tags, 'Tag', Name=name, DataType=dtype, TagType='Base')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType=dtype, Value=initial)
+                sheet.find(f'IRef[@ID="{ident}"]').set('Operand', name)
+
+        engine = self.lab(edit, sample=LOGIC_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('StatusWord', 5)
+        for ref, initial, infinite, matches in (
+                ('LimitLow', 2, -math.inf, True),
+                ('SampleValue', 5, math.inf, False),
+                ('LimitHigh', 8, math.inf, True)):
+            with self.subTest(ref=ref):
+                key, parts, _ = engine.memory.resolve(ref)
+                engine.memory.store(key, parts, math.nan)
+                engine.step(10)
+                self.assertFalse(engine.memory.read('Accepted'))
+                engine.memory.store(key, parts, infinite)
+                engine.step(10)
+                self.assertIs(engine.memory.read('Accepted'), matches)
+                engine.memory.write(ref, initial)
+
     def test_logic_sample_chains_word_limit_and_boolean_types(self):
         engine = self.lab(sample=LOGIC_SAMPLE)
         self.assertEqual(engine.blockers, [])

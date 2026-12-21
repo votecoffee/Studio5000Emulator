@@ -1,4 +1,5 @@
 """Value comparisons shared by Logix instructions and expressions."""
+import math
 import operator
 
 INSTRUCTION_RELATIONS = {
@@ -22,6 +23,8 @@ EXPRESSION_RELATIONS = {
 
 def within_limits(low, value, high):
     """Test inclusive bounds, accepting the outer ranges when they are reversed."""
+    if any(type(operand) is float and math.isnan(operand) for operand in (low, value, high)):
+        return False
     if low <= high:
         return low <= value <= high
     return value >= low or value <= high
