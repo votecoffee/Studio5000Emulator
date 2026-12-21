@@ -1,8 +1,8 @@
-# Paired ladder MCR zones
+# Ladder MCR zones
 
-App `26.1030.074205` supports a bounded v35 ControlLogix 5580 Master Control Reset
-profile. An opening rung ends with MCR(), followed by body rungs and a paired,
-unconditional MCR() ending in the same routine.
+The emulator supports Master Control Reset in v35 ControlLogix 5580 ladder.
+A common layout puts MCR() at the end of a conditional opening rung, then
+uses a standalone MCR() to end the zone.
 
 ```text
 XIC(ZoneEnable)MCR();
@@ -13,11 +13,16 @@ MCR();
 ADD(AfterZone,1,AfterZone);
 ```
 
-The opening conditions select normal or false execution for that invocation.
-When enabled, each body rung follows its own conditions. When disabled, every
-body instruction receives false rung input, including instructions in parallel
-branches. The rungs are still scanned. The ending MCR restores normal execution
-for subsequent rungs.
+Every routine starts with normal scanning. An MCR with false input toggles the
+override for subsequent rungs. An MCR with true input leaves it unchanged.
+During the override, instructions still scan with false input, including in
+parallel paths. A standalone MCR always restores normal execution.
+
+An MCR preceded by conditions also works inside the zone. If scanning is
+already forced false, that MCR ends the override without reading its gate.
+During normal scanning, a false gate starts an override and a true gate leaves
+normal scanning in place. If the override runs through the last rung, it
+clears when the routine returns.
 
 ## Effects and scope
 
@@ -27,8 +32,8 @@ false execution. OTL/OTU, arithmetic writes, RES, JSR and EVENT do not perform
 their true-path action. FIFO/shift controls receive their normal false scan.
 Required instruction-state reads and existing validation rules remain in force.
 
-The opening result is sampled once when that rung executes. Editing its gate
-inside the body affects the next invocation, not the current body's mode.
+The gate is sampled when its MCR executes with normal scanning. Editing it
+later in the body has no effect until that MCR is reached again.
 The zone does not reassert Program first scan when re-enabled.
 
 Zone state is local to each routine invocation. Supported RLL AOI routines use
@@ -44,15 +49,16 @@ native override registers, CPU timing and full scan/fault parity are unverified.
 ## Accepted layout and control flow
 
 MCR has no operands and must be the last unbranched instruction of its rung.
-An opener may contain XIC/XIO, AFI, supported comparisons, LIM, MEQ or CMP,
-including branches of those condition instructions. Opening-rung side effects
-remain unqualified. Endings contain only MCR(). Multiple separate zones work.
+An MCR rung may contain XIC/XIO, AFI, supported comparisons, LIM, MEQ or CMP
+before the MCR, including branches of those condition instructions. Outputs
+and other side effects on the MCR rung remain unqualified. A conditional MCR
+changes the same override as the previous MCR. There is no nested zone state.
 
 JMP within one zone is supported; ordinary jumps can also skip a complete zone.
 Skipping a whole zone retains its outputs because its body was not scanned.
-Jumps into, out of or between zones are blocked. SBR/RET/TND/BRK inside a zone,
-conditional endings, unterminated zones and intended nesting remain unqualified.
-Zones are paired in source order; nesting has no separate interpretation.
+Jumps into, out of or between zones are blocked. For this check, a conditional
+MCR keeps later rungs in the same region until a standalone MCR or routine
+end. SBR/RET/TND/BRK inside that region remain unqualified.
 Malformed forms block before scanning, including in unreachable code.
 
 The existing instruction budget applies even to disabled instructions. Faults

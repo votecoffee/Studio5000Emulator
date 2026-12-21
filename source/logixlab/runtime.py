@@ -1445,13 +1445,13 @@ class Engine:
             while pc<len(routine.rungs):
                 rung_index=pc
                 rung=routine.rungs[pc];events=[];power=False;control='';breaking=False
-                role=plan.get(pc);forced=role in ('body','close') and not enabled
+                role=plan.get(pc);forced=role is not None and not enabled
                 memory.rung_carry = False if model_math_flags else None
                 memory.rung_negative = memory.rung_zero = memory.rung_overflow = False
                 try:
                     power = self._sequence(rung["nodes"], True, scope, depth, events,force_false=forced)
-                    if role=='open':enabled=power
-                    elif role=='close':enabled=True
+                    if role in ('open', 'toggle', 'close') and not power:
+                        enabled = not enabled
                     pc+=1
                 except JumpRoutine as jump:
                     pc=self.labels[routine.key.lower()][jump.label];control='jump '+jump.label

@@ -1484,9 +1484,9 @@ Choose **Record lab** to try part tracking, a stack and a text FIFO, including
 [LREAL positions and exact time/date UDT fields](docs/record-queues.md#precise-positions-and-timestamps)
 and [PID snapshots](docs/record-queues.md#pid-payloads) within part records.
 
-[Paired MCR zones](docs/master-control.md) add controlled false scanning in
-ladder and supported RLL AOIs. **Control lab** shows output clearing, retained
-values, timer/counter behavior and whole-advance rollback.
+[Ladder MCR](docs/master-control.md) supports conditional endings and zones
+that continue through the end of a routine. **Control lab** shows output
+clearing, retained values, timer/counter behavior and whole-advance rollback.
 
 [Structured Text timers](docs/st-timers.md) add TONR, TOFR and RTOR with logical
 FBD_TIMER records, reset/retention, status bits and simulated elapsed time.

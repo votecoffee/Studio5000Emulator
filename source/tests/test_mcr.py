@@ -104,10 +104,59 @@ class McrTests(unittest.TestCase):
     def test_case_insensitive_mcr_and_zero_operands(self):
         e=self.checked(['xic(ZoneEnable)mCr();','ote(ZoneOutput);','mcr();']);e.step();self.assertTrue(e.memory.read('ZoneOutput'))
 
-    def test_unpaired_nested_conditional_or_badly_placed_mcr_blocks(self):
-        for logic in (['MCR();'],['MCR();','XIC(ZoneInput)MCR();'],['[MCR(),NOP()];','MCR();'],
+    def test_badly_placed_or_duplicate_mcr_blocks(self):
+        for logic in (['[MCR(),NOP()];','MCR();'],
                       ['MCR()OTE(ZoneOutput);','MCR();'],['MCR()MCR();'],['MCR(1);','MCR();']):
             self.assertTrue(self.engine(logic).blockers,logic)
+
+    def test_zone_can_extend_to_routine_end_without_leaking_to_the_caller(self):
+        def child(root):
+            routine = E.SubElement(root.find('./Controller/Programs/Program/Routines'),
+                                   'Routine', Name='Child', Type='RLL')
+            rungs(E.SubElement(routine, 'RLLContent'),
+                  ['XIC(ZoneEnable)MCR();', 'OTE(ZoneOutput);', 'ADD(ZoneScans,1,ZoneScans);'])
+
+        engine = self.checked(['JSR(Child,0);', 'ADD(AfterZone,1,AfterZone);'], mutate=child)
+        memory = engine.memory
+        engine.step()
+        self.assertTrue(memory.read('ZoneOutput'))
+        memory.write('ZoneEnable', False)
+        engine.step()
+        self.assertFalse(memory.read('ZoneOutput'))
+        self.assertEqual((memory.read('ZoneScans'), memory.read('AfterZone')), (1, 2))
+        memory.write('ZoneEnable', True)
+        engine.step()
+        self.assertTrue(memory.read('ZoneOutput'))
+        self.assertEqual((memory.read('ZoneScans'), memory.read('AfterZone')), (2, 3))
+
+    def test_conditional_mcr_toggles_only_when_its_input_is_false(self):
+        engine = self.checked([
+            'XIC(ZoneEnable)MCR();', 'OTE(ZoneOutput);',
+            'XIC(ZoneInput)MCR();', 'ADD(ZoneScans,1,ZoneScans);',
+            'MCR();', 'ADD(AfterZone,1,AfterZone);',
+        ])
+        memory = engine.memory
+        engine.step()
+        self.assertEqual((memory.read('ZoneScans'), memory.read('AfterZone')), (1, 1))
+        memory.write('ZoneInput', False)
+        engine.step()
+        self.assertTrue(memory.read('ZoneOutput'))
+        self.assertTrue(engine.trace[-3]['mcr_forced_false'])
+        self.assertEqual((memory.read('ZoneScans'), memory.read('AfterZone')), (1, 2))
+        memory.write('ZoneEnable', False)
+        memory.values['zoneinput'] = None
+        engine.step()
+        self.assertFalse(memory.read('ZoneOutput'))
+        self.assertFalse(engine.trace[-3]['mcr_forced_false'])
+        self.assertEqual((memory.read('ZoneScans'), memory.read('AfterZone')), (2, 3))
+
+    def test_jump_guard_extends_past_a_conditional_end(self):
+        engine = self.engine([
+            'JMP(tail);', 'XIC(ZoneEnable)MCR();', 'OTE(ZoneOutput);',
+            'XIC(ZoneInput)MCR();', 'LBL(tail)ADD(ZoneScans,1,ZoneScans);',
+            'MCR();',
+        ])
+        self.assertIn('JMP cannot cross an MCR zone boundary', str(engine.blockers))
 
     def test_opening_rung_side_effects_are_blocked_even_if_unreachable(self):
         for prefix in ('MOV(1,ZoneScans)','OTE(ZoneOutput)','ONS(ZoneOutput)','JMP(done)'):

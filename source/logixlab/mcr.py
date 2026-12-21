@@ -1,4 +1,4 @@
-"""Paired RLL MCR zones with an unconditional end and bounded control flow."""
+"""RLL MCR overrides with bounded control flow."""
 from .integer_math import CONTROLLERS
 from .model import ModelError,operations
 
@@ -17,19 +17,24 @@ def plan(project,routine,labels):
     result={};zones={};opening=None
     for index,rung in enumerate(routine.rungs):
         nodes=rung['nodes'];found=[op for op in operations(nodes) if op.name=='MCR']
-        if not found:continue
+        if not found:
+            if opening is not None:
+                result[index] = 'body'
+                zones[index] = opening
+            continue
         if len(found)!=1 or not nodes or nodes[-1] is not found[0] or found[0].args:
             raise ModelError('MCR must be the last unbranched instruction, with no operands')
+        if any(op.name not in CONDITIONS for op in operations(nodes[:-1])):
+            raise ModelError('MCR rung requires only condition instructions before MCR')
         if opening is None:
-            if any(op.name not in CONDITIONS for op in operations(nodes[:-1])):
-                raise ModelError('MCR opening rung requires only condition instructions before MCR')
-            opening=index;result[index]='open'
+            opening = index
+            result[index] = 'open'
+        elif len(nodes) == 1:
+            result[index] = 'close'
+            opening = None
         else:
-            if len(nodes)!=1:raise ModelError('MCR end must be unconditional; nested/conditional endings remain unqualified')
-            result[index]='close'
-            for body in range(opening+1,index):result[body]='body';zones[body]=opening
-            opening=None
-    if opening is not None:raise ModelError('MCR requires a paired unconditional end in the same routine')
+            # Only an unconditional MCR guarantees that normal execution resumes.
+            result[index] = 'toggle'
     for index,rung in enumerate(routine.rungs):
         for op in operations(rung['nodes']):
             if index in zones and op.name in ('SBR','RET','TND','BRK'):
@@ -42,10 +47,12 @@ def plan(project,routine,labels):
 
 
 def description():
-    return dict(profile='v35-5580-paired-MCR',language='RLL',
-                opening='Condition instructions followed by a final unbranched MCR()',ending='Paired unconditional MCR() in the same routine',
+    return dict(profile='v35-5580-MCR',language='RLL',
+                opening='Condition instructions followed by a final unbranched MCR()',
+                ending='An unconditional MCR() restores normal scanning; the override also clears at routine end',
+                conditional='A false input toggles the current override; a true input leaves it unchanged',
                 disabled='Every body instruction receives false rung input; normal false execution is retained',
                 scope='Per routine invocation, including supported RLL AOIs; no stored override between calls',
                 prescan='MCR has no action; normal routine prescan still visits the body',native_runtime_parity=False,
-                remaining=['Unterminated/conditional/nested zones','Cross-boundary jumps and SBR/RET/TND inside zones',
-                           'Opening-rung side effects','Other controller profiles and native scan/fault/CPU parity'])
+                remaining=['Cross-boundary jumps and SBR/RET/TND/BRK inside zones',
+                           'MCR-rung side effects','Other controller profiles and native scan/fault/CPU parity'])

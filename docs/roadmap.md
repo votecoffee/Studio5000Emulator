@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.093409` supports [conditional and routine-end MCR zones](master-control.md).
+MCR toggles false scanning on false input, and the override clears on routine return.
+
 Version `26.1221.092453` supports [incremental FAL and FSC saved between rung edges](file-incremental.md#resume-an-enabled-saved-control).
 A rearmed control resumes at the next element on the first true scan.
 
