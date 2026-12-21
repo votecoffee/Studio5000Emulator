@@ -495,10 +495,10 @@ class FunctionBlocks:
         live_and_transfer_refs = live_refs + transfer_regions
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
         # A deferred subscript can select any cell under its fixed base.
-        if any(overlaps(base, other) for base in indexed_output_bases for other in live_and_transfer_refs):
+        if any(overlaps(base, other) for base in indexed_output_bases for other in live_refs):
             raise ModelError(conflict_message)
         for i, value in enumerate(output_refs):
-            if any(overlaps(value, other) for other in live_and_transfer_refs + output_refs[:i]):
+            if any(overlaps(value, other) for other in live_refs + writers + output_refs[:i]):
                 raise ModelError(conflict_message)
         for value in readers:
             if any(overlaps(value, other) for other in records):
@@ -639,7 +639,7 @@ class FunctionBlocks:
         except (ModelError, ValueError, OverflowError) as error:
             raise ModelError(f'FBD wire to {ref}: {error}') from error
 
-    def transfer_inputs(self, wires, values, scope, claimed):
+    def transfer_inputs(self, wires, values, scope, claimed, *, published=()):
         operands = {}
         pending = []
         for wire in wires:
@@ -649,6 +649,8 @@ class FunctionBlocks:
             if value is None:
                 raise ModelError('FBD parameter input is unknown: ' + ref)
             dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+            if any(overlaps(dest, other) for other in published):
+                raise ModelError(f'FBD ORef and wired parameter overlap at {dest.ref}')
             if any(overlaps(dest, other) for other in claimed):
                 raise ModelError(f'FBD wired parameter overlap at {dest.ref}')
             claimed.append(dest)
@@ -692,9 +694,9 @@ class FunctionBlocks:
             samples[ref]=pin_sample(operand.dtype,value)
         return samples
 
-    def publish_outputs(self, pending, scope, *, indexed, claimed):
-        if indexed or claimed:
-            destinations = []
+    def publish_outputs(self, pending, scope, *, indexed, claimed, transfer_writes, capture):
+        destinations = []
+        if indexed or claimed or transfer_writes or capture:
             resolved = []
             for ref, value in pending:
                 if alarm_operands.is_operand(ref):
@@ -703,9 +705,11 @@ class FunctionBlocks:
                 dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
                 if any(overlaps(dest, previous) for previous in claimed):
                     raise ModelError(f'FBD ORef and InOut overlap at {dest.ref}')
-                if any(overlaps(dest, other) for other, _ in destinations):
+                if any(overlaps(dest, other) for other in transfer_writes):
+                    raise ModelError(f'FBD ORef and wired parameter overlap at {dest.ref}')
+                if any(overlaps(dest, other) for other in destinations):
                     raise ModelError(f'FBD ORef overlap at {dest.ref}')
-                destinations.append((dest, value))
+                destinations.append(dest)
                 resolved.append((dest.ref, value, ''))
             # Resolve the entire batch before any ORef can change another index.
         else:
@@ -717,6 +721,7 @@ class FunctionBlocks:
                 self.memory.write_floating_exception(ref, value, target_scope)
             else:
                 self.memory.write(ref, value, target_scope)
+        return destinations
 
     def execute(self,routine,scope,depth,context=''):
         graph=routine.diagram;nodes={n['id']:n for n in graph['nodes']};values={};pending=[]
@@ -816,11 +821,14 @@ class FunctionBlocks:
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
-        self.publish_outputs(pending, scope, indexed=routine.key in self.indexed_outputs, claimed=claimed)
+        published = self.publish_outputs(pending, scope, indexed=routine.key in self.indexed_outputs,
+                                         claimed=claimed, transfer_writes=transfer_writes,
+                                         capture='RET' in transfers and bool(inputs[transfers['RET']]))
         if 'RET' in transfers:
             node=nodes[transfers['RET']]
             self.charge()
-            pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, scope, transfer_writes)
+            pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, scope, transfer_writes,
+                                                        published=published)
             self.engine.calls.returned(Op('RET', node['parameters']), scope, wired_sources=sources)
             self.visit(routine,node,context,True,pin_samples or None)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
@@ -838,6 +846,7 @@ def description():
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. '
                       'JSR, SBR and RET support indexed wired scalar parameters. '
+                      'Wired parameter writes and ORefs may share an array with distinct selected cells. '
                       'SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
                      'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',

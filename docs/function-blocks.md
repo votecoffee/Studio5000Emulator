@@ -286,9 +286,10 @@ selected when inputs were received. RET receives its wired values after
 graph execution. For wire-driven JSR inputs and RET sources, the emulator
 selects every destination before writing any of those parameters. The transfer
 then uses the same selected cells even if one wire updates another wire's
-index. Two reached parameter wires targeting the same cell cause scan
-rollback. Arrays with indexed parameter writes must be separate from IRefs,
-ORefs, backing records and AOI live bindings in the same routine. Prescan
+index. Parameter wires and ORefs can write distinct cells in the same array.
+The emulator compares the cells selected at each write phase and rolls back
+the scan if they overlap. Arrays with indexed parameter writes must be separate
+from IRefs, backing records and AOI live bindings in the same routine. Prescan
 skips the data transfers. Native import and execution of indexed wired
 endpoints remain unverified.
 [Rockwell FBD subroutine example](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)

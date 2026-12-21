@@ -457,6 +457,60 @@ class FunctionBlockCallTests(unittest.TestCase):
         self.assertEqual(memory.read('WiredReturns'), [1, 21])
         self.assertEqual(memory.read('Published'), 21)
 
+    @staticmethod
+    def shared_wire_output_array(root):
+        FunctionBlockCallTests.indexed_wire_destinations(root)
+        root.find('.//ORef[@Operand="Published"]').set('Operand', 'WiredInputs[NextSlot]')
+
+    def test_indexed_jsr_input_and_output_reference_can_write_distinct_cells(self):
+        engine = self.engine(self.shared_wire_output_array, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [7, 21])
+        memory.write('NextSlot', 0)
+        memory.write('RawValue', 8)
+        engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [24, 8])
+        memory.write('ExecuteCall', False)
+        engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [21, 8])
+
+    def test_output_reference_overlap_rolls_back_jsr_and_uses_the_captured_parameter_cell(self):
+        engine = self.engine(self.shared_wire_output_array, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('NextSlot', 0)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and wired parameter overlap at WiredInputs\[0\]'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(memory.read('WiredInputs'), [101, 102])
+        self.assertEqual(memory.read('WiredReturns'), [201, 202])
+        self.assertEqual(engine.calls.stack, [])
+        memory.write('NextSlot', 1)
+        engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [7, 21])
+
+    def test_ret_checks_cells_published_by_output_references_before_returning(self):
+        def edit(root):
+            self.indexed_wire_destinations(root)
+            sheet = root.find('.//RET/..')
+            E.SubElement(sheet, 'ORef', ID='21', Operand='WiredReturns[NextSlot]')
+            E.SubElement(sheet, 'Wire', FromID='3', ToID='21')
+
+        engine = self.engine(edit, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('NextSlot', 0)
+        with self.assertRaisesRegex(ModelError, r'FBD ORef and wired parameter overlap at WiredReturns\[0\]'):
+            engine.step()
+        self.assertEqual(memory.read('WiredInputs'), [101, 102])
+        self.assertEqual(memory.read('WiredReturns'), [201, 202])
+        memory.write('NextSlot', 1)
+        engine.step()
+        self.assertEqual(memory.read('WiredReturns'), [21, 1])
+        self.assertEqual(memory.read('Published'), 21)
+
     def test_wired_ret_can_use_an_operand_named_enablein(self):
         def return_name(root):
             tag = root.find('.//Tag[@Name="Scaled"]')

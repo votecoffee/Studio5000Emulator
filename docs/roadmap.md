@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.115843` allows [FBD wired parameters and output references](function-blocks.md#wired-subroutine-parameters)
+to write distinct cells in the same array and rolls back an advance if selected cells overlap.
+
 Version `26.1221.114853` supports [indexed SFC subroutine parameters](sequential-function-charts.md#parameters-on-a-called-chart).
 Called charts can receive into selected cells and return from cells selected after the chart runs.
 

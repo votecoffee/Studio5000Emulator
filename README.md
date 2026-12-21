@@ -144,6 +144,7 @@ shows angle conversion, sine, truncation, and an exact ULINT power feeding a squ
 [**FBD wired subroutine lab**](docs/function-blocks.md#wired-subroutine-parameters)
 passes a value through JSR, SBR, a function and RET using diagram wires.
 JSR, SBR and RET wires support indexed scalar array elements.
+Wired parameters and output references can write distinct elements of the same array.
 [**FBD AOI lab**](docs/function-blocks.md#add-on-instruction-lab)
 wires an FBD-defined Add-On Instruction that calls a Structured Text AOI and
 updates a shared tag through `InOut`. The FBD body also reads and writes
