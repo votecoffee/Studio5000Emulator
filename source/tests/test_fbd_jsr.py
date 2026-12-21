@@ -298,6 +298,87 @@ class FunctionBlockCallTests(unittest.TestCase):
         engine.step()
         self.assertEqual(engine.memory.read('Published'), 21)
 
+    @staticmethod
+    def indexed_calls(root):
+        tags = root.find('./Controller/Tags')
+        for name, value in (('Slot', '0'), ('NextSlot', '1')):
+            tag = E.SubElement(tags, 'Tag', Name=name, DataType='DINT', TagType='Base')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                         'DataValue', DataType='DINT', Value=value)
+        for name, saved in (('Received', ('101', '102')), ('Results', ('201', '202'))):
+            tag = E.SubElement(tags, 'Tag', Name=name, DataType='DINT', TagType='Base', Dimensions='2')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'Array', DataType='DINT', Dimensions='2')
+            for index, value in enumerate(saved):
+                E.SubElement(array, 'Element', Index=f'[{index}]', Value=value)
+        root.find('.//JSR').attrib.update(In='NextSlot CallValue', Ret='Results[Slot]')
+        root.find('.//Wire[@FromParam="CallResult"]').set('FromParam', 'Results[Slot]')
+        root.find('.//SBR').set('In', 'Slot Received[Slot]')
+        root.find('.//Wire[@FromParam="Sample"]').set('FromParam', 'Received[Slot]')
+
+    def test_indexed_source_pins_follow_captured_cells_after_the_callee_changes_the_index(self):
+        engine = self.engine(self.indexed_calls, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for before, after, sample, result in ((0, 1, 7, 21), (1, 0, 8, 24)):
+            with self.subTest(before=before):
+                self.assertEqual(memory.read('Slot'), before)
+                memory.write('NextSlot', after)
+                memory.write('RawValue', sample)
+                engine.step()
+                self.assertEqual(memory.read('Slot'), after)
+                self.assertEqual(memory.read(f'Received[{before}]'), sample)
+                self.assertEqual(memory.read(f'Results[{before}]'), result)
+                self.assertEqual(memory.read('Published'), result)
+                visits = {visit['detail']: visit for visit in engine.trace}
+                self.assertEqual(visits['SBR']['pin_samples']['Received[Slot]']['value'], sample)
+                self.assertEqual(visits['JSR']['pin_samples']['Results[Slot]']['value'], result)
+        self.assertEqual(memory.read('Received'), [7, 8])
+        self.assertEqual(memory.read('Results'), [21, 24])
+        memory.write('ExecuteCall', False)
+        memory.write('Slot', 1)
+        engine.step()
+        self.assertEqual(memory.read('Published'), 24)
+        self.assertEqual(memory.read('Received'), [7, 8])
+        self.assertEqual(self.call_trace(engine), [('10', False)])
+
+    def test_indexed_return_bounds_roll_back_earlier_wire_input_and_recover(self):
+        def out_of_range(root):
+            self.indexed_calls(root)
+            root.find('.//Tag[@Name="Slot"]/Data/DataValue').set('Value', '2')
+
+        engine = self.engine(out_of_range, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.calls.stack, [])
+        self.assertEqual(memory.read('Results'), [201, 202])
+        self.assertEqual(memory.read('Received'), [101, 102])
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 0)
+        memory.write('Slot', 0)
+        engine.step()
+        self.assertEqual(memory.read('Published'), 21)
+
+    def test_unwired_indexed_ret_selects_at_return_time(self):
+        def return_selected_cell(root):
+            self.indexed_calls(root)
+            ret = root.find('.//RET')
+            ret.set('Ret', 'Received[Slot]')
+            sheet = root.find('.//RET/..')
+            for element in list(sheet):
+                if element.tag in ('IRef', 'Function', 'Wire'):
+                    sheet.remove(element)
+
+        engine = self.engine(return_selected_cell, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Slot'), 1)
+        self.assertEqual(engine.memory.read('Received'), [7, 102])
+        self.assertEqual(engine.memory.read('Results'), [102, 202])
+        self.assertEqual(engine.memory.read('Published'), 102)
+
     def test_wired_ret_can_use_an_operand_named_enablein(self):
         def return_name(root):
             tag = root.find('.//Tag[@Name="Scaled"]')

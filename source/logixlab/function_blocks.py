@@ -405,7 +405,7 @@ class FunctionBlocks:
                 types[ident] = {}
                 for ref in node['parameters']:
                     if kind=='SBR' and (ident,ref) in sources:
-                        types[ident][ref] = self.transfer_operand(ref,scope).dtype
+                        types[ident][ref] = self.transfer_operand(ref, scope, indexed=True).dtype
                     elif kind=='RET' and (ident,ref) in drivers:
                         operand = self.transfer_operand(ref,scope,writable=True)
                         types[ident][ref] = operand.dtype
@@ -456,7 +456,7 @@ class FunctionBlocks:
                     if (ident,parameter) in sources:
                         if parameter.casefold() in {pin.casefold() for pin in pins}:
                             raise ModelError('FBD JSR input and output pin names must be distinct')
-                        pins[parameter] = self.transfer_operand(parameter,scope,writable=True).dtype
+                        pins[parameter] = self.transfer_operand(parameter, scope, writable=True, indexed=True).dtype
                 types[ident]=pins
             else:
                 if alarm_operands.is_operand(ref):
@@ -574,11 +574,20 @@ class FunctionBlocks:
             raise ModelError('FBD references require a supported scalar tag or literal')
         return value
 
-    def transfer_operand(self, ref, scope, *, writable=False):
-        if not static_reference(self.memory, ref, scope, follow_aliases=True):
-            raise ModelError('FBD wired parameters require fixed tag addresses: ' + ref)
-        operand = self.operand(ref, scope, writable=writable)
-        if operand.dtype not in SCALARS or operand.dims:
+    def transfer_operand(self, ref, scope, *, writable=False, indexed=False):
+        fixed = static_reference(self.memory, ref, scope, follow_aliases=True)
+        if fixed:
+            operand = self.operand(ref, scope, writable=writable)
+        elif indexed:
+            structural, constants = self.memory.structural, self.memory.structural_constant_indices
+            self.memory.structural = self.memory.structural_constant_indices = True
+            try:
+                operand = self.engine.calls.operand(ref, scope, writable=writable, indirect=True)
+            finally:
+                self.memory.structural, self.memory.structural_constant_indices = structural, constants
+        else:
+            raise ModelError('FBD wired parameter inputs require fixed tag addresses: ' + ref)
+        if operand.key is None or operand.dtype not in SCALARS or operand.dims:
             raise ModelError('FBD wired parameters require supported scalar tags')
         return operand
 
@@ -650,17 +659,20 @@ class FunctionBlocks:
             samples['EnableIn']=pin_sample('BOOL',enabled)
         if enabled:
             samples.update(self.transfer_inputs((wire for wire in wires if wire is not enable),values,scope))
-            self.engine.calls.call(jump(node),scope,depth)
-        samples.update(self.transfer_outputs(node,output_pins,values,scope))
+            destinations = self.engine.calls.call(jump(node), scope, depth)
+            operands = dict(zip(node['returns'], destinations, strict=True))
+        else:
+            operands = {ref: self.engine.calls.operand(ref, scope, indirect=True) for ref in output_pins}
+        samples.update(self.transfer_outputs(node, output_pins, values, operands))
         return enabled,samples
 
-    def transfer_outputs(self, node, pins, values, scope):
+    def transfer_outputs(self, node, pins, values, operands):
         samples={}
         for ref in pins:
-            value=self.raw(ref,scope)
-            dtype=self.memory.resolve(ref,scope)[2]
+            operand = operands[ref]
+            value = self.raw(operand.ref, operand.scope)
             values[(node['id'],ref)]=value
-            samples[ref]=pin_sample(dtype,value)
+            samples[ref]=pin_sample(operand.dtype,value)
         return samples
 
     def publish_outputs(self, pending, scope, *, indexed, claimed):
@@ -699,8 +711,9 @@ class FunctionBlocks:
         if 'SBR' in transfers:
             node=nodes[transfers['SBR']]
             self.charge()
-            self.engine.calls.receive(Op('SBR',node['parameters']),scope)
-            pin_samples=self.transfer_outputs(node, outputs[node['id']], values, scope)
+            received = self.engine.calls.receive(Op('SBR', node['parameters']), scope)
+            operands = dict(zip(node['parameters'], received, strict=True))
+            pin_samples = self.transfer_outputs(node, outputs[node['id']], values, operands)
             self.visit(routine,node,context,True,pin_samples or None)
         for wire in graph['wires']:
             if wire.get('feedback'):
@@ -804,7 +817,9 @@ def description():
     return dict(profile='v35-5580-multi-sheet-signals',instructions=sorted(fbd_blocks.TYPES),
                 graph='Ordered sheets with IRef/ORef, named ICon/OCon, supported blocks and typed feedback from backed blocks to blocks or functions',
                 ordering='IRefs and feedback source pins sampled at routine entry; current-value dependencies with numeric-ID ties; ORefs written after all blocks',
-                calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
+                calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. '
+                      'JSR and SBR output wires read the selected element of an indexed parameter. '
+                      'SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
                      'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',
                 functions=dict(instructions=sorted(fbd_functions.INPUTS),
