@@ -109,6 +109,27 @@ class FBDFunctionTests(unittest.TestCase):
         results = [row['pin_samples']['Dest'] for row in engine.trace if row.get('detail') == 'MOD_F']
         self.assertEqual(results, [{'type': 'DINT', 'value': 0}, {'type': 'REAL', 'value': 0.0}])
 
+    def test_div_function_zero_divisor_preserves_typed_dividends(self):
+        def edit(_, first, second, third):
+            second.find('Function[@ID="10"]').set('Type', 'DIV_F')
+            third.find('Function[@ID="35"]').set('Type', 'DIV_F')
+            third.find('IRef[@ID="34"]').set('Operand', '0')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('UnitsPerBatch', 0)
+        engine.memory.write('Calibration', -0.0)
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batches'), 13)
+        self.assertEqual(engine.memory.read('AdjustedBatches'), 13.0)
+        self.assertEqual(engine.memory.read('NextLifetimeCount'), 9007199254740993)
+        self.assertIs(engine.memory.read('AtTarget'), True)
+        self.assertEqual(engine._minor_fault_records['mainprogram'].code, 4)
+        results = [row['pin_samples']['Dest'] for row in engine.trace if row.get('detail') == 'DIV_F']
+        self.assertCountEqual(results, [{'type': 'DINT', 'value': 13},
+                                        {'type': 'REAL', 'value': 13.0},
+                                        {'type': 'ULINT', 'value': '9007199254740993'}])
+
     def test_unary_function_uses_single_pins_and_dint_result(self):
         for name, raw, expected in (('ABS_F', 13, 13), ('ABS_F', -13, 13), ('NEG_F', 13, -13)):
             def edit(_, first, *_sheets):
@@ -592,18 +613,18 @@ class FBDFunctionTests(unittest.TestCase):
 
     def test_late_failure_rolls_back_output_and_trace(self):
         def edit(_, first, second, *_sheets):
-            second.find('Function[@ID="10"]').set('Type', 'DIV_F')
+            second.find('Function[@ID="10"]').set('Type', 'MUL_F')
         engine = self.lab(edit)
         self.assertEqual(engine.blockers, [])
         engine.step(10)
         before = engine.trace
         engine.memory.write('UnitsPerBatch', 3)
-        engine.memory.write('Calibration', 0.0)
-        with self.assertRaisesRegex(ModelError, 'DIV_F zero divisor'):
+        engine.memory.write('Calibration', 3.4028234663852886e38)
+        with self.assertRaisesRegex(ModelError, 'finite REAL range'):
             engine.step(10)
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(engine.memory.read('Batches'), 3)
-        self.assertEqual(engine.memory.read('AdjustedBatches'), 6.0)
+        self.assertEqual(engine.memory.read('AdjustedBatches'), 1.5)
         self.assertEqual(engine.trace, before)
 
     def test_overflow_is_not_replaced_with_a_value(self):

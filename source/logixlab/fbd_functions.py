@@ -7,7 +7,7 @@ from .integer_math import bit_pattern, bit_value
 from .model import INT_BITS, ModelError, coerce
 from .numeric_storage import BITWISE_FLOATS, convert, floating_bitwise_pattern
 from .comparisons import nonfinite_float
-from .fbd_math import zero_remainder
+from .fbd_math import zero_divisor_result
 from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
                         integer_power_result, real, rounded_integer_root,
                         truncate_floating_source)
@@ -121,9 +121,8 @@ def evaluate(engine, name, args, operand_type, result_type, input_types):
             except (ValueError, OverflowError) as error:
                 raise ModelError(f'FBD {name} outside the finite {operand_type} math profile') from error
     else:
-        if operation == 'MOD' and args[1] == 0:
-            return coerce(zero_remainder(engine), result_type)
-        if operation == 'DIV' and args[1] == 0:
-            raise ModelError(f'FBD {name} zero divisor')
-        result = binary(operation, *args, integer=operand_type not in ('REAL', 'LREAL'))
+        if operation in ('DIV', 'MOD') and args[1] == 0:
+            result = zero_divisor_result(engine, operation, args[0])
+        else:
+            result = binary(operation, *args, integer=operand_type not in ('REAL', 'LREAL'))
     return real(result) if result_type == 'REAL' else coerce(result, result_type)

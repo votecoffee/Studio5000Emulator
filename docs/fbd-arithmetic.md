@@ -23,12 +23,16 @@ Connected false EnableIn clears EnableOut and retains Dest; unwired EnableIn
 executes. Skipped routines retain visible values. Explicit Dest writes survive
 disabled/skipped calls and are replaced by the next enabled calculation.
 
-This finite profile rejects zero divisors, nonfinite values and REAL overflow
-with whole-advance rollback. Native DIV can return SourceA and generate a minor
-fault for a zero divisor; that result/fault behavior is not implemented here.
-Native overflow EnableOut behavior, math flags, underflow/subnormals, nonfinite
-results and complete lifecycle/fault parity remain unqualified. The simulator
-does not substitute a known numeric result for these excluded cases.
+With a zero divisor, DIV publishes the REAL dividend and clears EnableOut.
+The advance continues, so downstream blocks can consume Dest and following
+ladder logic can observe `S:MINOR`. In a scheduled Program this records Type 4
+Code 4, following the installed v35 DIV help topic `14621.htm`. The
+[tagless DIV_F](function-blocks.md#wide-numeric-arithmetic-and-comparisons) uses
+the same result and fault rule with its inferred numeric type.
+
+Nonfinite inputs and REAL overflow roll back the advance. Native EnableOut
+behavior for other overflows, math flags, underflow/subnormals, nonfinite
+results and complete lifecycle/fault parity remain unqualified.
 
 Other graph blocks retain their existing prescan behavior. Graph wires, all
 destinations, enables, earlier block changes, later RLL errors, time and task
@@ -40,8 +44,10 @@ Choose **FBD arithmetic lab** for `FBDMathLab.L5X`: 23 roots, six blocks, 19 nod
 and 23 wires. It calculates `(A+B-Offset)*Gain/Divisor`, then NEG and ABS. Initial
 values 6, 2, 1, 3 and 3 yield Sum 8, Difference 7, Product 21, Quotient 7,
 Negative -7 and Magnitude 7. BlockEnable gates all six; ExecuteGraph skips the
-routine. Divisor zero demonstrates the excluded minor-fault case. FaultDivisor
-zero adds a later ladder fault; restore valid values before retrying.
+routine. Set Divisor to zero to see Quotient and Magnitude become 21 and the
+divider's EnableOut clear. Set FaultDivisor to zero to trigger a later ladder
+fault that rolls back the entire advance, including the divider's result and
+minor-fault record.
 
 The graph inventory is 63 blocks: 23 names shared with existing ST-call entries,
 34 existing RLL names and six FBD-only forms. RLL remains 101 and

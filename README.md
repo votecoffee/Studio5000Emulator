@@ -1690,7 +1690,9 @@ angle conversion and trigonometry over the existing REAL records. Choose
 
 [FBD arithmetic](docs/fbd-arithmetic.md) adds finite REAL ADD/SUB/MUL/DIV/ABS/NEG
 with typed logical records, retained prescan values and an **FBD arithmetic lab**.
-Native minor-fault/overflow and math-flag behavior remain unfinished.
+FBD DIV and DIV_F return the typed dividend and record a minor fault for a zero
+divisor. The DIV block clears EnableOut. Broader native fault and math-flag
+behavior remain unfinished.
 
 [FBD selector graphs](docs/function-blocks.md) add SEL/MUX, typed wires and
 manual/automatic selection. Choose **FBD selector lab** to switch signal sources

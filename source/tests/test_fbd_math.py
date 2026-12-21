@@ -218,12 +218,27 @@ class FBDMathTests(unittest.TestCase):
             with self.subTest(value=value),self.assertRaises(ModelError):self.step(e)
             self.assertIs(e.memory.at(key,parts),value);self.assertEqual(e.scan_count,0)
 
-    def test_zero_divisor_is_an_explicit_unsupported_minor_fault_and_rolls_back(self):
-        for value in (0.0,-0.0):
-            e=self.checked();self.step(e);self.settings(e,A=10,Divisor=value);before=self.snapshot(e)
-            with self.subTest(value=value),self.assertRaisesRegex(ModelError,'zero-divisor minor-fault'):self.step(e)
-            self.assertEqual(self.snapshot(e),before);self.settings(e,Divisor=3)
-            self.assertEqual(self.step(e),(12,11,33,11,-11,11))
+    def test_div_zero_divisor_publishes_dividend_and_minor_fault(self):
+        def observe_minor(root):
+            root.find('Controller').set('ReportMinorOverflow', 'false')
+            body = root.find('.//Routine[@Name="MainRoutine"]/RLLContent')
+            rung = E.SubElement(body, 'Rung', Number='3', Type='N')
+            E.SubElement(rung, 'Text').text = 'XIC(S:MINOR)OTE(MathEnabled);'
+
+        engine = self.checked(observe_minor)
+        for divisor in (0.0, -0.0):
+            with self.subTest(divisor=divisor):
+                self.settings(engine, A=10, Divisor=divisor)
+                self.assertEqual(self.step(engine), (12, 11, 33, 33, -33, 33))
+                self.assertTrue(engine.memory.read('Divider.EnableIn'))
+                self.assertFalse(engine.memory.read('Divider.EnableOut'))
+                self.assertTrue(engine.memory.read('MathEnabled'))
+                self.assertEqual(engine._minor_fault_records['mainprogram'].code, 4)
+
+        self.settings(engine, Divisor=3)
+        self.assertEqual(self.step(engine), (12, 11, 33, 11, -11, 11))
+        self.assertTrue(engine.memory.read('Divider.EnableOut'))
+        self.assertFalse(engine.memory.read('MathEnabled'))
 
     def test_result_overflow_rolls_back_earlier_blocks_and_all_enables(self):
         e=self.checked();self.step(e);self.settings(e,Gain=3.4028234663852886e38);before=self.snapshot(e)
@@ -231,10 +246,17 @@ class FBDMathTests(unittest.TestCase):
         self.assertEqual(self.snapshot(e),before);self.settings(e,Gain=3);self.assertEqual(self.step(e),(8,7,21,7,-7,7))
 
     def test_late_ladder_fault_restores_computed_destinations(self):
-        e=self.checked();self.step(e);self.settings(e,A=10,FaultDivisor=0);before=self.snapshot(e)
-        with self.assertRaisesRegex(ModelError,'zero'):self.step(e)
-        self.assertEqual(self.snapshot(e),before);self.settings(e,A=20,FaultDivisor=1)
-        self.assertEqual(self.step(e),(22,21,63,21,-21,21))
+        engine = self.checked()
+        self.step(engine)
+        self.settings(engine, A=10, Divisor=0, FaultDivisor=0)
+        before = self.snapshot(engine)
+        with self.assertRaisesRegex(ModelError, 'Expression divide by zero'):
+            self.step(engine)
+        self.assertEqual(self.snapshot(engine), before)
+        self.assertFalse(engine._minor_fault_records)
+        self.settings(engine, FaultDivisor=1)
+        self.assertEqual(self.step(engine), (12, 11, 33, 33, -33, 33))
+        self.assertEqual(engine._minor_fault_records['mainprogram'].code, 4)
 
     def test_direct_dest_write_holds_disabled_and_is_recomputed_enabled(self):
         e=self.checked();self.step(e);self.settings(e,BlockEnable=False,**{'Divider.Dest':99})
