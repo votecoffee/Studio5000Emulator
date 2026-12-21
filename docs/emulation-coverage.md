@@ -284,6 +284,8 @@ numerical/status/fault/lifecycle parity remain open.
   can route stored NaN and infinity to ELSE.
   [Floating math functions](wide-st.md#floating-math-functions-with-integer-inputs)
   select REAL for wide integer inputs in ST and SFC.
+  [TRUNC on wide integers](wide-st.md#integer-truncation) preserves full precision
+  in ST assignments, CASE selectors and SFC transitions.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 90 blocks and 37 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

@@ -80,6 +80,7 @@ can copy active text between string types with different capacities.
 can combine integer masks, exact LINT comparisons and floating-point comparisons in Structured Text and SFC.
 [Floating math functions](docs/wide-st.md#floating-math-functions-with-integer-inputs)
 such as `LOG` accept wide integer inputs in Structured Text and SFC.
+[`TRUNC`](docs/wide-st.md#integer-truncation) preserves wide integer values in both languages.
 [Structured Text CASE](docs/st-case-selection.md#execution-and-faults) can route a stored NaN or infinity to ELSE.
 [Incremental FAL and FSC](docs/file-incremental.md#resume-an-enabled-saved-control)
 can resume from a clean saved in-progress CONTROL after a new rung edge.

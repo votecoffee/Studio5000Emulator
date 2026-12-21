@@ -109,6 +109,17 @@ existing intermediate range checks apply before evaluating the root.
 Native v35 wide square-root behavior remains unverified.
 [Rockwell square-root reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compute-math-instructions/square-root--sqrt-.html)
 
+## Integer truncation
+
+`TRUNC` preserves an integer operand at its selected width. For example,
+`TRUNC(9007199254740993UL)` returns 9007199254740993 exactly in an ST
+assignment, CASE selector or SFC transition. The destination still checks the
+integer's range. A reached omitted operand or out-of-range assignment rolls
+back the advance.
+
+Rockwell documents the ST function syntax and lists DINT and REAL as optimal
+types. Wide-integer execution here is a software profile. [Rockwell arithmetic operators and functions](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/structured-text-attributes/use-operators-and-functions.html)
+
 ## Context and failures
 
 Aliases, program-local tags, selected array/UDT members, typed JSR/SBR/RET

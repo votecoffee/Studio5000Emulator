@@ -295,8 +295,43 @@ class WideStructuredTests(unittest.TestCase):
             e.step()
         self.assertEqual(e.memory.values, before)
 
-    def test_other_functions_and_numeric_bool_comparisons_are_rejected(self):
-        for source in ('WideDest:=TRUNC(WideA);','WideDest:=SQRT(StartPB);','Result:=WideA=StartPB;'):
+    def test_trunc_preserves_wide_integer_values_in_assignments_and_case(self):
+        for dtype, value, expected in (
+                ('LINT', '-9223372036854775808L', -(1 << 63)),
+                ('ULINT', '18446744073709551615UL', (1 << 64) - 1)):
+            with self.subTest(dtype=dtype):
+                engine = self.checked(
+                    f'WideDest := TRUNC(WideA); '
+                    f'CASE TRUNC({value}) OF {value}: Result := TRUE; '
+                    'ELSE Result := FALSE; END_CASE;',
+                    dtype, a=expected,
+                )
+                engine.step()
+                self.assertEqual(engine.memory.read('WideDest'), expected)
+                self.assertTrue(engine.memory.read('Result'))
+
+    def test_trunc_checks_required_integer_operands_and_destination_range(self):
+        engine = self.checked('IF StartPB THEN WideDest := TRUNC(WideA); END_IF;',
+                              types=('ULINT', 'ULINT', 'DINT'), a=1 << 63, dest=99)
+        engine.memory.write('StartPB', False)
+        engine.step()
+        engine.memory.write('StartPB', True)
+        with self.assertRaisesRegex(ModelError, 'DINT overflow'):
+            engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 99)
+        self.assertEqual(engine.scan_count, 1)
+
+        engine.memory.values['widea'] = None
+        with self.assertRaisesRegex(ModelError, 'Unknown.*WideA'):
+            engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 99)
+        self.assertEqual(engine.scan_count, 1)
+        engine.memory.write('WideA', 7)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 7)
+
+    def test_invalid_function_operands_and_numeric_bool_comparisons_are_rejected(self):
+        for source in ('WideDest:=SQRT(StartPB);','WideDest:=TRUNC(StartPB);','Result:=WideA=StartPB;'):
             self.assertTrue(self.engine(source).blockers,source)
 
     def test_wide_for_and_array_index_forms_remain_explicitly_blocked(self):

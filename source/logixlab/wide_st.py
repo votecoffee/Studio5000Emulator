@@ -43,9 +43,11 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         raise ModelError(label+' numeric destination must match the expression type')
     ladder_math = consumer in ('CPT','CMP','FAL')
     bcd = {'FRD','TOD'} if expression.bcd and ladder_math and not mixed else set()
-    roots = {'SQR', 'SQRT'} if consumer in ('ST','CASE') else {'SQR'}
-    if expression.functions-{'ABS'}-bcd-roots:
-        raise ModelError(label+' supports ABS, qualified square roots and ladder FRD/TOD; other functions remain unqualified')
+    functions = {'ABS', 'SQR'} | bcd
+    if consumer in ('ST', 'CASE'):
+        functions.update(('SQRT', 'TRUNC'))
+    if expression.functions - functions:
+        raise ModelError(label + ' supports these functions for this expression: ' + ', '.join(sorted(functions)))
     types={ref:'string' if ref in strings else 'bool' if kind=='BOOL' else 'number' for ref,kind in declared.items()}
     for ref in declared:
         if ref in strings and not st_condition:
@@ -142,6 +144,9 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
         if kind=='call':
             item=visit(node[2])
             if value=='ABS':return number(abs(item))
+            if value == 'TRUNC':
+                # The operand already has an exact integer value at the selected width.
+                return item
             if value in ('SQR', 'SQRT'):
                 from .real_math import rounded_integer_root
                 return number(rounded_integer_root(item))
@@ -248,8 +253,9 @@ def ladder_description(project):
 def description(project):
     return dict(profile='v35-5580-wide-ST',types=sorted(WIDE_TYPES),
                 available=project.version=='35' and project.processor.upper() in CONTROLLERS,
-                operators=['+','-','*','/','MOD','**','AND','OR','XOR','NOT','ABS','SQR','SQRT','comparisons'],
+                operators=['+','-','*','/','MOD','**','AND','OR','XOR','NOT','ABS','SQR','SQRT','TRUNC','comparisons'],
                 square_root='Round the root of the operand magnitude to the nearest integer with exact integer arithmetic',
+                truncate='Retain the exact integer operand for ST assignments, conditions and CASE selectors',
                 power='Integer exponent from zero to one less than the type width; exact checked result',
                 literals='Untyped signed DINT integers or matching decimal and binary/octal/hexadecimal L/U/UL literals within declared width',
                 arithmetic='Exact integers, quotient toward zero; every numeric intermediate must fit its declared type',

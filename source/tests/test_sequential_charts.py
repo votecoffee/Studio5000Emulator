@@ -3950,6 +3950,23 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(self.active(engine), '2')
 
+    def test_transition_uses_exact_trunc_of_wide_integer(self):
+        def edit(controller, chart):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='BatchCount', DataType='ULINT')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='ULINT', Value='9007199254740992')
+            chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
+                'StartPermissive AND (TRUNC(BatchCount) = 9007199254740993UL);'
+            )
+
+        engine = self.checked(edit)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        engine.memory.write('BatchCount', 9007199254740993)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+
     def test_run_entry_uses_configured_restart_position(self):
         for setting, expected in (('InitialStep', '0'), ('MostRecent', '2')):
             with self.subTest(restart=setting):

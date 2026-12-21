@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.105057` preserves [wide integer TRUNC results](wide-st.md#integer-truncation)
+in ST assignments, CASE selectors and SFC transitions.
+
 Version `26.1221.104035` runs [floating math functions with wide integer inputs](wide-st.md#floating-math-functions-with-integer-inputs)
 in Structured Text and SFC transitions using the shared REAL evaluator.
 
