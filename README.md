@@ -130,6 +130,7 @@ Sheet 4 shows [numeric wire conversion](docs/function-blocks.md#numeric-wire-con
 including integer widening, zero extension at a bitwise input, and rounding a REAL signal to DINT.
 Change `LookupIndex` to pick the REAL offset and `OutputIndex` to pick
 which element of `RoundedBySlot` receives the result.
+Floating-point output references preserve NaN and signed infinity across REAL and LREAL tags.
 [**FBD feedback lab**](docs/function-blocks.md#feedback-lab) shows a tagless
 function and a scalar input reference both reading a block's previous output.
 The coverage report identifies multi-block loops with every wire marked as feedback.

@@ -182,6 +182,12 @@ destination range. BOOL connections, AOI `InOut` arguments, and wired subroutine
 parameters require matching types. Tagless numeric functions apply their own operand
 promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
+An ORef can publish runtime NaN or signed infinity from a REAL or LREAL wire
+to a REAL or LREAL tag, including a selected array element. This preserves
+the result of a ladder calculation when an FBD routine forwards it to
+other logic. Conversion to an integer remains checked and rolls back the
+advance for these values. This behavior has been verified in the emulator.
+
 For example, a REAL tag wired to a DINT AOI input supplies `2` for `2.5`
 and `4` for `3.5`. A feedback wire from the DINT output to a REAL input
 converts the value captured at routine entry. [Rockwell AOI parameter guidance](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm094_-en-p.pdf#page=64)

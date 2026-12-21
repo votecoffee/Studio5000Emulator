@@ -1,5 +1,6 @@
-"""Finite comparisons/limits, BOOL dataflow and mixed stateless/stateful rollback."""
+"""FBD comparisons, signal transfer and mixed stateless/stateful rollback."""
 import copy
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -208,6 +209,91 @@ class FBDCompareTests(unittest.TestCase):
         self.assertEqual(self.snapshot(engine), before)
         self.settings(engine, FaultDivisor=1)
         self.assertFalse(self.step(engine)[6])
+
+    def floating_output_engine(self, output_type, *, indexed=False):
+        def edit(root):
+            tags = root.find('./Controller/Tags')
+            for name, dtype, value in (
+                ('Numerator', 'REAL', '5'), ('Divisor', 'REAL', '1'),
+                ('WideSource', 'LREAL', '0'), ('SameTypeOut', 'REAL', '0'),
+                ('WidenedOut', 'LREAL', '0'), ('CheckedOut', output_type, '0'),
+                ('SawNaN', 'BOOL', '0'), ('SawInfinity', 'BOOL', '0'),
+            ):
+                tag = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+                E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                             'DataValue', DataType=dtype, Value=value)
+
+            ladder = root.find('.//Routine[@Name="MainRoutine"]/RLLContent')
+            for index, text in (
+                (0, 'DIV(Numerator,Divisor,A);'),
+                (1, 'DIV(Numerator,Divisor,WideSource);'),
+                (3, 'ISNAN(SameTypeOut)OTE(SawNaN);'),
+                (4, 'ISINF(WidenedOut)OTE(SawInfinity);'),
+            ):
+                rung = E.Element('Rung', Type='N')
+                E.SubElement(rung, 'Text').text = text
+                ladder.insert(index, rung)
+            for index, rung in enumerate(ladder):
+                rung.set('Number', str(index))
+
+            sheet = self.sheet(root)
+            E.SubElement(sheet, 'IRef', ID='990', Operand='WideSource')
+            output = 'CheckedOut'
+            if indexed:
+                index = E.SubElement(tags, 'Tag', Name='Slot', TagType='Base', DataType='DINT')
+                E.SubElement(E.SubElement(index, 'Data', Format='Decorated'),
+                             'DataValue', DataType='DINT', Value='1')
+                tag = tags.find('Tag[@Name="CheckedOut"]')
+                tag.set('Dimensions', '2')
+                data = tag.find('Data')
+                data.remove(data.find('DataValue'))
+                array = E.SubElement(data, 'Array', DataType=output_type, Dimensions='2')
+                for slot in range(2):
+                    E.SubElement(array, 'Element', Index=f'[{slot}]', Value='0')
+                output += '[Slot]'
+            for ident, source, ref in (
+                ('991', '1', 'SameTypeOut'),
+                ('992', '1', 'WidenedOut'),
+                ('993', '990', output),
+            ):
+                E.SubElement(sheet, 'ORef', ID=ident, Operand=ref)
+                E.SubElement(sheet, 'Wire', FromID=source, ToID=ident)
+        return self.checked(edit)
+
+    def test_floating_orefs_preserve_nan_and_signed_infinity_between_ladder_rungs(self):
+        for indexed in (False, True):
+            engine = self.floating_output_engine('REAL', indexed=indexed)
+            output = 'CheckedOut[1]' if indexed else 'CheckedOut'
+            for numerator, divisor, expected in (
+                (5, 1, 5.0), (0, 0, math.nan), (1, 0, math.inf),
+                (-1, 0, -math.inf), (5, 1, 5.0),
+            ):
+                with self.subTest(indexed=indexed, numerator=numerator, divisor=divisor):
+                    self.settings(engine, Numerator=numerator, Divisor=divisor)
+                    self.step(engine)
+                    for ref in ('SameTypeOut', 'WidenedOut', output):
+                        result = engine.memory.read(ref)
+                        if math.isnan(expected):
+                            self.assertTrue(math.isnan(result), ref)
+                        else:
+                            self.assertEqual(result, expected, ref)
+                    self.assertIs(engine.memory.read('SawNaN'), math.isnan(expected))
+                    self.assertIs(engine.memory.read('SawInfinity'), math.isinf(expected))
+                    if indexed:
+                        self.assertEqual(engine.memory.read('CheckedOut[0]'), 0)
+
+    def test_floating_oref_rolls_back_on_late_ladder_fault_or_checked_integer_conversion(self):
+        for output_type in ('REAL', 'DINT'):
+            with self.subTest(output_type=output_type):
+                engine = self.floating_output_engine(output_type)
+                self.step(engine)
+                self.settings(engine, Numerator=-1, Divisor=0,
+                              FaultDivisor=0 if output_type == 'REAL' else 1)
+                before = self.snapshot(engine)
+                error = 'divide by zero' if output_type == 'REAL' else 'FBD wire to CheckedOut'
+                with self.assertRaisesRegex(ModelError, error):
+                    self.step(engine)
+                self.assertEqual(self.snapshot(engine), before)
 
     def test_bool_or_string_corruption_is_rejected_at_unwired_record_input(self):
         def unwire(root):

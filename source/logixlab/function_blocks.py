@@ -608,11 +608,13 @@ class FunctionBlocks:
         if self.engine.budget<0:raise ModelError('FBD instruction/wire budget exceeded')
 
     @staticmethod
-    def wire_value(value, conversion, ref):
+    def wire_value(value, conversion, ref, *, output_reference=False):
         if conversion is None or value is None:
             return value
         source, dest, logical_input = conversion
         try:
+            if output_reference and source in FLOAT_TYPES and dest in FLOAT_TYPES and nonfinite_float(value):
+                return value
             if source in time_values.TYPES or dest in time_values.TYPES:
                 return time_values.convert_move(value, source, dest)
             if source in INT_BITS and dest in INT_BITS:
@@ -682,6 +684,8 @@ class FunctionBlocks:
         for ref, value, target_scope in resolved:
             if alarm_operands.is_operand(ref):
                 alarm_operands.write(self.engine, ref, target_scope, value)
+            elif nonfinite_float(value):
+                self.memory.write_floating_exception(ref, value, target_scope)
             else:
                 self.memory.write(ref, value, target_scope)
 
@@ -775,7 +779,8 @@ class FunctionBlocks:
             else:
                 wire=inputs[ident][0];self.charge();value=values[(wire['source'],wire['source_pin'])]
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
-                value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), node['operand'])
+                value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), node['operand'],
+                                        output_reference=True)
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)
@@ -806,6 +811,7 @@ def description():
                                inputs='BOOL gates, integer masked comparisons, integer and rounded REAL/LREAL bitwise operands, ranked numeric arithmetic/comparisons/advanced math, and REAL/LREAL truncation',
                                output='Numeric Dest, BOOL Dest for comparisons and limits, or BOOL Out for gates. TRN_F returns LINT. On a zero divisor DIV_F returns the typed dividend and MOD_F returns typed zero. Both record Type 4 Code 4 in a scheduled Program. No backing tag or enable pin.'),
                 references='Scalar tags and tag-based alarm attributes, indexed tag references in programs and FBD AOI bodies, integer and floating-point wire conversion, time/date moves, and distinct output destinations',
+                  floating_output_references='Preserve runtime NaN and signed infinity on REAL/LREAL wires into REAL/LREAL ORefs, including indexed output tags.',
                 limits=dict(sheets=MAX_SHEETS,nodes=MAX_NODES,wires=MAX_WIRES),blocks=fbd_blocks.description(),selectors=fbd_blocks.selector_description(),
                 native_runtime_parity=False,
                 remaining=['Explicit execution orders, other feedback endpoints and overlapping live bindings',
