@@ -864,6 +864,48 @@ class StructuredTests(unittest.TestCase):
                        'FOR Values:=0 TO 2 DO Sum:=1; END_FOR;'):
             with self.subTest(source=source):self.assertTrue(self.engine(source).blockers)
 
+    def test_for_rejects_fixed_counter_writes_from_assignments_and_nested_loops(self):
+        tags = self.root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='CounterAlias', TagType='Alias', AliasFor='Index')
+        for statement in ('Index:=1;', 'CounterAlias:=1;', 'Index.0:=1;',
+                          'FOR CounterAlias:=0 TO 1 DO END_FOR;'):
+            with self.subTest(statement=statement):
+                engine = self.engine(f'FOR Index:=0 TO 2 DO IF FALSE THEN {statement} END_IF; END_FOR;')
+                self.assertIn('FOR body cannot write its active counter', str(engine.blockers))
+
+    def test_for_protects_selected_counter_against_live_assignment_or_nested_loop(self):
+        for statement in ('Values[Step]:=99;', 'Values[Step].0:=1;',
+                          'FOR Values[Step]:=10 TO 11 DO END_FOR;'):
+            with self.subTest(statement=statement):
+                engine = self.engine(
+                    f'State:=7; FOR Values[Selector]:=0 TO 2 DO {statement} END_FOR;'
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Selector', 0)
+                memory.write('Step', 0)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+                memory.write('Step', 1)
+                engine.step()
+                self.assertEqual(memory.read('Values[0]'), 3)
+                self.assertEqual(memory.read('State'), 7)
+
+    def test_for_counter_guard_allows_reselection_to_an_independent_cell(self):
+        engine = self.engine(
+            'Sum:=0; FOR Values[Selector]:=0 TO 2 DO '
+            'Selector:=1; Values[Selector]:=99; Sum:=Sum+Values[0]; END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 0)
+        engine.step()
+        self.assertEqual(engine.memory.read('Values[0]'), 3)
+        self.assertEqual(engine.memory.read('Values[1]'), 99)
+        self.assertEqual(engine.memory.read('Sum'), 3)
+
     def test_for_indirect_counter_keeps_its_selected_cell_when_selector_changes(self):
         tags = self.root.find('./Controller/Tags')
         E.SubElement(tags, 'Tag', Name='Counters', TagType='Alias', AliasFor='Values')

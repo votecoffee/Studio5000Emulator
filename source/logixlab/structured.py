@@ -24,6 +24,11 @@ def loop_path_overlap(write, bound, *, indirect):
     )
 
 
+def counter_write_path(parts):
+    """A bit write changes the integer that holds the bit."""
+    return parts[:-1] if parts and isinstance(parts[-1], tuple) else parts
+
+
 @dataclass
 class Statement:
     kind:str
@@ -262,7 +267,7 @@ class Structured:
 
     def loop_contract(self,node,scope):
         references, _ = self.loop_references(node, scope)
-        _, dependencies = self.loop_operands(node, scope, references)
+        counter, dependencies = self.loop_operands(node, scope, references)
         writes=[];extra_writes=[]
         for item in walk(node.body):
             if item.kind in ('assign','for'):writes.append(item.target)
@@ -305,6 +310,9 @@ class Structured:
             )
             effects.append((key, parts, dynamic))
         for key, parts, dynamic in effects:
+            if (key == counter.key and not (dynamic or counter.deferred_overlap)
+                    and loop_path_overlap(counter_write_path(parts), counter.parts, indirect=False)):
+                raise ModelError('FOR body cannot write its active counter')
             if any(dep.key == key and loop_path_overlap(
                 parts, dep.parts, indirect=dynamic or dep.deferred_overlap
             ) for dep in dependencies):
@@ -438,6 +446,7 @@ class Structured:
         from .calls import BreakLoop
         dispatch = self.engine._event_dispatch
         active_loop_reads = []
+        active_counters = []
 
         def loop_bounds(loop):
             return self.integer(loop.step, scope), self.integer(loop.limit, scope)
@@ -449,11 +458,21 @@ class Structured:
 
             watch = dispatch.watch_for_operands(read_operands) if dispatch else nullcontext()
             active_loop_reads.append(read_operands)
+            active_counters.append(counter)
             try:
                 with watch:
                     yield
             finally:
+                active_counters.pop()
                 active_loop_reads.pop()
+
+        def protect_counter(key, parts):
+            # Packed-bit writes change their backing integer cell.
+            if parts and isinstance(parts[-1], tuple):
+                parts = parts[:-1]
+            if any(key == counter.key and loop_path_overlap(parts, counter.parts, indirect=False)
+                   for counter in active_counters):
+                raise ModelError('FOR body cannot write an active counter')
 
         def run(nodes):
             for n in nodes:
@@ -467,6 +486,8 @@ class Structured:
                             self.trace(routine, n, context, detail=f'{n.target} = {value}')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
+                        if active_counters:
+                            protect_counter(key, parts)
                         capacity = self.engine.project.string_capacity(dtype)
                         if capacity is not None and numeric_storage.available(self.engine.project):
                             expression = self.expression(n.expr)
@@ -583,6 +604,8 @@ class Structured:
                         # Keep the selected counter cell for this loop invocation.
                         references, dynamic_bounds = self.loop_references(n, scope)
                         counter, _ = self.loop_operands(n, scope, references)
+                        if active_counters:
+                            protect_counter(counter.key, counter.parts)
                         self.memory.write(counter.ref, start, counter.scope)
                         with watch_loop(n, counter):
                             # Bounds and increment are re-evaluated at each loop test.

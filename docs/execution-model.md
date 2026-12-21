@@ -516,6 +516,13 @@ for its tests, implicit increments and Event dispatch checks, even if other
 logic changes Station. Instructions within the body resolve their operands as
 usual.
 
+The emulator rejects direct body writes whose destination is known to overlap
+the active counter. This includes aliases, packed bits and a nested FOR
+using the same counter. When an assignment or nested FOR selects its
+destination at runtime, it checks the actual cell before writing. A collision
+rolls back the advance. The body can still write other elements of the same
+array.
+
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.
 Limits and BY increments can use indirect scalar reads, such as
