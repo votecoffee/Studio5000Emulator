@@ -262,8 +262,8 @@ class Expression:
             node = ('binary', op, node, right)
         return node
 
-    def independent_numeric_relation(self, tree, declared):
-        """Use this parser's own numeric evaluator on one relation in a temporal condition."""
+    def independent_relation(self, tree, declared, *, numeric_only=False):
+        """Preserve the parser and metadata for a relation with no nested comparisons."""
         refs, operators, functions = [], set(), set()
         typed_types, literal_types, signed_radix_nodes = set(), set(), set()
         numeric = False
@@ -293,7 +293,7 @@ class Expression:
                 if id(node) in self.signed_radix_nodes:
                     signed_radix_nodes.add(id(node))
                 numeric |= type(value) is not bool
-        if not numeric:
+        if numeric_only and not numeric:
             return None
         relation = copy(self)
         relation.tree = tree

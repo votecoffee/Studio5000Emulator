@@ -70,6 +70,43 @@ class StructuredTests(unittest.TestCase):
         self.assertTrue(any('bitwise expressions require integer operands' in item for item in engine.blockers),
                         engine.blockers)
 
+    def test_boolean_condition_keeps_real_arithmetic_and_integer_mask_separate(self):
+        self.scalar_tags('REAL', Speed=1.25)
+        engine = self.engine('Done := NOT (((Selector AND 3) <> 1) OR (Speed * 2.0 <= 2.0));')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 5)
+        engine.step()
+        self.assertTrue(engine.memory.read('Done'))
+        engine.memory.write('Selector', 6)
+        engine.step()
+        self.assertFalse(engine.memory.read('Done'))
+
+    def test_boolean_condition_keeps_exact_lint_alongside_real_and_lreal(self):
+        self.scalar_tags('LINT', LargeCount=9007199254740993)
+        self.scalar_tags('REAL', Speed=1.25)
+        self.scalar_tags('LREAL', Fine=1.0000000000000002)
+        engine = self.engine(
+            'Done := (LargeCount > 9007199254740992L) AND (Speed * 2.0 = 2.5) '
+            'AND (Fine > 1.0L);'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertTrue(engine.memory.read('Done'))
+        engine.memory.write('LargeCount', 9007199254740992)
+        engine.step()
+        self.assertFalse(engine.memory.read('Done'))
+
+    def test_boolean_comparison_does_not_hide_integer_fault_after_false_real_test(self):
+        self.scalar_tags('REAL', Speed=0.0)
+        engine = self.engine('State := 42; Done := (Speed > 1.0) AND (10 / Selector > 2);')
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('State', 7)
+        engine.memory.write('Selector', 0)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            engine.step()
+        self.assertEqual(engine.memory.read('State'), 7)
+        self.assertEqual(engine.scan_count, 0)
+
     def test_real_wide_integer_conversion_avoids_double_rounding_at_midpoint(self):
         self.scalar_tags('ULINT', IntegerSource=0)
         self.scalar_tags('REAL', Rounded=0)

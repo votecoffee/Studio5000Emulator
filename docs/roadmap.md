@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.090252` preserves [the type of each comparison in a Structured Text condition](execution-model.md#mixed-numeric-comparisons-in-boolean-conditions).
+Integer masks and exact LINT comparisons can run alongside REAL and LREAL checks.
+
 Version `26.1221.085218` adds [Structured Text assignments between string types](string-operations.md#structured-text-assignments-between-string-types).
 They reuse the bounded text copy from Ladder MOV.
 

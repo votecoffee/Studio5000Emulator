@@ -489,6 +489,21 @@ destinations clear during modeled prescan, including inside conditional code.
 Prescan walks lexical ST sites rather than executing normal loop iterations.
 Native prescan-order and iteration parity have not been established.
 
+### Mixed numeric comparisons in Boolean conditions
+
+In the v35 ControlLogix 5580 model, independent numeric comparisons in one
+Structured Text condition keep separate operand types and precision. For
+example, `((StatusWord AND 3) = 1) AND (Speed > 1.25)` evaluates the mask as
+an integer alongside the REAL comparison. A separate LINT comparison retains
+exact integers above 2^53 even when another comparison uses REAL or LREAL.
+
+The same rule applies to ST inside an add-on instruction or an SFC
+transition. Reached Boolean operators evaluate both operands, and a fault
+rolls back the advance. The usual type and promotion rules apply within
+each comparison, including a comparison that mixes integer and floating
+operands. Native v35 execution remains unverified.
+[Rockwell Structured Text expressions](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/structured-text-attributes/st-components--expressions.html)
+
 ### Indirect Structured Text FOR operands
 
 The v35 ControlLogix 5580 profile accepts a writable array element selected

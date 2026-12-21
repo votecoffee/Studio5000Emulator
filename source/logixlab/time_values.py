@@ -347,7 +347,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
             raise ModelError('Temporal unary operators require a duration, or condition BOOL negation')
         if condition and (kind == 'binary' and value in RELATIONS
                           or kind == 'call' and value in FLOAT_PREDICATES):
-            numeric = expression.independent_numeric_relation(node, declared)
+            numeric = expression.independent_relation(node, declared, numeric_only=True)
             if numeric is not None:
                 previous = memory.structural
                 memory.structural = True
