@@ -141,6 +141,19 @@ again to see 4000000001.
 See [IntegerLab.L5X](../source/samples/IntegerLab.L5X) and
 [implementation](../source/logixlab/wide_st.py).
 
+## Floating math functions with integer inputs
+
+In the v35 ControlLogix 5580 profile, `LN`, `LOG`, `SIN`, `COS`,
+`TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `DEG` and `RAD` select
+REAL arithmetic with wide integer tags or typed integer literals. The same
+path applies to assignments, BOOL expressions and SFC transitions. For example,
+`Ready AND (LOG(BatchCount) = 2)` accepts an ULINT BatchCount. A reached
+function domain error rolls back the advance even when Ready is false.
+
+LREAL selects binary64 and the exact integer profiles still handle standalone
+`ABS` and `SQRT`. The named functions use the shared floating evaluator.
+[Rockwell arithmetic operators and functions](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/structured-text-attributes/use-operators-and-functions.html)
+
 ## Remaining qualification
 
 [Wide integer CASE selection](st-case-selection.md#exact-wide-integer-selectors)

@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.104035` runs [floating math functions with wide integer inputs](wide-st.md#floating-math-functions-with-integer-inputs)
+in Structured Text and SFC transitions using the shared REAL evaluator.
+
 Version `26.1221.102635` implements the [FBD DIV zero-divisor result](fbd-arithmetic.md).
 DIV and DIV_F return the typed dividend and record a minor fault in a scheduled program.
 

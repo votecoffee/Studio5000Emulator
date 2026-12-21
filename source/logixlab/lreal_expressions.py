@@ -13,6 +13,8 @@ NUMERIC = frozenset((*INT_BITS, 'REAL', 'LREAL'))
 MATH = frozenset(FUNCTIONS) - {'SQRT', 'TRUNC'}
 # Match narrow ladder math selection; SQR retains the exact integer-root path.
 IMPLICIT_REAL = frozenset(FUNCTIONS) - {'ABS', 'SQR', 'TRN', 'TRUNC'}
+# ST keeps SQRT on its exact integer path unless a floating operand selects REAL.
+ST_IMPLICIT_REAL = (IMPLICIT_REAL - {'SQRT'}) | {'ASIN', 'ACOS', 'ATAN'}
 ARITHMETIC = frozenset(('+', '-', '*', '/', 'MOD', '**'))
 
 
@@ -45,8 +47,9 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
 
         def floating_literal(node):
             return node[0] == 'literal' and type(node[1]) is float or any(floating_literal(x) for x in node[1:] if isinstance(x,tuple))
-        selected = (destination_type == 'REAL' or 'REAL' in declared.values() or 'ATAN2' in expression.functions
-                    or floating_literal(expression.tree) or (not st and bool(expression.functions & IMPLICIT_REAL)))
+        implicit_real = ST_IMPLICIT_REAL if st else IMPLICIT_REAL
+        selected = (destination_type == 'REAL' or 'REAL' in declared.values()
+                    or floating_literal(expression.tree) or bool(expression.functions & implicit_real))
         if not selected:
             return None
     elif precision != 'LREAL':raise ModelError('Unsupported floating expression precision')
@@ -264,7 +267,8 @@ def real_description(project):
                 implicit_real_functions=sorted(IMPLICIT_REAL),
                 integer_functions='ABS/SQR/TRN/TRUNC do not select REAL by themselves; exact integer forms retain their existing qualification',
                 priority='LREAL selection first; narrow REAL, exact integer, string-only and generic/index consumers retain their existing paths',
-                structured_text=dict(selection='REAL tag, untyped floating literal or REAL destination with a wide integer tag or typed integer literal',
+                structured_text=dict(selection='REAL tag, untyped floating literal, REAL destination or implicit REAL math function with a wide integer tag or typed integer literal',
+                    implicit_real_functions=sorted(ST_IMPLICIT_REAL),
                     operators='Existing ST arithmetic/functions, Boolean conditions, checked numeric assignments and numeric CASE; pure integer roots stay exact',
                     comparisons='Direct REAL operands may contain NaN or signed infinity',
                     native_runtime_parity=False),

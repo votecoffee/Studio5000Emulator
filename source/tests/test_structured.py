@@ -81,6 +81,29 @@ class StructuredTests(unittest.TestCase):
         engine.step()
         self.assertFalse(engine.memory.read('Done'))
 
+    def test_wide_integer_operands_select_real_for_transcendental_functions(self):
+        self.scalar_tags('ULINT', Count=100)
+        self.scalar_tags('LINT', Quadrant=1)
+        self.scalar_tags('REAL', LogValue=0, ArcValue=0)
+        engine = self.engine(
+            'LogValue := LOG(Count); ArcValue := ASIN(Quadrant); '
+            'Done := Enable AND (LOG(Count) = 2);'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Enable', True)
+        engine.step()
+        self.assertEqual(engine.memory.read('LogValue'), 2.0)
+        self.assertAlmostEqual(engine.memory.read('ArcValue'), 1.5707963267948966)
+        self.assertTrue(engine.memory.read('Done'))
+
+        engine.memory.write('Enable', False)
+        engine.memory.write('Count', 0)
+        before = copy.deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'REAL expression arithmetic domain/range failure'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        self.assertEqual(engine.scan_count, 1)
+
     def test_boolean_condition_keeps_exact_lint_alongside_real_and_lreal(self):
         self.scalar_tags('LINT', LargeCount=9007199254740993)
         self.scalar_tags('REAL', Speed=1.25)

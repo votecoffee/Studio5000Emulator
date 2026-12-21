@@ -282,6 +282,8 @@ numerical/status/fault/lifecycle parity remain open.
   preserve integer masks and exact LINT values alongside floating comparisons in ST and SFC.
   [Direct floating CASE selectors](st-case-selection.md#execution-and-faults)
   can route stored NaN and infinity to ELSE.
+  [Floating math functions](wide-st.md#floating-math-functions-with-integer-inputs)
+  select REAL for wide integer inputs in ST and SFC.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 90 blocks and 37 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

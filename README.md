@@ -78,6 +78,8 @@ also work as Boolean operands in Ladder CMP and FSC expressions.
 can copy active text between string types with different capacities.
 [Boolean conditions](docs/execution-model.md#mixed-numeric-comparisons-in-boolean-conditions)
 can combine integer masks, exact LINT comparisons and floating-point comparisons in Structured Text and SFC.
+[Floating math functions](docs/wide-st.md#floating-math-functions-with-integer-inputs)
+such as `LOG` accept wide integer inputs in Structured Text and SFC.
 [Structured Text CASE](docs/st-case-selection.md#execution-and-faults) can route a stored NaN or infinity to ELSE.
 [Incremental FAL and FSC](docs/file-incremental.md#resume-an-enabled-saved-control)
 can resume from a clean saved in-progress CONTROL after a new rung edge.

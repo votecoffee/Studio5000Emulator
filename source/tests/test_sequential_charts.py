@@ -3909,6 +3909,30 @@ class SequentialChartTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(self.active(engine), '2')
 
+    def test_transition_combines_bool_permissive_and_log_of_ulint(self):
+        def edit(controller, chart):
+            tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='BatchCount', DataType='ULINT')
+            data = ET.SubElement(tag, 'Data', Format='Decorated')
+            ET.SubElement(data, 'DataValue', DataType='ULINT', Value='10')
+            chart.find("./Transition[@ID='1']/Condition/STContent/Line").text = (
+                'StartPermissive AND (LOG(BatchCount) = 2);'
+            )
+
+        engine = self.checked(edit)
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '0')
+        engine.memory.write('StartRequest', False)
+        engine.memory.write('BatchCount', 0)
+        with self.assertRaisesRegex(ModelError, 'REAL expression arithmetic domain/range failure'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(self.active(engine), '0')
+        engine.memory.write('StartRequest', True)
+        engine.memory.write('BatchCount', 100)
+        engine.step(10)
+        self.assertEqual(self.active(engine), '2')
+
     def test_transition_combines_exact_time_comparison_and_boolean_permissive(self):
         def edit(controller, chart):
             tag = ET.SubElement(controller.find('Tags'), 'Tag', Name='Elapsed', TagType='Base', DataType='LTIME')
