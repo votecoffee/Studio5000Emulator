@@ -110,10 +110,8 @@ def parse_real(text, *, complete=True):
             raise ModelError('String contains unknown active DATA bytes')
         raise ModelError('STOR requires a decimal number in the source string')
     tail = text[match.end():]
-    if not complete and (not tail or re.fullmatch(r'[eE][+-]?', tail)):
+    if not complete and not tail:
         raise ModelError('String contains unknown active DATA bytes')
-    if re.match(r'[eE][+-]?[0-9]', tail):
-        raise ModelError('STOR scientific-notation input remains unqualified')
     if tail.startswith('.') or match.start() and text[match.start()-1] in '-.':
         raise ModelError('STOR malformed decimal/sign sequence is outside the modeled profile')
     try:
@@ -156,7 +154,7 @@ def description():
                 strings='STRING and explicit DINT LEN / SINT DATA user strings; unused destination bytes preserved',
                 case='ASCII A-Z/a-z only; other single-byte characters and embedded NUL preserved',
                 stod='Whole-number part of the first signed decimal run; a leading decimal point gives zero',
-                stor='First signed decimal run rounded directly to binary32, ties to even. Prefix/delimiters skipped; no-digit/malformed/exponent input blocked.',
+                stor='First signed decimal run rounded directly to binary32, ties to even. Letters, including E/e, delimit the number. No-digit and malformed runs are blocked.',
                 numeric_selection='Scheduled ladder STOD and STOR, including AOIs, use the known source prefix when it determines the first number and its conversion. Unknown bytes that can affect the result still roll back the advance.',
                 rtos='Software fixed notation, nine significant digits, finite binary32 round-trip including signed zero',
                 dtos_real='Scalar REAL tag rounds to signed DINT (ties to even) before decimal text formatting',
@@ -166,5 +164,5 @@ def description():
                 result_range_diagnostics='Scheduled ladder STOD and STOR continue on Codes 51 and 53. STOD clears the integer destination. STOR retains the REAL result.',
                 math_status='Successful STOD and STOR update S:N and S:Z from the stored result and clear S:V in the current ladder rung. S:C is retained.',
                 native_formatting_parity=False, native_math_status=False, native_fault_classification=False,
-                remaining=['Native RTOS precision/trailing-zero/exponent formatting', 'STOR exponent/no-digit/malformed input parity',
+                remaining=['Native RTOS precision/trailing-zero/exponent formatting', 'Native STOR delimiter/no-digit/malformed input parity',
                            'Wider numeric types and ST expression operands', 'Native status/fault/partial-write behavior', 'FBD execution'])

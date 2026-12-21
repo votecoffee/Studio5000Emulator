@@ -51,15 +51,17 @@ include these destination writes when protecting bound/step dependencies.
 STOR finds the first contiguous decimal run, with an optional adjacent minus
 sign and decimal point. Leading text/control bytes are skipped; later groups
 separated by delimiters are ignored. For example, W=-12.5 kg / 99 produces
--12.5. A comma is a delimiter, not a locale decimal/thousands separator.
+-12.5. Commas and letters are delimiters. For example, `2e+3` gives `2.0`
+and `-1.25E-3` gives `-1.25`. This follows the first-group rule in
+[Rockwell's STOR reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/ascii-conversion-instructions/string-to-real-stor.html).
 The emulator rounds the exact decimal directly to binary32, with halfway
 values rounding to the even significand. This preserves the correct result
 for decimals just above or below a midpoint and near the largest finite REAL.
 Very small values can round to signed zero. Native STOR rounding at these
 boundaries remains unverified.
 
-Empty/no-digit input, malformed decimal/sign runs and exponent notation are
-explicitly unqualified and fail. Their native edge behavior is not guessed.
+Empty/no-digit input and malformed decimal/sign runs still fail. Exact native
+behavior for these cases remains unverified.
 In scheduled ladder, STOR records Code 53 for a decimal outside the finite REAL
 range and keeps the previous output. A reached oversized source LEN records
 Code 51 with the same behavior.
@@ -121,8 +123,9 @@ For STOD, a decimal point following the integer digits also establishes the
 whole-number part, as in `WT=-12.` followed by unknown bytes.
 
 If a missing byte could start or extend the first number, the scan rolls back.
-STOR also rolls back when a missing byte could complete an exponent marker such
-as `2e+`. Structured Text requires the full active string.
+In a known prefix such as `2e`, the `e` already ends the first group. STOR
+can return `2.0` even when later bytes are unknown. Structured Text requires
+the full active string.
 
 ## DTOS with REAL input
 

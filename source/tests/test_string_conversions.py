@@ -81,6 +81,15 @@ class StringConversionTests(unittest.TestCase):
         e=self.checked(['STOR(SourceA,RealDest);']);e.memory.write('SourceA','15.3001');e.step()
         self.assertEqual(e.memory.read('RealDest'),15.300100326538086)
 
+    def test_stor_uses_the_first_decimal_in_exponent_like_text(self):
+        for st in (False, True):
+            engine = self.checked(['STOR(SourceA,RealDest);'], st=st)
+            for source, expected in (('WT=2e+3/99', 2.0), ('-1.25E-3', -1.25), ('-.75e2', -0.75)):
+                with self.subTest(source=source, structured_text=st):
+                    engine.memory.write('SourceA', source)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('RealDest'), expected)
+
     def test_stor_rounds_decimal_midpoints_directly_to_binary32(self):
         cases = (
             ('1.0000000596046447753906249', 0x3F800000),
@@ -181,6 +190,8 @@ class StringConversionTests(unittest.TestCase):
             ('STOR', 'WT=-12.5/', -12.5),
             ('STOR', 'OFFSET=.75\0', 0.75),
             ('STOR', 'VALUE=34e/', 34.0),
+            ('STOR', 'VALUE=2e', 2.0),
+            ('STOR', 'VALUE=-1.25E+', -1.25),
         ):
             destination = 'Result' if instruction == 'STOD' else 'RealDest'
             for st in (False, True):
@@ -206,8 +217,6 @@ class StringConversionTests(unittest.TestCase):
             ('STOD', 'OFFSET=.', '4', 0),
             ('STOD', 'LABEL/', '7', 7),
             ('STOR', 'WT=-12.', '5', -12.5),
-            ('STOR', 'VALUE=2e', '/', 2.0),
-            ('STOR', 'VALUE=2e+', '/', 2.0),
         ):
             with self.subTest(instruction=instruction, prefix=prefix):
                 destination = 'Result' if instruction == 'STOD' else 'RealDest'
@@ -227,34 +236,22 @@ class StringConversionTests(unittest.TestCase):
                 self.assertEqual(memory.read(destination), expected)
                 self.assertEqual(memory.read('SpeedCommand'), 77)
 
-    def test_confirmed_stod_overflow_and_stor_exponent_fault_with_unknown_suffix(self):
-        for instruction, prefix, destination, diagnostic in (
-            ('STOD', '2147483648/', 'Result', None),
-            ('STOR', '2e+3/', 'RealDest', 'scientific-notation'),
-        ):
-            with self.subTest(instruction=instruction):
-                engine = self.checked([f'{instruction}(SourceA,{destination});',
-                                       'XIC(S:MINOR)OTE(RunLatch);'])
-                memory = engine.memory
-                memory.write('SourceA', prefix + '9')
-                key, parts, _ = memory.resolve(f'SourceA.DATA[{len(prefix)}]')
-                memory.store(key, parts, None)
-                if diagnostic is None:
-                    engine.step()
-                    self.assertEqual(memory.read(destination), 0)
-                    self.assertTrue(memory.read('RunLatch'))
-                else:
-                    before = copy.deepcopy(memory.values)
-                    with self.assertRaisesRegex(ModelError, diagnostic):
-                        engine.step()
-                    self.assertEqual(memory.values, before)
+    def test_confirmed_stod_overflow_with_unknown_suffix(self):
+        engine = self.checked(['STOD(SourceA,Result);', 'XIC(S:MINOR)OTE(RunLatch);'])
+        memory = engine.memory
+        memory.write('SourceA', '2147483648/9')
+        key, parts, _ = memory.resolve('SourceA.DATA[11]')
+        memory.store(key, parts, None)
+        engine.step()
+        self.assertEqual(memory.read('Result'), 0)
+        self.assertTrue(memory.read('RunLatch'))
 
     def test_stor_establishes_unknown_destination(self):
         e=self.checked(['STOR(SourceA,RealDest);']);e.memory.values['realdest']=None;e.step()
         self.assertEqual(e.memory.read('RealDest'),123.0)
 
-    def test_stor_no_digits_malformed_and_scientific_input_fail_explicitly(self):
-        for source in ('','abc','-','.', '--12.5','1.2.3','1.25e3','1.25E-3'):
+    def test_stor_no_digits_and_malformed_input_fail_explicitly(self):
+        for source in ('','abc','-','.', '--12.5','1.2.3'):
             e=self.checked(['STOR(SourceA,RealDest);']);e.memory.write('SourceA',source);before=copy.deepcopy(e.memory.values)
             with self.assertRaises(ModelError):e.step()
             self.assertEqual(e.memory.values,before)
