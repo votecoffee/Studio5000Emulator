@@ -64,10 +64,27 @@ Ladder `CMP` can also read a REAL or LREAL tag directly on either side of a
 relation. For example, `CMP(Quotient<>Quotient)OTE(QuotientIsNaN);` detects a
 NaN, and `CMP((Quotient>Limit)&&Ready)OTE(High);` can compare a stored infinity
 within a Boolean condition. Required operands are still evaluated eagerly.
-Arithmetic and math functions inside the condition require finite inputs.
+Numeric arithmetic and math functions inside the condition require finite inputs.
 A [direct CMP relation](lreal-expressions.md#floating-cmp-with-omitted-operands)
 can use a known NaN or the declared range of an omitted integer tag.
 [Rockwell CMP reference](https://www.rockwellautomation.com/en-nl/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
+
+### ISNAN and ISINF in CMP and FSC expressions
+
+Use either predicate as a Boolean operand in Ladder CMP and FSC. Each
+predicate takes one scalar REAL or LREAL tag reference, including an array
+element or alias. A reached predicate reads the stored floating-point value
+directly. Missing saved values can fault the scan, and FSC rolls back its
+search position if it reaches an unreadable element.
+
+```text
+CMP(IsNAN(Reading)||IsINF(Reading))OTE(ReadingInvalid);
+FSC(Find,?,?,ALL,(Times[Find.POS]>Threshold)&&IsINF(Readings[Find.POS]));
+```
+
+The v35 ControlLogix 5580 emulator shares the check with the standalone Ladder
+instructions. Native v35 acceptance remains unverified.
+[Rockwell CMP and FSC operators](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/compare-instructions/valid-operators.html)
 
 ## Mixed floating comparisons with omitted integers
 

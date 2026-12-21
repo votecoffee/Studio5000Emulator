@@ -61,6 +61,32 @@ class LrealExpressionTests(unittest.TestCase):
         self.assertFalse(e.memory.read('MotorRunning'))
         self.assertTrue(e.memory.read('PartPulse'))
 
+    def test_cmp_exception_predicates_use_stored_float_values(self):
+        rungs = [
+            'DIV(0,0,Source);',
+            'DIV(-1,0,Other);',
+            'CMP(IsNaN(Source)&&IsInf(Other)&&!IsInf(Source))OTE(RunLatch);',
+            'CMP(IsNaN(Other)||IsInf(Other)=Flag)OTE(MotorRunning);',
+            'CMP(IsNaN(Other)||IsInf(Divisor))OTE(PartPulse);',
+        ]
+        for dtype in ('REAL', 'LREAL'):
+            with self.subTest(dtype=dtype):
+                engine = self.checked(rungs, source=dtype, other=dtype)
+                engine.step()
+                self.assertTrue(engine.memory.read('RunLatch'))
+                self.assertTrue(engine.memory.read('MotorRunning'))
+                self.assertFalse(engine.memory.read('PartPulse'))
+
+    def test_cmp_predicate_validates_scalar_float_operand_on_false_rung(self):
+        for bad in ('IsInf(0.0)', 'IsNaN(Source+0.0)', 'IsInf(Inputs)', 'IsNaN(Flag)', 'IsInf(Flag,Flag)'):
+            with self.subTest(expression=bad):
+                engine = self.engine([f'AFI()CMP({bad})OTE(RunLatch);'])
+                self.assertTrue(engine.blockers)
+        self.assertTrue(self.engine(['AFI()CMP(IsNaN(Source))OTE(RunLatch);'], source='DINT').blockers)
+        self.assertTrue(self.engine(['AFI()CPT(Results[0],IsNaN(Source));']).blockers)
+        with self.assertRaisesRegex(ModelError, 'Unsupported expression function'):
+            Condition('IsNaN(Source)')
+
     def test_cmp_resolves_omitted_integer_operands_in_all_floating_profiles(self):
         cases = (('Inputs[1] < 128.0', 'SINT', True),
                  ('128.0 <= Inputs[1]', 'SINT', False),

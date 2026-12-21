@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.084456` adds [ISNAN and ISINF to Ladder CMP and FSC expressions](numeric-comparisons.md#isnan-and-isinf-in-cmp-and-fsc-expressions).
+The expressions reuse the standalone tests for stored REAL and LREAL values.
+
 Version `26.1221.083949` lets [Ladder CMP and FSC combine time/date and numeric comparisons](time-date-conditions.md).
 They share the expression handling used in Structured Text and keep each comparison's precision.
 

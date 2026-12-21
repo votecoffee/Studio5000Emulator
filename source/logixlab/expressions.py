@@ -93,7 +93,7 @@ def selector_references(memory, ref, scope, seen=()):
 
 
 class Expression:
-    def __init__(self, text, condition=False, structured=False, subscript=False, bcd=False, floating_literals=False, integer_literals=False, radix_literals=False, temporal_literals=False, extra_reference=None):
+    def __init__(self, text, condition=False, structured=False, subscript=False, bcd=False, floating_literals=False, integer_literals=False, radix_literals=False, temporal_literals=False, extra_reference=None, extra_functions=None):
         if len(text) > 4096: raise ModelError('Expression exceeds 4096 characters')
         if temporal_literals and subscript:
             raise ModelError('Time/date literals are unsupported in array subscripts')
@@ -103,6 +103,7 @@ class Expression:
         self.bcd=bcd
         self.floating_literals=floating_literals
         self.function_map=dict(FUNCTIONS)
+        if extra_functions is not None:self.function_map.update(extra_functions)
         if subscript or bcd:self.function_map.update(FRD=None,TOD=None)
         if condition:self.precedence.update({'<':0,'<=':0,'>':0,'>=':0,'=':0,'<>':0,'&&':-1,'^^':-2,'||':-3})
         if structured:

@@ -287,6 +287,7 @@ def condition_profile(expression, memory, scope=''):
 
 def expression_profile(expression, memory, scope='', destination_type=None, *, consumer='CMP'):
     """Qualify temporal values, arithmetic and condition composition structurally."""
+    from .comparisons import FLOAT_PREDICATES
     from .model import INT_BITS, ModelError
     declared={ref:memory.resolve(ref,scope)[2] for ref in expression.refs}
     if destination_type not in TYPES and not TYPES.intersection(declared.values()) and not expression.temporal_types:return None
@@ -344,8 +345,8 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
             if condition and value in ('!','NOT') and operand=='bool':return 'bool'
             if not st_condition and value in ('+','-') and operand=='duration':return 'duration'
             raise ModelError('Temporal unary operators require a duration, or condition BOOL negation')
-        if kind!='binary':raise ModelError('Temporal expressions require declared temporal tags/literals; numeric constants and functions remain unqualified')
-        if condition and value in RELATIONS:
+        if condition and (kind == 'binary' and value in RELATIONS
+                          or kind == 'call' and value in FLOAT_PREDICATES):
             numeric = expression.independent_numeric_relation(node, declared)
             if numeric is not None:
                 previous = memory.structural
@@ -359,6 +360,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
                     memory.structural = previous
                 numeric_relations[id(node)] = numeric
                 return 'bool'
+        if kind!='binary':raise ModelError('Temporal expressions require declared temporal tags/literals; numeric constants and functions remain unqualified')
         left,right=infer(node[2]),infer(node[3])
         if condition and value in RELATIONS:
             if left!=right or left=='bool' and value not in ('=','<>'):raise ModelError('Temporal comparison families and operand categories must match')

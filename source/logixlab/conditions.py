@@ -10,7 +10,8 @@ from .relations import EXPRESSION_RELATIONS as RELATIONS
 
 class Condition(Expression):
     def __init__(self,text,*,allow_wide=False,bcd=False,lreal=False,integer_literals=False,radix_literals=False):
-        super().__init__(text,condition=True,bcd=bcd,floating_literals=lreal,integer_literals=lreal or integer_literals,radix_literals=radix_literals,temporal_literals=allow_wide and lreal)
+        super().__init__(text,condition=True,bcd=bcd,floating_literals=lreal,integer_literals=lreal or integer_literals,radix_literals=radix_literals,temporal_literals=allow_wide and lreal,
+                         extra_functions=comparisons.FLOAT_PREDICATES if allow_wide and lreal else None)
         self.allow_wide=allow_wide
         self.allow_lreal=lreal
 
@@ -75,6 +76,9 @@ class Condition(Expression):
                 real|=isinstance(value,float);return 'number'
             if kind=='ref':return types[value]
             if kind=='call':
+                if value in comparisons.FLOAT_PREDICATES:
+                    comparisons.validate_float_predicate_call(memory, node, scope)
+                    return 'bool'
                 if any(infer(argument) != 'number' for argument in node[2:]):
                     raise ModelError('CMP math functions require numeric operands')
                 real|=value not in {'ABS','TRN','TRUNC',*BCD_FUNCTIONS} and not (integer_root and value=='SQR');return 'number'
@@ -151,6 +155,8 @@ class Condition(Expression):
                     return x
                 return number(x) if types[value]=='number' else bool(x)
             if kind=='call':
+                if value in comparisons.FLOAT_PREDICATES:
+                    return comparisons.FLOAT_PREDICATES[value](visit(node[2], relation_operand=True))
                 if value in BCD_FUNCTIONS or not real and value=='SQR':
                     return number(index_function(value, visit(node[2])))
                 return number(self.function_map[value](*(visit(argument) for argument in node[2:])))

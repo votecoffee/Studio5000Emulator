@@ -23,6 +23,21 @@ def nonfinite_float(value):
     return isinstance(value, float) and not math.isfinite(value)
 
 
+def validate_float_predicate(memory, name, ref, scope):
+    if not available(memory.project):
+        raise ModelError(f'{name} requires the v35 ControlLogix 5580 ladder profile')
+    key, parts, dtype = memory.resolve(ref, scope)
+    if dtype not in ('REAL', 'LREAL') or isinstance(memory.at(key, parts, mutable=False), (list, dict)):
+        raise ModelError(f'{name} requires one scalar REAL or LREAL tag')
+
+
+def validate_float_predicate_call(memory, node, scope):
+    operand, = node[2:]
+    if operand[0] != 'ref':
+        raise ModelError(f'{node[1]} requires one scalar REAL or LREAL tag')
+    validate_float_predicate(memory, node[1], operand[1], scope)
+
+
 def validate(engine, op, scope):
     """Validate types and references without requiring saved comparison values."""
     if op.name not in INSTRUCTIONS:
@@ -36,9 +51,7 @@ def validate(engine, op, scope):
     memory.structural = True
     try:
         if op.name in FLOAT_PREDICATES:
-            key, parts, dtype = memory.resolve(op.args[0], scope)
-            if dtype not in ('REAL', 'LREAL') or isinstance(memory.at(key, parts), (list, dict)):
-                raise ModelError(f'{op.name} requires one scalar REAL or LREAL tag')
+            validate_float_predicate(memory, op.name, op.args[0], scope)
         elif op.name == 'MEQ':
             masked_specification(memory, op.args, scope)
         else:
@@ -507,6 +520,7 @@ def description(project):
                     omitted_operands='A known NaN determines a direct relation or LIM. Both can use one omitted integer range. Strict ordering of the same omitted floating cell is false. LIM can also resolve two references to the same omitted integer cell. Every address remains required.',
                     ordering='Negative infinity precedes finite values. Positive infinity follows finite values.',
                     predicates='ISNAN tests for NaN. ISINF tests for either sign of infinity. Each reads one scalar REAL or LREAL tag.',
+                    predicate_consumers=['Ladder instruction', 'CMP expression', 'FSC expression'],
                     cmp_relations='Direct ladder CMP relations use known NaN, promoted integer ranges and shared cell addresses. Other expression operands are still evaluated eagerly.',
                     scope='Ladder v35 5580; exceptional values are read from tags', native_runtime_parity=False),
                 time_date=dict(types=sorted(time_values.TYPES), instructions=sorted(RELATIONS),

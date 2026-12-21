@@ -60,6 +60,8 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
     functions = frozenset(FUNCTIONS) if precision == 'REAL' else MATH
     if st:
         functions = expression.function_map.keys()
+    elif consumer == 'CMP':
+        functions |= comparisons.FLOAT_PREDICATES.keys()
     if expression.functions - functions:
         raise ModelError('Unsupported '+precision+' expression function')
     types = {}
@@ -97,6 +99,9 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
         if kind == 'ref':
             return types[value]
         if kind == 'call':
+            if consumer == 'CMP' and value in comparisons.FLOAT_PREDICATES:
+                comparisons.validate_float_predicate_call(memory, node, scope)
+                return 'bool'
             if any(infer(argument) != 'number' for argument in node[2:]):
                 raise ModelError(precision+' math functions require numeric operands')
             return 'number'
@@ -177,6 +182,8 @@ def evaluate(expression, memory, scope, profile, *, allow_nonfinite_relations=Fa
                 return not x
             return number(x if value == '+' else -x)
         if kind == 'call':
+            if value in comparisons.FLOAT_PREDICATES:
+                return comparisons.FLOAT_PREDICATES[value](visit(node[2], relation_operand=True))
             return number(expression.function_map[value](*(visit(argument) for argument in node[2:])))
         # Both operands are required, including Boolean operations.
         if value in RELATIONS:

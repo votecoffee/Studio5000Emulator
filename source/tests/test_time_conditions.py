@@ -98,6 +98,25 @@ class TimeConditionTests(unittest.TestCase):
         self.assertTrue(memory.read('Ctl.FD'))
         self.assertEqual(memory.read('Ctl.POS'), 1)
 
+    def test_fsc_float_predicate_composes_with_time_and_requires_reached_samples(self):
+        def samples(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='Readings', DataType='REAL', TagType='Base', Dimensions='3')
+            array = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'Array', DataType='REAL', Dimensions='3')
+            for index in (0, 2):
+                E.SubElement(array, 'Element', Index=f'[{index}]', Value='5')
+
+        engine = self.make([
+            'XIC(StartPB)FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]>T#0s)&&IsINF(Readings[Ctl.POS]));',
+        ], source='LTIME', file=True, change=samples)
+        engine.step()
+        engine.memory.write('StartPB', True)
+        self.fault(engine, 'Unknown.*Readings')
+        engine.memory.values['readings'][1] = float('inf')
+        engine.step()
+        self.assertTrue(engine.memory.read('Ctl.FD'))
+        self.assertEqual(engine.memory.read('Ctl.POS'), 1)
+
     def test_false_prescan_alias_live_indices_and_unknown_coil(self):
         def selected(root):
             tags=root.find('./Controller/Tags');tag=tags.find('Tag[@Name="Source"]');tag.set('Dimensions','2');tag.remove(tag.find('Data'))
