@@ -437,7 +437,7 @@ class Structured:
         from .runtime import ReturnRoutine
         from .calls import BreakLoop
         dispatch = self.engine._event_dispatch
-        active_loops = []
+        active_loop_reads = []
 
         def loop_bounds(loop):
             return self.integer(loop.step, scope), self.integer(loop.limit, scope)
@@ -448,12 +448,12 @@ class Structured:
                 return self.memory.read(counter.ref, counter.scope), *loop_bounds(loop)
 
             watch = dispatch.watch_for_operands(read_operands) if dispatch else nullcontext()
-            active_loops.append(loop)
+            active_loop_reads.append(read_operands)
             try:
                 with watch:
                     yield
             finally:
-                active_loops.pop()
+                active_loop_reads.pop()
 
         def run(nodes):
             for n in nodes:
@@ -528,12 +528,16 @@ class Structured:
                             elif n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.execute(self.engine,n.op,scope)
                             elif n.op.name == 'MSG':
                                 ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
-                            elif n.op.name == 'JSR' and active_loops:
+                            elif n.op.name == 'JSR' and active_loop_reads:
                                 # Include nested routines and RET destination writes.
-                                before = [loop_bounds(loop) for loop in active_loops]
+                                before = [read() for read in active_loop_reads]
                                 self.engine._op(n.op, True, scope, depth)
-                                if before != [loop_bounds(loop) for loop in active_loops]:
-                                    raise ModelError('JSR changed an active FOR limit or increment')
+                                for previous, read in zip(before, active_loop_reads, strict=True):
+                                    current = read()
+                                    if current[0] != previous[0]:
+                                        raise ModelError('JSR changed an active FOR counter')
+                                    if current[1:] != previous[1:]:
+                                        raise ModelError('JSR changed an active FOR limit or increment')
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:
                             detail = {'TND': 'temporary end', 'EOT': 'transition complete'}.get(n.op.name, 'return')

@@ -1016,7 +1016,7 @@ dispatch, deferred lower/equal-priority work, first scans and request diagnostic
 trigger and mask events directly or through called routines, with rollback if
 dispatch changes active loop operands. [Subroutine calls with tag-based FOR
 bounds](docs/execution-model.md#subroutine-calls-in-structured-text-for-loops)
-also check live limits and increments across each call. The v35 ControlLogix
+also check the active counters, live limits and increments across each call. The v35 ControlLogix
 5580 profile supports [indirect FOR operands](docs/execution-model.md#indirect-structured-text-for-operands).
 The counter holds its selected element for the duration of the loop, and limits
 and increments can read runtime-selected elements.

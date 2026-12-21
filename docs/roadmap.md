@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.124805` checks the [active Structured Text FOR counter across each JSR](execution-model.md#subroutine-calls-in-structured-text-for-loops),
+including indexed counters reached through nested calls and aliases.
+
 Version `26.1221.121704` extends [FBD feedback](function-blocks.md#feedback-lab) to JSR
 enable and parameter inputs and wired RET sources.
 

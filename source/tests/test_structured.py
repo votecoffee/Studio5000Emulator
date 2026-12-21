@@ -1041,6 +1041,54 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(engine.memory.values, before)
         self.assertEqual(engine.scan_count, 0)
 
+    def test_for_jsr_rejects_return_to_the_counter_and_recovers_when_call_is_skipped(self):
+        engine = self.engine(
+            'State:=7; Sum:=0; FOR Index:=0 TO 2 DO '
+            'IF Enable THEN JSR(LadderScale,1,Index,Index); END_IF; '
+            'Sum:=Sum+Index; END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Enable', True)
+        before = copy.deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'JSR changed an active FOR counter'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.calls.stack, [])
+        engine.memory.write('Enable', False)
+        engine.step()
+        self.assertEqual(engine.memory.read('Index'), 3)
+        self.assertEqual(engine.memory.read('Sum'), 3)
+
+    def test_nested_jsr_protects_the_outer_counter_cell_after_selector_changes(self):
+        tags = self.root.find('./Controller/Tags')
+        E.SubElement(tags, 'Tag', Name='FirstCounter', TagType='Alias', AliasFor='Values[0]')
+        self.text('SBR(AdjustInput); Selector:=1; FirstCounter:=99; RET(AdjustInput);', 'TextAdjust')
+        engine = self.engine(
+            'FOR Values[Selector]:=0 TO 2 DO FOR BitIndex:=0 TO 0 DO '
+            'JSR(LadderScale,1,7,Scaled); END_FOR; END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 0)
+        before = copy.deepcopy(engine.memory.values)
+        with self.assertRaisesRegex(ModelError, 'JSR changed an active FOR counter'):
+            engine.step()
+        self.assertEqual(engine.memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+    def test_for_jsr_can_change_the_selector_and_a_different_array_element(self):
+        self.text('SBR(AdjustInput); Selector:=1; Values[1]:=99; RET(AdjustInput);', 'TextAdjust')
+        engine = self.engine(
+            'Sum:=0; FOR Values[Selector]:=0 TO 2 DO '
+            'JSR(LadderScale,1,7,Scaled); Sum:=Sum+Values[0]; END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Selector', 0)
+        engine.step()
+        self.assertEqual(engine.memory.read('Values[0]'), 3)
+        self.assertEqual(engine.memory.read('Values[1]'), 99)
+        self.assertEqual(engine.memory.read('Sum'), 3)
+
     def test_nested_for_jsr_protects_outer_increment_from_alias_write(self):
         tags = self.root.find('./Controller/Tags')
         E.SubElement(tags, 'Tag', Name='StepAlias', TagType='Alias', AliasFor='Step')

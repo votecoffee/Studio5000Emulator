@@ -551,10 +551,12 @@ selector used to find it.
 
 An ST FOR with a tag-based limit or BY increment can call a ladder or
 Structured Text subroutine through JSR. For each reached call, the emulator
-compares the live limit and increment values of every enclosing FOR before
-and after the subroutine returns. This includes nested calls, alias writes
-and values copied out by RET. A change faults the advance and restores its
-writes. Prescan and skipped branches do not execute the call as a loop iteration.
+compares the retained counter cell and the live limit and increment values of
+every enclosing FOR before and after the subroutine returns. This includes
+nested calls, alias writes and values copied out by RET. Changing a selector
+does not change which counter cell is checked. A changed value faults the
+advance and restores its writes. Prescan and skipped branches do not execute
+the call as a loop iteration.
 
 Direct loop statements retain the existing write-effect checks. Synchronous
 Event dispatch within a call also checks the active counters under the
