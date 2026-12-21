@@ -362,14 +362,18 @@ Open **Examples → SFC parameter lab**. Step once to add the default
 to see the last values passed through SBR and RET.
 
 The saved L5X `SbrRet` element lists comma-separated `In` destinations and
-`Ret` sources, including fixed array indices and typed return constants.
+`Ret` sources. Both accept fixed and live array indices, including
+multidimensional selections. Return sources can also be typed constants.
 An SFC can have one such element. The caller and callee must match in count,
 type and dimensions. The emulator copies inputs on a reached call before the
 chart evaluates transitions or actions, and returns values after the invocation
-finishes. A reached call to a paused chart or to a chart at Stop still uses
+finishes. A `JSR` captures the caller's return destination at entry. The chart
+selects its input cells before copying inputs and its return source cells after
+it executes, so a chart action can change which cell is returned. A reached
+call to a paused chart or to a chart at Stop still uses
 these boundaries. Skipped calls and prescan perform no transfers. A fault
 rolls back both the parameter copies and the chart position. Native parity for
-paused and stopped transfers remains unverified.
+indexed, paused and stopped transfers remains unverified.
 [Rockwell L5X SbrRet reference](https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=269)
 
 ### Subroutine calls from transitions

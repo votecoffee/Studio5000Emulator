@@ -1513,7 +1513,7 @@ def description():
                           'opt-in simulation of saved SFC transition and simultaneous path forces',
                           'session-local SFC force installation, replacement and removal',
                           'one-invocation Step Through for a reached transition or a held path',
-                          'typed SbrRet parameter copies at chart invocation boundaries',
+                          'typed SbrRet parameter copies, including indexed elements, at chart invocation boundaries',
                           'default and user-defined selection priorities',
                           'simultaneous paths with selection, loops and matched nested groups',
                           'direct transition jumps to a simultaneous split, including between groups in the same lane',

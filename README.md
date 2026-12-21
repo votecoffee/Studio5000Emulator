@@ -171,6 +171,7 @@ shows step and action timers recalculating their presets from live tags.
 Text and running FBD and ladder routines in the same scan.
 [**SFC parameter lab**](docs/sequential-function-charts.md#parameters-on-a-called-chart)
 shows an FBD caller passing values to a chart and receiving its count and completion flag.
+Called charts can also receive inputs into indexed array elements and return indexed values.
 **SFC transition call lab** uses [EOT from ladder and Structured Text](docs/sequential-function-charts.md#subroutine-calls-from-transitions)
 to decide when the chart advances.
 **SFC pause lab** shows ladder pausing a chart, Structured Text resuming it,

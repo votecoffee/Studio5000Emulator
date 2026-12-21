@@ -10,7 +10,7 @@ from .numeric_copy import static_reference
 
 
 MAX_NESTING = 25
-INDIRECT_CALLEE_LANGUAGES = ('RLL', 'ST', 'FBD')
+INDIRECT_CALLEE_LANGUAGES = ('RLL', 'ST', 'FBD', 'SFC')
 
 
 class BreakLoop(Exception):
@@ -421,7 +421,7 @@ class Calls:
 
     def report(self):
         return {'calls':self.edges,'nesting_limit':MAX_NESTING,'parameters_per_direction':40,
-                'contract':'Exact counts/types/dimensions; copied values including SFC SbrRet; bounded indirect elements and packed BOOL bits in ladder, ST and FBD routines; cross-parameter overlap rejected; prescan does not transfer parameters',
+                'contract':'Exact counts/types/dimensions; copied values, bounded indirect elements and packed BOOL bits in ladder, ST, FBD and SFC routines; cross-parameter overlap rejected; prescan does not transfer parameters',
                 'typed_constants':dict(available=self.indirect_profile(''),types=['LINT','UDINT','ULINT','LREAL'],
                     radix_bases=[2,8,16],syntax='Decimal and attached radix L/l, U/u and UL/ul/Ul/uL integers; floating L/l constants',
                     transfers='JSR inputs and RET values keep their declared type; exact matching formal/return types; literal range checked before execution',
@@ -437,6 +437,6 @@ class Calls:
                 'indirect':dict(available=self.indirect_profile(''),profile='v35-5580-caller-elements',
                                 selection='Structural JSR preflight; false/prescan skip live caller indices and values',
                                 capture='Input and return-destination addresses captured at call entry before input copies; current values copied before SBR writes',
-                                callee='Ladder, ST and FBD SBR destinations and RET sources select live elements on the reached transfer, with all addresses and values captured before the first write',
+                                callee='Ladder, ST, FBD and SFC SBR destinations and RET sources select live elements on the reached transfer, with all addresses and values captured before the first write',
                                 boundaries='One complete selected element per indirect operand, including aliases; preflight defers element overlap until the live call or transfer',
                                 native_runtime_parity=False)}
