@@ -54,11 +54,17 @@ before the MCR, including branches of those condition instructions. Outputs
 and other side effects on the MCR rung remain unqualified. A conditional MCR
 changes the same override as the previous MCR. There is no nested zone state.
 
-JMP within one zone is supported; ordinary jumps can also skip a complete zone.
-Skipping a whole zone retains its outputs because its body was not scanned.
-Jumps into, out of or between zones are blocked. For this check, a conditional
-MCR keeps later rungs in the same region until a standalone MCR or routine
-end.
+### Jumps and labels
+
+JMP can move within a zone, skip a complete zone, or leave an enabled zone.
+Skipped rungs retain their outputs. A disabled zone gives JMP false input
+and continues scanning its body.
+
+A leading LBL can mark the opening rung or an MCR ending. A jump to the
+opening rung evaluates its gate normally. The emulator blocks entry from
+outside after the opening rung, including a jump straight to the ending.
+For this check, a conditional MCR keeps later rungs in the same region until
+a standalone MCR or routine end.
 
 ### Return, temporary end and loop break
 

@@ -1486,7 +1486,8 @@ and [PID snapshots](docs/record-queues.md#pid-payloads) within part records.
 
 [Ladder MCR](docs/master-control.md) supports conditional endings and zones
 that continue through the end of a routine. RET, TND and BRK also follow
-their rung-input rules inside a zone. **Control lab** shows output clearing,
+their rung-input rules inside a zone. JMP can leave an enabled zone or
+target a labeled MCR opening rung. **Control lab** shows output clearing,
 retained values, timer/counter behavior and whole-advance rollback.
 
 [Structured Text timers](docs/st-timers.md) add TONR, TOFR and RTOR with logical

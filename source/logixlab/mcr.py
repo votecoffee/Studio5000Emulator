@@ -15,6 +15,7 @@ def plan(project,routine,labels):
     profile(project)
     if routine.kind!='RLL':raise ModelError('MCR is available only in ladder')
     result={};zones={};opening=None
+    labeled_rungs = set(labels.values())
     for index,rung in enumerate(routine.rungs):
         nodes=rung['nodes'];found=[op for op in operations(nodes) if op.name=='MCR']
         if not found:
@@ -24,23 +25,27 @@ def plan(project,routine,labels):
             continue
         if len(found)!=1 or not nodes or nodes[-1] is not found[0] or found[0].args:
             raise ModelError('MCR must be the last unbranched instruction, with no operands')
-        if any(op.name not in CONDITIONS for op in operations(nodes[:-1])):
+        # A leading LBL marks the rung without evaluating a condition.
+        conditions = nodes[1:-1] if index in labeled_rungs else nodes[:-1]
+        if any(op.name not in CONDITIONS for op in operations(conditions)):
             raise ModelError('MCR rung requires only condition instructions before MCR')
         if opening is None:
             opening = index
             result[index] = 'open'
-        elif len(nodes) == 1:
-            result[index] = 'close'
-            opening = None
         else:
-            # Only an unconditional MCR guarantees that normal execution resumes.
-            result[index] = 'toggle'
+            zones[index] = opening
+            if conditions:
+                # Only an unconditional MCR guarantees that normal execution resumes.
+                result[index] = 'toggle'
+            else:
+                result[index] = 'close'
+                opening = None
     for index,rung in enumerate(routine.rungs):
         for op in operations(rung['nodes']):
             if op.name=='JMP' and len(op.args)==1:
-                target=labels.get(op.args[0].casefold())
-                if target is not None and zones.get(index)!=zones.get(target):
-                    raise ModelError('JMP cannot cross an MCR zone boundary')
+                target_zone = zones.get(labels.get(op.args[0].lower()))
+                if target_zone is not None and zones.get(index) != target_zone:
+                    raise ModelError('JMP cannot enter an MCR zone after its opening rung')
     return result
 
 
@@ -53,5 +58,6 @@ def description():
                 scope='Per routine invocation, including supported RLL AOIs; no stored override between calls',
                 prescan='MCR has no action; normal routine prescan still visits the body',native_runtime_parity=False,
                 control_transfers='RET/TND/BRK follow normal ladder rules; forced-false input suppresses the transfer',
-                remaining=['Cross-boundary jumps',
+                jumps='An enabled body may jump out. A jump may target a labeled opening rung, but cannot enter after the opening rung.',
+                remaining=['Jumps into the body of another zone',
                            'MCR-rung side effects','Other controller profiles and native scan/fault/CPU parity'])

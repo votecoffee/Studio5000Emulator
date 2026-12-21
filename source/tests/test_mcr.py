@@ -156,17 +156,55 @@ class McrTests(unittest.TestCase):
             'XIC(ZoneInput)MCR();', 'LBL(tail)ADD(ZoneScans,1,ZoneScans);',
             'MCR();',
         ])
-        self.assertIn('JMP cannot cross an MCR zone boundary', str(engine.blockers))
+        self.assertIn('JMP cannot enter an MCR zone after its opening rung', str(engine.blockers))
 
     def test_opening_rung_side_effects_are_blocked_even_if_unreachable(self):
         for prefix in ('MOV(1,ZoneScans)','OTE(ZoneOutput)','ONS(ZoneOutput)','JMP(done)'):
             self.assertTrue(self.engine(['AFI()'+prefix+'MCR();','NOP();','MCR();','LBL(done)NOP();']).blockers,prefix)
 
-    def test_jump_into_out_of_or_between_zones_is_blocked(self):
+    def test_jump_into_or_between_zone_bodies_is_blocked(self):
         cases=(['JMP(inside);','XIC(ZoneEnable)MCR();','LBL(inside)OTE(ZoneOutput);','MCR();'],
-               ['XIC(ZoneEnable)MCR();','JMP(outside);','MCR();','LBL(outside)NOP();'],
-               ['MCR();','JMP(second);','MCR();','MCR();','LBL(second)NOP();','MCR();'])
-        for logic in cases:self.assertTrue(self.engine(logic).blockers,logic)
+               ['MCR();','JMP(second);','MCR();','MCR();','LBL(second)NOP();','MCR();'],
+               ['JMP(close);','AFI()MCR();','OTE(ZoneOutput);','LBL(close)MCR();'])
+        for logic in cases:
+            self.assertIn('JMP cannot enter an MCR zone after its opening rung',
+                          str(self.engine(logic).blockers), logic)
+
+    def test_enabled_zone_can_jump_out_and_disabled_zone_still_false_scans(self):
+        engine = self.checked([
+            'XIC(ZoneEnable)MCR();', 'JMP(oUtSiDe);', 'OTE(ZoneOutput);',
+            'MCR();', 'LBL(Outside)ADD(AfterZone,1,AfterZone);',
+        ])
+        memory = engine.memory
+        memory.write('ZoneOutput', True)
+        engine.step()
+        self.assertTrue(memory.read('ZoneOutput'))
+        self.assertEqual([row['rung_index'] for row in engine.trace], [0, 1, 4])
+
+        memory.write('ZoneEnable', False)
+        engine.step()
+        self.assertFalse(memory.read('ZoneOutput'))
+        self.assertEqual(memory.read('AfterZone'), 2)
+        self.assertEqual([row['rung_index'] for row in engine.trace], [0, 1, 2, 3, 4])
+
+    def test_jump_to_opening_rung_runs_gate_and_label_can_mark_unconditional_end(self):
+        engine = self.checked([
+            'JMP(OpenGate);', 'ADD(AfterZone,100,AfterZone);',
+            'LBL(OpenGate)XIC(ZoneEnable)MCR();', 'JMP(CloseGate);',
+            'OTE(ZoneOutput);', 'LBL(CloseGate)MCR();',
+            'ADD(AfterZone,1,AfterZone);',
+        ])
+        memory = engine.memory
+        memory.write('ZoneOutput', True)
+        engine.step()
+        self.assertTrue(memory.read('ZoneOutput'))
+        self.assertEqual([row['rung_index'] for row in engine.trace], [0, 2, 3, 5, 6])
+
+        memory.write('ZoneEnable', False)
+        engine.step()
+        self.assertFalse(memory.read('ZoneOutput'))
+        self.assertEqual(memory.read('AfterZone'), 2)
+        self.assertTrue(engine.trace[-2]['mcr_forced_false'])
 
     def test_jump_over_complete_zone_retains_skipped_outputs(self):
         e=self.checked(['XIC(ZoneInput)JMP(done);','XIC(ZoneEnable)MCR();','OTE(ZoneOutput);','MCR();','LBL(done)ADD(AfterZone,1,AfterZone);'])

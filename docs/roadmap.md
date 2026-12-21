@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.094324` supports [jumps out of an enabled MCR zone and to a labeled opener](master-control.md#jumps-and-labels).
+The opening rung still evaluates its gate when reached by a jump.
+
 Version `26.1221.093858` runs [RET, TND and BRK inside ladder MCR zones](master-control.md#return-temporary-end-and-loop-break).
 Forced-false input suppresses the transfer.
 
