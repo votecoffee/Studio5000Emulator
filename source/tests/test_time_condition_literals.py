@@ -88,7 +88,7 @@ class TimeConditionLiteralTests(unittest.TestCase):
     def test_cross_family_numeric_and_arithmetic_exclusions(self):
         for expression in ('T#1us>DT#2026-01-01-00:00:00','T#1us>1','T#1us>1UL','T#1us>1.0L',
                 'T#1us*LT#1ns>T#0s','-DT#1970-01-01-00:00:00<DT#1970-01-01-00:00:00','ABS(T#1us)>T#0s',
-                '(T#1us>T#0s)&&(SpeedCommand=SpeedCommand)','(T#1us>T#0s)&&(Word=1)'):
+                '(T#1us>T#0s)&&(Word=1)'):
             self.assertTrue(self.make([f'AFI()CMP({expression})OTE(RunLatch);'],checked=False).blockers,expression)
         for key,value in [('ProcessorType','1756-L75'),('MajorRev','34')]:
             self.assertTrue(self.make(['AFI()CMP(T#1us>T#0s)OTE(RunLatch);'],change=lambda root:root.find('Controller').set(key,value),checked=False).blockers)

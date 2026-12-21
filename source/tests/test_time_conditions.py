@@ -56,7 +56,7 @@ class TimeConditionTests(unittest.TestCase):
     def test_family_numeric_literal_math_shape_and_controller_guards(self):
         for expression in ('Source>SpeedCommand','Source>1','Source>1UL','Source>1.0L','Source>T#1ns',
                 '(Source*Mask)>Source','ABS(Source)>Mask','Source','NOT Source>Mask','Source>StartPB',
-                '(Source>Mask)&&(SpeedCommand=SpeedCommand)','(Source>Mask)&&(Word=1)'):
+                '(Source>Mask)&&(Word=1)'):
             self.assertTrue(self.make([f'AFI()CMP({expression})OTE(RunLatch);'],checked=False).blockers,expression)
         self.assertTrue(self.make(['AFI()CMP(Source>Mask)OTE(RunLatch);'],source='LDT',other='TIME',checked=False).blockers)
         self.assertTrue(self.make(['AFI()CPT(Dest,Source*Source);'],checked=False).blockers)
@@ -67,6 +67,36 @@ class TimeConditionTests(unittest.TestCase):
             tag=root.find('./Controller/Tags/Tag[@Name="Source"]');tag.set('Dimensions','2');tag.remove(tag.find('Data'))
             E.SubElement(E.SubElement(tag,'Data',Format='Decorated'),'Array',DataType='LTIME',Dimensions='2')
         self.assertTrue(self.make(['AFI()CMP(Source>Mask)OTE(RunLatch);'],change=array,checked=False).blockers)
+
+    def test_cmp_keeps_separate_integer_real_and_time_precision(self):
+        def numbers(root):
+            tags = root.find('./Controller/Tags')
+            for name, dtype, value in (('Count', 'LINT', '9007199254740993'), ('Reading', 'REAL', '1.25')):
+                tag = E.SubElement(tags, 'Tag', Name=name, DataType=dtype, TagType='Base')
+                E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'DataValue', DataType=dtype, Value=value)
+
+        engine = self.make([
+            'CMP((Source>Mask)&&(Count>16#0020_0000_0000_0000L)&&(Reading*2.0=2.5)'
+            '&&(16#FFFF_FFFF<0)&&(Word>OtherWord))OTE(RunLatch);',
+        ], change=numbers)
+        engine.step()
+        self.assertTrue(engine.memory.read('RunLatch'))
+        engine.memory.write('Count', 9007199254740992)
+        engine.step()
+        self.assertFalse(engine.memory.read('RunLatch'))
+
+    def test_fsc_combines_temporal_and_numeric_criteria_and_rolls_back(self):
+        engine = self.make([
+            'XIC(StartPB)FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]>T#0s)&&(10/SpeedCommand>2)&&(Ctl.POS>=1));',
+        ], source='LTIME', file=True)
+        memory = engine.memory
+        memory.write('StartPB', True)
+        memory.write('SpeedCommand', 0)
+        self.fault(engine, 'divide by zero')
+        memory.write('SpeedCommand', 2)
+        engine.step()
+        self.assertTrue(memory.read('Ctl.FD'))
+        self.assertEqual(memory.read('Ctl.POS'), 1)
 
     def test_false_prescan_alias_live_indices_and_unknown_coil(self):
         def selected(root):

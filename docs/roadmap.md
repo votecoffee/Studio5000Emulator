@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.083949` lets [Ladder CMP and FSC combine time/date and numeric comparisons](time-date-conditions.md).
+They share the expression handling used in Structured Text and keep each comparison's precision.
+
 Version `26.1221.083136` lets [time/date and numeric comparisons share an ST condition or SFC transition](time-date-conditions.md#structured-text-time-and-date-comparisons).
 Each comparison keeps its operand type and precision.
 

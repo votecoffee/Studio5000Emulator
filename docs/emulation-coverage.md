@@ -273,7 +273,7 @@ numerical/status/fault/lifecycle parity remain open.
   accept NaN and signed infinity in ST and SFC.
   [Time and date comparisons](time-date-conditions.md#structured-text-time-and-date-comparisons)
   support BOOL, string and independently typed numeric comparisons in ST and SFC.
-  Ladder CMP and FSC also resolve decisive string comparisons in time/date conditions.
+  Ladder CMP and FSC likewise compose independently typed numeric and string comparisons with time/date conditions.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 90 blocks and 37 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)

@@ -20,8 +20,14 @@ comparisons across timestamp/duration/numeric categories remain blocked.
 
 ```text
 CMP((FineDuration>CoarseDuration)&&!Inhibited)OTE(Expired);
-FSC(Find,?,?,ALL,(Times[Find.POS]>Threshold)&&(Codes[Find.POS]=ExpectedCode));
+FSC(Find,?,?,ALL,(Times[Find.POS]>Threshold)&&(Counts[Find.POS]>=MinimumCount));
 ```
+
+Each independent numeric comparison uses the existing CMP or FSC expression
+rules. An exact LINT relation and a REAL relation can both appear alongside
+a time/date relation, and neither changes the other's precision. Reached
+comparisons still evaluate both sides and preserve their usual missing-value
+and arithmetic-fault behavior.
 
 STRING and declared DINT LEN/SINT DATA strings retain case-sensitive lexical
 relations over active bytes. LEN and active bytes must be known and valid;
@@ -63,8 +69,8 @@ element, even when that element's time value was omitted.
 
 The temporal expression profile requires at least one temporal tag or typed
 temporal literal. Constant-only conditions are supported. Bare numeric constants
-have no implicit time unit. Unsupported temporal operators, numeric mixtures,
-FBD execution, new controller profiles and native
+have no implicit time unit. Unsupported temporal operators, arithmetic that
+mixes temporal and numeric values, FBD execution, new controller profiles and native
 numerical/status/fault/layout/lifecycle parity remain separate.
 
 Scheduled ladder `CMP` and `FSC` use the shared string comparator when a

@@ -325,7 +325,7 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
                 types[ref]='bool'
             elif condition and memory.project.string_capacity(dtype) is not None:
                 memory.string(ref,scope);types[ref]='string'
-            elif st_condition and (dtype in INT_BITS or dtype in ('REAL', 'LREAL')):
+            elif condition and (dtype in INT_BITS or dtype in ('REAL', 'LREAL')):
                 types[ref] = 'number'
             else:raise ModelError('Temporal expressions require time/date operands; conditions also allow BOOL/string tags')
     finally:memory.structural=previous
@@ -345,14 +345,16 @@ def expression_profile(expression, memory, scope='', destination_type=None, *, c
             if not st_condition and value in ('+','-') and operand=='duration':return 'duration'
             raise ModelError('Temporal unary operators require a duration, or condition BOOL negation')
         if kind!='binary':raise ModelError('Temporal expressions require declared temporal tags/literals; numeric constants and functions remain unqualified')
-        if st_condition and value in RELATIONS:
+        if condition and value in RELATIONS:
             numeric = expression.independent_numeric_relation(node, declared)
             if numeric is not None:
                 previous = memory.structural
                 memory.structural = True
                 try:
-                    if numeric.analyze(memory, scope)[0] != 'bool':
-                        raise ModelError('Expected a Boolean ST comparison')
+                    if st_condition:
+                        numeric.analyze(memory, scope)
+                    else:
+                        numeric.validate(memory, scope)
                 finally:
                     memory.structural = previous
                 numeric_relations[id(node)] = numeric
@@ -475,7 +477,7 @@ def compare_omitted_ranges(left, right, relation, compare, error):
 
 
 def evaluate_expression(expression, memory, scope, profile, *, partial_bool_relations=False,
-                        partial_string_relations=False):
+                        partial_string_relations=False, allow_nonfinite_relations=False):
     """Use bounded canonical nanoseconds, then require exact destination ticks."""
     from .comparisons import bool_condition_relation, exact_relation
     from .model import ModelError, UnknownValueError, coerce
@@ -488,7 +490,11 @@ def evaluate_expression(expression, memory, scope, profile, *, partial_bool_rela
     def visit(node):
         kind,value=node[:2];category=profile['nodes'][id(node)]
         if (numeric := profile['numeric_relations'].get(id(node))) is not None:
-            return numeric.evaluate(memory, scope)
+            if profile['consumer'] == 'ST':
+                return numeric.evaluate(memory, scope)
+            return numeric.evaluate(memory, scope, allow_nonfinite_relations=allow_nonfinite_relations,
+                                    partial_numeric_relations=partial_bool_relations,
+                                    partial_string_relations=partial_string_relations)
         if kind=='time_literal':return bounded(value*ns_per_tick(node[2]),category)
         if kind in ('literal','string'):return value
         if kind=='ref':
@@ -569,7 +575,7 @@ def expression_description(project):
                 omitted_same_cell_arithmetic='CPT and FAL combine repeated references by their resolved tag cell. A result is known when the omitted inputs cancel and each intermediate is safe.',
                 families='Duration +/- duration; date +/- duration; duration + date; date - date',
                 destination='CPT/FAL temporal scalar of the result family, or scalar LINT for timestamp results; exact tick precision and declared range required',
-                conditions='Same-family relations, BOOL/string comparisons and eager Boolean composition',
+                conditions='Same-family temporal relations, separately typed numeric and string relations, BOOL comparisons and eager Boolean composition',
                 omitted_relations='CMP/FSC and qualified ST relations can resolve direct omitted tags from a shared address, range or tick precision.',
                 omitted_expression_relations='CMP and FSC can resolve comparisons of time expressions when every intermediate stays in range and the possible values agree on the result.',
                 legacy_timestamp_relations='A time/date tag or typed literal selects the temporal CMP/FSC profile. Scalar LINT tags in that profile use UTC nanoseconds and require a known value in LDT calendar range.',
@@ -581,5 +587,5 @@ def expression_description(project):
                 st_comparisons='Direct same-family temporal relations combine with Boolean, string and independently typed numeric relations in ST conditions and SFC transitions.',
                 st_arithmetic='One + or - between temporal scalar tags or typed literals; exact destination ticks and declared range required',
                 st_duration_signs='Unary + and - apply to one duration tag or typed duration literal. An omitted duration may propagate when every result fits exactly.',
-                excluded='Numeric mixtures, multiplication/division/functions, date + date, duration - date, compound ST temporal arithmetic, FBD and native numerical/status/fault/layout parity',
+                excluded='Arithmetic mixing temporal and numeric values, temporal multiplication/division/functions, date + date, duration - date, compound ST temporal arithmetic, FBD and native parity',
                 native_runtime_parity=False)

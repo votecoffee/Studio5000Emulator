@@ -73,7 +73,7 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 [Direct REAL and LREAL comparisons](docs/numeric-comparisons.md#structured-text-and-sfc-comparisons)
 handle NaN and signed infinity in ladder, Structured Text and SFC.
 [Time and date comparisons](docs/time-date-conditions.md#structured-text-time-and-date-comparisons)
-can share a Structured Text condition or SFC transition with numeric comparisons.
+can share Ladder CMP and FSC expressions, Structured Text conditions and SFC transitions with numeric comparisons.
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
 [Digital and analog alarms](docs/ladder-alarm.md#structured-text-and-function-block-diagram)
 share their alarm logic across ladder, Structured Text and FBD.

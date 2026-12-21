@@ -1,11 +1,13 @@
 """Bounded expression parser. No Python eval, attribute lookup, or function dispatch."""
 import math
+from copy import copy
 from functools import lru_cache
 from .arithmetic import SYMBOLS, binary
 from .bitwise import BITWISE_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
-from .model import ModelError, UnknownValueError, coerce, literal, split_indices
+from .model import INT_BITS, ModelError, UnknownValueError, coerce, literal, split_indices
+from .relations import EXPRESSION_RELATIONS
 from .real_math import BINARY_FUNCTIONS, FUNCTIONS as REAL_FUNCTIONS, square_root
 from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
@@ -115,6 +117,7 @@ class Expression:
         self.operators = set()
         self.typed_types = set()
         self.radix_types = set()
+        self.signed_radix_nodes = set()
         self.literal_types = set()
         self.temporal_types = set()
         pos = 0
@@ -167,7 +170,9 @@ class Expression:
                     if word < 0:
                         # Keep a plain literal AST: a signed DINT word does not
                         # select wide typed-literal function/promotion rules.
-                        value = str(word);self.radix_types.add('DINT')
+                        self.tokens.append(('signed_radix', word))
+                        self.radix_types.add('DINT')
+                        continue
                 if (floating_literals and '#' not in value and any(c in value for c in '.eE')
                         and pos < len(text) and text[pos] in 'lL'
                         and (pos+1 == len(text) or not (text[pos+1].isalnum() or text[pos+1]=='_'))):
@@ -214,6 +219,9 @@ class Expression:
         if depth > 64: raise ModelError('Expression nesting limit exceeded')
         kind, value = self.tokens[self.pos]; self.pos += 1
         if kind == 'number': node = ('literal', literal(value))
+        elif kind == 'signed_radix':
+            node = ('literal', value)
+            self.signed_radix_nodes.add(id(node))
         elif kind == 'lreal':
             node = ('lreal_literal',value);self.literal_types.add('LREAL')
         elif kind=='typed':
@@ -252,6 +260,50 @@ class Expression:
             right = self._parse(self.precedence[op] + 1, depth + 1)
             node = ('binary', op, node, right)
         return node
+
+    def independent_numeric_relation(self, tree, declared):
+        """Use this parser's own numeric evaluator on one relation in a temporal condition."""
+        refs, operators, functions = [], set(), set()
+        typed_types, literal_types, signed_radix_nodes = set(), set(), set()
+        numeric = False
+        pending = [tree]
+        while pending:
+            node = pending.pop()
+            kind, value = node[:2]
+            if kind == 'time_literal':
+                return None
+            if kind == 'ref':
+                if declared[value] in time_values.TYPES:
+                    return None
+                refs.append(value)
+                numeric |= declared[value] in INT_BITS or declared[value] in ('REAL', 'LREAL')
+            elif kind in ('unary', 'binary', 'call'):
+                if node is not tree and kind == 'binary' and value in EXPRESSION_RELATIONS:
+                    return None  # The outer relation compares BOOL results.
+                (functions if kind == 'call' else operators).add(value)
+                pending.extend(reversed(node[2:]))
+            elif kind == 'typed_literal':
+                typed_types.add(node[2])
+                numeric = True
+            elif kind == 'lreal_literal':
+                literal_types.add('LREAL')
+                numeric = True
+            elif kind == 'literal':
+                if id(node) in self.signed_radix_nodes:
+                    signed_radix_nodes.add(id(node))
+                numeric |= type(value) is not bool
+        if not numeric:
+            return None
+        relation = copy(self)
+        relation.tree = tree
+        relation.refs, relation.operators, relation.functions = refs, operators, functions
+        relation.typed_types, relation.literal_types = typed_types, literal_types
+        relation.radix_types = self.radix_types & typed_types
+        relation.signed_radix_nodes = signed_radix_nodes
+        if signed_radix_nodes:
+            relation.radix_types.add('DINT')
+        relation.temporal_types = set()
+        return relation
 
     def validate_radix(self, memory, real):
         if 'DINT' not in self.radix_types:return
