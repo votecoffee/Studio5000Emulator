@@ -78,6 +78,7 @@ also work as Boolean operands in Ladder CMP and FSC expressions.
 can copy active text between string types with different capacities.
 [Boolean conditions](docs/execution-model.md#mixed-numeric-comparisons-in-boolean-conditions)
 can combine integer masks, exact LINT comparisons and floating-point comparisons in Structured Text and SFC.
+[Ladder CMP and FSC](docs/numeric-comparisons.md#mixed-numeric-conditions) also preserve the types of independent comparisons.
 [Floating math functions](docs/wide-st.md#floating-math-functions-with-integer-inputs)
 such as `LOG` accept wide integer inputs in Structured Text and SFC.
 [`TRUNC`](docs/wide-st.md#integer-truncation) preserves wide integer values in both languages.

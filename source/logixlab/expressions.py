@@ -3,7 +3,7 @@ import math
 from copy import copy
 from functools import lru_cache
 from .arithmetic import SYMBOLS, binary
-from .bitwise import BITWISE_BINARY
+from .bitwise import BITWISE_BINARY, BOOLEAN_BINARY
 from .integer_math import CONTROLLERS, OMITTED_SOURCE_OPERATORS, integer_expression_sources, integer_power
 import re
 from .model import INT_BITS, ModelError, UnknownValueError, coerce, literal, split_indices
@@ -40,6 +40,13 @@ def index_function(name,value):
 
 PRECEDENCE = {'OR': 1, 'XOR': 2, 'AND': 3, '+': 4, '-': 4,
               '*': 5, '/': 5, 'MOD': 5, '**': 7}
+BOOLEAN_COMPOSITION = BOOLEAN_BINARY.keys() | {'=', '<>'}
+
+
+def has_real_literal(node):
+    """Find an unsuffixed floating literal in a parsed expression."""
+    return (node[0] == 'literal' and type(node[1]) is float
+            or any(has_real_literal(child) for child in node[2:] if isinstance(child, tuple)))
 
 
 @lru_cache(maxsize=512)
@@ -305,6 +312,73 @@ class Expression:
             relation.radix_types.add('DINT')
         relation.temporal_types = set()
         return relation
+
+    def independent_boolean_relations(self, memory, scope, *, predicates=(), floating_functions=None):
+        """Extract the comparisons and predicates of a compound BOOL expression."""
+        from .comparisons import available
+
+        kind, operation = self.tree[:2]
+        if self.temporal_types or not available(memory.project):
+            return None
+        negations = ('NOT',) if self.structured else ('NOT', '!')
+        if not (kind == 'binary' and operation in BOOLEAN_COMPOSITION
+                or kind == 'unary' and operation in negations):
+            return None
+
+        previous = memory.structural
+        memory.structural = True
+        try:
+            declared = {ref: memory.resolve(ref, scope)[2] for ref in self.refs}
+            if time_values.TYPES.intersection(declared.values()):
+                return None
+            if floating_functions is not None and not (
+                    {'REAL', 'LREAL'}.intersection(declared.values()) or self.literal_types
+                    or self.functions & floating_functions or has_real_literal(self.tree)):
+                return None
+            relations = {}
+
+            def collect(node):
+                kind, value = node[:2]
+                if kind == 'ref':
+                    return declared[value] == 'BOOL'
+                if kind == 'literal':
+                    return type(value) is bool
+                if kind == 'unary' and value in negations:
+                    return collect(node[2])
+                if (kind == 'binary' and value in EXPRESSION_RELATIONS and node is not self.tree
+                        or kind == 'call' and value in predicates):
+                    relation = self.independent_relation(node, declared)
+                    if relation is not None:
+                        relations[id(node)] = relation
+                        return True
+                return (kind == 'binary' and value in BOOLEAN_COMPOSITION
+                        and collect(node[2]) and collect(node[3]))
+
+            if not collect(self.tree) or len(relations) < 2:
+                return None
+            for ref, dtype in declared.items():
+                if dtype == 'BOOL' and isinstance(memory.read(ref, scope, mutable=False), list):
+                    raise ModelError('Boolean expressions require scalar operands')
+            return relations
+        finally:
+            memory.structural = previous
+
+    def evaluate_boolean_relations(self, memory, scope, relations, evaluate):
+        def visit(node):
+            relation = relations.get(id(node))
+            if relation is not None:
+                return evaluate(relation)
+            kind, value = node[:2]
+            if kind == 'literal':
+                return value
+            if kind == 'ref':
+                return coerce(memory.read(value, scope), 'BOOL')
+            if kind == 'unary':
+                return not visit(node[2])
+            compare = EXPRESSION_RELATIONS[value] if value in EXPRESSION_RELATIONS else BOOLEAN_BINARY[value]
+            return compare(visit(node[2]), visit(node[3]))
+
+        return visit(self.tree)
 
     def validate_radix(self, memory, real):
         if 'DINT' not in self.radix_types:return

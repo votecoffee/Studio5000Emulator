@@ -86,6 +86,25 @@ The v35 ControlLogix 5580 emulator shares the check with the standalone Ladder
 instructions. Native v35 acceptance remains unverified.
 [Rockwell CMP and FSC operators](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/38-00/contents-ditamap/instruction-set/compare-instructions/valid-operators.html)
 
+## Mixed numeric conditions
+
+In the v35 ControlLogix 5580 software profile, ladder CMP and FSC keep the
+operand types of each independent comparison in a mixed integer and floating
+Boolean condition.
+For example, a mask can use logical integer bits while a separate comparison
+uses REAL, or a LINT comparison can distinguish adjacent counts above 2^53
+while a separate comparison uses LREAL.
+
+```text
+CMP(((StatusWord AND 3)=1)&&(Speed>1.25))OTE(Ready);
+FSC(Find,?,?,ALL,(Counts[Find.POS]=Target)&&(Temperature>20.0L));
+```
+
+Promotion still applies within each comparison, and every reached Boolean
+operand is evaluated. A fault in a later comparison rolls back the advance,
+including the FSC position. Native v35 precision for these combinations remains
+unverified. [Rockwell CMP reference](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/instruction-set/compare-instructions/compare--cmp-.html)
+
 ## Mixed floating comparisons with omitted integers
 
 The six direct ladder relations can use the declared range of one omitted

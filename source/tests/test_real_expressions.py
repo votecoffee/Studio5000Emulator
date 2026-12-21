@@ -84,6 +84,39 @@ class RealExpressionTests(unittest.TestCase):
             e=self.engine([f'CMP({text})OTE(RunLatch);'],dtype='ULINT');self.fault(e,'zero')
         e=self.engine(['CMP(StartPB&&(Source+1UL>0.0))OTE(RunLatch);'],dtype='REAL');e.memory.values['source']=None;self.fault(e,'Unknown')
 
+    def test_cmp_keeps_integer_mask_and_exact_lint_separate_from_float_relations(self):
+        e = self.engine([
+            'CMP(((Source AND 3L)=1L)&&(Source>9007199254740992L)'
+            '&&(Mask>1.0)&&(Dest>1.0L))OTE(RunLatch);',
+        ], types=('LINT', 'REAL', 'LREAL'), values=(9007199254740993, 1.25, 1.0000000000000002))
+        e.step()
+        self.assertTrue(e.memory.read('RunLatch'))
+        e.memory.write('Source', 9007199254740992)
+        e.step()
+        self.assertFalse(e.memory.read('RunLatch'))
+
+    def test_fsc_finds_exact_match_and_rolls_back_when_a_float_relation_faults(self):
+        e = self.engine([
+            'MOV(77,SpeedCommand);',
+            'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]=Incoming)&&(1.0L/SpeedCommand>0.0L)'
+            '&&(1.0L/(10.0L-Ctl.POS)>0.0L));',
+        ], file=True, dtype='LINT', length=3,
+            queue=(9007199254740992, 9007199254740993, 0, 0, 99))
+        e.memory.write('Incoming', 9007199254740993)
+        e.step()
+        self.assertTrue(e.memory.read('Ctl.FD'))
+        self.assertEqual(e.memory.read('Ctl.POS'), 1)
+
+        e = self.engine([
+            'MOV(77,SpeedCommand);',
+            'FSC(Ctl,?,?,ALL,(Queue[Ctl.POS]=Incoming)&&(1.0L/(1.0L-Ctl.POS)>0.0L));',
+        ], file=True, dtype='LINT', length=3,
+            queue=(9007199254740992, 9007199254740994, 9007199254740993, 0, 99))
+        e.memory.write('Incoming', 9007199254740993)
+        self.fault(e, 'zero')
+        self.assertEqual(e.memory.read('Ctl.POS'), 0)
+        self.assertFalse(e.memory.read('Ctl.FD'))
+
     def test_generic_st_index_and_unsupported_operations_remain_separate(self):
         for create in (Expression,Condition,lambda text:Expression(text,subscript=True)):
             with self.assertRaises(ModelError):create('16#1UL')

@@ -34,9 +34,25 @@ class Condition(Expression):
         if profile is not None and profile[1]!='bool':raise ModelError('CMP requires a BOOL result or comparison')
         return profile
 
+    def mixed_boolean_relations(self, memory, scope):
+        if not (self.allow_wide and self.allow_lreal):
+            return None
+        from .lreal_expressions import IMPLICIT_REAL
+        return self.independent_boolean_relations(
+            memory, scope, predicates=comparisons.FLOAT_PREDICATES, floating_functions=IMPLICIT_REAL)
+
     def validate(self,memory,scope='',*,read_string_data=True):
         temporal=time_values.condition_profile(self,memory,scope)
         if temporal is not None:return False,temporal['types']
+        relations = self.mixed_boolean_relations(memory, scope)
+        if relations is not None:
+            real = False
+            types = dict.fromkeys(self.refs, 'bool')
+            for relation in relations.values():
+                floating, operands = relation.validate(memory, scope, read_string_data=read_string_data)
+                real |= floating
+                types.update(operands)
+            return real, types
         floating=self.floating_profile(memory,scope)
         if floating is not None:return True,floating['types']
         wide=self.wide_profile(memory,scope)
@@ -125,6 +141,14 @@ class Condition(Expression):
                 self, memory, scope, temporal, partial_bool_relations=partial_numeric,
                 partial_string_relations=partial_string_relations,
                 allow_nonfinite_relations=allow_nonfinite_relations))
+        relations = self.mixed_boolean_relations(memory, scope)
+        if relations is not None:
+            def evaluate(relation):
+                return relation.evaluate(memory, scope, allow_nonfinite_relations=allow_nonfinite_relations,
+                                         partial_numeric_relations=partial_numeric,
+                                         partial_string_relations=partial_string_relations)
+
+            return self.evaluate_boolean_relations(memory, scope, relations, evaluate)
         floating=self.floating_profile(memory,scope)
         if floating is not None:
             from . import lreal_expressions

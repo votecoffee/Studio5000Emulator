@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.110753` preserves [independent integer and floating comparisons](numeric-comparisons.md#mixed-numeric-conditions)
+inside Ladder CMP and FSC using the same grouping as Structured Text.
+
 Version `26.1221.105057` preserves [wide integer TRUNC results](wide-st.md#integer-truncation)
 in ST assignments, CASE selectors and SFC transitions.
 

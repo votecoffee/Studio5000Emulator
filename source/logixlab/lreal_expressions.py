@@ -3,7 +3,7 @@ import math
 from .arithmetic import binary
 from .bitwise import BOOLEAN_BINARY
 
-from .expressions import FUNCTIONS
+from .expressions import FUNCTIONS, has_real_literal
 from .integer_math import CONTROLLERS, WIDE_TYPES
 from .model import INT_BITS, ModelError, coerce
 from .relations import EXPRESSION_RELATIONS as RELATIONS
@@ -45,11 +45,9 @@ def analyze(expression, memory, scope='', destination_type=None, *, consumer='CP
         if binary64 or not extended:
             return None
 
-        def floating_literal(node):
-            return node[0] == 'literal' and type(node[1]) is float or any(floating_literal(x) for x in node[1:] if isinstance(x,tuple))
         implicit_real = ST_IMPLICIT_REAL if st else IMPLICIT_REAL
         selected = (destination_type == 'REAL' or 'REAL' in declared.values()
-                    or floating_literal(expression.tree) or bool(expression.functions & implicit_real))
+                    or has_real_literal(expression.tree) or bool(expression.functions & implicit_real))
         if not selected:
             return None
     elif precision != 'LREAL':raise ModelError('Unsupported floating expression precision')

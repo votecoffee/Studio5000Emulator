@@ -497,11 +497,13 @@ example, `((StatusWord AND 3) = 1) AND (Speed > 1.25)` evaluates the mask as
 an integer alongside the REAL comparison. A separate LINT comparison retains
 exact integers above 2^53 even when another comparison uses REAL or LREAL.
 
-The same rule applies to ST inside an add-on instruction or an SFC
-transition. Reached Boolean operators evaluate both operands, and a fault
-rolls back the advance. The usual type and promotion rules apply within
-each comparison, including a comparison that mixes integer and floating
-operands. Native v35 execution remains unverified.
+The same rule applies to ST inside an add-on instruction and to SFC
+transitions. Ladder [CMP and FSC](numeric-comparisons.md#mixed-numeric-conditions)
+share the comparison grouping and use their own operators and operand rules.
+Reached Boolean operators evaluate both operands. A fault rolls back the
+advance. The usual promotion rules apply within each comparison, including
+one that mixes integer and floating operands. Native v35 execution remains
+unverified.
 [Rockwell Structured Text expressions](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/structured-text-attributes/st-components--expressions.html)
 
 ### Indirect Structured Text FOR operands

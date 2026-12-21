@@ -10,7 +10,6 @@ from . import alarm_operands, comparisons, lreal_expressions, string_operations,
 
 ALARM_LEAF = frozenset(('ref', 'literal', 'string'))
 ALARM_BINARY = SYMBOLS.keys() | RELATIONS.keys() | BITWISE_BINARY.keys()
-BOOLEAN_COMPOSITION = BITWISE_BINARY.keys() | {'=', '<>'}
 
 
 class STExpression(Expression):
@@ -46,63 +45,20 @@ class STExpression(Expression):
 
     def boolean_comparisons(self, memory, scope, destination_type):
         """Keep the operand profile local to each comparison in a BOOL condition."""
-        if destination_type not in (None, 'BOOL') or self.temporal_types:
+        if destination_type not in (None, 'BOOL'):
             return None
-        kind, operation = self.tree[:2]
-        if not (kind == 'binary' and operation in BOOLEAN_COMPOSITION or kind == 'unary' and operation == 'NOT'):
-            return None
-        declared = {ref: memory.resolve(ref, scope)[2] for ref in self.refs}
-        if time_values.TYPES.intersection(declared.values()) or not comparisons.available(memory.project):
-            return None
-        relations = {}
-
-        def collect(node):
-            kind, value = node[:2]
-            if kind == 'ref':
-                return declared[value] == 'BOOL'
-            if kind == 'literal':
-                return type(value) is bool
-            if kind == 'unary' and value == 'NOT':
-                return collect(node[2])
-            if kind != 'binary':
-                return False
-            if value in RELATIONS and node is not self.tree:
-                relation = self.independent_relation(node, declared)
-                if relation is not None:
-                    relations[id(node)] = relation
-                    return True
-            return value in BOOLEAN_COMPOSITION and collect(node[2]) and collect(node[3])
-
-        if not collect(self.tree) or len(relations) < 2:
+        relations = self.independent_boolean_relations(memory, scope)
+        if relations is None:
             return None
         previous = memory.structural
         memory.structural = True
         try:
-            for ref, dtype in declared.items():
-                if dtype == 'BOOL' and isinstance(memory.read(ref, scope, mutable=False), list):
-                    raise ModelError('ST expressions require scalar operands')
             for relation in relations.values():
-                relation.analyze(memory, scope, 'BOOL')
+                if relation.analyze(memory, scope, 'BOOL')[0] != 'bool':
+                    raise ModelError('ST comparison requires a BOOL result')
         finally:
             memory.structural = previous
         return relations
-
-    def evaluate_boolean_comparisons(self, memory, scope, relations):
-        def visit(node):
-            relation = relations.get(id(node))
-            if relation is not None:
-                return relation.evaluate(memory, scope, 'BOOL')
-            kind, value = node[:2]
-            if kind == 'literal':
-                return value
-            if kind == 'ref':
-                return coerce(memory.read(value, scope), 'BOOL')
-            if kind == 'unary':
-                return not visit(node[2])
-            compare = RELATIONS[value] if value in RELATIONS else BITWISE_BINARY[value]
-            return compare(visit(node[2]), visit(node[3]))
-
-        return visit(self.tree)
 
     def analyze(self,memory,scope='',destination_type=None,*,assignment=False):
         if self.alarm_refs:
@@ -173,7 +129,8 @@ class STExpression(Expression):
         if not self.alarm_refs:
             relations = self.boolean_comparisons(memory, scope, destination_type)
             if relations is not None:
-                return self.evaluate_boolean_comparisons(memory, scope, relations)
+                return self.evaluate_boolean_relations(
+                    memory, scope, relations, lambda relation: relation.evaluate(memory, scope, 'BOOL'))
             temporal = time_values.expression_profile(self, memory, scope, destination_type, consumer='ST')
             if temporal is not None:
                 return time_values.evaluate_expression(self, memory, scope, temporal)
