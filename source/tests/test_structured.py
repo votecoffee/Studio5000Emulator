@@ -1063,6 +1063,37 @@ class StructuredTests(unittest.TestCase):
     def test_case_without_match_retains_value(self):
         e=self.engine('CASE Selector OF 9: State:=4; END_CASE;');e.memory.write('State',8);e.step();self.assertEqual(e.memory.read('State'),8)
 
+    def test_case_direct_real_and_lreal_exceptional_values_take_else(self):
+        self.scalar_tags('REAL', Single=0)
+        self.scalar_tags('LREAL', Double=0)
+        engine = self.engine(
+            'CASE Single OF -1.0..1.0: State := 10; ELSE State := 20; END_CASE; '
+            'CASE Double OF -1.0L..1.0L: Sum := 30; END_CASE;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual((engine.memory.read('State'), engine.memory.read('Sum')), (10, 30))
+        for value in (float('nan'), float('inf'), float('-inf')):
+            with self.subTest(value=value):
+                engine.memory.values.update(single=value, double=value)
+                engine.memory.write('Sum', 70)
+                engine.step()
+                self.assertEqual((engine.memory.read('State'), engine.memory.read('Sum')), (20, 70))
+
+    def test_case_float_arithmetic_and_missing_selector_still_fault_atomically(self):
+        self.scalar_tags('REAL', Reading=0)
+        for expression, reading, error in (('Reading + 0.0', float('inf'), 'Nonfinite REAL'),
+                                           ('Reading', None, 'Unknown.*Reading')):
+            with self.subTest(expression=expression):
+                engine = self.engine(f'State := 9; CASE {expression} OF 1.0: Sum := 10; ELSE Sum := 42; END_CASE;')
+                self.assertEqual(engine.blockers, [])
+                engine.memory.values['reading'] = reading
+                engine.memory.write('State', 5)
+                with self.assertRaisesRegex(ModelError, error):
+                    engine.step()
+                self.assertEqual(engine.memory.read('State'), 5)
+                self.assertEqual(engine.scan_count, 0)
+
     def test_case_rejects_bool_dynamic_and_descending_selectors(self):
         for text in ('CASE TRUE OF 1: State:=1; END_CASE;','CASE Selector OF Step: State:=1; END_CASE;','CASE Selector OF 5..1: State:=1; END_CASE;'):
             with self.subTest(text=text):self.assertTrue(self.engine(text).blockers)

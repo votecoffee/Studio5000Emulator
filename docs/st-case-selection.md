@@ -130,6 +130,11 @@ restore it to 1.0 and step again.
 
 ### Execution and faults
 
+In the v35 ControlLogix 5580 model, a direct REAL or LREAL selector can read
+stored NaN, positive infinity or negative infinity. These values match no
+finite label. CASE takes ELSE when present and otherwise leaves the state
+alone. Selector arithmetic still requires finite inputs.
+
 Selected bodies retain the existing ST call, nested CASE, loop EXIT, prescan
 and rollback behavior. An unknown or faulting selector raises a runtime fault;
 it does not take ELSE. A fault in the selector or selected body rolls back the
@@ -165,8 +170,7 @@ comparison profile and retain `native_runtime_parity=false`.
 
 ## Remaining scope
 
-Mixed integers without a common source type, mixed-width bitwise operations,
-additional literal/conversion forms, nonfinite floating execution and native
+Mixed integers without a common source type, additional literal/conversion forms, and native
 compiler/status/fault parity remain unqualified. Wide integer, mixed REAL/wide
 and LREAL CASE profiles have been tested in the emulator. Native v35 acceptance
 remains unverified.

@@ -7,7 +7,7 @@ from functools import partial
 from .model import ModelError,Op,UnknownValueError,operand_problem
 from .expressions import selector_references
 from .st_expression import STExpression
-from . import ladder_message, lreal_expressions, numeric_storage, string_operations, time_values, wide_st
+from . import comparisons, ladder_message, lreal_expressions, numeric_storage, string_operations, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 from . import alarm_operands, alarm_set, hmi_button
@@ -551,7 +551,11 @@ class Structured:
                         cases,profile,evaluate=self.case_contract(n,scope)
                         expression = self.expression(n.expr)
                         try:
-                            if evaluate is None:
+                            if (expression.tree[0] == 'ref' and comparisons.available(self.engine.project)
+                                    and self.memory.resolve(expression.tree[1], scope)[2] in ('REAL', 'LREAL')):
+                                # A direct floating selector compares its stored value to finite labels.
+                                value = self.memory.read(expression.tree[1], scope)
+                            elif evaluate is None:
                                 value = expression.evaluate(self.memory, scope)
                             else:
                                 value = evaluate(expression, self.memory, scope, profile)

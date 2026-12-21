@@ -89,5 +89,6 @@ def description():
                 comparison='DINT or exact wide integers, float32 REAL or binary64 LREAL; labels follow the selector type',
                 integer_promotion='Mixed wide selectors use the highest-ranked source tag type when it covers all source tag ranges',
                 selection='First matching branch; otherwise ELSE or retain previous values',
+                nonfinite_float_selector='A direct REAL or LREAL tag containing NaN or either infinity matches no finite label in the v35 ControlLogix 5580 model.',
                 omitted_integer_selector='A direct omitted integer tag can select a branch when its entire declared range leads to the same body.',
                 native_runtime_parity=False)

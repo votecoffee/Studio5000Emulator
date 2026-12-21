@@ -280,6 +280,8 @@ numerical/status/fault/lifecycle parity remain open.
   share Ladder MOV's bounded text copy.
   [Independent numeric comparisons](execution-model.md#mixed-numeric-comparisons-in-boolean-conditions)
   preserve integer masks and exact LINT values alongside floating comparisons in ST and SFC.
+  [Direct floating CASE selectors](st-case-selection.md#execution-and-faults)
+  can route stored NaN and infinity to ELSE.
 - [ ] **L03 — FBD execution:** [Multi-sheet signal graphs](function-blocks.md)
   execute 90 blocks and 37 tagless functions over typed wires and named connectors with block-input feedback, enables, status and rollback.
   [Numeric arithmetic and comparison functions](function-blocks.md#wide-numeric-arithmetic-and-comparisons)
