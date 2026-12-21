@@ -294,6 +294,22 @@ In **String lab**, set `MoveStringIndex` to 0 and write a value to
 and `MoveSelected` holds the indexed source. Set `MoveStringIndex` to 99
 while enabled to see the later bounds fault roll back the earlier two moves.
 
+## Structured Text assignments between string types
+
+The v35 ControlLogix 5580 emulator accepts assignment between scalar string
+tags of different declared types. For example, `Brief := Message;` copies
+from `STRING` to `STRING_16`, and `Message := Brief;` copies the active text
+back. Fixed-capacity system strings and user-defined LEN/DATA strings use
+the same bounded copy as Ladder MOV.
+
+The assignment copies the prefix that fits, updates LEN and preserves unused
+destination bytes. Only the copied source bytes must be present in the export.
+A missing copied byte or invalid live index rolls back the scan. Assignment
+between matching types still copies the full record, and literal assignments
+still require the literal to fit. Native v35 cross-type assignment behavior
+remains unverified.
+[Rockwell assignments reference](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/structured-text-attributes/st-components--assignments.html)
+
 ## Ladder string comparison literals
 
 App `26.1105.181607` adds single-quoted literals to either operand of ladder

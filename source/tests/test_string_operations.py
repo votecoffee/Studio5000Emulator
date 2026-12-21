@@ -50,6 +50,44 @@ class StringOperationTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
+    def test_st_assigns_between_string_types_using_only_the_prefix_that_fits(self):
+        engine = self.engine(
+            "IF StartPB THEN TextRows[Index].Brief := SourceA; Dest := TextRows[Index].Brief; END_IF;",
+            st=True, mutate=predefined_string_fixture,
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Index', 99)
+        engine.step()
+        self.assertEqual(memory.string('Dest'), 'TAIL')
+        memory.write('StartPB', True)
+        memory.write('Index', 1)
+        memory.write_string('SourceA', '0123456789abcdefghijkl')
+        memory.values['sourcea']['DATA'][17] = None
+        memory.write('Dest.DATA[20]', 81)
+        engine.step()
+        self.assertEqual(memory.string('TextRows[1].Brief'), '0123456789abcdef')
+        self.assertEqual(memory.string('Dest'), '0123456789abcdef')
+        self.assertEqual(memory.read('Dest.DATA[20]'), 81)
+        self.assertEqual(memory.string('TextRows[0].Brief'), 'low')
+        self.assertEqual(memory.read('TextRows[1].Sequence'), 100)
+
+    def test_st_cross_type_assignment_faults_on_unknown_copied_byte_and_rolls_back(self):
+        engine = self.engine('Result := 12; ShortCopy := SourceA;',
+                             st=True, mutate=predefined_string_fixture)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.values['sourcea']['DATA'][1] = None
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'unknown active DATA'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+        memory.write('SourceA.DATA[1]', 66)
+        engine.step()
+        self.assertEqual(memory.string('ShortCopy'), 'ABC123ABC')
+        self.assertEqual(memory.read('Result'), 12)
+
     def engine(self, logic, *, st=False, mutate=None):
         root = E.parse(SAMPLES / 'ConveyorDemo.L5X').getroot()
         tags = root.find('./Controller/Tags')

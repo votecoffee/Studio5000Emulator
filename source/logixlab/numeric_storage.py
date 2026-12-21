@@ -260,11 +260,7 @@ def execute(engine, op, power, scope):
 
 
 def move_string(memory, dest, scope, capacity, *, text, ref=None):
-    if text is None:
-        value, truncated = memory.string_prefix(ref, capacity, scope)
-    else:
-        value, truncated = text[:capacity], len(text) > capacity
-    memory.write_string(dest, value, scope)
+    _, truncated = string_operations.move_text(memory, dest, scope, capacity, text=text, ref=ref)
     memory.record_overflow(truncated)
 
 

@@ -7,7 +7,7 @@ from functools import partial
 from .model import ModelError,Op,UnknownValueError,operand_problem
 from .expressions import selector_references
 from .st_expression import STExpression
-from . import ladder_message, lreal_expressions, time_values, wide_st
+from . import ladder_message, lreal_expressions, numeric_storage, string_operations, time_values, wide_st
 from . import system_values, array_sort, st_cases, st_timers, st_counter, st_oneshot, st_scale, st_signal, st_rate, st_moving, st_capture, st_filter, st_digital, st_accumulate, st_discrete, st_select, st_derivative, st_curves, st_pi, st_split_range, st_position_proportional, st_ramp_soak, st_process_alarm, st_pide, st_imc, st_cc, st_mmc, st_bit_moves, numeric_copy, numeric_fill
 from .integer_math import WIDE_TYPES
 from . import alarm_operands, alarm_set, hmi_button
@@ -349,8 +349,11 @@ class Structured:
                                 ref = tree[1]
                                 source = (expression.read_alarm(ref, scope, type_only=True)[0]
                                           if ref in expression.alarm_refs else self.memory.resolve(ref, scope)[2])
-                                if source != dtype:
+                                if source != dtype and (ref in expression.alarm_refs or not numeric_storage.available(self.engine.project)):
                                     raise ModelError('ST string tag assignment requires matching declared types')
+                                if source != dtype:
+                                    string_operations.string_operand(self.memory, ref, scope)
+                                    string_operations.string_operand(self.memory, n.target, scope, destination=True)
                             if tree[0]=='string' and len(tree[1])>self.engine.project.string_capacity(dtype):raise ModelError('ST string literal exceeds destination capacity')
                         else:raise ModelError('Unsupported ST assignment type '+dtype)
                     elif n.kind=='call':
@@ -464,6 +467,14 @@ class Structured:
                             self.trace(routine, n, context, detail=f'{n.target} = {value}')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
+                        capacity = self.engine.project.string_capacity(dtype)
+                        if capacity is not None and numeric_storage.available(self.engine.project):
+                            expression = self.expression(n.expr)
+                            kind, operand = expression.tree[:2]
+                            if kind == 'ref' and operand not in expression.alarm_refs and self.memory.resolve(operand, scope)[2] != dtype:
+                                value, _ = string_operations.move_text(self.memory, n.target, scope, capacity, ref=operand)
+                                self.trace(routine, n, context, detail=f'{n.target} = {value}')
+                                continue
                         value = self.value(n.expr, scope, dtype, assignment=True)
                         if isinstance(value,str):
                             expression = self.expression(n.expr)

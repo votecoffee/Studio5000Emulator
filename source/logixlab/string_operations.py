@@ -56,6 +56,16 @@ def string_literal(ref):
     return bytes(value & 255 for value in ascii_bytes(ref)).decode('latin-1')
 
 
+def move_text(memory, dest, scope, capacity, *, text=None, ref=None):
+    """Copy the active text that fits, retaining unused destination bytes."""
+    if text is None:
+        value, truncated = memory.string_prefix(ref, capacity, scope)
+    else:
+        value, truncated = text[:capacity], len(text) > capacity
+    memory.write_string(dest, value, scope)
+    return value, truncated
+
+
 def position_word(memory, ref):
     project = memory.project
     if project.version == '35' and project.processor.upper() in CONTROLLERS:

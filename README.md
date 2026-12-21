@@ -74,6 +74,8 @@ paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit oper
 handle NaN and signed infinity in ladder, Structured Text and SFC.
 [ISNAN and ISINF](docs/numeric-comparisons.md#isnan-and-isinf-in-cmp-and-fsc-expressions)
 also work as Boolean operands in Ladder CMP and FSC expressions.
+[Structured Text string assignments](docs/string-operations.md#structured-text-assignments-between-string-types)
+can copy active text between string types with different capacities.
 [Time and date comparisons](docs/time-date-conditions.md#structured-text-time-and-date-comparisons)
 can share Ladder CMP and FSC expressions, Structured Text conditions and SFC transitions with numeric comparisons.
 [HMI Button Control](docs/hmi-button.md) runs in ladder, Structured Text and FBD using a simulated button state.
