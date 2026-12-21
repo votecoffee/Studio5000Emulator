@@ -4,6 +4,9 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1221.120328` lets [FBD input references latch tags that JSR and RET wires update](function-blocks.md#wired-subroutine-parameters),
+including when the transfer changes the array index.
+
 Version `26.1221.115843` allows [FBD wired parameters and output references](function-blocks.md#wired-subroutine-parameters)
 to write distinct cells in the same array and rolls back an advance if selected cells overlap.
 

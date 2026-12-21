@@ -391,7 +391,7 @@ class FunctionBlocks:
         graph=routine.diagram
         if not graph:raise ModelError('Missing FBD graph')
         types={};readers=[];writers=[];records=[];callees=[];inouts=[];functions={};constants={}
-        input_refs, output_refs, indexed_output_bases = [], [], []
+        output_refs, indexed_output_bases = [], []
         alarm_outputs = set()
         fixed_inouts, indexed_inouts = {}, {}
         drivers = {(wire['target'],wire['target_pin']):wire for wire in graph['wires']}
@@ -476,12 +476,12 @@ class FunctionBlocks:
                     continue
                 value = self.reference_operand(ref, scope, writable=kind == 'ORef')
                 types[node['id']]={('In' if kind=='IRef' else 'Out'):value.dtype}
-                (input_refs if kind == 'IRef' else output_refs).append(value)
-                if kind == 'ORef' and value.deferred_overlap:
-                    indexed_output_bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
+                if kind == 'ORef':
+                    output_refs.append(value)
+                    if value.deferred_overlap:
+                        indexed_output_bases.append(self.operand(ref.split('[', 1)[0].removesuffix('.'), scope))
                 if value.key is None:constants[node['id']]=value.immediate
-        # IRefs latch before blocks run and may read fields that a backing
-        # record or an ORef will update. Array and AOI bindings read live data.
+        # IRefs latch before graph writes. Array and AOI bindings read live data.
         live_refs = readers + records
         conflict_message = 'FBD ORef overlap with another output, backing record, array or routine parameter'
         # Indexed transfers claim actual cells against other transfers at runtime.
@@ -489,7 +489,7 @@ class FunctionBlocks:
         transfer_regions = [replace(writer, parts=[]) if writer.deferred_overlap else writer
                             for writer in writers]
         for i, (writer, region) in enumerate(zip(writers, transfer_regions)):
-            if (any(overlaps(region, other) for other in live_refs + input_refs)
+            if (any(overlaps(region, other) for other in live_refs)
                     or any(overlaps(writer, other) for other in writers[:i])):
                 raise ModelError(conflict_message)
         live_and_transfer_refs = live_refs + transfer_regions
@@ -847,6 +847,7 @@ def description():
                 calls='Typed same-program JSR with optional BOOL EnableIn and wired parameter tags. '
                       'JSR, SBR and RET support indexed wired scalar parameters. '
                       'Wired parameter writes and ORefs may share an array with distinct selected cells. '
+                      'An IRef on a wired parameter cell latches its value before JSR and RET wire writes. '
                       'SBR exposes received inputs before graph execution. RET samples wired results after ORefs are written.',
                 aois='Standard AOIs with numeric Input/Output wire conversions and named fixed or indexed '
                      'InOut bindings. Ladder, ST and FBD bodies share AOI execution and scan modes.',

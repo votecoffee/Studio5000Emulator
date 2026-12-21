@@ -491,6 +491,60 @@ class FunctionBlockCallTests(unittest.TestCase):
         engine.step()
         self.assertEqual(memory.read('WiredInputs'), [7, 21])
 
+    @staticmethod
+    def latched_wire_parameter_inputs(root, *, indexed=True):
+        if indexed:
+            FunctionBlockCallTests.indexed_wire_destinations(root)
+            caller_ref = 'WiredInputs[CallValue]'
+            callee_ref = 'WiredReturns[Scaled]'
+        else:
+            caller_ref = 'CallValue'
+            callee_ref = 'Scaled'
+
+        tags = root.find('./Controller/Tags')
+        for name, value in (('BeforeCall', '0'), ('BeforeReturn', '0')):
+            tag = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType='DINT')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                         'DataValue', DataType='DINT', Value=value)
+        for sheet, operand, dest in (
+            (root.find('.//JSR/..'), caller_ref, 'BeforeCall'),
+            (root.find('.//RET/..'), callee_ref, 'BeforeReturn'),
+        ):
+            E.SubElement(sheet, 'IRef', ID='31', Operand=operand)
+            E.SubElement(sheet, 'ORef', ID='32', Operand=dest)
+            E.SubElement(sheet, 'Wire', FromID='31', ToID='32')
+
+    def test_fixed_iref_keeps_value_from_before_jsr_or_ret_wire_updates(self):
+        engine = self.engine(lambda root: self.latched_wire_parameter_inputs(root, indexed=False),
+                             sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('BeforeCall'), 0)
+        self.assertEqual(memory.read('BeforeReturn'), 0)
+        self.assertEqual(memory.read('Published'), 21)
+        memory.write('RawValue', 8)
+        engine.step()
+        self.assertEqual(memory.read('BeforeCall'), 7)
+        self.assertEqual(memory.read('BeforeReturn'), 21)
+        self.assertEqual(memory.read('Published'), 24)
+
+    def test_indexed_iref_latches_selected_cell_before_jsr_or_ret_updates_array_and_index(self):
+        engine = self.engine(self.latched_wire_parameter_inputs, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for next_slot, raw, latched_call, latched_return, published in (
+            (1, 7, 101, 201, 21),
+            (0, 8, 102, 202, 24),
+            (1, 9, 7, 21, 27),
+        ):
+            memory.write('NextSlot', next_slot)
+            memory.write('RawValue', raw)
+            engine.step()
+            self.assertEqual(memory.read('BeforeCall'), latched_call)
+            self.assertEqual(memory.read('BeforeReturn'), latched_return)
+            self.assertEqual(memory.read('Published'), published)
+
     def test_ret_checks_cells_published_by_output_references_before_returning(self):
         def edit(root):
             self.indexed_wire_destinations(root)

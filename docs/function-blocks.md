@@ -288,8 +288,11 @@ selects every destination before writing any of those parameters. The transfer
 then uses the same selected cells even if one wire updates another wire's
 index. Parameter wires and ORefs can write distinct cells in the same array.
 The emulator compares the cells selected at each write phase and rolls back
-the scan if they overlap. Arrays with indexed parameter writes must be separate
-from IRefs, backing records and AOI live bindings in the same routine. Prescan
+the scan if they overlap. An IRef can read the same cell a wired JSR input or
+RET source will update. It latches both the selected cell and its value before
+those wires write, using the value available after any SBR input copies.
+Arrays with indexed parameter writes must be separate from backing records
+and AOI live bindings in the same routine. Prescan
 skips the data transfers. Native import and execution of indexed wired
 endpoints remain unverified.
 [Rockwell FBD subroutine example](https://www.rockwellautomation.com/en-gb/docs/studio-5000-logix-designer/38-03/contents-ditamap/instruction-set/program-control-instructions/jump-to-subroutine--jsr---subroutine--sbr---and-re.html)
