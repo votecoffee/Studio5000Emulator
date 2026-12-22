@@ -631,7 +631,7 @@ def copies_complete_slots(source, dest, size, source_count, dest_count):
             and all(kind == dest.dtype for kind in dest_types))
 
 
-def execute(engine, specification, *, forward_distance=0):
+def execute(engine, specification, *, forward_distance=0, check_destination=None):
     source, dest, size = specification
     engine.budget -= size
     if engine.budget < 0:
@@ -641,6 +641,13 @@ def execute(engine, specification, *, forward_distance=0):
 
     source_count = source.count_for_bytes(size)
     dest_count = dest.count_for_bytes(size)
+    if check_destination is not None:
+        for path in dest.element_paths(dest_count):
+            if isinstance(path, PackedBoolByte):
+                for _, bit_path in path.bits:
+                    check_destination(dest.key, bit_path)
+            else:
+                check_destination(dest.key, path)
     memory = engine.memory
     if isinstance(source.paths, range) and isinstance(dest.paths, range):
         start = source.paths.start

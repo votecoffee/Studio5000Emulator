@@ -138,7 +138,8 @@ class Extensions:
                 return
         if n in ('COP','CPS'):
             ladder = kind == 'RLL'
-            if aggregate_copy.handle(self.engine,op,scope,execute=execute,ladder=ladder):
+            if aggregate_copy.handle(self.engine, op, scope, execute=execute, ladder=ladder,
+                                     check_destination=check_destination):
                 return
             if not execute and numeric_copy.preflight(self.engine, op, scope, ladder=ladder):
                 return
@@ -158,7 +159,8 @@ class Extensions:
         if n in ('COP','CPS'):
             specification=numeric_copy.plan(self.engine,op,scope,count,ladder=ladder)
             if specification is not None:
-                if execute:numeric_copy.execute(self.engine,specification)
+                if execute:
+                    numeric_copy.execute(self.engine, specification, check_destination=check_destination)
                 return
         dk,dparts,dt=self.memory.region(a[1],count,scope)
         if check_destination is not None:

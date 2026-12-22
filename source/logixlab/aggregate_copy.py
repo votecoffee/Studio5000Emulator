@@ -53,7 +53,7 @@ def copy_nested_byte_span(engine, op, scope, operands, count, logical_count):
     return True
 
 
-def handle(engine, op, scope, *, execute=False, ladder=False):
+def handle(engine, op, scope, *, execute=False, ladder=False, check_destination=None):
     project = engine.project
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
         return False
@@ -110,6 +110,9 @@ def handle(engine, op, scope, *, execute=False, ladder=False):
             and copy_nested_byte_span(engine, op, scope, (source_location, dest_location), count, size)):
         return True
     sources, destinations = sources[:size], destinations[:size]
+    if check_destination is not None:
+        for path in destinations:
+            check_destination(dk, path)
     engine.budget -= len(destinations) * scalar_count(template)
     if engine.budget < 0:raise ModelError('Aggregate COP/CPS scalar-member budget exceeded')
     for source, dest in zip(sources, destinations):

@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.082634` checks live COP and CPS destination ranges against active Structured Text FOR counters.
+
 Version `26.1222.082027` checks live FLL destination ranges against active Structured Text FOR counters.
 
 Version `26.1222.081623` checks writable indexed AOI InOut bindings against active Structured Text FOR counters.
