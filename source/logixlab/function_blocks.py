@@ -616,12 +616,12 @@ class FunctionBlocks:
         if self.engine.budget<0:raise ModelError('FBD instruction/wire budget exceeded')
 
     @staticmethod
-    def wire_value(value, conversion, ref, *, output_reference=False):
+    def wire_value(value, conversion, ref, *, preserve_floating_exception=False):
         if conversion is None or value is None:
             return value
         source, dest, logical_input = conversion
         try:
-            if output_reference and source in FLOAT_TYPES and dest in FLOAT_TYPES and nonfinite_float(value):
+            if preserve_floating_exception and source in FLOAT_TYPES and dest in FLOAT_TYPES and nonfinite_float(value):
                 return value
             if source in time_values.TYPES or dest in time_values.TYPES:
                 return time_values.convert_move(value, source, dest)
@@ -653,13 +653,17 @@ class FunctionBlocks:
                 raise ModelError(f'FBD wired parameter overlap at {dest.ref}')
             claimed.append(dest)
             operands[ref] = dest
-            converted = self.wire_value(value, conversions.get((wire['target'], ref)), ref)
+            converted = self.wire_value(value, conversions.get((wire['target'], ref)), ref,
+                                        preserve_floating_exception=True)
             pending.append((ref, dest, converted))
 
         # Capture every destination before a parameter can write another's index.
         samples = {}
         for ref, dest, value in pending:
-            self.memory.write(dest.ref, value, dest.scope)
+            if nonfinite_float(value):
+                self.memory.write_floating_exception(dest.ref, value, dest.scope)
+            else:
+                self.memory.write(dest.ref, value, dest.scope)
             samples[ref] = pin_sample(dest.dtype, value)
         return samples, operands
 
@@ -815,7 +819,7 @@ class FunctionBlocks:
                 wire=inputs[ident][0];self.charge();value=values[(wire['source'],wire['source_pin'])]
                 if value is None:raise ModelError('FBD output value is unknown: '+node['operand'])
                 value = self.wire_value(value, conversions.get((ident, wire['target_pin'])), node['operand'],
-                                        output_reference=True)
+                                        preserve_floating_exception=True)
                 pending.append((node['operand'],value))
                 continue
             self.visit(routine,node,context,enabled,pin_samples)

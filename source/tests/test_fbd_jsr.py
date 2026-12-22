@@ -1,5 +1,6 @@
 """FBD JSR/SBR/RET admission and reached cross-language parameter transfers."""
 import copy
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -442,6 +443,34 @@ class FunctionBlockCallTests(unittest.TestCase):
         memory.write('ExecuteCall', True)
         with self.assertRaisesRegex(ModelError, 'FBD wire to CallValue: DINT overflow'):
             engine.step()
+        self.assertEqual(engine.scan_count, 3)
+
+    def test_wired_jsr_and_ret_forward_floating_exceptions(self):
+        def edit(root):
+            for name, dtype in (('RawValue', 'REAL'), ('CallValue', 'LREAL'), ('Sample', 'LREAL'),
+                                ('Scaled', 'REAL'), ('CallResult', 'REAL'), ('Published', 'REAL')):
+                tag = root.find(f'.//Tag[@Name="{name}"]')
+                tag.set('DataType', dtype)
+                tag.find('Data/DataValue').attrib.update(DataType=dtype, Value='0')
+            sheet = root.find('.//Routine[@Name="ScaleSample"]/FBDContent/Sheet')
+            for element in list(sheet):
+                if element.tag in ('IRef', 'Function', 'Wire'):
+                    sheet.remove(element)
+            E.SubElement(sheet, 'Wire', FromID='1', FromParam='Sample', ToID='20', ToParam='Scaled')
+
+        engine = self.engine(edit, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for value in (float('inf'), float('-inf'), float('nan')):
+            with self.subTest(value=value):
+                memory.write_floating_exception('RawValue', value)
+                engine.step(10)
+                for tag in ('Published', 'Program:MainProgram.CallValue', 'Program:MainProgram.Scaled'):
+                    actual = memory.read(tag)
+                    if math.isnan(value):
+                        self.assertTrue(math.isnan(actual))
+                    else:
+                        self.assertEqual(actual, value)
         self.assertEqual(engine.scan_count, 3)
 
     def test_wired_calls_require_valid_pin_directions_types_and_nonoverlap(self):
