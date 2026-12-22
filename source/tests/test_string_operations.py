@@ -72,6 +72,38 @@ class StringOperationTests(unittest.TestCase):
         self.assertEqual(memory.string('TextRows[0].Brief'), 'low')
         self.assertEqual(memory.read('TextRows[1].Sequence'), 100)
 
+    def test_st_text_assignments_protect_only_written_bytes_in_a_live_for_counter(self):
+        for expression, expected in (("'xy'", 'xy'), ('ShortText', 'ABC')):
+            with self.subTest(expression=expression):
+                engine = self.checked(
+                    f'FOR Dest.DATA[Index] := 0 TO 2 DO Dest := {expression}; END_FOR;',
+                    st=True, mutate=predefined_string_fixture,
+                )
+                memory = engine.memory
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Index', 20)
+                engine.step()
+                self.assertEqual(memory.string('Dest'), expected)
+                self.assertEqual(memory.read('Dest.DATA[20]'), 3)
+
+    def test_st_same_type_string_assignment_includes_tail_in_for_counter_guard(self):
+        engine = self.checked(
+            'FOR Dest.DATA[Index] := 0 TO 2 DO Dest := SourceA; END_FOR;',
+            st=True,
+        )
+        memory = engine.memory
+        memory.write('Index', 20)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
     def test_st_cross_type_assignment_faults_on_unknown_copied_byte_and_rolls_back(self):
         engine = self.engine('Result := 12; ShortCopy := SourceA;',
                              st=True, mutate=predefined_string_fixture)

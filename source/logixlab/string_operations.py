@@ -56,13 +56,13 @@ def string_literal(ref):
     return bytes(value & 255 for value in ascii_bytes(ref)).decode('latin-1')
 
 
-def move_text(memory, dest, scope, capacity, *, text=None, ref=None):
+def move_text(memory, dest, scope, capacity, *, text=None, ref=None, check_destination=None):
     """Copy the active text that fits, retaining unused destination bytes."""
     if text is None:
         value, truncated = memory.string_prefix(ref, capacity, scope)
     else:
         value, truncated = text[:capacity], len(text) > capacity
-    memory.write_string(dest, value, scope)
+    memory.write_string(dest, value, scope, check_destination=check_destination)
     return value, truncated
 
 

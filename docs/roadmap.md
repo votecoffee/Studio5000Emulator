@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.084930` checks only written bytes for Structured Text literal and cross-type string assignments in FOR loops.
+
 Version `26.1222.084617` guards active Structured Text FOR counters from string result writes and preserves unused DATA bytes.
 
 Version `26.1222.084221` protects active Structured Text FOR counters from timer and CTUD writes.

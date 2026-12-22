@@ -506,9 +506,10 @@ class Structured:
                             self.trace(routine, n, context, detail=f'{n.target} = {value}')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
-                        if active_counters:
-                            protect_counter(key, parts)
+                        check_destination = protect_counter if active_counters else None
                         capacity = self.engine.project.string_capacity(dtype)
+                        if check_destination is not None and capacity is None:
+                            check_destination(key, parts)
                         if capacity is not None and numeric_storage.available(self.engine.project):
                             expression = self.expression(n.expr)
                             kind, operand = expression.tree[:2]
@@ -520,10 +521,15 @@ class Structured:
                                     if record['LEN'] is not None:
                                         # Check the stored length without interpreting the active bytes.
                                         self.memory.string(operand, scope, limit=0)
+                                    if check_destination is not None:
+                                        check_destination(key, parts)
                                     self.memory.store(key, parts, copy.deepcopy(record))
                                     self.trace(routine, n, context, detail=f'{n.target} copied from {operand}')
                                 else:
-                                    value, _ = string_operations.move_text(self.memory, n.target, scope, capacity, ref=operand)
+                                    value, _ = string_operations.move_text(
+                                        self.memory, n.target, scope, capacity, ref=operand,
+                                        check_destination=check_destination,
+                                    )
                                     self.trace(routine, n, context, detail=f'{n.target} = {value}')
                                 continue
                         value = self.value(n.expr, scope, dtype, assignment=True)
@@ -533,8 +539,11 @@ class Structured:
                             if tree[0]=='ref' and tree[1] not in expression.alarm_refs:
                                 sk,sp,st=self.memory.resolve(tree[1],scope)
                                 if st!=dtype:raise ModelError('ST string tag assignment currently requires matching declared types')
+                                if check_destination is not None:
+                                    check_destination(key, parts)
                                 self.memory.store(key,parts,copy.deepcopy(self.memory.read(tree[1],scope)))
-                            else:self.memory.write_string(n.target,value,scope)
+                            else:
+                                self.memory.write_string(n.target, value, scope, check_destination=check_destination)
                         elif value is None and (dtype in time_values.TYPES or dtype == 'LINT'):
                             self.memory.store(key, parts, None)
                         else:
