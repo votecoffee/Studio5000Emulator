@@ -404,6 +404,8 @@ addresses, typed indices such as `Dst[16#1U]` use the same clipped window as
 Dynamic lengths or indirect starts that can change the copy extent
 conservatively protect the destination region. This prevents a copy from
 silently modifying a loop's bounds/step through a later array element.
+When the destination can select a different parent record, including through
+an alias, validation covers the enclosing parent array.
 
 ## Byte copy lab
 

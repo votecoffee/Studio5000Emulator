@@ -761,18 +761,25 @@ def write_effects(engine,op,scope):
     else:
         _, dest, size = spec
         key, parts = dest.key, dest.element_paths(dest.count_for_bytes(size))
-    parse_length = block_literal if available(memory.project) else literal
+    qualified = available(memory.project)
+    parse_length = block_literal if qualified else literal
     try:parse_length(op.args[2]);static=True
     except ValueError:static=False
-    if available(memory.project):
-        static = static and all(static_reference(memory, ref, scope, follow_aliases=True,
-                                                follow_bindings=True) for ref in op.args[:2])
+    if qualified:
+        fixed_destination = static_reference(memory, op.args[1], scope, follow_aliases=True, follow_bindings=True)
+        static = static and fixed_destination and static_reference(
+            memory, op.args[0], scope, follow_aliases=True, follow_bindings=True
+        )
     else:
         static = static and all(re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*', indices)
                                 for indices in re.findall(r'\[([^\]]*)\]', op.args[1]))
     if static:return [(key,p) for p in parts]
     key,parts,_,candidate=location(memory,op.args[1],scope,writable=True)
-    return [(key,candidate[0] if candidate else parts)]
+    boundary = candidate[0] if candidate else parts
+    if qualified and not fixed_destination:
+        # A structural placeholder can stand for any parent of the member array.
+        boundary = boundary[:next((i for i, part in enumerate(boundary) if isinstance(part, int)), len(boundary))]
+    return [(key, boundary)]
 
 
 def description(project):

@@ -1582,6 +1582,28 @@ class NumericCopyTests(unittest.TestCase):
             self.assertTrue(self.engine([text],dest_type='DINT',st=True).blockers)
         e=self.checked(['FOR SpeedCommand:=0 TO Dst[2] DO COP(Src[0],Dst[0],16#0000 0001); END_FOR;'],dest_type='DINT',st=True);e.step()
 
+    def test_st_for_copy_covers_other_parent_records_for_an_indirect_destination(self):
+        def fixture(root):
+            narrow_record(root)
+            tags = root.find('./Controller/Tags')
+            tag(tags, 'CopySelector', 'DINT', 1)
+            E.SubElement(tags, 'Tag', Name='WordView', TagType='Alias',
+                         AliasFor='Packet.Cells[CopySelector].Words[0]')
+
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                text = f'FOR SpeedCommand:=0 TO Packet.Cells[1].Words[0] DO {op}(Src[0],WordView,1); END_FOR;'
+                engine = self.engine([text], mutate=fixture, st=True)
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
+                text = (f'FOR SpeedCommand:=0 TO Packet.Cells[1].Words[0] DO '
+                        f'{op}(Src[0],Packet.Cells[0].Words[0],1); END_FOR;')
+                engine = self.checked([text], source=[123, 7, 8], mutate=fixture, st=True)
+                engine.memory.write('Packet.Cells[1].Words[0]', 0)
+                engine.step()
+                self.assertEqual(engine.memory.read('Packet.Cells[0].Words[0]'), 123)
+                self.assertEqual(engine.memory.read('Packet.Cells[1].Words[0]'), 0)
+
     def test_st_for_guard_includes_partially_modified_destination_element(self):
         e=self.engine(['FOR SpeedCommand:=0 TO Dst[1] DO COP(Src[0],Dst[0],20); END_FOR;'],source_type='SINT',source=[1,2,3,4,5],source_dims=(5,),dest_type='DINT',st=True)
         self.assertTrue(any('bounds/step' in b for b in e.blockers))

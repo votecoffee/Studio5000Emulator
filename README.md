@@ -746,6 +746,8 @@ ST loop validation also follows fixed destination aliases to check the clipped
 FLL write range.
 Fixed-address validation accepts mixed-case `Program:` qualifiers and
 module-style tag names such as `Local:2:O` in aliases.
+Numeric COP/CPS validation protects ST loop bounds across parent records when
+an indirect destination can select different records.
 For record COP/CPS, it follows fixed source and destination aliases and checks
 only the records the shorter copy window can reach.
 Eligible ladder instructions route subscript power overflow to the existing
