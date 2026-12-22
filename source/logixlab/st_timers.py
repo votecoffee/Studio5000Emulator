@@ -30,7 +30,7 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope)
     identity=('ST-FBD-TIMER',key,tuple(parts));state=engine.last_timer.get(identity)
     if state is not None and state['kind']!=op.name:
@@ -44,24 +44,33 @@ def execute(engine,op,scope):
         if type(value) is not (bool if FIELDS[name]=='BOOL' else int):
             raise ModelError('ST timer '+name+' is unknown or has the wrong value type')
         return value if FIELDS[name]=='BOOL' else coerce(value,'DINT')
-    obj['EnableIn']=True
     preset=read('PRE')
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
+    def set_acc(value):
+        if check_destination is not None:
+            check_destination(key, parts + ['ACC'])
+        obj['ACC'] = value
+
+    obj['EnableIn']=True
     if preset<0:
         obj.update(EnableOut=False,Status=3);state['active']=False;return
     reset,enabled=read('Reset'),read('TimerEnable')
     obj.update(EnableOut=True,Status=0)
     if not state['started']:
         obj.update(EN=False,TT=False,DN=False)
-        if op.name=='TONR':obj['ACC']=0
+        if op.name=='TONR':set_acc(0)
         state['started']=True
     if reset:
-        obj.update(EN=False,TT=False,DN=False,ACC=preset if op.name=='TOFR' else 0)
+        set_acc(preset if op.name=='TOFR' else 0)
+        obj.update(EN=False,TT=False,DN=False)
         state.update(active=False,armed=False);return
     obj['EN'] = enabled
     off_delay = op.name == 'TOFR'
     if off_delay:
         if enabled:
-            obj.update(ACC=0, TT=False, DN=True)
+            set_acc(0)
+            obj.update(TT=False, DN=True)
             state.update(active=False, armed=True)
             return
         if not state['armed']:
@@ -72,7 +81,8 @@ def execute(engine,op,scope):
         obj['TT'] = False
         state['active'] = False
         if op.name == 'TONR':
-            obj.update(ACC=0, DN=False)
+            set_acc(0)
+            obj['DN'] = False
         return
 
     acc = read('ACC')
@@ -80,7 +90,8 @@ def execute(engine,op,scope):
         raise ModelError('ST timer ACC must be nonnegative')
     acc, complete = advance_interval(acc, elapsed, preset, limit=preset)
     active = not complete
-    obj.update(ACC=acc, TT=active, DN=active if off_delay else complete)
+    set_acc(acc)
+    obj.update(TT=active, DN=active if off_delay else complete)
     state['active'] = active
     if off_delay:
         state['armed'] = active

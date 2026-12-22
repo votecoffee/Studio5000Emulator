@@ -27,8 +27,10 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope);identity=(key,tuple(parts))
+    if check_destination is not None:
+        check_destination(key, parts + ['ACC'])
     def read(name):
         value=obj[name]
         if type(value) is not (bool if FIELDS[name]=='BOOL' else int):

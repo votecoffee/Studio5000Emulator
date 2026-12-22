@@ -555,8 +555,12 @@ class Structured:
                                     self.memory, n.op, scope,
                                     check_destination=protect_counter if active_counters else None,
                                 )
-                            elif n.op.name in st_timers.INSTRUCTIONS:st_timers.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_counter.INSTRUCTIONS:st_counter.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS:
+                                handler = st_timers if n.op.name in st_timers.INSTRUCTIONS else st_counter
+                                handler.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.execute(self.engine,n.op,scope)
                             elif n.op.name=='HMIBC':hmi_button.execute(self.engine,n.op,scope)
                             elif n.op.name in ALARM_MODELS and n.op.name not in self.engine.project.aois:

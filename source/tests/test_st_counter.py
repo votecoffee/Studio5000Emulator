@@ -8,7 +8,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project
 from logixlab.runtime import Engine
 from logixlab.st_counter import FIELDS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -39,6 +39,23 @@ class StructuredCounterTests(unittest.TestCase):
 
     def pulse(self,e,field):
         e.memory.write('C.'+field,False);self.step(e);e.memory.write('C.'+field,True);return self.step(e)
+
+    def test_for_guard_checks_ctud_acc_even_without_a_count_edge(self):
+        engine = self.checked(
+            ['FOR Counters[Choice].ACC := 0 TO 2 DO CTUD(Counters[0]); END_FOR;'],
+            mutate=lambda root: combine_records(root, 'Counters', ('C', 'D')),
+        )
+        memory = engine.memory
+        before = copy.deepcopy((memory.values, engine._st_counter_edges))
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual((memory.values, engine._st_counter_edges), before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Choice', 1)
+        engine.step()
+        self.assertEqual(memory.read('Counters[1].ACC'), 3)
+        self.assertEqual(memory.read('Counters[0].ACC'), 0)
 
     def test_count_up_held_rearm_done_and_counting_beyond_preset(self):
         e=self.checked();self.step(e)

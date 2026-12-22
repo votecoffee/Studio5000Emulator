@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.084221` protects active Structured Text FOR counters from timer and CTUD writes.
+
 Version `26.1222.083911` extends Structured Text FOR counter protection to GSV configuration, status, and message attributes.
 
 Version `26.1222.083501` protects active Structured Text FOR counters from GSV audit, clock, and timing writes.

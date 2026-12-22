@@ -19,6 +19,21 @@ def record(parent,tag_name,values):
         E.SubElement(data,'DataValueMember',Name=name,DataType=FIELDS[name],Value=str(int(value)))
 
 
+def combine_records(root, name, members):
+    tags = root.find('./Controller/Tags')
+    first, second = [tags.find(f'Tag[@Name="{member}"]') for member in members]
+    dtype = first.get('DataType')
+    tag = E.SubElement(tags, 'Tag', Name=name, DataType=dtype, TagType='Base', Dimensions='2')
+    data = E.SubElement(tag, 'Data', Format='Decorated')
+    array = E.SubElement(data, 'Array', DataType=dtype, Dimensions='2')
+    for index, member in enumerate((first, second)):
+        element = E.SubElement(array, 'Element', Index=f'[{index}]')
+        element.append(copy.deepcopy(member.find('Data/Structure')))
+    selector = E.SubElement(tags, 'Tag', Name='Choice', DataType='DINT', TagType='Base')
+    E.SubElement(E.SubElement(selector, 'Data', Format='Decorated'), 'DataValue',
+                 DataType='DINT', Value='0')
+
+
 def logic(routine,lines):
     routine.set('Type','ST')
     for child in list(routine):routine.remove(child)
@@ -42,6 +57,31 @@ class StructuredTimerTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def advance(self,e):e.step(10);return e.memory.read('T')
+
+    def test_for_guard_checks_the_reached_timer_field_and_retained_acc(self):
+        for instruction in ('TONR', 'TOFR', 'RTOR'):
+            with self.subTest(instruction=instruction):
+                engine = self.checked(
+                    [f'FOR Timers[Choice].ACC := 0 TO 2 DO {instruction}(Timers[0]); END_FOR;'],
+                    mutate=lambda root: combine_records(root, 'Timers', ('T', 'U')),
+                )
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Timers[0].PRE', -1)
+                engine.step()
+                self.assertEqual(memory.read('Timers[0].ACC'), 3)
+                self.assertEqual(memory.read('Timers[0].Status'), 3)
+
+                memory.write('Choice', 1)
+                memory.write('Timers[0].PRE', 30)
+                engine.step()
+                self.assertEqual(memory.read('Timers[1].ACC'), 3)
+                self.assertEqual(memory.read('Timers[0].Status'), 0)
 
     def test_tonr_starts_at_zero_accumulates_and_saturates_at_preset(self):
         e=self.checked(values={'ACC':19,'DN':True,'EN':True,'TT':True})

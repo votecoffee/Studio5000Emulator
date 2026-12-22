@@ -534,6 +534,8 @@ the actual copy size after clipping to the source and destination limits.
 GSV reads check resolved destinations, including multiword results, calendar
 records, configuration, task and program status, and message attributes.
 Configuration strings check LEN and the DATA bytes written by the result.
+Structured Text timers and CTUD also protect active counters from accumulator
+writes. A timer branch that retains ACC can still update its status.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.
