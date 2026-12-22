@@ -8,7 +8,8 @@ from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from logixlab.st_accumulate import MAX_DT,MAX_REAL,SCHEMAS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
+from logixlab import st_derivative
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 TAGS={'A':'UP_DOWN_ACCUM','I':'INTEGRATOR'}
@@ -40,6 +41,39 @@ class StructuredAccumulationTests(unittest.TestCase):
 
     def step(self,e,dt=250):
         e.step(dt);return e.memory.read('A.Out'),e.memory.read('I.Out')
+
+    def test_live_status_guard_rolls_back_integration_totalization_and_derivative_history(self):
+        for instruction, dtype in (('INTG', 'INTEGRATOR'), ('TOT', 'TOTALIZER'), ('DERV', 'DERIVATIVE')):
+            with self.subTest(instruction=instruction):
+                def records(root):
+                    tags = root.find('./Controller/Tags')
+                    if instruction == 'DERV':
+                        tag = E.SubElement(tags, 'Tag', Name='Unit', TagType='Base', DataType=dtype)
+                        obj = E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                           'Structure', DataType=dtype)
+                        for member, value in st_derivative.default().items():
+                            E.SubElement(obj, 'DataValueMember', Name=member,
+                                         DataType=st_derivative.FIELDS[member], Value=str(int(value)))
+                    else:
+                        record(tags, 'Unit', dtype)
+                    combine_records(root, 'Units', ('Unit', 'Unit'))
+
+                engine = self.checked(
+                    [f'FOR Units[Choice].Status := 0 TO 2 DO {instruction}(Units[0]); END_FOR;'],
+                    mutate=records,
+                )
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read('Units[0].Status'), 0)
+                self.assertEqual(memory.read('Units[1].Status'), 3)
+                self.assertTrue(engine.last_timer)
 
     def test_updn_zero_start_then_add_subtract_and_signed_inputs(self):
         e=self.checked(a={'Out':100,'InPlus':5,'InMinus':2})

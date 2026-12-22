@@ -137,7 +137,7 @@ def _totalize(engine, obj, read, state):
                 prog_reset=prog_reset and not reset_program, reset_done=reset_done)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope);identity=('ST-ACCUMULATE',key,tuple(parts))
     state=engine.last_timer.get(identity);schema=SCHEMAS[TYPES[op.name]]
     def read(name):
@@ -145,6 +145,8 @@ def execute(engine,op,scope):
         expected=(bool,) if kind=='BOOL' else (int,) if kind=='DINT' else (int,float)
         if type(value) not in expected:raise ModelError(op.name+' '+name+' is unknown or has the wrong value type')
         return value if kind=='BOOL' else coerce(value,'DINT') if kind=='DINT' else real(value)
+    if check_destination is not None and 'Status' in schema:
+        check_destination(key, parts + ['Status'])
     if op.name == 'TOT':
         engine.set_instruction_state(identity, _totalize(engine, obj, read, state))
         return

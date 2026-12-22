@@ -32,7 +32,7 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope);identity=('ST-DERIVATIVE',key,tuple(parts))
     state=engine.last_timer.get(identity);now=engine.time_ms
     def read(name):
@@ -56,6 +56,8 @@ def execute(engine,op,scope):
     elif state is None:out=0.0
     elif dt>0:out=real(read('Gain')*(value-state['input'])/dt)
     else:out=state['out']
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     obj.update(EnableIn=True,EnableOut=True,Out=out,DeltaT=dt,Status=bit_value(status,'DINT'))
     engine.set_instruction_state(identity, dict(at=now,input=value,out=out))
 
