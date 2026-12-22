@@ -737,7 +737,8 @@ division and bitwise operators on checked narrow or wide integer operands,
 including zero-extension of narrower masks in compatible mixed-width expressions.
 Integer subscripts support MOD and ABS. Wide subscripts also support exact integer
 SQR and homogeneous-width FRD/TOD.
-Repeated subscripts reuse parsed syntax.
+Repeated subscripts reuse parsed syntax. Each evaluation reads distinct tag
+references before arithmetic.
 **Bit lab**
 demonstrates lazy operands and rollback. Enable `RunStRadixIndex` in **Integer lab**
 to try [grouped signed DINT words](docs/array-index-expressions.md#signed-radix-words-in-subscripts)

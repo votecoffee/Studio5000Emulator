@@ -135,7 +135,8 @@ def subscript(expression, memory, scope):
     if memory.structural and (expression.refs or not memory.structural_constant_indices):
         return 0
     try:
-        return evaluate(expression, memory, scope, profile, zero_extend_bitwise=True)
+        samples = {ref: memory.read(ref, scope) for ref in dict.fromkeys(expression.refs)}
+        return evaluate(expression, memory, scope, profile, zero_extend_bitwise=True, samples=samples)
     except ModelError as error:
         if str(error).startswith(profile[0] + ' overflow:'):
             raise SubscriptOverflowError(str(error)) from error
@@ -143,7 +144,7 @@ def subscript(expression, memory, scope):
 
 
 def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
-             partial_integer_relations=False,partial_string_relations=False,zero_extend_bitwise=False):
+             partial_integer_relations=False,partial_string_relations=False,zero_extend_bitwise=False, samples=None):
     dtype,_,types=profile
     def number(value):return coerce(value,dtype)
 
@@ -154,7 +155,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
         if kind=='typed_literal':return number(value)
         if kind=='ref':
             if types[value]=='string':return memory.string(value,scope)
-            item=memory.read(value,scope)
+            item = memory.read(value, scope) if samples is None else samples[value]
             return bool(item) if types[value]=='bool' else number(item)
         if kind=='unary':
             if value in ('+','-') and node[2][0] in ('literal','typed_literal') and type(node[2][1]) is int:

@@ -220,6 +220,21 @@ class ArrayIndexExpressionTests(unittest.TestCase):
                 engine.memory.values['mask'] = None
                 self.fault(engine, 'Unknown.*Mask')
 
+    def test_wide_subscript_samples_each_reference_before_arithmetic(self):
+        engine = self.checked(['NOP();'], index=9007199254740993, index_type='LINT', divisor=0)
+        memory = engine.memory
+        expr = 'Index / Divisor + Inputs[0] - Index'
+        with self.assertRaisesRegex(ModelError, 'Unknown.*Inputs'):
+            memory.index(expr, '')
+        memory.write('Inputs[0]', 2)
+        with self.assertRaisesRegex(ModelError, 'divide by zero'):
+            memory.index(expr, '')
+        memory.write('Divisor', 1)
+        with patch.object(memory, 'read', wraps=memory.read) as read:
+            self.assertEqual(memory.index(expr, ''), 2)
+        self.assertEqual([call.args[0] for call in read.call_args_list],
+                         ['Index', 'Divisor', 'Inputs[0]'])
+
     def test_wide_index_arithmetic_checks_intermediate_overflow(self):
         engine = self.checked(['MOV(Source,Results[(Index+1)-Index]);'], index=0, index_type='ULINT')
         engine.step()
