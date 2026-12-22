@@ -448,6 +448,22 @@ class StringConversionTests(unittest.TestCase):
         with self.assertRaises(ModelError):e.step()
         self.assertEqual(e.memory.values,before)
 
+    def test_st_rtos_guards_live_data_and_leaves_tail_available(self):
+        engine = self.checked(
+            'FOR Dest.DATA[Index] := 0 TO 2 DO RTOS(RealSource,Dest); END_FOR;', st=True,
+        )
+        memory = engine.memory
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Index', 20)
+        engine.step()
+        self.assertEqual(memory.string('Dest'), '15.3001003')
+        self.assertEqual(memory.read('Dest.DATA[20]'), 3)
+
     def test_st_for_dependency_contract_includes_all_four_destinations(self):
         for name in ('LOWER','UPPER','RTOS'):
             source='RealSource' if name=='RTOS' else 'SourceA'

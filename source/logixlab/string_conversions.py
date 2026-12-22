@@ -134,19 +134,21 @@ def numeric_text(engine, ref, scope):
     return memory.string(ref, scope), True
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     memory = engine.memory
     validate(memory, op, scope)
     source, dest = op.args
     if op.name == 'RTOS':
-        memory.write_string(dest, format_real(memory.read(source, scope)), scope)
+        memory.write_string(dest, format_real(memory.read(source, scope)), scope,
+                            check_destination=check_destination)
     elif op.name == 'STOR':
         text, complete = numeric_text(engine, source, scope)
         memory.write(dest, parse_real(text, complete=complete), scope, math_result=True)
     else:
         checked_dest = dest if scheduled_ladder_context(engine) else None
         text = memory.string(source, scope, destination=checked_dest)
-        memory.write_string(dest, text.translate(LOWER if op.name == 'LOWER' else UPPER), scope)
+        memory.write_string(dest, text.translate(LOWER if op.name == 'LOWER' else UPPER), scope,
+                            check_destination=check_destination)
 
 
 def description():

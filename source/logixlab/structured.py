@@ -24,9 +24,9 @@ def loop_path_overlap(write, bound, *, indirect):
     )
 
 
-# Explicit scalar destination operands with no write span beyond the named tag.
-SCALAR_CALL_DESTINATIONS = {'SIZE': 2, 'DTOS': 1, 'STOD': 1, 'STOR': 1, 'RTOS': 1,
-                            'FIND': 3, 'SWPB': 2}
+SCALAR_CALL_DESTINATIONS = {'SIZE': 2, 'STOD': 1, 'STOR': 1, 'FIND': 3, 'SWPB': 2}
+STRING_CALL_DESTINATIONS = {'CONCAT': 2, 'MID': 3, 'LOWER': 1, 'UPPER': 1,
+                            'INSERT': 3, 'DELETE': 3, 'DTOS': 1, 'RTOS': 1}
 
 
 def counter_write_path(parts):
@@ -309,11 +309,11 @@ class Structured:
                         raise ModelError(problem)
                     writes.append(op.args[1])
                 else:
-                    positions = {'CONCAT': [2], 'MID': [3], 'LOWER': [1], 'UPPER': [1],
-                                 'INSERT': [3], 'DELETE': [3], 'MSG': [0],
-                                 'SBR': range(len(op.args))}.get(op.name, ())
-                    if op.name in SCALAR_CALL_DESTINATIONS:
-                        positions = (SCALAR_CALL_DESTINATIONS[op.name],)
+                    position = SCALAR_CALL_DESTINATIONS.get(op.name, STRING_CALL_DESTINATIONS.get(op.name))
+                    if position is not None:
+                        positions = (position,)
+                    else:
+                        positions = {'MSG': [0], 'SBR': range(len(op.args))}.get(op.name, ())
                     writes.extend(op.args[i] for i in positions if i<len(op.args))
         effects = [(key, parts, False) for key, parts in extra_writes]
         indirect = numeric_copy.available(self.engine.project)
@@ -601,6 +601,11 @@ class Structured:
                                         raise ModelError('JSR changed an active FOR counter')
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
+                            elif (active_counters and n.op.name in STRING_CALL_DESTINATIONS
+                                  and n.op.name not in self.engine.project.aois):
+                                self.engine.extensions.execute(
+                                    n.op, True, scope, check_destination=protect_counter,
+                                )
                             elif (active_counters and n.op.name == 'GSV'
                                   and n.op.name not in self.engine.project.aois):
                                 system_values.execute(self.engine, n.op, scope,

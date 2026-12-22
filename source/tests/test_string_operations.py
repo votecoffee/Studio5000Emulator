@@ -409,6 +409,33 @@ class StringOperationTests(unittest.TestCase):
         for statement in ('INSERT(SourceA,SourceB,1,Dest);','DELETE(SourceA,1,1,Dest);'):
             self.assertTrue(self.engine('FOR Index := 0 TO Dest.LEN DO '+statement+' END_FOR;',st=True).blockers)
 
+    def test_st_string_calls_protect_active_data_byte_without_blocking_unused_tail(self):
+        calls = (
+            ('CONCAT(SourceA,SourceB,Dest)', 'ABC123ABCXY'),
+            ('MID(SourceA,3,1,Dest)', 'ABC'),
+            ('LOWER(SourceA,Dest)', 'abc123abc'),
+            ('UPPER(SourceA,Dest)', 'ABC123ABC'),
+            ('INSERT(SourceA,SourceB,1,Dest)', 'XYABC123ABC'),
+            ('DELETE(SourceA,3,1,Dest)', '123ABC'),
+            ('DTOS(Result,Dest)', '99'),
+        )
+        for call, expected in calls:
+            with self.subTest(call=call):
+                engine = self.checked(
+                    'FOR Dest.DATA[Index] := 0 TO 2 DO ' + call + '; END_FOR;', st=True,
+                )
+                memory = engine.memory
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Index', 20)
+                engine.step()
+                self.assertEqual(memory.string('Dest'), expected)
+                self.assertEqual(memory.read('Dest.DATA[20]'), 3)
+
     def test_st_late_string_failure_rolls_back_earlier_writes(self):
         e=self.checked('SpeedCommand:=77; INSERT(SourceA,SourceB,1,Dest); DELETE(Dest,99,1,Dest);',st=True)
         before=copy.deepcopy(e.memory.values)

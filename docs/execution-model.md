@@ -533,7 +533,8 @@ A zero-length operation has no destination cells to check. COP and CPS use
 the actual copy size after clipping to the source and destination limits.
 GSV reads check resolved destinations, including multiword results, calendar
 records, configuration, task and program status, and message attributes.
-Configuration strings check LEN and the DATA bytes written by the result.
+GSV configuration strings and string-producing instructions check LEN and
+the DATA bytes written by the result.
 Structured Text timers and CTUD also protect active counters from accumulator
 writes. A timer branch that retains ACC can still update its status.
 

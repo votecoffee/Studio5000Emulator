@@ -160,11 +160,11 @@ def compare_condition_relation(memory, scope, types, node, relation):
                                   equality_only=symbol in ('=', '<>'), unsigned_length=False)
 
 
-def concatenate(engine, op, scope):
+def concatenate(engine, op, scope, *, check_destination=None):
     memory = engine.memory
     left, right, dest = op.args
     if not scheduled_ladder_context(engine):
-        memory.write_string(dest, memory.string(left, scope) + memory.string(right, scope), scope)
+        memory.write_string(dest, memory.string(left, scope) + memory.string(right, scope), scope, check_destination=check_destination)
         return
 
     capacity = string_operand(memory, dest, scope, destination=True)
@@ -173,20 +173,20 @@ def concatenate(engine, op, scope):
     except StringLengthError:
         engine._record_instruction_minor_fault(STRING_LENGTH_FAULT)
         return
-    memory.write_string(dest, text, scope)
+    memory.write_string(dest, text, scope, check_destination=check_destination)
     if truncated:
         engine._record_instruction_minor_fault(STRING_LENGTH_FAULT)
 
 
-def middle(engine, op, scope, *, start, quantity):
+def middle(engine, op, scope, *, start, quantity, check_destination=None):
     memory = engine.memory
     source, _, _, dest = op.args
     checked_dest = dest if scheduled_ladder_context(engine) else None
     result = memory.string_slice(source, start, quantity, scope, destination=checked_dest)
-    memory.write_string(dest, result, scope)
+    memory.write_string(dest, result, scope, check_destination=check_destination)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     memory = engine.memory
     validate(memory, op, scope)
     a = op.args
@@ -198,7 +198,7 @@ def execute(engine, op, scope):
         quantity = integer_value(memory, a[1], scope)
         checked_dest = a[3] if scheduled_ladder_context(engine) else None
         result = memory.string_without(a[0], start, quantity, scope, destination=checked_dest)
-        memory.write_string(a[3], result, scope)
+        memory.write_string(a[3], result, scope, check_destination=check_destination)
         return
     if op.name == 'FIND':
         result = memory.string_find(a[0], a[1], start, scope,
@@ -213,7 +213,7 @@ def execute(engine, op, scope):
             raise ModelError(f'{op.name} start exceeds the modeled active string boundary')
         addition = memory.string(a[1], scope)
         result = source[:start - 1] + addition + source[start - 1:]
-    memory.write_string(a[3], result, scope)
+    memory.write_string(a[3], result, scope, check_destination=check_destination)
 
 
 def description():

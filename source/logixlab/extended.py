@@ -298,17 +298,17 @@ class Extensions:
             self.memory.string(a[0],scope);self.numeric_destination(a[1],scope,integer=True)
         return True
 
-    def execute(self,op,power,scope):
+    def execute(self,op,power,scope,*,check_destination=None):
         n,a=op.name,op.args
         if n in COMPARE:
             if not power:return False
             if any(self.is_string(x,scope) for x in a):
                 return string_operations.compare(self.engine, op, scope, comparisons.RELATIONS[n])
         if n in string_conversions.INSTRUCTIONS:
-            if power:string_conversions.execute(self.engine,op,scope)
+            if power:string_conversions.execute(self.engine,op,scope,check_destination=check_destination)
             return power
         if n in string_operations.INSTRUCTIONS:
-            if power:string_operations.execute(self.engine,op,scope)
+            if power:string_operations.execute(self.engine,op,scope,check_destination=check_destination)
             return power
         if n in comparisons.INSTRUCTIONS and comparisons.available(self.engine.project):
             return comparisons.execute(self.engine,op,power,scope)
@@ -346,16 +346,17 @@ class Extensions:
                 self.memory.write(a[0], result, scope)
         elif n=='TRN':self.memory.write(a[1],__import__('math').trunc(coerce(self.memory.read(a[0],scope),'REAL')),scope)
         elif n=='CONCAT':
-            string_operations.concatenate(self.engine, op, scope)
+            string_operations.concatenate(self.engine, op, scope, check_destination=check_destination)
         elif n=='MID':
             length,start=(self.integer(ref,scope,string_position=True) for ref in a[1:3])
-            string_operations.middle(self.engine, op, scope, start=start, quantity=length)
+            string_operations.middle(self.engine, op, scope, start=start, quantity=length,
+                                     check_destination=check_destination)
         elif n=='DTOS':
             if comparisons.available(self.engine.project):
                 text=string_conversions.format_dint(self.memory.read(a[0],scope))
             else:
                 text=str(self.integer(a[0],scope))
-            self.memory.write_string(a[1],text,scope)
+            self.memory.write_string(a[1],text,scope,check_destination=check_destination)
         elif n=='STOD':
             string_conversions.write_integer(self.engine,a[0],a[1],scope)
         return power
