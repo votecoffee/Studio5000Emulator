@@ -127,7 +127,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
 def subscript(expression, memory, scope):
     from .expressions import SubscriptOverflowError
 
-    if expression.operators - {'+', '-', '*', '/', 'MOD', 'AND', 'OR', 'XOR', 'NOT'}:
+    if expression.operators - {'+', '-', '*', '/', 'MOD', '**', 'AND', 'OR', 'XOR', 'NOT'}:
         raise ModelError('Wide array index expressions require supported integer arithmetic or bitwise operators')
     profile = analyze(expression, memory, scope, consumer='array index', partial_integer_arithmetic=True)
     if profile is None or profile[1] != 'number':

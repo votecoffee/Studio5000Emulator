@@ -94,7 +94,9 @@ checked DINT arguments/results or the shared wide integer profile. Wide SQR
 rounds the exact integer root to the nearest integer, and wide FRD/TOD use
 one common declared width. Integer MOD uses a quotient truncated toward zero
 and faults on a zero divisor. Integer ABS checks that the magnitude fits
-the intermediate type. Other functions, power, comparisons,
+the intermediate type. Integer power (`**`) accepts nonnegative exponents
+up to 31 for DINT or one less than the selected wide type’s bit width. The
+result must fit the intermediate type. Other functions, comparisons,
 floating/BOOL operands and untyped larger literals remain
 excluded. Other controller profiles retain their existing restrictions. This
 extension adds no new FBD or SFC forms or native Studio/controller acceptance.

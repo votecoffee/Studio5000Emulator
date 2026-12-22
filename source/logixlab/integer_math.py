@@ -57,7 +57,7 @@ def expression_description():
                     native_runtime_parity=False),
                 array_indices=dict(firmware='35',controllers=sorted(CONTROLLERS),
                     expression_types=list(INT_BITS),simple_tag_types=list(INT_BITS),
-                    operators=['+','-','*','/','MOD','AND','OR','XOR','NOT'],functions=['ABS','FRD','TOD','SQR'],
+                    operators=['+','-','*','/','MOD','**','AND','OR','XOR','NOT'],functions=['ABS','FRD','TOD','SQR'],
                     function_profile='Checked DINT arguments/results; FRD uses eight weighted nibbles, TOD packs 0..99999999, SQR uses float32 input/result and nearest-even DINT conversion after absolute-value root',
                     wide_function_profile='Exact integer ABS/SQR and homogeneous-width FRD/TOD with checked results',
                     arithmetic='Checked DINT or qualified wide integer intermediates; exact division toward zero; bitwise integer operations',

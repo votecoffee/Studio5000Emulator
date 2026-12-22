@@ -126,7 +126,7 @@ class ArrayIndexFunctionTests(unittest.TestCase):
         for dtype in ('BOOL','REAL','LREAL'):
             for function in ('FRD','TOD','SQR'):
                 self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{function}(Index)]);'],index_type=dtype).blockers,(dtype,function))
-        for expr in ('SQRT(Index)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2)'):
+        for expr in ('SQRT(Index)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2.0)'):
             self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{expr}]);']).blockers,expr)
         for call in ('CMP(FRD(Index)>0.0);','CMP(TOD(Index)>0.0);'):
             self.assertTrue(self.engine([call]).blockers,call)

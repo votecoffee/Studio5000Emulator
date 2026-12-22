@@ -422,7 +422,7 @@ class Expression:
                      - (INDEX_FUNCTIONS if index else BCD_FUNCTIONS if self.bcd else set()))
         self.validate_radix(memory, real)
         if index:
-            if real or self.operators - {'+','-','*','/','MOD','AND','OR','XOR','NOT'} or self.functions-INDEX_FUNCTIONS:
+            if real or self.operators - {'+','-','*','/','MOD','**','AND','OR','XOR','NOT'} or self.functions-INDEX_FUNCTIONS:
                 raise ModelError('Array index expressions require narrow integers and supported arithmetic/bitwise operators')
             if self.operators & {'/','MOD','AND','OR','XOR','NOT'} or self.functions:
                 if memory.project.version!='35' or memory.project.processor.upper() not in CONTROLLERS:
