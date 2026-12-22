@@ -755,25 +755,37 @@ def write_effects(engine,op,scope):
     from . import aggregate_copy
     aggregate=aggregate_copy.write_effects(engine,op,scope)
     if aggregate is not None:return aggregate
-    memory=engine.memory;count=read_length(engine,op.args[2],scope)
+    memory = engine.memory
+    qualified = available(memory.project)
+    if qualified:
+        fixed_destination = static_reference(memory, op.args[1], scope, follow_aliases=True, follow_bindings=True)
+        fixed_source = static_reference(memory, op.args[0], scope, follow_aliases=True, follow_bindings=True)
+        try:
+            immediate = block_literal(op.args[2])
+        except ValueError:
+            immediate = None
+        if immediate == 0:
+            return []
+    count=read_length(engine,op.args[2],scope)
     spec=plan(engine,op,scope,count)
     if spec is None:key,parts,_=memory.region(op.args[1],count,scope)
     else:
         _, dest, size = spec
         key, parts = dest.key, dest.element_paths(dest.count_for_bytes(size))
-    qualified = available(memory.project)
-    parse_length = block_literal if qualified else literal
-    try:parse_length(op.args[2]);static=True
-    except ValueError:static=False
+        if qualified and immediate is None and fixed_destination and fixed_source:
+            # A runtime length cannot write beyond either fixed region.
+            source = numeric_window(memory, op.args[0], scope, MAX_BYTES, compact=True)
+            dest = numeric_window(memory, op.args[1], scope, MAX_BYTES, writable=True, compact=True)
+            size = min(source.byte_size, dest.byte_size)
+            return [(dest.key, path) for path in dest.element_paths(dest.count_for_bytes(size))]
     if qualified:
-        fixed_destination = static_reference(memory, op.args[1], scope, follow_aliases=True, follow_bindings=True)
-        static = static and fixed_destination
-        if static and spec is not None and not static_reference(
-            memory, op.args[0], scope, follow_aliases=True, follow_bindings=True
-        ):
+        static = immediate is not None and fixed_destination
+        if static and spec is not None and not fixed_source:
             # A live source can shorten the copy but cannot exceed the requested bytes.
             parts = dest.element_paths(dest.count_for_bytes(min(dest.byte_size, MAX_BYTES)))
     else:
+        try:literal(op.args[2]);static=True
+        except ValueError:static=False
         static = static and all(re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*', indices)
                                 for indices in re.findall(r'\[([^\]]*)\]', op.args[1]))
     if static:return [(key,p) for p in parts]

@@ -1623,6 +1623,23 @@ class NumericCopyTests(unittest.TestCase):
                                      dest_type='DINT', mutate=fixture, st=True)
                 self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
 
+    def test_st_for_copy_bounds_varying_length_by_fixed_source_extent(self):
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                text = f'FOR SpeedCommand:=0 TO Dst[2] DO {op}(Src[2],Dst[0],Length); END_FOR;'
+                engine = self.checked([text], source=[11, 22, 33], dest_type='DINT',
+                                      dest=[0, 0, 1], st=True)
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'), [33, 0, 1])
+                engine = self.engine([text.replace('TO Dst[2]', 'TO Dst[0]')], dest_type='DINT', st=True)
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
+    def test_st_for_zero_length_copy_with_live_destination_has_no_write_effect(self):
+        text = 'FOR SpeedCommand:=0 TO Dst[0] DO COP(Src[0],Dst[SpeedCommand],0); END_FOR;'
+        engine = self.checked([text], dest_type='DINT', dest=[1, 22, 33], st=True)
+        engine.step()
+        self.assertEqual(engine.memory.read('Dst'), [1, 22, 33])
+
     def test_st_for_guard_includes_partially_modified_destination_element(self):
         e=self.engine(['FOR SpeedCommand:=0 TO Dst[1] DO COP(Src[0],Dst[0],20); END_FOR;'],source_type='SINT',source=[1,2,3,4,5],source_dims=(5,),dest_type='DINT',st=True)
         self.assertTrue(any('bounds/step' in b for b in e.blockers))

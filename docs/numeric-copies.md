@@ -403,8 +403,10 @@ addresses, typed indices such as `Dst[16#1U]` use the same clipped window as
 `Dst[1]`. This allows a loop to read an untouched element in its bound.
 With a fixed length and destination, an indirect source can shorten the copy.
 Validation checks the maximum destination window for that length. Dynamic
-lengths and indirect destinations conservatively protect the destination
-region.
+lengths with fixed source and destination addresses are checked against the
+shorter region and the 32768-byte limit. Indirect destinations use broader
+protection. Literal zero has no write effect, and a reached copy still
+validates its addresses.
 When the destination can select a different parent record, including through
 an alias, validation covers the enclosing parent array.
 
