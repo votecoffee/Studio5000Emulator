@@ -9,7 +9,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_moving import SCHEMAS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -50,6 +50,26 @@ class StructuredMovingTests(unittest.TestCase):
     def push(self,e,value,dt=10):
         e.memory.write('M.In',value);e.memory.write('D.In',value);e.step(dt)
         return e.memory.read('M'),e.memory.read('D')
+
+    def test_live_for_counter_checks_status_before_moving_statistics_sample(self):
+        for instruction, record_tag, queue in (('MAVE', 'M', 'S'), ('MSTD', 'D', 'T')):
+            with self.subTest(instruction=instruction):
+                engine = self.checked(
+                    [f'FOR Stats[Choice].Status := 0 TO 2 DO {instruction}(Stats[0],{queue}); END_FOR;'],
+                    mutate=lambda root: combine_records(root, 'Stats', (record_tag, record_tag)),
+                )
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                memory.write('Stats[0].In', 5.0)
+                engine.step()
+                self.assertEqual(memory.read(f'{queue}[0]'), 5.0)
+                self.assertEqual(memory.read('Stats[1].Status'), 3)
 
     def test_uniform_startup_fill_and_oldest_discard(self):
         e=self.checked()

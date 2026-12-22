@@ -33,10 +33,11 @@ def prescan(engine,op,scope):
     _,_,obj=validate(engine,op,scope);obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     # Reached ST calls force enables; FBD gating belongs to its graph adapter.
-    if op.name=='MVMT':fbd_bitwise.execute(engine,op,scope);return
-    _,_,obj=validate(engine,op,scope)
+    if op.name == 'MVMT':
+        return fbd_bitwise.execute(engine,op,scope,check_destination=check_destination)
+    key,parts,obj=validate(engine,op,scope)
     def read(name):
         value=obj[name]
         if type(value) is not int or not -(1<<31)<=value<(1<<31):
@@ -50,6 +51,8 @@ def execute(engine,op,scope):
     mask=(((1<<length)-1)<<dest)&0xffffffff
     field=(source>>start)<<dest
     result=bit_value(masked_merge(field,mask,target),'DINT')
+    if check_destination is not None:
+        check_destination(key, parts + ['Dest'])
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 
 

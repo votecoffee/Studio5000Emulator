@@ -7,7 +7,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
 from logixlab.st_bit_moves import SCHEMAS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLE=Path(__file__).resolve().parents[1]/'samples/TargetMoveLab.L5X'
 PINS={'Source':'Word','SourceBit':'SourceOffset','Length':'BitCount','DestBit':'DestinationOffset','Target':'BaseWord'}
@@ -50,6 +50,29 @@ class TargetBitMoveTests(unittest.TestCase):
 
     @staticmethod
     def result(e,language):return e.memory.read(('TextField' if language=='ST' else 'GraphField')+'.Dest')
+
+    def test_live_for_counter_checks_only_the_bit_move_destination(self):
+        for instruction, tag, input_field in (('BTDT', 'TextField', 'Length'),
+                                               ('MVMT', 'TextMask', 'Target')):
+            with self.subTest(instruction=instruction):
+                def records(root):
+                    combine_records(root, 'Moves', (tag, tag))
+
+                engine = self.checked(
+                    [f'FOR Moves[Choice].Dest := 0 TO 2 DO {instruction}(Moves[0]); END_FOR;',
+                     f'FOR Moves[Choice-1].{input_field} := 1 TO 2 DO {instruction}(Moves[0]); END_FOR;'],
+                    mutate=records,
+                )
+                self.settings(engine, ExecuteGraph=False)
+                before = self.snapshot(engine)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(self.snapshot(engine), before)
+
+                self.settings(engine, Choice=1)
+                engine.step()
+                self.assertEqual(engine.memory.read('Moves[1].Dest'), 3)
+                self.assertEqual(engine.memory.read(f'Moves[0].{input_field}'), 3)
 
     def test_default_st_and_fbd_chains_match(self):
         e=self.checked();e.step(10)

@@ -537,7 +537,8 @@ GSV configuration strings, string-producing instructions, literal assignments,
 and cross-type string assignments check LEN and the DATA bytes written by the
 result. Same-type assignments copy and check the entire string record.
 Structured Text timers and CTUD also protect active counters from accumulator
-writes. A timer branch that retains ACC can still update its status.
+writes. A timer branch that retains ACC can still update its status. BTDT
+and MVMT check Dest, and MAVE and MSTD check Status before sampling.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

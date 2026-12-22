@@ -579,7 +579,11 @@ class Structured:
                             elif n.op.name in st_scale.INSTRUCTIONS:st_scale.execute(self.engine,n.op,scope)
                             elif n.op.name in st_signal.INSTRUCTIONS:st_signal.execute(self.engine,n.op,scope)
                             elif n.op.name in st_rate.INSTRUCTIONS:st_rate.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_moving.INSTRUCTIONS:st_moving.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_moving.INSTRUCTIONS:
+                                st_moving.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_capture.INSTRUCTIONS:st_capture.execute(self.engine,n.op,scope)
                             elif n.op.name in st_filter.INSTRUCTIONS:st_filter.execute(self.engine,n.op,scope)
                             elif n.op.name in st_digital.INSTRUCTIONS:st_digital.execute(self.engine,n.op,scope)
@@ -597,7 +601,11 @@ class Structured:
                             elif n.op.name in st_imc.INSTRUCTIONS:st_imc.execute(self.engine,n.op,scope)
                             elif n.op.name in st_cc.INSTRUCTIONS:st_cc.execute(self.engine,n.op,scope)
                             elif n.op.name in st_mmc.INSTRUCTIONS:st_mmc.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_bit_moves.INSTRUCTIONS:st_bit_moves.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_bit_moves.INSTRUCTIONS:
+                                st_bit_moves.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name == 'MSG':
                                 ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
                             elif n.op.name == 'JSR' and active_loop_reads:

@@ -35,8 +35,8 @@ def prescan(engine,op,scope):
     if op.name=='MVMT':obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
-    _,_,obj=validate(engine,op,scope)
+def execute(engine,op,scope,*,check_destination=None):
+    key,parts,obj=validate(engine,op,scope)
     def read(name):
         value=obj[name]
         if type(value) is not int or not -(1<<31)<=value<(1<<31):
@@ -50,6 +50,8 @@ def execute(engine,op,scope):
         if op.name=='MEQ':result=masked_match(source,mask,read('Compare'))
         else:result=masked_merge(source,mask,read('Target'))
     if type(result) is int:result=bit_value(result,'DINT')
+    if check_destination is not None:
+        check_destination(key, parts + ['Dest'])
     obj.update(EnableIn=True,EnableOut=True,Dest=result)
 
 
