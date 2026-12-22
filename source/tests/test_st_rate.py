@@ -8,7 +8,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_rate import FIELDS,MAX_DT,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -36,6 +36,24 @@ class StructuredRateTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e,dt=10):e.step(dt);return e.memory.read('T')
+
+    def test_for_guard_rolls_back_rate_status_and_history(self):
+        engine = self.checked(
+            ['FOR Blocks[Choice].Status := 0 TO 2 DO RLIM(Blocks[0]); END_FOR;'],
+            values={'In': 7.0, 'Out': 99.0},
+            mutate=lambda root: combine_records(root, 'Blocks', ('T', 'U')),
+        )
+        memory = engine.memory
+        before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Choice', 1)
+        engine.step()
+        self.assertEqual(memory.read('Blocks[0].Out'), 7.0)
+        self.assertEqual(memory.read('Blocks[1].Status'), 3)
 
     def test_first_call_initializes_from_input_instead_of_saved_output(self):
         e=self.checked(values={'In':3.0,'Out':17.0});t=self.step(e)

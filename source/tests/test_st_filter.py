@@ -9,7 +9,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ARITIES,ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_filter import FIELDS,default,MAX_DT
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -38,6 +38,24 @@ class StructuredFilterTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e,dt=125):e.step(dt);return e.memory.read('T')
+
+    def test_for_guard_rolls_back_filter_status_and_sections(self):
+        engine = self.checked(
+            ['FOR Blocks[Choice].Status := 0 TO 2 DO LPF(Blocks[0]); END_FOR;'],
+            values={'In': 7.0, 'Out': 99.0},
+            mutate=lambda root: combine_records(root, 'Blocks', ('T', 'U')),
+        )
+        memory = engine.memory
+        before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Choice', 1)
+        engine.step()
+        self.assertEqual(memory.read('Blocks[0].Out'), 7.0)
+        self.assertEqual(memory.read('Blocks[1].Status'), 3)
 
     def test_first_call_seeds_from_input_and_ignores_saved_output(self):
         e=self.checked(values={'In':-7,'Out':999});self.assertEqual(e.memory.read('T.Out'),999)

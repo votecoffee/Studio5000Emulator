@@ -586,14 +586,22 @@ class Structured:
                                     self.engine, n.op, scope,
                                     check_destination=protect_counter if active_counters else None,
                                 )
-                            elif n.op.name in st_rate.INSTRUCTIONS:st_rate.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_rate.INSTRUCTIONS:
+                                st_rate.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_moving.INSTRUCTIONS:
                                 st_moving.execute(
                                     self.engine, n.op, scope,
                                     check_destination=protect_counter if active_counters else None,
                                 )
                             elif n.op.name in st_capture.INSTRUCTIONS:st_capture.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_filter.INSTRUCTIONS:st_filter.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_filter.INSTRUCTIONS:
+                                st_filter.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_digital.INSTRUCTIONS:st_digital.execute(self.engine,n.op,scope)
                             elif n.op.name in st_accumulate.INSTRUCTIONS:st_accumulate.execute(self.engine,n.op,scope)
                             elif n.op.name in st_discrete.INSTRUCTIONS:st_discrete.execute(self.engine,n.op,scope)

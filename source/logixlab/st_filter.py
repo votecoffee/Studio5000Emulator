@@ -150,7 +150,7 @@ def advance(order, r, value, sections, name, quality=None, lead_lag=None):
     return real(value), result
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key, parts, obj = validate(engine, op, scope)
     name = op.name
     dtype = TYPES[name]
@@ -225,6 +225,8 @@ def execute(engine,op,scope):
     elif dt==0:out,sections=state['out'],state['sections']
     else:
         out, sections = advance(order, r, value, state['sections'], name, quality, lead_lag_parameters)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     obj.update(EnableIn=True,EnableOut=True,Out=out,DeltaT=dt,Status=bit_value(status,'DINT'))
     engine.set_instruction_state(identity, dict(at=now,order=order,out=out,sections=sections))
 

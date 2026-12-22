@@ -128,7 +128,7 @@ def _scrv(engine, identity, obj, state, read, now, dt, status):
     engine.set_instruction_state(identity, dict(at=now,previous=result,rate=rate,smooth=smooth,hold=hold,hold_mode=mode))
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope)
     name=op.name
     fields=SCHEMAS[TYPES[name]]
@@ -144,6 +144,8 @@ def execute(engine,op,scope):
         except ModelError as error:raise ModelError(op.name+' '+name+' is outside the finite REAL profile') from error
     mode=read('TimingMode')
     dt,status=_interval(engine,name,mode,read,state,now)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     if name == 'SCRV':
         _scrv(engine,identity,obj,state,read,now,dt,status)
         return

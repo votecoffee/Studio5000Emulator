@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.090322` protects active Structured Text FOR counters from rate and filter status writes.
+
 Version `26.1222.090007` protects active Structured Text FOR counters from SCL, HLL, and PMUL status writes.
 
 Version `26.1222.085229` protects active Structured Text FOR counters from BTDT, MVMT, MAVE, and MSTD outputs.
