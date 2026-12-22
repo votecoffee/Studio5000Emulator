@@ -63,14 +63,14 @@ def validate(engine, node, scope, stack):
             continue  # The common AOI binder checks whether this InOut can be null.
         writable = pin.casefold() not in definition.constant_inouts
         if static_reference(memory, ref, scope, follow_aliases=True, follow_bindings=True):
-            value = engine.calls.operand(ref, scope, writable=writable)
+            value = engine.calls.operand(ref, scope, writable=writable, fbd_reference=True)
         else:
             base, bracket, _ = ref.partition('[')
             if not bracket or not static_reference(
                     memory, base, scope, follow_aliases=True, follow_bindings=True):
                 raise ModelError('FBD AOI InOut requires a fixed address or an explicitly indexed array element: ' + ref)
             # Reserve the fixed base against other live reads and writes.
-            value = engine.calls.operand(base, scope, writable=writable)
+            value = engine.calls.operand(base, scope, writable=writable, fbd_reference=True)
             indexed[pin.casefold()] = value
         if not writable:
             readers.append(value)
@@ -87,7 +87,7 @@ def claim_writes(engine, bindings, pins, claimed):
         if binding is None:
             continue
         ref, scope = binding
-        selected = engine.calls.operand(ref, scope)
+        selected = engine.calls.operand(ref, scope, fbd_reference=True)
         if any(overlaps(selected, previous) for previous in claimed):
             raise ModelError(f'FBD indexed InOut overlap at {selected.ref}')
         claimed.append(selected)

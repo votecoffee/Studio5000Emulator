@@ -230,6 +230,45 @@ class FBDAOITests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('Batch.WideValue'), 9007199254740993)
 
+    def test_nested_fbd_aoi_passes_time_members_by_reference(self):
+        for indexed in (False, True):
+            with self.subTest(indexed=indexed):
+                def edit(root, _, _sheet):
+                    batch = root.find(BATCH_DEFINITION)
+                    ET.SubElement(batch.find('LocalTags'), 'LocalTag',
+                                  Name='DelaySlots', DataType='TIME', Dimensions='3')
+                    core = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabAccumulate"]')
+                    ET.SubElement(core.find('Parameters'), 'Parameter', Name='Delay',
+                                  DataType='TIME', Usage='InOut', Required='true')
+                    logic = core.find('./Routines/Routine[@Name="Logic"]/STContent')
+                    ET.SubElement(logic, 'Line', Number='4').text = 'Delay := T#25001us;'
+                    call = batch.find('.//AddOnInstruction')
+                    index = 'Increment - 1' if indexed else '1'
+                    ET.SubElement(call, 'InOutParameter', Name='Delay', Argument=f'DelaySlots[{index}]')
+
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for index in range(3):
+                    memory.write(f'Batch.DelaySlots[{index}]', 0)
+                memory.write('Increment', 2)
+                engine.step(10)
+                self.assertEqual(memory.read('Batch.DelaySlots[1]', allow_time=True), 25001)
+                self.assertEqual(memory.read('Batch.DelaySlots[0]', allow_time=True), 0)
+                memory.write('Increment', 1)
+                engine.step(10)
+                self.assertEqual(memory.read('Batch.DelaySlots[0]', allow_time=True),
+                                 25001 if indexed else 0)
+                if indexed:
+                    memory.write('Increment', 4)
+                    with self.assertRaisesRegex(ModelError, 'Array index outside bounds'):
+                        engine.step(10)
+                    self.assertEqual(engine.scan_count, 2)
+                    self.assertEqual(memory.read('Batch.DelaySlots[2]', allow_time=True), 0)
+                    memory.write('Increment', 3)
+                    engine.step(10)
+                    self.assertEqual(memory.read('Batch.DelaySlots[2]', allow_time=True), 25001)
+
     def test_disabled_call_without_a_false_routine_still_updates_pins(self):
         def edit(root, _main, _sheet):
             root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]').set('ExecuteEnableInFalse', 'false')

@@ -440,7 +440,8 @@ An FBD call can use a named argument such as `SharedTotals[StationIndex]`
 for an `InOut` that expects a scalar. A nested FBD call can index an array that
 is local to its caller or passed into the caller as an `InOut`. The emulator
 checks the subscript during project validation and evaluates it once per call
-in the caller's scope. The callee receives the selected element by reference.
+in the caller's scope. The callee receives the selected element by reference. Fixed and indexed
+time/date cells require an exact type match with the InOut declaration.
 
 Two writable `InOut` arguments in one graph can share an array. When either
 argument uses a live index, the emulator compares the bound addresses as the
