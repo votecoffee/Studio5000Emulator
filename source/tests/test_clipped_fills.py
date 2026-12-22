@@ -797,6 +797,26 @@ class ClippedFillTests(unittest.TestCase):
                          dest_type='DINT', mutate=scoped_view)
         self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
 
+    def test_st_fixed_fill_alias_accepts_module_style_tag(self):
+        def module_view(root):
+            tags = root.find('./Controller/Tags')
+            tags.find('Tag[@Name="Fills"]').set('Name', 'Local:2:O')
+            E.SubElement(tags, 'Tag', Name='Guard', TagType='Alias', AliasFor='Local:2:O[0]')
+            E.SubElement(tags, 'Tag', Name='View', TagType='Alias', AliasFor='Local:2:O[16#3U]')
+
+        text = 'FOR Dest:=0 TO Guard DO FLL(Source,View,3); END_FOR;'
+        engine = self.st(text, dest_type='DINT', value=3, mutate=module_view)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Local:2:O'), [11, 22, 33, 3, 3])
+
+        def overlapping_view(root):
+            module_view(root)
+            root.find('./Controller/Tags/Tag[@Name="Guard"]').set('AliasFor', 'Local:2:O[4L]')
+
+        engine = self.st(text, dest_type='DINT', mutate=overlapping_view)
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_aggregate_clipping_other_profiles_and_wide_types_stay_separate(self):
         import test_aggregate_fill as aggregate
         helper = aggregate.AggregateFillTests(); helper.setUp(); self.addCleanup(helper.doCleanups)

@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.135043` recognizes fixed module-style tag addresses when checking instruction writes against ST loop bounds.
+
 Version `26.1222.134755` recognizes case-insensitive `Program:` qualifiers when validating fixed alias addresses.
 
 Version `26.1222.134442` follows fixed aliases when checking clipped COP/CPS record writes against ST loop bounds and steps.
