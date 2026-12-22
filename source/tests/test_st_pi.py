@@ -6,17 +6,17 @@ from pathlib import Path
 from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
-from logixlab.st_pi import FIELDS,MIN_GAIN,MAX_DT,default
-from test_st_timers import logic
+from logixlab.st_pi import FIELDS,MIN_GAIN,MAX_DT,SCHEMAS,default
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
 
-def record(parent,name,values=None):
-    t=E.SubElement(parent,'Tag',Name=name,TagType='Base',DataType='PROP_INT')
-    obj=E.SubElement(E.SubElement(t,'Data',Format='Decorated'),'Structure',DataType='PROP_INT')
-    for member,value in (default()|dict(values or {})).items():
-        E.SubElement(obj,'DataValueMember',Name=member,DataType=FIELDS[member],Value=str(int(value)) if isinstance(value,bool) else str(value))
+def record(parent,name,values=None,*,dtype='PROP_INT'):
+    t=E.SubElement(parent,'Tag',Name=name,TagType='Base',DataType=dtype)
+    obj=E.SubElement(E.SubElement(t,'Data',Format='Decorated'),'Structure',DataType=dtype)
+    for member,value in (default(dtype)|dict(values or {})).items():
+        E.SubElement(obj,'DataValueMember',Name=member,DataType=SCHEMAS[dtype][member],Value=str(int(value)) if isinstance(value,bool) else str(value))
     return t
 
 
@@ -35,6 +35,35 @@ class StructuredPITests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e,dt=250):e.step(dt);return e.memory.read('T')
+
+    def test_pi_and_soc_status_guard_preserves_active_controller_history(self):
+        for instruction, dtype in (('PI', 'PROP_INT'), ('SOC', 'SEC_ORDER_CONTROLLER')):
+            with self.subTest(instruction=instruction):
+                def records(root):
+                    values = {'In': 4.0, 'TimingMode': 1, 'OversampleDT': 0.25}
+                    record(root.find('./Controller/Tags'), 'Unit', values, dtype=dtype)
+                    combine_records(root, 'Units', ('Unit', 'Unit'))
+
+                call = f'{instruction}(Units[0]);'
+                engine = self.checked(
+                    ['IF StartPB THEN FOR Units[Choice].Status := 0 TO 2 DO '
+                     + call + ' END_FOR; ELSE ' + call + ' END_IF;'],
+                    mutate=records,
+                )
+                memory = engine.memory
+                memory.write('StartPB', False)
+                engine.step(250)
+                memory.write('StartPB', True)
+                before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step(250)
+                self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+                self.assertEqual(engine.scan_count, 1)
+
+                memory.write('Choice', 1)
+                engine.step(250)
+                self.assertEqual(memory.read('Units[1].Status'), 3)
+                self.assertNotEqual(engine.last_timer, before[1])
 
     def test_linear_pi_combines_proportional_and_trapezoidal_integral(self):
         e=self.checked(values={'In':4});self.assertEqual(self.step(e)['Out'],0)

@@ -121,7 +121,7 @@ def _soc(engine, identity, obj, state, read, bounded, timing):
     engine.set_instruction_state(identity,dict(at=now,input=previous,pole=pole,integral=integral,out=out))
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope)
     identity=('ST-'+op.name,key,tuple(parts))
     fields=SCHEMAS[TYPES[op.name]]
@@ -138,6 +138,8 @@ def execute(engine,op,scope):
     mode=read('TimingMode')
     if mode==2:raise ModelError(op.name+' real time sampling mode remains unqualified')
     now, dt, status = _interval(engine,op.name,mode,read,state)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     if op.name=='SOC':
         _soc(engine,identity,obj,state,read,limit,(now,dt,status))
         return
