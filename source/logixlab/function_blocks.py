@@ -531,7 +531,7 @@ class FunctionBlocks:
                 target_kind == fbd_aois.KIND
                 or target_kind == 'ORef' and source_kind in ('IRef', fbd_aois.KIND)
             )
-            numeric_conversion = (target_kind in (*BLOCK_KINDS, 'ORef')
+            numeric_conversion = (target_kind in (*BLOCK_KINDS, 'ORef', 'JSR', 'RET')
                                   and set(pair) <= NUMERIC_TYPES)
             if not (temporal_move or numeric_conversion):
                 raise ModelError('FBD wires require matching scalar types outside supported wire conversions')
@@ -635,7 +635,7 @@ class FunctionBlocks:
         except (ModelError, ValueError, OverflowError) as error:
             raise ModelError(f'FBD wire to {ref}: {error}') from error
 
-    def transfer_inputs(self, wires, values, prior, scope, claimed, *, published=(), inout_claims=()):
+    def transfer_inputs(self, wires, values, prior, scope, claimed, conversions, *, published=(), inout_claims=()):
         operands = {}
         pending = []
         for wire in wires:
@@ -653,7 +653,8 @@ class FunctionBlocks:
                 raise ModelError(f'FBD wired parameter overlap at {dest.ref}')
             claimed.append(dest)
             operands[ref] = dest
-            pending.append((ref, dest, value))
+            converted = self.wire_value(value, conversions.get((wire['target'], ref)), ref)
+            pending.append((ref, dest, converted))
 
         # Capture every destination before a parameter can write another's index.
         samples = {}
@@ -662,7 +663,7 @@ class FunctionBlocks:
             samples[ref] = pin_sample(dest.dtype, value)
         return samples, operands
 
-    def execute_call(self, node, wires, output_pins, values, prior, scope, depth, claimed, inout_claims):
+    def execute_call(self, node, wires, output_pins, values, prior, scope, depth, claimed, inout_claims, conversions):
         # Decide enable before copying any parameter wires into their tags.
         samples={}
         enable=next((wire for wire in wires if wire['target_pin']=='EnableIn'),None)
@@ -674,7 +675,7 @@ class FunctionBlocks:
             samples['EnableIn']=pin_sample('BOOL',enabled)
         if enabled:
             inputs, sources = self.transfer_inputs((wire for wire in wires if wire is not enable),
-                                                   values, prior, scope, claimed, inout_claims=inout_claims)
+                                                   values, prior, scope, claimed, conversions, inout_claims=inout_claims)
             samples.update(inputs)
             destinations = self.engine.calls.call(jump(node), scope, depth, wired_sources=sources)
             operands = dict(zip(node['returns'], destinations, strict=True))
@@ -762,7 +763,7 @@ class FunctionBlocks:
             pin_samples=None
             if kind=='JSR':
                 enabled,pin_samples=self.execute_call(node, inputs[ident], outputs[ident], values,
-                                                      prior, scope, depth, transfer_writes, claimed)
+                                                      prior, scope, depth, transfer_writes, claimed, conversions)
             elif kind=='Function':
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
@@ -825,7 +826,7 @@ class FunctionBlocks:
             node=nodes[transfers['RET']]
             self.charge()
             pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, prior, scope, transfer_writes,
-                                                        published=published, inout_claims=claimed)
+                                                        conversions, published=published, inout_claims=claimed)
             self.engine.calls.returned(Op('RET', node['parameters']), scope, wired_sources=sources)
             self.visit(routine,node,context,True,pin_samples or None)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]

@@ -178,8 +178,9 @@ The supported AND, OR, XOR, NOT, MEQ, and MVMT blocks zero-extend narrower
 integer inputs and preserve bits on equal-width integer inputs.
 Floating-point to integer conversion rounds nearest, with ties to even.
 The emulator rolls back the advance if a numeric result exceeds the
-destination range. BOOL connections, AOI `InOut` arguments, and wired subroutine
-parameters require matching types. Tagless numeric functions apply their own operand
+destination range. BOOL and time/date subroutine wires require matching
+types. AOI `InOut` arguments also require matching types. Tagless numeric
+functions apply their own operand
 promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
 An ORef can publish runtime NaN or signed infinity from a REAL or LREAL wire
@@ -284,7 +285,9 @@ last wired values.
 Use the configured parameter name as the wire endpoint. Wires can drive JSR
 input tags and RET source tags, and can read JSR return tags and SBR input
 tags. Each wired parameter uses a scalar BOOL, integer, REAL, LREAL or time/date
-address and a matching wire type. Named connectors can carry the values
+address. Numeric wires driving JSR inputs and RET sources use the same
+checked conversions as numeric output references. The transfer between
+caller and callee still requires matching parameter types. Named connectors can carry the values
 across sheets. An enabled JSR copies its wired inputs before the call and
 publishes the resulting output values afterward. An indexed JSR output such
 as `Results[Slot]` reads the destination selected at call entry, even when

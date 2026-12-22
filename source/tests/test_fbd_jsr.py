@@ -342,10 +342,44 @@ class FunctionBlockCallTests(unittest.TestCase):
             self.assertEqual(engine.memory.read(f'Program:MainProgram.{name}'), 0)
         self.assertEqual(engine.calls.stack, [])
 
+    def test_wired_jsr_and_ret_convert_numeric_values_before_transfer(self):
+        def convert_wires(root):
+            tag = root.find('.//Tag[@Name="RawValue"]')
+            tag.set('DataType', 'REAL')
+            tag.find('Data/DataValue').attrib.update(DataType='REAL', Value='2.5')
+            root.find('.//IRef[@Operand="3"]').set('Operand', '1.25')
+
+        engine = self.engine(convert_wires, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step()
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 2)
+        self.assertEqual(memory.read('Published'), 2)
+        memory.write('RawValue', 3.5)
+        engine.step()
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 4)
+        self.assertEqual(memory.read('Published'), 5)
+
+        memory.write('RawValue', 2147483520.0)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to Scaled: DINT overflow'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 2)
+        self.assertEqual(memory.read('Program:MainProgram.CallValue'), 4)
+        self.assertEqual(memory.read('Published'), 5)
+
+        memory.write('RawValue', 2147483648.0)
+        memory.write('ExecuteCall', False)
+        engine.step()
+        self.assertEqual(memory.read('Published'), 5)
+        memory.write('ExecuteCall', True)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to CallValue: DINT overflow'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 3)
+
     def test_wired_calls_require_valid_pin_directions_types_and_nonoverlap(self):
         for message, edit in (
                 ('Invalid FBD source pin', lambda r: r.find('.//Wire[@FromParam="Sample"]').set('FromParam', 'None')),
-                ('matching scalar types', lambda r: r.find('.//IRef[@Operand="RawValue"]').set('Operand', '1.0')),
+                ('matching scalar types', lambda r: r.find('.//IRef[@Operand="RawValue"]').set('Operand', 'TRUE')),
                 ('routine boundaries', lambda r: r.find('.//Wire[@FromParam="Sample"]').set('ToID', '1')),
                 ('overlap', lambda r: r.find('.//ORef').set('Operand', 'CallValue')),
         ):

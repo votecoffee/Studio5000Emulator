@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.100805` applies shared numeric wire conversions before FBD JSR and RET parameter writes.
+
 Version `26.1222.100454` lets writable FBD AOI InOuts and wired JSR/RET parameters share an array and checks their live write destinations.
 
 Version `26.1222.100124` passes fixed and indexed time/date cells by reference through nested FBD AOIs.
