@@ -63,13 +63,15 @@ def finite(value):
     return real(value)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj,arrays=validate(engine,op,scope);dtype=TYPES[op.name]
     def read(name):
         value=obj[name];kind=SCHEMAS[dtype][name]
         expected=(bool,) if kind=='BOOL' else (int,) if kind=='DINT' else (int,float)
         if type(value) not in expected:raise ModelError(op.name+' '+name+' is unknown or has the wrong value type')
         return value if kind=='BOOL' else coerce(value,'DINT') if kind=='DINT' else real(value)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     obj.update(EnableIn=True,EnableOut=True)
     if op.name=='FGEN':
         second=read('Select');count=read('XY2Size' if second else 'XY1Size');pair=arrays[2:] if second else arrays[:2]

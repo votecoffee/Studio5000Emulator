@@ -7,7 +7,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ModelError,Op,Project,operand_problem
 from logixlab.runtime import Engine
 from logixlab.st_curves import MAX_DT,SCHEMAS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -45,6 +45,49 @@ class StructuredCurveTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e,dt=250):e.step(dt);return e.memory.read('F'),e.memory.read('D'),e.memory.read('Buffer')
+
+    def test_fgen_status_guard_covers_successful_and_invalid_table_paths(self):
+        for count, status in ((3, 0), (0, 3)):
+            with self.subTest(count=count):
+                engine = self.checked(
+                    ['FOR Curves[Choice].Status := 0 TO 2 DO '
+                     'FGEN(Curves[0],X1,Y1,X2,Y2); END_FOR;'],
+                    f={'XY1Size': count, 'In': 5.0},
+                    mutate=lambda root: combine_records(root, 'Curves', ('F', 'F')),
+                )
+                memory = engine.memory
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read('Curves[0].Status'), status)
+                self.assertEqual(memory.read('Curves[1].Status'), 3)
+
+    def test_dedt_status_guard_preserves_active_delay_buffer_and_history(self):
+        engine = self.checked(
+            ['IF StartPB THEN FOR Delays[Choice].Status := 0 TO 2 DO '
+             'DEDT(Delays[0],Buffer); END_FOR; ELSE DEDT(Delays[0],Buffer); END_IF;'],
+            d={'In': 7.0},
+            mutate=lambda root: combine_records(root, 'Delays', ('D', 'D')),
+        )
+        memory = engine.memory
+        memory.write('StartPB', False)
+        engine.step(250)
+        memory.write('StartPB', True)
+        before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step(250)
+        self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+        self.assertEqual(engine.scan_count, 1)
+
+        memory.write('Choice', 1)
+        engine.step(250)
+        self.assertEqual(memory.read('Delays[1].Status'), 3)
+        self.assertEqual(memory.read('Buffer[0]'), 7.0)
 
     def test_fgen_linear_segments_endpoints_and_outside_clamping(self):
         e=self.checked()

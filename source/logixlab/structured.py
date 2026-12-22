@@ -615,7 +615,11 @@ class Structured:
                                     self.engine, n.op, scope,
                                     check_destination=protect_counter if active_counters else None,
                                 )
-                            elif n.op.name in st_curves.INSTRUCTIONS:st_curves.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_curves.INSTRUCTIONS:
+                                st_curves.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_pi.INSTRUCTIONS:st_pi.execute(self.engine,n.op,scope)
                             elif n.op.name in st_split_range.INSTRUCTIONS:st_split_range.execute(self.engine,n.op,scope)
                             elif n.op.name in st_position_proportional.INSTRUCTIONS:st_position_proportional.execute(self.engine,n.op,scope)
