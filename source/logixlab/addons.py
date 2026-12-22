@@ -477,6 +477,8 @@ class AddOns:
 
     def _store_parameter(self, ref, value, scope, source_type):
         dest_type = self.memory.resolve(ref, scope)[2]
+        if dest_type in INT_BITS and nonfinite_float(value):
+            raise ModelError(f'AOI parameter {ref}: Nonfinite {source_type or "floating-point"} cannot be stored in {dest_type}')
         if source_type != dest_type and time_values.move_allowed(source_type, dest_type):
             try:
                 value = time_values.convert_move(value, source_type, dest_type)

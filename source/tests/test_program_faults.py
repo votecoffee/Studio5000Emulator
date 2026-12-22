@@ -1563,7 +1563,7 @@ class ProgramFaultTests(unittest.TestCase):
     def test_nested_aoi_string_operand_errors_keep_scan_rollback(self):
         cases = (
             ('STOD(TextSource[1],Samples[1])', 'LabText[1].LEN', -1, 'LEN/DATA unknown'),
-            ('STOR(TextSource[1],RealValues[1])', 'LabText[1]', '2e1', 'scientific-notation'),
+            ('STOR(TextSource[1],RealValues[1])', 'LabText[1]', '2.1.3', 'malformed decimal'),
         )
         for work, operand, value, error in cases:
             with self.subTest(instruction=work):
@@ -2695,7 +2695,7 @@ class ProgramFaultTests(unittest.TestCase):
 
     def test_nested_aoi_scalar_errors_roll_back_without_handler(self):
         for work,index,cause in (
-            ('DIV(Samples[0],Index,Scaled)', 0, 'Nonfinite REAL'),
+            ('DIV(Samples[0],Index,Scaled)', 0, 'AOI parameter SpeedCommand: Nonfinite REAL cannot be stored in DINT'),
             ('MUL(2147483647,2,Samples[1])', 0, 'DINT overflow'),
             ('CPT(Scaled,Samples[1]/Index)', 0, 'divide by zero'),
             ('FRD(16#FFFFFFFFFFFFFFFFUL,Samples[0])', 0, 'DINT overflow'),
@@ -8381,7 +8381,7 @@ class ProgramFaultTests(unittest.TestCase):
             ('CONCAT(LabText[0],LabText[1],LabTextResults[0])', 'LabText[0].LEN', None, 'unknown or outside'),
             ('CONCAT(LabText[0],LabText[1],LabTextResults[0])', 'LabText[0].LEN', -1, 'unknown or outside'),
             ('MOV(LabText[0],LabTextResults[0])', 'LabText[0].LEN', 83, 'exceeds DATA capacity'),
-            ('STOR(LabText[0],LabReals[0])', 'LabText[0]', '99e39', 'scientific-notation'),
+            ('STOR(LabText[0],LabReals[0])', 'LabText[0]', '99.3.9', 'malformed decimal'),
             ('FIND(LabText[0],LabText[1],1,LabValues[0])', 'LabText[1]', '', 'nonempty'),
             ('INSERT(LabText[0],LabText[1],LabPositions[0],LabTextResults[0])',
              'LabPositions[0]', 11, 'modeled active string boundary'),

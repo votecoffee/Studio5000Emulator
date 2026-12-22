@@ -543,7 +543,8 @@ member backed by a hidden signed or unsigned integer.
 They can also expose LEN or a fixed DATA byte of a local predefined string.
 [Numeric AOI outputs](docs/aoi-constants.md#numeric-output-conversions)
 copy between SINT, INT, DINT, and REAL in v35 ControlLogix 5580 ladder and
-Structured Text calls.
+Structured Text calls. A nonfinite value sent to an integer parameter faults
+with the destination parameter and type in the diagnostic.
 [Packed BOOL outputs](docs/aoi-constants.md#packed-bool-output-destinations)
 copy directly to writable SINT, INT, and DINT bits in v35 ControlLogix 5580
 ladder and Structured Text calls.

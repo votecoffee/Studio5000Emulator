@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.142350` reports invalid nonfinite AOI-to-integer transfers as parameter errors and updates STOR rollback fixtures to use malformed decimals.
+
 Version `26.1222.141938` defers the numeric COP/CPS transfer limit in ST loops until indirect selections are resolved.
 
 Version `26.1222.141613` uses the fixed destination range for COP/CPS in ST loops when both the source index and count can change.
