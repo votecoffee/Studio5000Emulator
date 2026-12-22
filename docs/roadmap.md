@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.143754` identifies TRN or TRUNC and both declared types when an ST integer assignment truncates a nonfinite tag.
+
 Version `26.1222.143440` identifies the FBD truncation instruction and types when TRN or TRN_F encounters a nonfinite source.
 
 Version `26.1222.143116` reports both declared types when a direct ST assignment sends a nonfinite value to an integer.

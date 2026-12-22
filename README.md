@@ -76,6 +76,8 @@ signed infinity.
 handle NaN and signed infinity in ladder, Structured Text and SFC.
 Direct Structured Text assignments of these values to integers report both
 declared types and roll back the scan.
+An integer assignment of `TRN(tag)` or `TRUNC(tag)` also identifies the
+truncation function when the source is nonfinite.
 [ISNAN and ISINF](docs/numeric-comparisons.md#isnan-and-isinf-in-cmp-and-fsc-expressions)
 also work as Boolean operands in Ladder CMP and FSC expressions.
 [Structured Text string assignments](docs/string-operations.md#structured-text-assignments-between-string-types)

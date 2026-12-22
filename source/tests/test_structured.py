@@ -76,6 +76,24 @@ class StructuredTests(unittest.TestCase):
         engine.step()
         self.assertEqual((memory.read('State'), memory.read('Sum')), (7, 2))
 
+    def test_trunc_assignment_reports_nonfinite_source_and_integer_destination(self):
+        for mnemonic, dtype in (('TRUNC', 'REAL'), ('TRN', 'LREAL')):
+            with self.subTest(mnemonic=mnemonic, dtype=dtype):
+                self.setUp()
+                self.scalar_tags(dtype, RawSignal=0)
+                engine = self.engine(f'State:=7; Sum:={mnemonic}(RawSignal);')
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for value in (math.nan, math.inf, -math.inf):
+                    memory.write_floating_exception('RawSignal', value)
+                    diagnostic = f'{mnemonic}: Nonfinite {dtype} cannot be stored in DINT'
+                    with self.assertRaisesRegex(ModelError, diagnostic):
+                        engine.step()
+                    self.assertEqual((memory.read('State'), memory.read('Sum'), engine.scan_count), (0, 0, 0))
+                memory.write('RawSignal', -2.75)
+                engine.step()
+                self.assertEqual((memory.read('State'), memory.read('Sum')), (7, -2))
+
     def test_wide_for_counters_preserve_exact_bounds_and_signed_decrements(self):
         self.scalar_tags('LINT', SignedIndex=0, StartAt=9007199254740993)
         self.scalar_tags('ULINT', UnsignedIndex=0, High=9223372036854775810)

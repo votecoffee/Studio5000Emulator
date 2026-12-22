@@ -128,16 +128,21 @@ class STExpression(Expression):
             return self.read_alarm(ref, scope)[1]
         if not self.alarm_refs:
             if (assignment and (destination_type in ('REAL', 'LREAL') or destination_type in INT_BITS)
-                    and self.tree[0] == 'ref'
                     and comparisons.available(memory.project)):
-                ref = self.tree[1]
-                key, parts, source_type = memory.resolve(ref, scope)
-                if source_type in ('REAL', 'LREAL'):
-                    value = memory.at(key, parts, mutable=False)
-                    if comparisons.nonfinite_float(value):
-                        if destination_type in INT_BITS:
-                            raise ModelError(f'Nonfinite {source_type} cannot be stored in {destination_type}')
-                        return value
+                source = self.tree
+                operation = ''
+                if (destination_type in INT_BITS and source[0] == 'call'
+                        and source[1] in ('TRN', 'TRUNC')):
+                    operation = f'{source[1]}: '
+                    source = source[2]
+                if source[0] == 'ref':
+                    key, parts, source_type = memory.resolve(source[1], scope)
+                    if source_type in ('REAL', 'LREAL'):
+                        value = memory.at(key, parts, mutable=False)
+                        if comparisons.nonfinite_float(value):
+                            if destination_type in INT_BITS:
+                                raise ModelError(f'{operation}Nonfinite {source_type} cannot be stored in {destination_type}')
+                            return value
             relations = self.boolean_comparisons(memory, scope, destination_type)
             if relations is not None:
                 return self.evaluate_boolean_relations(
