@@ -144,8 +144,8 @@ shows angle conversion, sine, truncation, and an exact ULINT power feeding a squ
 [**FBD wired subroutine lab**](docs/function-blocks.md#wired-subroutine-parameters)
 passes a value through JSR, SBR, a function and RET using diagram wires.
 JSR, SBR and RET wires support indexed scalar array elements.
-FBD JSR and RET input wires use checked numeric conversions before the
-subroutine transfer. Wired parameters, writable AOI InOut bindings, and output references can
+FBD JSR and RET input wires use checked numeric and exact time/date
+conversions before the subroutine transfer. Wired parameters, writable AOI InOut bindings, and output references can
 write distinct elements of the same array.
 Input references sample parameter tags before JSR or RET wires update them.
 Feedback wires can feed JSR enable and parameter inputs and wired RET sources.

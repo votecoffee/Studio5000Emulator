@@ -528,7 +528,7 @@ class FunctionBlocks:
             source_kind, target_kind = nodes[source]['kind'], nodes[target]['kind']
             pair = (source_type, dest_type)
             temporal_move = time_values.move_allowed(*pair) and (
-                target_kind == fbd_aois.KIND
+                target_kind in (fbd_aois.KIND, 'JSR', 'RET')
                 or target_kind == 'ORef' and source_kind in ('IRef', fbd_aois.KIND)
             )
             numeric_conversion = (target_kind in (*BLOCK_KINDS, 'ORef', 'JSR', 'RET')

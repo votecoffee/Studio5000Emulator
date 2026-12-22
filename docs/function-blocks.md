@@ -178,8 +178,7 @@ The supported AND, OR, XOR, NOT, MEQ, and MVMT blocks zero-extend narrower
 integer inputs and preserve bits on equal-width integer inputs.
 Floating-point to integer conversion rounds nearest, with ties to even.
 The emulator rolls back the advance if a numeric result exceeds the
-destination range. BOOL and time/date subroutine wires require matching
-types. AOI `InOut` arguments also require matching types. Tagless numeric
+destination range. BOOL wires require matching types. AOI `InOut` arguments also require matching types. Tagless numeric
 functions apply their own operand
 promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/en-us/docs/studio-5000-logix-designer/39-00/contents-ditamap/instruction-set/data-conversions.html)
 
@@ -204,7 +203,10 @@ An IRef can supply a time/date tag or a typed literal. IRef-to-ORef moves
 can change precision within the same duration or date family. Narrowing
 requires an exact result within the destination range. DT and LDT can
 also exchange raw ticks with LINT. Wired JSR, SBR and RET accept matching
-time/date tags and report exact tick counts in the pin monitor. FBD AOI
+time/date parameter tags and report exact tick counts in the pin monitor.
+Wires driving JSR inputs and RET sources can convert duration or date
+precision when the result is exact and within range. They can also bridge
+raw date ticks to or from LINT. FBD AOI
 Inputs and Outputs also use the shared conversions, including wires inside
 nested FBD AOIs. A conversion that loses precision or exceeds the destination
 range rolls back the advance.
