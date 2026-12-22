@@ -524,6 +524,8 @@ rolls back the advance. The body can still write other elements of the same
 array. An AOI with a constant InOut can read the active counter or a tag used
 by the limit or increment. Passing literal zero to a nullable InOut adds no
 write destination. The AOI binder still validates both arguments.
+For a copied AOI Output, the check uses the live destination after the AOI
+body runs. If it selects an active counter, the entire advance rolls back.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

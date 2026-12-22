@@ -365,7 +365,7 @@ class AddOns:
         finally:
             self.memory.validating = previous
 
-    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False,check_bindings=None):
+    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False,check_bindings=None,check_output=None):
         if depth>32:raise ModelError('AOI nesting limit exceeded')
         definition = self.engine.project.aois[op.name]
         copy_outputs = prescan or power or definition.modes['EnableInFalse']
@@ -420,7 +420,8 @@ class AddOns:
                         self.engine._execute_routine(definition.routines[mode],frame,depth+1,address)
                 if not fbd:
                     with self._transfer(op, 'output', recover_operands):
-                        self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
+                        self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices,
+                                           check_output=check_output)
             finally:
                 if not enabled:
                     self.memory.write('EnableOut', False, frame)
@@ -462,13 +463,16 @@ class AddOns:
                     value = coerce(value, source_type)
             self.memory.write(parameter.get('Name'), value, frame)
 
-    def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False):
+    def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False, check_output=None):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') == 'Output':
                 temporal = parameter.get('DataType', '').upper() in time_values.TYPES
                 value = self.memory.read(parameter.get('Name'), frame, allow_time=temporal, mutable=False)
                 if defer_indices:
                     _check_prescan_copy_address(self.memory.check_writable, argument, scope, 'output')
+                if check_output is not None:
+                    key, parts, _ = self.memory.check_writable(argument, scope)
+                    check_output(key, parts)
                 self.memory.write(argument, value, scope)
 
     def report(self):

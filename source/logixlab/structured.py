@@ -585,6 +585,8 @@ class Structured:
                                         raise ModelError('JSR changed an active FOR counter')
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
+                            elif active_counters and n.op.name in self.engine.project.aois:
+                                self.engine.addons.call(n.op, True, scope, depth + 1, check_output=protect_counter)
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:
                             detail = {'TND': 'temporary end', 'EOT': 'transition complete'}.get(n.op.name, 'return')

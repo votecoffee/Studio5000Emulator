@@ -914,6 +914,36 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('Values[1]'), 5 if instruction.startswith('SIZE') else 0x07000000)
 
+    def test_for_guards_aoi_output_after_a_callee_reselects_its_destination(self):
+        self.root.find('./Controller/Tags/Tag[@Name="BitIndex"]/Data/DataValue').set('Value', '1')
+        definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
+        E.SubElement(definition.find('Parameters'), 'Parameter', Name='OutputIndex',
+                     DataType='DINT', Usage='InOut', Required='true', Visible='true')
+        logic = definition.find('./Routines/Routine[@Name="Logic"]/STContent')
+        logic.clear()
+        E.SubElement(logic, 'Line', Number='0').text = 'Total := 19; OutputIndex := Step;'
+        engine = self.engine(
+            'State := 7; FOR Values[Selector] := 0 TO 2 DO '
+            'LabSTAccumulator(Accumulator,Step,Values[BitIndex],BitIndex); END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Selector', 0)
+        memory.write('BitIndex', 1)
+        memory.write('Step', 0)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Step', 2)
+        engine.step()
+        self.assertEqual(memory.read('Values[0]'), 3)
+        self.assertEqual(memory.read('Values[1]'), 0)
+        self.assertEqual(memory.read('Values[2]'), 19)
+        self.assertEqual(memory.read('BitIndex'), 2)
+
     def test_for_aoi_accepts_read_only_counter_and_unbound_nullable_argument(self):
         definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
         parameters = definition.find('Parameters')
