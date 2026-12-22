@@ -775,6 +775,28 @@ class ClippedFillTests(unittest.TestCase):
                          dest_type='DINT', mutate=fixed_view)
         self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
 
+    def test_st_fixed_fill_alias_accepts_case_insensitive_program_qualifier(self):
+        def scoped_view(root):
+            program = root.find('./Controller/Programs/Program')
+            tag = root.find('./Controller/Tags/Tag[@Name="Fills"]')
+            root.find('./Controller/Tags').remove(tag)
+            tags = program.find('Tags')
+            if tags is None:
+                tags = E.SubElement(program, 'Tags')
+            tags.append(tag)
+            E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='View', TagType='Alias',
+                         AliasFor='pRoGrAm:MainProgram.Fills[16#3U]')
+
+        engine = self.st('FOR Dest:=0 TO Fills[0] DO FLL(Source,View,3); END_FOR;',
+                         dest_type='DINT', value=3, mutate=scoped_view)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Fills', 'MainProgram'), [11, 22, 33, 3, 3])
+
+        engine = self.st('FOR Dest:=0 TO Fills[4] DO FLL(Source,View,3); END_FOR;',
+                         dest_type='DINT', mutate=scoped_view)
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_aggregate_clipping_other_profiles_and_wide_types_stay_separate(self):
         import test_aggregate_fill as aggregate
         helper = aggregate.AggregateFillTests(); helper.setUp(); self.addCleanup(helper.doCleanups)

@@ -134,7 +134,8 @@ that rounded REAL values fit the destination.
 
 ST FOR validation now protects the complete clipped numeric window. A static
 start and literal count identify exact cells, including through alias chains
-with fixed subscripts. Dynamic lengths and indirect selections, including
+with fixed subscripts and case-insensitive `Program:` qualifiers. Dynamic lengths
+and indirect selections, including
 indirect aliases, conservatively cover the member and enclosing parent
 arrays. This can reject some disjoint live selections. Literal zero has an empty
 write effect, while runtime destination validation remains required. Other

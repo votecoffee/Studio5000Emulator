@@ -22,7 +22,7 @@ MAX_STATIC_ALIAS_HOPS = 8
 
 _STATIC_INDEX = rf'\s*(?:\d+|{RADIX}){SUFFIX}?\s*'
 _STATIC_REFERENCE = re.compile(
-    r'(?:(?:Program:|\\)(\w+)\.)?([A-Za-z_]\w*)'
+    r'(?:(?:(?i:Program:)|\\)(\w+)\.)?([A-Za-z_]\w*)'
     rf'((?:\[{_STATIC_INDEX}(?:,{_STATIC_INDEX})*\]|\.\w+|\.\[{_STATIC_INDEX}\])*)'
 )
 
