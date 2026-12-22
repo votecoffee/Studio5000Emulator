@@ -914,6 +914,31 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('Values[1]'), 5 if instruction.startswith('SIZE') else 0x07000000)
 
+    def test_for_checks_all_cells_in_a_live_fill_window(self):
+        engine = self.engine(
+            'State := 7; FOR Values[Selector] := 0 TO 2 DO '
+            'FLL(19, Values[0], Step); END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Selector', 1)
+        memory.write('Step', 2)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Step', 0)
+        engine.step()
+        self.assertEqual(memory.read('Values[0]'), 0)
+        self.assertEqual(memory.read('Values[1]'), 3)
+
+        memory.write('Step', 1)
+        engine.step()
+        self.assertEqual(memory.read('Values[0]'), 19)
+        self.assertEqual(memory.read('Values[1]'), 3)
+
     def test_for_guards_an_aoi_inout_at_its_selected_address(self):
         self.root.find('./Controller/Tags/Tag[@Name="BitIndex"]/Data/DataValue').set('Value', '1')
         definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')

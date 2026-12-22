@@ -593,6 +593,9 @@ class Structured:
                                         raise ModelError('JSR changed an active FOR counter')
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
+                            elif active_counters and n.op.name == 'FLL' and n.op.name not in self.engine.project.aois:
+                                self.engine.extensions.block(n.op, scope, execute=True,
+                                                             check_destination=protect_counter)
                             elif active_counters and n.op.name in self.engine.project.aois:
                                 definition = self.engine.project.aois[n.op.name]
                                 self.engine.addons.call(

@@ -124,13 +124,18 @@ class Extensions:
         else:
             expression.validate(self.memory, scope, dtype)
 
-    def block(self,op,scope,execute=False,*,kind=None):
+    def block(self,op,scope,execute=False,*,kind=None,check_destination=None):
         n,a=op.name,op.args
         routine = self.engine._executing_routine
         if execute and routine is not None:
             kind = routine.kind
-        if n=='FLL' and numeric_fill.handle(self.engine,op,scope,execute=execute,kind=kind):return
-        if n=='FLL' and numeric_fill.aggregate_handle(self.engine,op,scope,execute=execute,kind=kind):return
+        if n == 'FLL':
+            if numeric_fill.handle(self.engine, op, scope, execute=execute, kind=kind,
+                                   check_destination=check_destination):
+                return
+            if numeric_fill.aggregate_handle(self.engine, op, scope, execute=execute, kind=kind,
+                                             check_destination=check_destination):
+                return
         if n in ('COP','CPS'):
             ladder = kind == 'RLL'
             if aggregate_copy.handle(self.engine,op,scope,execute=execute,ladder=ladder):
@@ -156,6 +161,9 @@ class Extensions:
                 if execute:numeric_copy.execute(self.engine,specification)
                 return
         dk,dparts,dt=self.memory.region(a[1],count,scope)
+        if check_destination is not None:
+            for path in dparts:
+                check_destination(dk, path)
         if n in ('COP','CPS'):
             sk,sparts,st=self.memory.region(a[0],count,scope)
             if st!=dt:raise ModelError('COP/CPS currently require identical declared element types; byte reinterpretation is blocked')

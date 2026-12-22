@@ -528,6 +528,8 @@ For a copied AOI Output, the check uses the live destination after the AOI
 body runs. If it selects an active counter, the entire advance rolls back.
 A writable AOI InOut is checked against its bound address before the AOI
 starts. A constant InOut may read the active counter.
+FLL also checks its resolved destination range before writing. A zero-length
+fill has no destination cells to check.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

@@ -61,7 +61,7 @@ def fill_byte_window(memory, window, requested, image):
         store_numeric_bytes(memory, window, (image * repetitions)[:size], operation='FLL')
 
 
-def handle(engine, op, scope, *, execute=False, kind=None):
+def handle(engine, op, scope, *, execute=False, kind=None, check_destination=None):
     """Handle qualified numeric destinations; leave legacy aggregate fills alone."""
     project = engine.project
     if project.version != '35' or project.processor.upper() not in CONTROLLERS:
@@ -95,6 +95,9 @@ def handle(engine, op, scope, *, execute=False, kind=None):
                             base_tag=ladder, compact=True, temporal_fields=ladder)
     if not count:
         return True
+    if check_destination is not None:
+        for path in window.paths:
+            check_destination(window.key, [path] if isinstance(window.paths, range) else path)
 
     try:
         source = immediate if immediate is not None else memory.read(op.args[0], scope)
@@ -233,7 +236,7 @@ def charge_record_fill(engine, members):
         raise ModelError('Aggregate FLL scalar-member budget exceeded')
 
 
-def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
+def aggregate_handle(engine,op,scope,*,execute=False,kind=None,check_destination=None):
     project=engine.project
     if project.version!='35' or project.processor.upper() not in CONTROLLERS:return False
     memory=engine.memory;previous=memory.structural;memory.structural=True
@@ -275,6 +278,9 @@ def aggregate_handle(engine,op,scope,*,execute=False,kind=None):
     if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Aggregate FLL length must be an integer in 0..100000')
     key, parts, _, candidate = location(memory, op.args[1], scope, writable=True, within_binding=True)
     paths = logical_paths(parts, candidate, count)
+    if check_destination is not None:
+        for path in paths:
+            check_destination(key, path)
     if count:
         if source is None:
             try:
