@@ -733,7 +733,8 @@ with checked DINT arguments/results and matching snapshot values. **Bit lab**
 includes nested conversions, rounded roots and fault recovery.
 
 [Array-index expressions](docs/array-index-expressions.md) support exact
-division and bitwise operators on checked narrow or wide integer operands.
+division and bitwise operators on checked narrow or wide integer operands,
+including zero-extension of narrower masks in compatible mixed-width expressions.
 Repeated subscripts reuse parsed syntax.
 **Bit lab**
 demonstrates lazy operands and rollback. Enable `RunStRadixIndex` in **Integer lab**

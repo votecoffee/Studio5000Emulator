@@ -200,6 +200,26 @@ class ArrayIndexExpressionTests(unittest.TestCase):
                 engine.memory.write('Index', 9007199254740999)
                 self.fault(engine, 'outside bounds')
 
+    def test_wide_subscript_zero_extends_a_narrow_signed_mask(self):
+        def add_mask(root):
+            tag = E.SubElement(root.find('./Controller/Tags'), 'Tag', Name='Mask', DataType='SINT')
+            E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                         'DataValue', DataType='SINT', Value='-1')
+
+        for st in (False, True):
+            with self.subTest(st=st):
+                expr = '(Index AND Mask) / 128'
+                code = f'Results[{expr}] := Source;' if st else [f'MOV(Source,Results[{expr}]);']
+                engine = self.checked(code, index=(1 << 60) + 128, index_type='LINT',
+                                      st=st, mutate=add_mask)
+                engine.step()
+                self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                engine.memory.write('Mask', 0)
+                engine.step()
+                self.assertEqual(engine.memory.read('Results'), [7, 7, None])
+                engine.memory.values['mask'] = None
+                self.fault(engine, 'Unknown.*Mask')
+
     def test_wide_index_arithmetic_checks_intermediate_overflow(self):
         engine = self.checked(['MOV(Source,Results[(Index+1)-Index]);'], index=0, index_type='ULINT')
         engine.step()

@@ -49,6 +49,9 @@ Wide tag and typed decimal integer operands can also participate in
 subscript arithmetic. The shared integer evaluator checks each intermediate
 at the selected width before the array bounds check. For example,
 `Input[WideIndex - 9007199254740993L]` computes the difference exactly.
+In compatible mixed-width AND, OR and XOR expressions, a direct narrower
+tag is zero-extended from its declared width. For example, a SINT mask of
+-1 contributes 255 when combined with a LINT tag.
 
 ```text
 MOV(Input[UnsignedIndex],Selected);

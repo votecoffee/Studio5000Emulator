@@ -114,7 +114,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         if value in BITWISE_BINARY and left==right=='bool':return 'bool'
         if left!='number' or right!='number':raise ModelError('Wide ST arithmetic requires numeric operands')
         if mixed:
-            if value in BITWISE_BINARY and consumer not in ('ST', 'CASE'):
+            if value in BITWISE_BINARY and consumer not in ('ST', 'CASE', 'array index'):
                 raise ModelError('Mixed numeric bitwise expressions remain unqualified')
             require_common(node)
         return 'number'
@@ -132,7 +132,7 @@ def subscript(expression, memory, scope):
     if memory.structural and (expression.refs or not memory.structural_constant_indices):
         return 0
     try:
-        return evaluate(expression, memory, scope, profile)
+        return evaluate(expression, memory, scope, profile, zero_extend_bitwise=True)
     except ModelError as error:
         if str(error).startswith(profile[0] + ' overflow:'):
             raise SubscriptOverflowError(str(error)) from error
