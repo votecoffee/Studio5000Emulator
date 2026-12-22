@@ -311,6 +311,31 @@ class ArraySortTests(unittest.TestCase):
         self.assertEqual(e.blockers,[]);e.step();self.assertEqual(e.memory.read('Incoming'),5)
         self.assertEqual(e.memory.read('Queue'),[2,4,6,8,999])
 
+    def test_st_for_checks_the_live_sort_window_before_writing(self):
+        engine = self.st(
+            'FOR Queue[Incoming] := 0 TO 2 DO SRT(Queue[0],0,Ctl); END_FOR;',
+            length=2,
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Incoming', 1)
+        memory.write('Ctl.EN', True)
+        memory.write('Ctl.DN', True)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Ctl.LEN', 0)
+        engine.step()
+        self.assertEqual(memory.read('Queue')[:2], [8, 3])
+
+        memory.write('Incoming', 4)
+        memory.write('Ctl.LEN', 2)
+        engine.step()
+        self.assertEqual(memory.read('Queue'), [3, 8, 6, 4, 3])
+
     def test_invalid_lengths_positions_and_dimension_bounds_roll_back(self):
         for length,position in ((0,1),(-1,0),(4,-1),(4,1),(6,0)):
             e=self.checked(['SRT(Queue[0],0,Ctl,?,?);'],length=length,position=position);before=copy.deepcopy(e.memory.values)

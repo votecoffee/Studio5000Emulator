@@ -550,7 +550,11 @@ class Structured:
                             if active_counters and destination is not None and n.op.name not in self.engine.project.aois:
                                 key, parts, _ = self.memory.check_writable(n.op.args[destination], scope)
                                 protect_counter(key, parts)
-                            if n.op.name=='SRT':array_sort.execute_st(self.memory,n.op,scope)
+                            if n.op.name == 'SRT':
+                                array_sort.execute_st(
+                                    self.memory, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_timers.INSTRUCTIONS:st_timers.execute(self.engine,n.op,scope)
                             elif n.op.name in st_counter.INSTRUCTIONS:st_counter.execute(self.engine,n.op,scope)
                             elif n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.execute(self.engine,n.op,scope)

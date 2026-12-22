@@ -528,7 +528,7 @@ For a copied AOI Output, the check uses the live destination after the AOI
 body runs. If it selects an active counter, the entire advance rolls back.
 A writable AOI InOut is checked against its bound address before the AOI
 starts. A constant InOut may read the active counter.
-FLL, COP, and CPS check their resolved destination ranges before writing.
+FLL, COP, CPS, and SRT check their resolved destination ranges before writing.
 A zero-length operation has no destination cells to check. COP and CPS use
 the actual copy size after clipping to the source and destination limits.
 

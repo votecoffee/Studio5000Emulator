@@ -50,7 +50,7 @@ def ordered_window(memory, key, paths, dtype):
     return sorted(value if math.isinf(value) else coerce(value, dtype) for value in values)
 
 
-def execute(memory, op, power, scope, *, ladder=True):
+def execute(memory, op, power, scope, *, ladder=True, check_destination=None):
     try:
         validate(memory, op, scope)
     except NullInOutReferenceError:
@@ -78,6 +78,9 @@ def execute(memory, op, power, scope, *, ladder=True):
         raise
     # An empty window and an omitted singleton have nothing to move.
     if paths and (length > 1 or memory.at(key, paths[0], mutable=False) is not None):
+        if check_destination is not None:
+            for path in paths:
+                check_destination(key, path)
         for path, value in zip(paths, ordered_window(memory, key, paths, dtype)):
             memory.store(key, path, value)
     # The qualified whole-region profile retains POS=0; native internal sort
@@ -86,9 +89,9 @@ def execute(memory, op, power, scope, *, ladder=True):
     return True
 
 
-def execute_st(memory, op, scope):
+def execute_st(memory, op, scope, *, check_destination=None):
     execute(memory, op, False, scope, ladder=False)
-    return execute(memory, op, True, scope, ladder=False)
+    return execute(memory, op, True, scope, ladder=False, check_destination=check_destination)
 
 
 def description():
