@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.101311` publishes FBD SBR and JSR output pins through exact time/date conversions.
+
 Version `26.1222.101041` applies exact time/date wire conversions before FBD JSR and RET parameter writes.
 
 Version `26.1222.100805` applies shared numeric wire conversions before FBD JSR and RET parameter writes.

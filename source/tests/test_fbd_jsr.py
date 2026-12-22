@@ -264,6 +264,42 @@ class FunctionBlockCallTests(unittest.TestCase):
         self.assertEqual(engine.scan_count, 1)
         self.assertEqual(memory.read('Published', allow_time=True), ticks)
 
+    def test_wired_sbr_and_jsr_outputs_publish_exact_temporal_conversions(self):
+        def edit(root):
+            for name, dtype in (('RawValue', 'LDT'), ('CallValue', 'LDT'), ('Sample', 'LDT'),
+                                ('Scaled', 'LDT'), ('CallResult', 'LDT'), ('Published', 'DT'),
+                                ('Observed', 'LINT')):
+                tag = root.find(f'.//Tag[@Name="{name}"]')
+                if tag is None:
+                    tag = E.SubElement(root.find('./Controller/Tags'), 'Tag', Name=name, TagType='Base')
+                    E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'DataValue')
+                tag.set('DataType', dtype)
+                tag.find('Data/DataValue').attrib.update(DataType=dtype, Value='0')
+            sheet = root.find('.//Routine[@Name="ScaleSample"]/FBDContent/Sheet')
+            for element in list(sheet):
+                if element.tag in ('IRef', 'Function', 'Wire'):
+                    sheet.remove(element)
+            E.SubElement(sheet, 'ORef', ID='21', Operand='Observed')
+            E.SubElement(sheet, 'Wire', FromID='1', FromParam='Sample', ToID='21')
+            E.SubElement(sheet, 'Wire', FromID='1', FromParam='Sample', ToID='20', ToParam='Scaled')
+
+        engine = self.engine(edit, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        ticks = 1_767_225_600_000_001_000
+        memory.write('RawValue', ticks)
+        engine.step(10)
+        self.assertEqual(memory.read('Observed'), ticks)
+        self.assertEqual(memory.read('Published', allow_time=True), ticks // 1000)
+
+        memory.write('RawValue', ticks + 1)
+        with self.assertRaisesRegex(ModelError, 'FBD wire to Published: .*would discard fractional ticks'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(memory.read('Observed'), ticks)
+        self.assertEqual(memory.read('Program:MainProgram.CallResult', allow_time=True), ticks)
+        self.assertEqual(memory.read('Published', allow_time=True), ticks // 1000)
+
     @staticmethod
     def add_feedback_block(root, sheet, ident, name, opcode, dtype, inputs, output, saved):
         tag = E.SubElement(root.find('./Controller/Tags'), 'Tag', Name=name, TagType='Base', DataType=dtype)

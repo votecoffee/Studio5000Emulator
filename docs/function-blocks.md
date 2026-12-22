@@ -204,8 +204,9 @@ can change precision within the same duration or date family. Narrowing
 requires an exact result within the destination range. DT and LDT can
 also exchange raw ticks with LINT. Wired JSR, SBR and RET accept matching
 time/date parameter tags and report exact tick counts in the pin monitor.
-Wires driving JSR inputs and RET sources can convert duration or date
-precision when the result is exact and within range. They can also bridge
+Wires driving JSR inputs and RET sources, and wires from SBR or JSR
+outputs to ORefs, can convert duration or date precision when the result
+is exact and within range. They can also bridge
 raw date ticks to or from LINT. FBD AOI
 Inputs and Outputs also use the shared conversions, including wires inside
 nested FBD AOIs. A conversion that loses precision or exceeds the destination
