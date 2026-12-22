@@ -157,7 +157,7 @@ See [IntegerLab.L5X](../source/samples/IntegerLab.L5X) and
 In the v35 ControlLogix 5580 profile, `LN`, `LOG`, `SIN`, `COS`,
 `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `DEG` and `RAD` select
 REAL arithmetic with wide integer tags or typed integer literals. The same
-path applies to assignments, BOOL expressions and SFC transitions. For example,
+path applies to assignments, CASE selectors, BOOL expressions and SFC transitions. For example,
 `Ready AND (LOG(BatchCount) = 2)` accepts an ULINT BatchCount. A reached
 function domain error rolls back the advance even when Ready is false.
 

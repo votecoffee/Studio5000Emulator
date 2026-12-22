@@ -299,7 +299,7 @@ class NumericCaseTests(unittest.TestCase):
                 self.assertEqual(e.memory.read('State'),3)
 
     def test_mixed_real_case_requires_numeric_values_and_qualified_firmware(self):
-        for selector in ('Selector+0.0=1.0','SIN(Selector)','Selector+TRUE+0.0'):
+        for selector in ('Selector+0.0=1.0','SIN(TRUE)','Selector+TRUE+0.0'):
             with self.subTest(selector=selector):
                 source=f'IF FALSE THEN CASE {selector} OF 1: State:=1; END_CASE; END_IF;'
                 self.assertTrue(self.engine(source,1,'ULINT').blockers)
@@ -307,6 +307,28 @@ class NumericCaseTests(unittest.TestCase):
             root.find('./Controller').set('MajorRev','34')
         self.assertTrue(self.engine('CASE Selector+0.0 OF 1: State:=1; END_CASE;',
                                     1,'ULINT',mutate=older_firmware).blockers)
+
+    def test_case_runs_shared_floating_functions_with_wide_integer_operands(self):
+        self.scalar_tags('ULINT', Count=100)
+        engine = self.checked(
+            'CASE SIN(Selector) OF 0: State:=1; ELSE State:=2; END_CASE; '
+            'CASE LOG(Count) OF 2: Sum:=3; ELSE Sum:=4; END_CASE;',
+            0, 'ULINT',
+        )
+        engine.step()
+        self.assertEqual(engine.memory.read('State'), 1)
+        self.assertEqual(engine.memory.read('Sum'), 3)
+        engine.memory.write('Selector', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('State'), 2)
+
+        engine.memory.write('Selector', 0)
+        engine.memory.write('Count', 0)
+        with self.assertRaisesRegex(ModelError, 'REAL expression arithmetic domain/range failure'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 2)
+        self.assertEqual(engine.memory.read('State'), 2)
+        self.assertEqual(engine.memory.read('Sum'), 3)
 
     def test_mixed_real_case_overflow_rolls_back_with_line_context(self):
         source='State:=7;\nCASE Selector*1e30 OF 0: Sum:=3; ELSE Sum:=2; END_CASE;'

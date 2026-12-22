@@ -57,6 +57,10 @@ rounds up and selects StRealWideCaseResult=20. Set the input to the midpoint
 9223372586610589696 to see the round-to-even result of 10. Set
 StRealWideCaseDivisor to zero to fault the advance, then restore it to 1.0.
 
+Floating math functions such as `SIN` and `LOG` can use a wide integer tag
+as an operand in a CASE selector. CASE matches the resulting REAL value,
+and a reached function domain error rolls back the scan.
+
 ### Exact wide integer selectors
 
 In the modeled v35 ControlLogix 5580 profile, selectors may use homogeneous
