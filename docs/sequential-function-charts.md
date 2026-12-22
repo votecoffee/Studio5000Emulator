@@ -974,7 +974,10 @@ Program-to-Run clears these diagnostics with **Restart at Initial Step**.
 [Rockwell SFC diagnostics](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm006_-en-p.pdf#page=18) ·
 [Rockwell Step timer maximum](https://www.rockwellautomation.com/en-be/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/sequential-function-chart-editor/define-the-steps-of-an-sfc-process/connect-steps/step-properties---general.html)
 
-Use decorated backing tags. The runtime updates `X`, `FS`, `T` and `DN` on
+Use decorated backing tags with fixed addresses. Array elements accept plain,
+typed decimal, and radix literal subscripts. Aliases must resolve to a fixed
+address so successive scans update the same chart state record.
+The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and optional scalar BOOL result tags that transitions may share
 within the same chart. A failed scan rolls back

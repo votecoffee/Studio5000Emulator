@@ -57,6 +57,40 @@ class SequentialChartTests(unittest.TestCase):
     def active(self, engine):
         return engine.sequential_charts.active(engine.project.routines[CHART])
 
+    @staticmethod
+    def indexed_backing_steps(controller, chart, selector='16#1U'):
+        tags = controller.find('Tags')
+        steps = ET.SubElement(tags, 'Tag', Name='StepStates', TagType='Base',
+                              DataType='SFC_STEP', Dimensions='2')
+        array = ET.SubElement(ET.SubElement(steps, 'Data', Format='Decorated'), 'Array',
+                              DataType='SFC_STEP', Dimensions='2')
+        for index, name in enumerate(('Waiting', 'Working')):
+            original = tags.find(f'Tag[@Name="{name}"]')
+            ET.SubElement(array, 'Element', Index=f'[{index}]').append(deepcopy(original.find('Data/Structure')))
+            tags.remove(original)
+            ET.SubElement(tags, 'Tag', Name=name, TagType='Alias', AliasFor=f'StepStates[{index}]')
+        chart.find('Step[@ID="0"]').set('Operand', 'StepStates[0L]')
+        chart.find('Step[@ID="2"]').set('Operand', f'StepStates[{selector}]')
+
+    def test_chart_advances_with_fixed_typed_backing_indices(self):
+        engine = self.checked(self.indexed_backing_steps)
+        memory = engine.memory
+        memory.write('StartRequest', True)
+        engine.step(10)
+        engine.step(10)
+        self.assertFalse(memory.read('StepStates[0].X'))
+        self.assertTrue(memory.read('StepStates[1].X'))
+        self.assertTrue(memory.read('Running'))
+
+    def test_chart_rejects_backing_alias_with_live_index(self):
+        def edit(controller, chart):
+            self.indexed_backing_steps(controller, chart, '1')
+            ET.SubElement(controller.find('Tags'), 'Tag', Name='MovingStep', TagType='Alias',
+                          AliasFor='StepStates[WorkScans]')
+            chart.find('Step[@ID="2"]').set('Operand', 'MovingStep')
+
+        self.assertIn('SFC backing tag MovingStep requires a fixed address', str(self.engine(edit).blockers))
+
     def test_chart_text_boxes_and_attachments_follow_drawing_ids(self):
         def edit(_, chart):
             for identity, text in (('50', 'Choose a path <before restarting>\nKeep the chart in view.'),

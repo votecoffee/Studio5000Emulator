@@ -74,6 +74,7 @@ Direct Structured Text copies between REAL and LREAL preserve stored NaN and
 signed infinity.
 [Direct REAL and LREAL comparisons](docs/numeric-comparisons.md#structured-text-and-sfc-comparisons)
 handle NaN and signed infinity in ladder, Structured Text and SFC.
+SFC backing tags can use fixed typed array indices such as `StepStates[16#1U]`.
 Direct Structured Text assignments of these values to integers report both
 declared types and roll back the scan.
 An integer assignment of `TRN(tag)` or `TRUNC(tag)` also identifies the

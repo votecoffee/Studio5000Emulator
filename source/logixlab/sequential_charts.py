@@ -5,6 +5,7 @@ import re
 from . import diagram_annotations, sfc_postscan
 from .integer_math import CONTROLLERS
 from .model import ModelError, Op, Routine, UnknownValueError, coerce, operand_problem, split_indices
+from .numeric_copy import fixed_literal_indices, static_reference
 from .structured import Parser, clean_comments, walk
 
 STEP_FIELDS = {'X': 'BOOL', 'FS': 'BOOL', 'T': 'DINT', 'PRE': 'DINT', 'DN': 'BOOL'}
@@ -21,7 +22,7 @@ ACTION_QUALIFIERS = {'N': 'N', 'NonStored': 'N', 'S': 'S', 'Stored': 'S',
                      'DS': 'DS', 'SD': 'SD', 'SL': 'SL'}
 MAX_NODES = 1024
 MAX_ATTACHMENTS = 4096
-REFERENCE = re.compile(r'[A-Za-z_]\w*(?:\[\d+(?:,\s*\d+)*\]|\.[A-Za-z_]\w*)*')
+REFERENCE = re.compile(r'[A-Za-z_]\w*(?:\[[^\[\]]+\]|\.[A-Za-z_]\w*)*')
 
 @dataclass(frozen=True)
 class Branch:
@@ -72,7 +73,7 @@ def operand(element, *, optional=False):
     name = element.get('Operand', '').strip()
     if not name and optional:
         return ''
-    if not REFERENCE.fullmatch(name):
+    if not REFERENCE.fullmatch(name) or not fixed_literal_indices(name):
         raise ModelError(f'SFC {element.tag} requires a statically addressed backing tag')
     return name
 
@@ -612,6 +613,8 @@ class SequentialCharts:
         postscan_outputs = {}
 
         def check(name, dtype, fields, *, shared_id=None):
+            if not static_reference(memory, name, scope, follow_aliases=True):
+                raise ModelError(f'SFC backing tag {name} requires a fixed address')
             key, parts, actual = memory.check_writable(name, scope)
             identity = (key, tuple(parts))
             value = None if parts and isinstance(parts[-1], tuple) else memory.at(key, parts, mutable=False)
