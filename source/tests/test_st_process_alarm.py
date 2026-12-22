@@ -1,10 +1,13 @@
 import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
 from logixlab.st_process_alarm import default
+from test_st_timers import combine_records, logic
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'ProcessAlarmLab.L5X'
@@ -20,6 +23,38 @@ class ProcessAlarmTests(unittest.TestCase):
         for prefix in ('ST', 'Graph'):
             for key, expected in fields.items():
                 self.assertEqual(engine.memory.read(prefix + key), expected, (prefix, key))
+
+    def test_for_counter_collision_preserves_alarm_latches_and_rate_baseline(self):
+        with TemporaryDirectory() as folder:
+            root = ET.parse(SAMPLE).getroot()
+            combine_records(root, 'Alarms', ('STState', 'STState'))
+            logic(root.find('.//Routine[@Name="Main"]'), [
+                'IF Choice = 2 THEN ALM(Alarms[0]); ELSE '
+                'FOR Alarms[Choice].Status := 0 TO 2 DO ALM(Alarms[0]); END_FOR; END_IF;',
+            ])
+            path = Path(folder) / SAMPLE.name
+            ET.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+            engine = Engine(Project(path))
+            self.assertEqual(engine.blockers, [])
+            memory = engine.memory
+            memory.write('Choice', 2)
+            memory.write('Alarms[0].In', 50.0)
+            memory.write('Alarms[0].HLimit', 75.0)
+            memory.write('Alarms[0].ROCPeriod', 1.0)
+            engine.step(1000)
+            memory.write('Choice', 0)
+            memory.write('Alarms[0].In', 100.0)
+            before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+            with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                engine.step(1000)
+            self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+            self.assertEqual(engine.scan_count, 1)
+
+            memory.write('Choice', 1)
+            engine.step(1000)
+            self.assertEqual(memory.read('Alarms[1].Status'), 3)
+            self.assertTrue(memory.read('Alarms[0].HAlarm'))
+            self.assertEqual(memory.read('Alarms[0].ROC'), 50.0)
 
     def test_levels_latch_and_clear_at_each_deadband_edge(self):
         engine = self.lab()

@@ -46,7 +46,7 @@ def prescan(engine, op, scope):
     record.update(EnableIn=False, EnableOut=False)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-ALM', key, tuple(parts))
     value = real(record['In'])
@@ -72,6 +72,8 @@ def execute(engine, op, scope):
     rate = roc.rate if roc else 0.0
     overflow = rate is None
     rise, fall = roc_conditions(0.0 if overflow else rate, positive, negative)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     record.update(outputs, EnableIn=True, EnableOut=not overflow, ROCPosAlarm=rise, ROCNegAlarm=fall,
                   Status=(status | 1) if status else 0)
     # Preserve the last representable ROC while an overflow is indicated by EnableOut.
