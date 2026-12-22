@@ -195,6 +195,41 @@ class FBDAOITests(unittest.TestCase):
                 self.assertEqual(tuple(memory.read(name, allow_time=True) for name in lookup),
                                  (32002, 32002000, 32002, 32002000))
 
+    def test_fbd_aoi_can_read_and_write_fixed_bits_of_local_integer_tags(self):
+        def edit(root, _, _sheet):
+            batch = root.find(BATCH_DEFINITION)
+            ET.SubElement(batch.find('LocalTags'), 'LocalTag', Name='Flags', DataType='DINT')
+            sheet = batch.find('./Routines/Routine[@Name="Logic"]/FBDContent/Sheet')
+            ET.SubElement(sheet, 'IRef', ID='71', Operand='Flags.0')
+            ET.SubElement(sheet, 'Function', ID='72', Type='BNOT_F')
+            ET.SubElement(sheet, 'Wire', FromID='71', ToID='72', ToParam='In')
+            ET.SubElement(sheet, 'ORef', ID='73', Operand='Flags.2')
+            ET.SubElement(sheet, 'Wire', FromID='72', FromParam='Out', ToID='73')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Batch.Flags', 8)
+        engine.step(10)
+        self.assertEqual(memory.read('Batch.Flags'), 12)
+        memory.write('Batch.Flags.0', True)
+        engine.step(10)
+        self.assertEqual(memory.read('Batch.Flags'), 9)
+
+    def test_fbd_aoi_reads_exact_wide_integer_literals(self):
+        def edit(root, _, _sheet):
+            batch = root.find(BATCH_DEFINITION)
+            ET.SubElement(batch.find('LocalTags'), 'LocalTag', Name='WideValue', DataType='LINT')
+            sheet = batch.find('./Routines/Routine[@Name="Logic"]/FBDContent/Sheet')
+            ET.SubElement(sheet, 'IRef', ID='71', Operand='9007199254740993L')
+            ET.SubElement(sheet, 'ORef', ID='72', Operand='WideValue')
+            ET.SubElement(sheet, 'Wire', FromID='71', ToID='72')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('Batch.WideValue'), 9007199254740993)
+
     def test_disabled_call_without_a_false_routine_still_updates_pins(self):
         def edit(root, _main, _sheet):
             root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]').set('ExecuteEnableInFalse', 'false')

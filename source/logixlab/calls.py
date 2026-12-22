@@ -78,15 +78,15 @@ class Calls:
 
     def operand(self,ref,scope,writable=False,*,indirect=False,fbd_reference=False):
         qualified = self.indirect_profile(scope)
-        temporal_allowed = qualified or (fbd_reference and time_values.available(self.engine.project))
+        scalar_extensions = qualified or (fbd_reference and time_values.available(self.engine.project))
         try:
             temporal = time_literal(ref)
         except ValueError as error:
             raise ModelError(str(error)) from error
-        if temporal is not None and not temporal_allowed:
+        if temporal is not None and not scalar_extensions:
             raise ModelError('Routine time/date parameters require the v35 ControlLogix 5580 profile')
         typed = temporal
-        if typed is None and qualified:
+        if typed is None and scalar_extensions:
             typed = typed_literal(ref)
         if typed is not None:
             if writable:raise ModelError('Parameter destination must be a writable tag')
@@ -105,7 +105,7 @@ class Calls:
         key,parts,dtype=self.memory.check_writable(ref,scope) if writable else self.memory.resolve(ref,scope)
         if key is None:
             raise ModelError('Routine parameter system selections are unsupported')
-        if dtype in TIME_TYPES and not temporal_allowed:
+        if dtype in TIME_TYPES and not scalar_extensions:
             raise ModelError('Routine time/date parameters require the v35 ControlLogix 5580 profile')
         if indirect and not dynamic and any(isinstance(part, (int, tuple)) for part in parts):
             # AliasFor and AOI bindings can hide a selector from the authored operand.
@@ -114,7 +114,7 @@ class Calls:
             )
         if parts and isinstance(parts[-1], tuple):
             _, _, width, signed = parts[-1]
-            if not (qualified and signed and width in (8, 16, 32)):
+            if not (scalar_extensions and signed and width in (8, 16, 32)):
                 raise ModelError('Routine parameter bit selections require v35 5580 SINT, INT or DINT storage')
             dims = ()
         else:

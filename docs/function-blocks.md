@@ -416,7 +416,9 @@ Inside `LabBatch`, the two references to `SlotTotals[Increment AND 3]`
 select one of four private slots. With the default increment of 3, the
 second step reads the prior value of 3 and replaces it with 6. Change
 `Increment` to 1 to use a different slot. Each AOI instance has its own
-array. [Rockwell AOI local tags](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=23)
+array. An IRef or ORef can also select a fixed bit of a local SINT, INT or
+DINT as a BOOL, and an IRef can supply a typed wide integer literal without
+losing precision. [Rockwell AOI local tags](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf#page=23)
 
 Standard AOIs with ladder, ST or FBD bodies use the same instance runtime.
 The diagram reads the saved `AddOnInstruction` and `InOutParameter` elements.

@@ -797,6 +797,45 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(memory.read('QuotientRange'), range_block)
         self.assertFalse(memory.read('PublishedInRange'))
 
+    def test_automatic_reset_postscans_fbd_subroutine_without_replaying_parameters(self):
+        def configure(controller, chart):
+            tags = controller.find('Tags')
+            for name, dtype, value in (('DivisorRequest', 'REAL', '3.0'),
+                                       ('ElapsedReturn', 'DINT', '0'),
+                                       ('ElapsedResult', 'DINT', '0')):
+                tag = ET.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType=dtype, Value=value)
+            body = chart.find('.//Body/STContent/Line')
+            body.text = 'JSR(UpdateBlock,1,DivisorRequest,ElapsedResult);'
+            sheet = controller.find('.//Routine[@Name="UpdateBlock"]/FBDContent/Sheet')
+            sheet.remove(sheet.find('IRef[@ID="5"]'))
+            ET.SubElement(sheet, 'SBR', ID='5', In='BlockDivisor')
+            sheet.find('Wire[@FromID="5"]').set('FromParam', 'BlockDivisor')
+            ET.SubElement(sheet, 'RET', ID='90', Ret='ElapsedReturn')
+            ET.SubElement(sheet, 'Wire', FromID='2', FromParam='ACC',
+                          ToID='90', ToParam='ElapsedReturn')
+
+        engine = self.checked(configure, sample=MIXED_POSTSCAN_SAMPLE)
+        memory = engine.memory
+        engine.step(10)
+        engine.step(10)
+        self.assertTrue(memory.read('BlockTimer.EnableOut'))
+        self.assertEqual(memory.read('ElapsedReturn'), 10)
+        self.assertEqual(memory.read('ElapsedResult'), 10)
+
+        memory.write('DivisorRequest', 0.0)
+        memory.write('ElapsedReturn', 47)
+        memory.write('ElapsedResult', 53)
+        memory.write('FinishRequest', True)
+        engine.step(10)
+        self.assertTrue(memory.read('Complete.X'))
+        self.assertFalse(memory.read('BlockTimer.EnableIn'))
+        self.assertFalse(memory.read('BlockTimer.EnableOut'))
+        self.assertEqual(memory.read('BlockDivisor'), 3.0)
+        self.assertEqual(memory.read('ElapsedReturn'), 47)
+        self.assertEqual(memory.read('ElapsedResult'), 53)
+
     def test_automatic_reset_retains_fbd_comparison_and_skips_ladder_conditions(self):
         def configure(controller, _):
             tag = controller.find("./Tags/Tag[@Name='QuotientRange']")
