@@ -91,7 +91,8 @@ operand sampling, performance and lifecycle parity remain unqualified.
 
 [Subscript FRD/TOD/SQR](array-index-functions.md) additionally execute using
 checked DINT arguments/results or the shared wide integer profile. Wide SQR
-rounds the exact integer root to the nearest integer, and wide FRD/TOD use
+rounds the exact integer root to the nearest integer. SQRT follows the same
+rules as SQR for both narrow and wide integer operands. Wide FRD/TOD use
 one common declared width. Integer MOD uses a quotient truncated toward zero
 and faults on a zero divisor. Integer ABS checks that the magnitude fits
 the intermediate type. Integer power (`**`) accepts nonnegative exponents
