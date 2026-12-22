@@ -50,7 +50,10 @@ subscript arithmetic. The shared integer evaluator checks each intermediate
 at the selected width before the array bounds check. For example,
 `Input[WideIndex - 9007199254740993L]` computes the difference exactly. The L, U, and UL suffixes also work with
 binary, octal, and hexadecimal literals. A standalone typed literal is
-checked against array bounds during validation.
+checked against array bounds during validation. When validating FBD outputs
+or ST loop counters, `Values[1L]` and `Values[16#1U]` refer to the same
+fixed element. FBD rejects overlapping outputs and ST rejects writes to an
+active counter during project load when both addresses are fixed.
 In compatible mixed-width AND, OR and XOR expressions, a direct narrower
 tag is zero-extended from its declared width. For example, a SINT mask of
 -1 contributes 255 when combined with a LINT tag.

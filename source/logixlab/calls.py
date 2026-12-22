@@ -7,7 +7,7 @@ from .model import ArrayBoundsError, ModelError, Op, coerce, literal, operand_pr
 from .integer_math import CONTROLLERS
 from .time_values import TYPES as TIME_TYPES, literal as time_literal
 from .numeric_storage import typed_literal
-from .numeric_copy import static_reference
+from .numeric_copy import fixed_literal_indices, static_reference
 
 
 MAX_NESTING = 25
@@ -101,6 +101,8 @@ class Calls:
         except ValueError:pass
         dynamic=any(not re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*',indices)
                     for indices in re.findall(r'\[([^\]]*)\]',ref))
+        if dynamic and scalar_extensions and fixed_literal_indices(ref):
+            dynamic = False
         if dynamic and not indirect:raise ModelError('Routine parameters require static array indices')
         key,parts,dtype=self.memory.check_writable(ref,scope) if writable else self.memory.resolve(ref,scope)
         if key is None:

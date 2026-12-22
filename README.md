@@ -736,6 +736,8 @@ includes nested conversions, rounded roots and fault recovery.
 division and bitwise operators on checked narrow or wide integer operands,
 including zero-extension of narrower masks in compatible mixed-width expressions.
 Integer subscripts support MOD, ABS, TRN/TRUNC, checked powers, and typed radix literals.
+Fixed typed indices also participate in load-time checks for overlapping FBD
+outputs and writes to active ST loop counters.
 Eligible ladder instructions route subscript power overflow to the existing
 Type 4 Code 20 handler. Wide subscripts also support exact integer
 SQR/SQRT and homogeneous-width FRD/TOD.

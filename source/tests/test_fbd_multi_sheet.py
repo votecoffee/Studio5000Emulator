@@ -224,6 +224,23 @@ class MultiSheetTests(unittest.TestCase):
         engine.step(10)
         self.assertEqual(engine.memory.read('RoundedBySlot'), [2, -1, 6])
 
+    def test_typed_constant_output_indices_are_fixed_and_checked_for_overlap(self):
+        def use_fixed_output(content):
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('ORef[@ID="54"]').set('Operand', 'RoundedBySlot[16#1U]')
+
+        engine = self.engine(use_fixed_output)
+        self.assertEqual(engine.blockers, [])
+        engine.step(10)
+        self.assertEqual(engine.memory.read('RoundedBySlot'), [-1, 2, -1])
+
+        def duplicate_output(content):
+            use_fixed_output(content)
+            sheet = content.find('Sheet[@Number="4"]')
+            sheet.find('ORef[@ID="53"]').set('Operand', 'RoundedBySlot[1L]')
+
+        self.assertIn('FBD ORef overlap', str(self.engine(duplicate_output).blockers))
+
     def test_indexed_and_fixed_outputs_with_same_element_fault_before_publication(self):
         def add_fixed_output(content):
             sheet = content.find('Sheet[@Number="4"]')

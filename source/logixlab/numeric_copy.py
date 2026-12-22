@@ -9,7 +9,7 @@ from .integer_math import CONTROLLERS, dint_radix
 from .model import (CONTROL_STATUS_FLAGS, INT_BITS, LADDER_RECORD_TYPES, ModelError,
                     TIMER_COUNTER_STATUS_FLAGS, coerce, dimensions, literal)
 from .real_math import real
-from .st_literals import RADIX
+from .st_literals import RADIX, SUFFIX
 from .time_values import TYPES as TEMPORAL_TYPES
 
 FORMATS={'SINT':'b','INT':'h','DINT':'i','LINT':'q','USINT':'B','UINT':'H','UDINT':'I','ULINT':'Q','REAL':'f','LREAL':'d'}
@@ -20,7 +20,7 @@ MAX_BYTES=32768
 MAX_VISITS=100000
 MAX_STATIC_ALIAS_HOPS = 8
 
-_STATIC_INDEX = rf'\s*(?:\d+|{RADIX})\s*'
+_STATIC_INDEX = rf'\s*(?:\d+|{RADIX}){SUFFIX}?\s*'
 _STATIC_REFERENCE = re.compile(
     r'(?:(?:Program:|\\)(\w+)\.)?([A-Za-z_]\w*)'
     rf'((?:\[{_STATIC_INDEX}(?:,{_STATIC_INDEX})*\]|\.\w+|\.\[{_STATIC_INDEX}\])*)'
@@ -100,6 +100,11 @@ def block_literal(ref):
 def read_length(engine, ref, scope):
     word = dint_radix(ref) if available(engine.project) else None
     return engine.extensions.integer(ref, scope) if word is None else word
+
+
+def fixed_literal_indices(ref):
+    return all(re.fullmatch(rf'{_STATIC_INDEX}(?:,{_STATIC_INDEX})*', indices)
+               for indices in re.findall(r'\[([^\]]*)\]', ref))
 
 
 def static_reference(memory, ref, scope, *, follow_aliases=False, follow_bindings=False):

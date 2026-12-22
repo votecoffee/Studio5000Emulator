@@ -947,6 +947,14 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('State'), 7)
 
+    def test_for_checks_fixed_typed_counter_writes_at_load(self):
+        engine = self.engine('FOR Values[1L]:=0 TO 2 DO Values[16#1U]:=9; END_FOR;')
+        self.assertIn('FOR body cannot write its active counter', str(engine.blockers))
+        engine = self.engine('FOR Values[1L]:=0 TO 2 DO Values[16#2U]:=9; END_FOR;')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Values[2]'), 9)
+
     def test_for_guards_indexed_scalar_instruction_destinations(self):
         for instruction in ('SIZE(Values,0,Values[Step]);', 'SWPB(State,REVERSE,Values[Step]);'):
             with self.subTest(instruction=instruction):

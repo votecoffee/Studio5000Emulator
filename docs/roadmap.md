@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.133043` treats standalone typed decimal and radix array subscripts as fixed addresses when validating FBD outputs and ST loop counters.
+
 Version `26.1222.132600` routes DINT power overflow in ladder array subscripts through the existing Type 4 Code 20 recovery path.
 
 Version `26.1222.132249` accepts TRN and TRUNC in ladder and Structured Text integer array subscripts.
