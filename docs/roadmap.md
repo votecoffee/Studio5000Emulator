@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.101950` forwards stored NaN and signed infinity through nested FBD AOI floating-point pins.
+
 Version `26.1222.101654` forwards stored NaN and signed infinity across FBD subroutine wires between floating-point tags.
 
 Version `26.1222.101311` publishes FBD SBR and JSR output pins through exact time/date conversions.

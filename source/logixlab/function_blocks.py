@@ -791,16 +791,18 @@ class FunctionBlocks:
                     value=wire_sample(wire, values, prior)
                     ref=node['operand']+'.'+wire['target_pin'];key,parts,dtype=self.memory.check_writable(ref,scope)
                     conversion = conversions.get((ident, wire['target_pin']))
-                    compare_float = (kind == 'Block' and node['type'] in fbd_compare.INSTRUCTIONS
-                                     and dtype == 'REAL' and nonfinite_float(value)
-                                     and (conversion is None or conversion[0] in FLOAT_TYPES))
-                    if not compare_float:
-                        value = self.wire_value(value, conversion, ref)
+                    floating_pin = dtype in FLOAT_TYPES and (
+                        kind == fbd_aois.KIND
+                        or kind == 'Block' and node['type'] in fbd_compare.INSTRUCTIONS and dtype == 'REAL'
+                    )
+                    value = self.wire_value(value, conversion, ref,
+                                            preserve_floating_exception=floating_pin)
                     if parts and isinstance(parts[-1], tuple):
                         if value is None:raise ModelError('FBD input bit value is unknown: '+ref)
                         self.memory.write(ref,value,scope)
                     else:
-                        self.memory.store(key,parts,value if compare_float or value is None else coerce(value,dtype))
+                        preserve_exception = floating_pin and nonfinite_float(value)
+                        self.memory.store(key,parts,value if preserve_exception or value is None else coerce(value,dtype))
                 wired_enable=any(w['target_pin']=='EnableIn' for w in inputs[ident])
                 if kind == fbd_aois.KIND:
                     enabled = self.raw(node['operand']+'.EnableIn',scope) if wired_enable else True

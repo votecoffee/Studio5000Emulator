@@ -184,8 +184,8 @@ promotion. [Rockwell data conversion rules](https://www.rockwellautomation.com/e
 
 An ORef can publish runtime NaN or signed infinity from a REAL or LREAL wire
 to a REAL or LREAL tag, including a selected array element. Wired JSR
-inputs and RET sources also preserve these values when both wire endpoints
-are floating-point. This preserves
+inputs, RET sources, and AOI input pins also preserve these values when
+both wire endpoints are floating-point. This preserves
 the result of a ladder calculation when an FBD routine forwards it to
 other logic. Conversion to an integer remains checked and rolls back the
 advance for these values. This behavior has been verified in the emulator.

@@ -1,5 +1,6 @@
 """Exercise FBD AOI pins, shared scan modes and nested reference bindings."""
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -268,6 +269,44 @@ class FBDAOITests(unittest.TestCase):
                     memory.write('Increment', 3)
                     engine.step(10)
                     self.assertEqual(memory.read('Batch.DelaySlots[2]', allow_time=True), 25001)
+
+    def test_nested_fbd_aoi_wires_forward_floating_exceptions(self):
+        def edit(root, _, sheet):
+            batch = root.find(BATCH_DEFINITION)
+            core = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabAccumulate"]')
+            ET.SubElement(batch.find('Parameters'), 'Parameter', Name='Signal', DataType='LREAL', Usage='Input')
+            ET.SubElement(batch.find('Parameters'), 'Parameter', Name='Forwarded', DataType='REAL', Usage='Output')
+            ET.SubElement(core.find('Parameters'), 'Parameter', Name='Signal', DataType='REAL', Usage='Input')
+            inner = batch.find('./Routines/Routine[@Name="Logic"]/FBDContent/Sheet')
+            ET.SubElement(inner, 'IRef', ID='71', Operand='Signal')
+            ET.SubElement(inner, 'Wire', FromID='71', ToID='10', ToParam='Signal')
+            ET.SubElement(inner, 'ORef', ID='72', Operand='Forwarded')
+            ET.SubElement(inner, 'Wire', FromID='71', ToID='72')
+            for name in ('IncomingSignal', 'PublishedSignal'):
+                tag = ET.SubElement(root.find(TAGS), 'Tag', Name=name, DataType='REAL', TagType='Base')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType='REAL', Value='0')
+            ET.SubElement(sheet, 'IRef', ID='71', Operand='IncomingSignal')
+            ET.SubElement(sheet, 'Wire', FromID='71', ToID='10', ToParam='Signal')
+            ET.SubElement(sheet, 'ORef', ID='72', Operand='PublishedSignal')
+            ET.SubElement(sheet, 'Wire', FromID='10', FromParam='Forwarded', ToID='72')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        for value in (math.inf, -math.inf, math.nan, 1.25):
+            with self.subTest(value=value):
+                if math.isfinite(value):
+                    memory.write('IncomingSignal', value)
+                else:
+                    memory.write_floating_exception('IncomingSignal', value)
+                engine.step(10)
+                for ref in ('Batch.Signal', 'Batch.Core.Signal', 'PublishedSignal'):
+                    actual = memory.read(ref)
+                    if math.isnan(value):
+                        self.assertTrue(math.isnan(actual), ref)
+                    else:
+                        self.assertEqual(actual, value, ref)
 
     def test_disabled_call_without_a_false_routine_still_updates_pins(self):
         def edit(root, _main, _sheet):
