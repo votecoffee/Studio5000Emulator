@@ -1030,7 +1030,9 @@ demonstrates values beyond floating-point precision, high-bit masks and fault re
 [Event tasks](docs/event-tasks.md) add EVENT calls in ladder/ST for qualified
 instruction-only tasks. **Event lab** demonstrates immediate higher-priority
 dispatch, deferred lower/equal-priority work, first scans and request diagnostics.
-[Structured Text FOR loops](docs/event-tasks.md#structured-text-for-loops) can
+[Structured Text FOR loops](docs/execution-model.md#indirect-structured-text-for-operands)
+support wide signed and unsigned counters.
+[These loops](docs/event-tasks.md#structured-text-for-loops) can
 trigger and mask events directly or through called routines, with rollback if
 dispatch changes active loop operands. [Subroutine calls with tag-based FOR
 bounds](docs/execution-model.md#subroutine-calls-in-structured-text-for-loops)

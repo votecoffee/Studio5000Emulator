@@ -59,6 +59,30 @@ class StructuredTests(unittest.TestCase):
         self.assertTrue(math.isnan(memory.read('WideSignal')))
         self.assertEqual(memory.read('Calculated'), 0)
 
+    def test_wide_for_counters_preserve_exact_bounds_and_signed_decrements(self):
+        self.scalar_tags('LINT', SignedIndex=0, StartAt=9007199254740993)
+        self.scalar_tags('ULINT', UnsignedIndex=0, High=9223372036854775810)
+        engine = self.engine(
+            'FOR SignedIndex := StartAt TO StartAt + 2L DO State := State + 1; END_FOR; '
+            'FOR UnsignedIndex := High TO High - 2UL BY -1 DO Sum := Sum + 1; END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('SignedIndex'), 9007199254740996)
+        self.assertEqual(engine.memory.read('UnsignedIndex'), 9223372036854775807)
+        self.assertEqual(engine.memory.read('State'), 3)
+        self.assertEqual(engine.memory.read('Sum'), 3)
+
+    def test_wide_for_counter_overflow_rolls_back_body_writes(self):
+        self.scalar_tags('ULINT', Counter=17, Last=18446744073709551615)
+        engine = self.engine('FOR Counter := Last TO Last DO State := 7; END_FOR;')
+        self.assertEqual(engine.blockers, [])
+        with self.assertRaisesRegex(ModelError, 'ULINT overflow'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 0)
+        self.assertEqual(engine.memory.read('Counter'), 17)
+        self.assertEqual(engine.memory.read('State'), 0)
+
     def test_real_wide_expressions_use_binary32_and_yield_to_lreal(self):
         self.scalar_tags('LINT', IntegerSource=16777217)
         self.scalar_tags('REAL', Threshold=16777216, Loss=0, LiteralLoss=0)

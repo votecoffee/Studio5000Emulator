@@ -396,9 +396,12 @@ class Structured:
                             check(body,loops)
                         check(n.otherwise,loops)
                     elif n.kind=='for':
-                        if self.memory.check_writable(n.target,scope)[2] not in ('SINT','INT','DINT'):raise ModelError('FOR counter requires SINT/INT/DINT')
+                        counter_type = self.memory.check_writable(n.target, scope)[2]
+                        if counter_type not in ('SINT', 'INT', 'DINT') and not (
+                                counter_type in WIDE_TYPES and numeric_storage.available(self.engine.project)):
+                            raise ModelError('FOR counter requires an integer type supported by the controller profile')
                         for expr in (n.start,n.limit,n.step):
-                            t,real,_=self.expression(expr).analyze(self.memory,scope,self.memory.resolve(n.target,scope)[2])
+                            t,real,_=self.expression(expr).analyze(self.memory, scope)
                             if t!='number' or real:raise ModelError('FOR bounds and step must be integers')
                         self.loop_contract(n,scope)
                         check(n.body,loops+1)

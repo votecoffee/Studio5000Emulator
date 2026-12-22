@@ -334,11 +334,8 @@ class WideStructuredTests(unittest.TestCase):
         for source in ('WideDest:=SQRT(StartPB);','WideDest:=TRUNC(StartPB);','Result:=WideA=StartPB;'):
             self.assertTrue(self.engine(source).blockers,source)
 
-    def test_wide_for_and_array_index_forms_remain_explicitly_blocked(self):
-        for source in ('FOR SpeedCommand:=0 TO WideA DO WideDest:=1; END_FOR;',
-                       'FOR WideDest:=0 TO 2 DO WideA:=WideA+1; END_FOR;',
-                       'WideDest:=Samples[WideA];'):
-            self.assertTrue(self.engine(source).blockers,source)
+    def test_wide_array_index_remains_blocked(self):
+        self.assertTrue(self.engine('WideDest:=Samples[WideA];').blockers)
 
     def test_other_controller_and_firmware_profiles_are_rejected(self):
         for kwargs in (dict(processor='1756-L75'),dict(revision='34'),dict(processor='5069-L340ERM')):

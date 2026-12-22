@@ -508,6 +508,13 @@ unverified.
 
 ### Indirect Structured Text FOR operands
 
+The v35 ControlLogix 5580 emulator profile accepts signed and unsigned
+integer counters, including LINT and ULINT. The start, limit, and BY
+expressions use their own integer types. A signed BY can decrement an
+unsigned counter. The implicit increment is checked against the counter’s
+range and rolls back the advance on overflow. Native execution of the wide
+counter forms remains unverified.
+
 The v35 ControlLogix 5580 profile accepts a writable array element selected
 at runtime as an ST FOR counter. For example, `FOR Counters[Station] := 0 TO 2 DO`
 uses the element selected when the loop is entered, including through an array
