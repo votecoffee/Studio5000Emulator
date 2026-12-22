@@ -17,11 +17,12 @@ class ArraySortTests(unittest.TestCase):
     def engine(self,rungs,*,length=4,position=0,queue=(8,2,6,4,999),dtype='DINT',mutate=None):
         return fixtures.ArrayStatisticsTests.engine(self,rungs,length=length,position=position,queue=queue,dtype=dtype,mutate=mutate)
 
-    def st(self,text,**kwargs):
+    def st(self,text,*,mutate=None,**kwargs):
         def change(root):
             routine=root.find('./Controller/Programs/Program/Routines/Routine')
             routine.set('Type','ST');routine.remove(routine.find('RLLContent'))
             E.SubElement(E.SubElement(routine,'STContent'),'Line',Number='0').text=text
+            if mutate is not None:mutate(root)
         return self.engine([],mutate=change,**kwargs)
 
     def test_numeric_types_sort_ascending_and_preserve_guard(self):
@@ -310,6 +311,39 @@ class ArraySortTests(unittest.TestCase):
         e=self.st('FOR Incoming:=0 TO Ctl.LEN DO SRT(Queue[0],0,Ctl); END_FOR;')
         self.assertEqual(e.blockers,[]);e.step();self.assertEqual(e.memory.read('Incoming'),5)
         self.assertEqual(e.memory.read('Queue'),[2,4,6,8,999])
+
+    def test_st_for_protects_fixed_sort_parent_without_blocking_other_records(self):
+        def add_packets(root):
+            controller = root.find('Controller')
+            schema = E.SubElement(controller.find('DataTypes'), 'DataType', Name='SortPacket', Class='User')
+            E.SubElement(E.SubElement(schema, 'Members'), 'Member',
+                         Name='Values', DataType='DINT', Dimension='4')
+            tag = E.SubElement(controller.find('Tags'), 'Tag', Name='Packets', DataType='SortPacket',
+                               TagType='Base', Dimensions='2')
+            data = E.SubElement(tag, 'Data', Format='Decorated')
+            array = E.SubElement(data, 'Array', DataType='SortPacket', Dimensions='2')
+            for index in range(2):
+                element = E.SubElement(array, 'Element', Index=f'[{index}]')
+                record = E.SubElement(element, 'Structure', DataType='SortPacket')
+                values = E.SubElement(record, 'ArrayMember', Name='Values', DataType='DINT', Dimensions='4')
+                for slot in range(4):
+                    E.SubElement(values, 'Element', Index=f'[{slot}]', Value='0')
+
+        engine = self.st('FOR Incoming:=0 TO Packets[0].Values[0] DO '
+                         'SRT(Packets[16#1U].Values[0],0,Ctl); END_FOR;', mutate=add_packets)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('Packets[0].Values[0]', 1)
+        for index, value in enumerate([8, 2, 6, 4]):
+            engine.memory.write(f'Packets[1].Values[{index}]', value)
+        engine.step()
+        self.assertEqual(engine.memory.read('Packets[0].Values[0]'), 1)
+        self.assertEqual(engine.memory.read('Packets[1].Values'), [2, 4, 6, 8])
+
+        for target, bound in (('16#1U', '1L'), ('Incoming', '1L')):
+            with self.subTest(target=target, bound=bound):
+                engine = self.st(f'FOR Incoming:=0 TO Packets[{bound}].Values[0] DO '
+                                 f'SRT(Packets[{target}].Values[0],0,Ctl); END_FOR;', mutate=add_packets)
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
 
     def test_st_for_checks_the_live_sort_window_before_writing(self):
         engine = self.st(

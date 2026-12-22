@@ -43,18 +43,13 @@ Both arrays and CONTROL must be writable, including alias targets and AOI actual
 ## ST FOR write protection
 
 FOR validation treats the entire selected array member as a possible write,
-including guards outside the current LEN. For a member inside any parent array,
-it conservatively covers the entire enclosing parent array, even with literal
-parent indices. A placeholder index from structural validation is not evidence
-that only parent zero can change. This also covers aliases hiding an indirect
-parent, and prevents a later selection from bypassing bounds/step protection.
-
-Consequently a FOR bound or step referring to any field in that parent array
-is blocked, including fields that sorting would normally preserve. This
-conservative restriction needs further qualification before narrowing. Unrelated
-scalar/member bounds remain legal. CONTROL EN/DN writes are tracked separately;
-unchanged LEN/POS can still supply loop bounds. Existing AOI-call effects also
-apply when an AOI is called from an outer ST loop.
+including guards outside the current LEN. When the address is fixed, including
+typed literal subscripts, a bound or step may read a field in a sibling record.
+An indirect address, including one reached through an alias, can select a
+different record during execution, so validation covers the enclosing parent
+array. CONTROL EN/DN writes are tracked separately, and unchanged LEN/POS can
+still supply loop bounds. Existing AOI-call effects also apply when an AOI is
+called from an outer ST loop.
 
 ## AOI state
 
