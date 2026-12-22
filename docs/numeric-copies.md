@@ -398,7 +398,10 @@ restores tags, time, scheduler state and preceding instruction effects. A false
 ladder rung and ordinary prescan do not perform the copy.
 
 Structured Text FOR validation accounts for every destination cell, including a
-partially overwritten final element. Dynamic lengths or indirect destinations
+partially written cell. With a fixed length and fixed source and destination
+addresses, typed indices such as `Dst[16#1U]` use the same clipped window as
+`Dst[1]`. This allows a loop to read an untouched element in its bound.
+Dynamic lengths or indirect starts that can change the copy extent
 conservatively protect the destination region. This prevents a copy from
 silently modifying a loop's bounds/step through a later array element.
 

@@ -764,7 +764,12 @@ def write_effects(engine,op,scope):
     parse_length = block_literal if available(memory.project) else literal
     try:parse_length(op.args[2]);static=True
     except ValueError:static=False
-    static=static and all(re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*',s) for s in re.findall(r'\[([^\]]*)\]',op.args[1]))
+    if available(memory.project):
+        static = static and all(static_reference(memory, ref, scope, follow_aliases=True,
+                                                follow_bindings=True) for ref in op.args[:2])
+    else:
+        static = static and all(re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*', indices)
+                                for indices in re.findall(r'\[([^\]]*)\]', op.args[1]))
     if static:return [(key,p) for p in parts]
     key,parts,_,candidate=location(memory,op.args[1],scope,writable=True)
     return [(key,candidate[0] if candidate else parts)]

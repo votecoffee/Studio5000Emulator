@@ -1586,6 +1586,22 @@ class NumericCopyTests(unittest.TestCase):
         e=self.engine(['FOR SpeedCommand:=0 TO Dst[1] DO COP(Src[0],Dst[0],20); END_FOR;'],source_type='SINT',source=[1,2,3,4,5],source_dims=(5,),dest_type='DINT',st=True)
         self.assertTrue(any('bounds/step' in b for b in e.blockers))
 
+    def test_st_for_copy_guards_fixed_typed_windows(self):
+        for mnemonic in ('COP', 'CPS'):
+            with self.subTest(mnemonic=mnemonic):
+                copy = f'{mnemonic}(Src[0U],Dst[16#1U],1);'
+                engine = self.checked(
+                    [f'FOR SpeedCommand:=0 TO Dst[0] DO {copy} END_FOR;'],
+                    dest_type='DINT', st=True,
+                )
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst[1]'), engine.memory.read('Src[0]'))
+                engine = self.engine(
+                    [f'FOR SpeedCommand:=0 TO Dst[1L] DO {copy} END_FOR;'],
+                    dest_type='DINT', st=True,
+                )
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_late_fault_restores_tags_time_and_scheduler_after_raw_copy(self):
         e=self.checked(['COP(Src[0],Dst[0],3);','CPT(SpeedCommand,1/SpeedSetpoint);']);e.memory.write('SpeedSetpoint',0)
         before=copy.deepcopy((e.memory.values,e.time_ms,e.scan_count,e.scheduler_description()))
