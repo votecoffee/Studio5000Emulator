@@ -50,8 +50,10 @@ ST FOR analysis includes every destination record. A copy with fixed source and
 destination addresses checks the destination window clipped to the remaining
 source records. Fixed addresses can be reached through aliases. A fill with a
 fixed destination and count checks its clipped window. Literal zero has no write
-effect. Changing lengths, dynamic indices and AOI bindings conservatively cover
-the enclosing array to protect loop control, bounds and step.
+effect. If only the source is indirect, validation checks the maximum
+destination window for the literal count. Changing lengths and indirect
+destinations conservatively cover the enclosing array to protect loop control,
+bounds and step.
 
 ## Data lab
 

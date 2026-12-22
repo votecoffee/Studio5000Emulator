@@ -1604,6 +1604,25 @@ class NumericCopyTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('Packet.Cells[0].Words[0]'), 123)
                 self.assertEqual(engine.memory.read('Packet.Cells[1].Words[0]'), 0)
 
+    def test_st_for_copy_bounds_fixed_destination_when_source_index_changes(self):
+        def fixture(root):
+            tag(root.find('./Controller/Tags'), 'CopySelector', 'DINT', 2)
+
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                text = f'FOR SpeedCommand:=0 TO Dst[2] DO {op}(Src[CopySelector],Dst[0],2); END_FOR;'
+                engine = self.checked([text], source=[11, 22, 33], dest_type='DINT',
+                                      dest=[0, 0, 1], mutate=fixture, st=True)
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'), [33, 0, 1])
+                engine.memory.write('CopySelector', 0)
+                engine.step()
+                self.assertEqual(engine.memory.read('Dst'), [11, 22, 1])
+
+                engine = self.engine([text.replace('TO Dst[2]', 'TO Dst[1]')],
+                                     dest_type='DINT', mutate=fixture, st=True)
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_st_for_guard_includes_partially_modified_destination_element(self):
         e=self.engine(['FOR SpeedCommand:=0 TO Dst[1] DO COP(Src[0],Dst[0],20); END_FOR;'],source_type='SINT',source=[1,2,3,4,5],source_dims=(5,),dest_type='DINT',st=True)
         self.assertTrue(any('bounds/step' in b for b in e.blockers))

@@ -767,9 +767,12 @@ def write_effects(engine,op,scope):
     except ValueError:static=False
     if qualified:
         fixed_destination = static_reference(memory, op.args[1], scope, follow_aliases=True, follow_bindings=True)
-        static = static and fixed_destination and static_reference(
+        static = static and fixed_destination
+        if static and spec is not None and not static_reference(
             memory, op.args[0], scope, follow_aliases=True, follow_bindings=True
-        )
+        ):
+            # A live source can shorten the copy but cannot exceed the requested bytes.
+            parts = dest.element_paths(dest.count_for_bytes(min(dest.byte_size, MAX_BYTES)))
     else:
         static = static and all(re.fullmatch(r'\s*\d+\s*(?:,\s*\d+\s*)*', indices)
                                 for indices in re.findall(r'\[([^\]]*)\]', op.args[1]))

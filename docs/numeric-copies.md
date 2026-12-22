@@ -401,9 +401,10 @@ Structured Text FOR validation accounts for every destination cell, including a
 partially written cell. With a fixed length and fixed source and destination
 addresses, typed indices such as `Dst[16#1U]` use the same clipped window as
 `Dst[1]`. This allows a loop to read an untouched element in its bound.
-Dynamic lengths or indirect starts that can change the copy extent
-conservatively protect the destination region. This prevents a copy from
-silently modifying a loop's bounds/step through a later array element.
+With a fixed length and destination, an indirect source can shorten the copy.
+Validation checks the maximum destination window for that length. Dynamic
+lengths and indirect destinations conservatively protect the destination
+region.
 When the destination can select a different parent record, including through
 an alias, validation covers the enclosing parent array.
 

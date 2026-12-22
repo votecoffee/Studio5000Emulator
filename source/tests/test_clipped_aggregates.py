@@ -125,7 +125,7 @@ class ClippedAggregateTests(unittest.TestCase):
                 self.assertEqual(engine.memory.read('CopyRecords[2].Count'), 2)
 
             for bound, source, target in ((1, 'Records[16#2U]', 'CopyRecords[1L]'),
-                                          (2, 'Records[SourceIndex]', 'CopyRecords[1L]'),
+                                          (1, 'Records[SourceIndex]', 'CopyRecords[1L]'),
                                           (2, 'Records[16#2U]', 'CopyRecords[Index]')):
                 with self.subTest(op=op, bound=bound, source=source, target=target):
                     check = text.replace('TO CopyRecords[2]', f'TO CopyRecords[{bound}]')
@@ -138,8 +138,18 @@ class ClippedAggregateTests(unittest.TestCase):
         text='FOR SpeedCommand:=0 TO Records[2].Count DO FLL(Zeros[SourceIndex],Records[1],0); END_FOR;'
         e=self.checked([],lambda root:self.st(root,text));e.memory.write('Records[2].Count',2);e.step();self.assertEqual(e.memory.read('SpeedCommand'),3);self.assertIsNone(e.memory.read('Records')[1]['Count'])
 
+    def test_indirect_copy_source_keeps_the_fixed_destination_range(self):
+        text = ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO '
+                'CPS(Records[SourceIndex],CopyRecords[1],1); END_FOR;')
+        engine = self.checked([], lambda root: self.st(root, text))
+        engine.memory.write('SourceIndex', 2)
+        engine.memory.write('CopyRecords[2].Count', 1)
+        engine.step()
+        self.assertEqual(engine.memory.read('CopyRecords[1].Count'), 777)
+        self.assertEqual(engine.memory.read('CopyRecords[2].Count'), 1)
+
     def test_dynamic_copy_and_fill_effects_conservatively_cover_the_member(self):
-        for text in ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO CPS(Records[SourceIndex],CopyRecords[1],1); END_FOR;',
+        for text in ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO CPS(Records[SourceIndex],CopyRecords[1],2); END_FOR;',
                      'FOR SpeedCommand:=0 TO Records[2].Count DO FLL(0,Records[Index],Lengths[0]); END_FOR;'):
             self.assertTrue(any('bounds/step' in b for b in self.engine([],lambda root:self.st(root,text)).blockers))
 
