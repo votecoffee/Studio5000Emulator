@@ -203,7 +203,10 @@ An IRef can supply a time/date tag or a typed literal. IRef-to-ORef moves
 can change precision within the same duration or date family. Narrowing
 requires an exact result within the destination range. DT and LDT can
 also exchange raw ticks with LINT. Wired JSR, SBR and RET accept matching
-time/date tags and report exact tick counts in the pin monitor.
+time/date tags and report exact tick counts in the pin monitor. FBD AOI
+Inputs and Outputs also use the shared conversions, including wires inside
+nested FBD AOIs. A conversion that loses precision or exceeds the destination
+range rolls back the advance.
 These wires and calls are emulator extensions to the v35 profile. The
 installed v35 help excludes time/date operands in FBD. The v37 help
 lists time/date wire moves and calls, so check the target version
@@ -418,7 +421,8 @@ array. [Rockwell AOI local tags](https://literature.rockwellautomation.com/idc/g
 Standard AOIs with ladder, ST or FBD bodies use the same instance runtime.
 The diagram reads the saved `AddOnInstruction` and `InOutParameter` elements.
 Required Input and Output parameters need wires. Optional pins may also be
-wired. Wires carry matching scalar BOOL, DINT or REAL values. `InOut` parameters
+wired. Wires carry matching scalar values and support the numeric and
+[time/date conversions](#time-and-date-wires) described above. `InOut` parameters
 use named bindings with the existing AOI type, shape and write checks.
 An unwired `EnableIn` defaults true. A false wire selects `EnableInFalse` when
 defined and enabled. Wired inputs still update, and downstream wires receive

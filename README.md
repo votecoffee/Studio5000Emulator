@@ -499,6 +499,8 @@ operand index. WallClockTime settings commit when prescan succeeds.
 an omitted index interrupts an authored prescan call.
 [ALMD and ALMA](docs/ladder-alarm.md#ladder-alarms-in-add-on-instructions)
 preserve the alarm record, pending commands and earlier samples on the same path.
+[FBD AOI wires](docs/function-blocks.md#time-and-date-wires) carry and convert
+time and date values through nested AOIs.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

@@ -2,6 +2,7 @@
 import copy
 import re
 from dataclasses import dataclass
+from . import time_values
 from .model import ArrayBoundsError, ModelError, Op, coerce, literal, operand_problem, operations
 from .integer_math import CONTROLLERS
 from .time_values import TYPES as TIME_TYPES, literal as time_literal
@@ -75,13 +76,14 @@ class Calls:
         return (self.engine.project.version=='35' and self.engine.project.processor.upper() in CONTROLLERS
                 and scope not in self.memory.frames)
 
-    def operand(self,ref,scope,writable=False,*,indirect=False):
+    def operand(self,ref,scope,writable=False,*,indirect=False,fbd_reference=False):
         qualified = self.indirect_profile(scope)
+        temporal_allowed = qualified or (fbd_reference and time_values.available(self.engine.project))
         try:
             temporal = time_literal(ref)
         except ValueError as error:
             raise ModelError(str(error)) from error
-        if temporal is not None and not qualified:
+        if temporal is not None and not temporal_allowed:
             raise ModelError('Routine time/date parameters require the v35 ControlLogix 5580 profile')
         typed = temporal
         if typed is None and qualified:
@@ -103,7 +105,7 @@ class Calls:
         key,parts,dtype=self.memory.check_writable(ref,scope) if writable else self.memory.resolve(ref,scope)
         if key is None:
             raise ModelError('Routine parameter system selections are unsupported')
-        if dtype in TIME_TYPES and not qualified:
+        if dtype in TIME_TYPES and not temporal_allowed:
             raise ModelError('Routine time/date parameters require the v35 ControlLogix 5580 profile')
         if indirect and not dynamic and any(isinstance(part, (int, tuple)) for part in parts):
             # AliasFor and AOI bindings can hide a selector from the authored operand.

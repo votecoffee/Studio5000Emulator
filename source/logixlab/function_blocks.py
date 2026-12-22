@@ -526,10 +526,12 @@ class FunctionBlocks:
             dest_type = types[target][wire['target_pin']]
             if source_type == dest_type and source_type in SCALARS:
                 continue
-            target_kind = nodes[target]['kind']
+            source_kind, target_kind = nodes[source]['kind'], nodes[target]['kind']
             pair = (source_type, dest_type)
-            temporal_move = (nodes[source]['kind'] == 'IRef' and target_kind == 'ORef'
-                             and time_values.move_allowed(*pair))
+            temporal_move = time_values.move_allowed(*pair) and (
+                target_kind == fbd_aois.KIND
+                or target_kind == 'ORef' and source_kind in ('IRef', fbd_aois.KIND)
+            )
             numeric_conversion = (target_kind in (*BLOCK_KINDS, 'ORef')
                                   and set(pair) <= NUMERIC_TYPES)
             if not (temporal_move or numeric_conversion):
@@ -590,7 +592,7 @@ class FunctionBlocks:
         return operand
 
     def operand(self, ref, scope, *, writable=False):
-        value = self.engine.calls.operand(ref, scope, writable=writable)
+        value = self.engine.calls.operand(ref, scope, writable=writable, fbd_reference=True)
         if (scope in self.memory.frames and value.key is not None
                 and not static_reference(self.memory, ref, scope, follow_aliases=True, follow_bindings=True)):
             raise ModelError('FBD logic within an AOI requires a fixed address: ' + ref)
@@ -697,7 +699,7 @@ class FunctionBlocks:
                 if alarm_operands.is_operand(ref):
                     resolved.append((ref, value, scope))
                     continue
-                dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+                dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True, fbd_reference=True)
                 if any(overlaps(dest, previous) for previous in claimed):
                     raise ModelError(f'FBD ORef and InOut overlap at {dest.ref}')
                 if any(overlaps(dest, other) for other in transfer_writes):

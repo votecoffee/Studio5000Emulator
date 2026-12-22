@@ -151,6 +151,50 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(tuple(memory.read(name) for name in watched), (4, 2.0, 6.0, 16, 6))
         self.assertIs(type(memory.read('Batch.Previous')), float)
 
+    def test_temporal_wires_convert_across_nested_aoi_inputs_and_outputs(self):
+        def edit(root, _, sheet):
+            batch = root.find(BATCH_DEFINITION)
+            core = root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabAccumulate"]')
+            for definition, dtype in ((batch, 'LTIME'), (core, 'TIME')):
+                params = definition.find('Parameters')
+                for name, usage in (('DelayIn', 'Input'), ('DelayOut', 'Output')):
+                    ET.SubElement(params, 'Parameter', Name=name, DataType=dtype, Usage=usage)
+            logic = core.find('./Routines/Routine[@Name="Logic"]/STContent')
+            ET.SubElement(logic, 'Line', Number='4').text = 'DelayOut := DelayIn;'
+            inner = batch.find('./Routines/Routine[@Name="Logic"]/FBDContent/Sheet')
+            for graph, source, dest in ((sheet, 'RequestedDelay', 'PublishedDelay'),
+                                        (inner, 'DelayIn', 'DelayOut')):
+                ET.SubElement(graph, 'IRef', ID='71', Operand=source)
+                ET.SubElement(graph, 'ORef', ID='72', Operand=dest)
+                ET.SubElement(graph, 'Wire', FromID='71', ToID='10', ToParam='DelayIn')
+                ET.SubElement(graph, 'Wire', FromID='10', FromParam='DelayOut', ToID='72')
+            for name, dtype, value in (('RequestedDelay', 'LTIME', '25001000'),
+                                       ('PublishedDelay', 'TIME32', '0')):
+                tag = ET.SubElement(root.find(TAGS), 'Tag', Name=name, DataType=dtype, TagType='Base')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType=dtype, Value=value)
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step(10)
+        lookup = ('PublishedDelay', 'Batch.DelayIn', 'Batch.Core.DelayIn', 'Batch.DelayOut')
+        self.assertEqual(tuple(memory.read(name, allow_time=True) for name in lookup),
+                         (25001, 25001000, 25001, 25001000))
+        memory.write('RequestedDelay', 32002000)
+        engine.step(10)
+        self.assertEqual(memory.read('PublishedDelay', allow_time=True), 32002)
+
+        for delay, diagnostic in ((32002001, 'would discard fractional ticks'),
+                                  (2147483648000, 'TIME32 requires exact ticks')):
+            with self.subTest(delay=delay):
+                memory.write('RequestedDelay', delay)
+                with self.assertRaisesRegex(ModelError, diagnostic):
+                    engine.step(10)
+                self.assertEqual(engine.scan_count, 2)
+                self.assertEqual(tuple(memory.read(name, allow_time=True) for name in lookup),
+                                 (32002, 32002000, 32002, 32002000))
+
     def test_disabled_call_without_a_false_routine_still_updates_pins(self):
         def edit(root, _main, _sheet):
             root.find(DEFS + '/AddOnInstructionDefinition[@Name="LabBatch"]').set('ExecuteEnableInFalse', 'false')

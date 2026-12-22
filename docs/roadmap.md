@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.095142` converts time and date wire values through nested FBD AOIs.
+
 Version `26.1222.094611` protects active Structured Text FOR counters during AOI input copy and Structured Text body writes.
 
 Version `26.1222.094043` checks reached Structured Text writes in nested callees against active caller FOR counters.
