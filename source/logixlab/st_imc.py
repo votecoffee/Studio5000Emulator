@@ -80,7 +80,7 @@ def prescan(engine, op, scope):
     record.update(EnableIn=False, EnableOut=False)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-IMC', key, tuple(parts))
     previous = engine.last_timer.get(identity)
@@ -97,6 +97,9 @@ def execute(engine, op, scope):
     if timing == 2 or read('ProcessType') != 0 or any(map(read, AUTOTUNE)):
         raise ModelError('IMC real-time sampling, integrating models and autotune remain unqualified')
     now, dt, timing_status = _interval(engine, 'IMC', timing, read, previous)
+    if check_destination is not None:
+        for field in ('Status1', 'Status2'):
+            check_destination(key, parts + [field])
     clock = (previous['clock'] if previous else 0.0) + dt
     status = 0
 

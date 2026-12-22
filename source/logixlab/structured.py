@@ -650,9 +650,21 @@ class Structured:
                                 )
                             elif n.op.name in st_process_alarm.INSTRUCTIONS:st_process_alarm.execute(self.engine,n.op,scope)
                             elif n.op.name in st_pide.INSTRUCTIONS:st_pide.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_imc.INSTRUCTIONS:st_imc.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_cc.INSTRUCTIONS:st_cc.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_mmc.INSTRUCTIONS:st_mmc.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_imc.INSTRUCTIONS:
+                                st_imc.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
+                            elif n.op.name in st_cc.INSTRUCTIONS:
+                                st_cc.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
+                            elif n.op.name in st_mmc.INSTRUCTIONS:
+                                st_mmc.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_bit_moves.INSTRUCTIONS:
                                 st_bit_moves.execute(
                                     self.engine, n.op, scope,

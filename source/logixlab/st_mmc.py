@@ -208,7 +208,7 @@ def _limits(channel, dt):
     return low, high
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-MMC', key, tuple(parts))
     previous = engine.last_timer.get(identity)
@@ -229,6 +229,9 @@ def execute(engine, op, scope):
     if not 0 <= target_index < len(CVS) or any(set(order) != {0, 1, 2} for order in orders):
         raise ModelError('MMC each action order must list CVs 1, 2 and 3 once and TargetCV must be 1 through 3')
     now, dt, timing_status = _interval(engine, 'MMC', timing, read, previous)
+    if check_destination is not None:
+        for field in STATUS_WORDS:
+            check_destination(key, parts + [field])
     clock = (previous['clock'] if previous else 0.0) + dt
     status = dict.fromkeys(STATUS_WORDS, 0)
 

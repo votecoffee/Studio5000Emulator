@@ -157,7 +157,7 @@ def _allocate(channels, candidates, act, targets, demand, dt):
         residual -= (cv.constrain(proposed, dt)[0] - baseline) * cv.gain
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-CC', key, tuple(parts))
     previous = engine.last_timer.get(identity)
@@ -178,6 +178,9 @@ def execute(engine, op, scope):
     if set(action) != {1, 2, 3} or set(targets) != {1, 2, 3}:
         raise ModelError('CC action and target orders must each list CVs 1, 2 and 3 once')
     now, dt, timing_status = _interval(engine, 'CC', timing, read, previous)
+    if check_destination is not None:
+        for field in STATUS_WORDS:
+            check_destination(key, parts + [field])
     clock = (previous['clock'] if previous else 0.0) + dt
     status = dict.fromkeys(STATUS_WORDS, 0)
 

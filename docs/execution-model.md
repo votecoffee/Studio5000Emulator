@@ -539,7 +539,8 @@ result. Same-type assignments copy and check the entire string record.
 Structured Text timers and CTUD also protect active counters from accumulator
 writes. A timer branch that retains ACC can still update its status. BTDT
 and MVMT check Dest. MAVE, MSTD, SCL, HLL, PMUL, RLIM, SCRV, LPF, HPF, NTCH, LDL2, LDLG, INTG, TOT, DERV, FGEN, DEDT, ESEL, SRTP, D2SD, D3SD, PI, SOC, POSP, and RMPS check Status. RMPS also checks CurrentSeg and
-its requested segment fields when manual initialization resets them. ESEL also checks SelectedIn
+its requested segment fields when manual initialization resets them. IMC, CC,
+and MMC check the status words written by the modeled call. ESEL also checks SelectedIn
 when the call selects an input or computes an average.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used

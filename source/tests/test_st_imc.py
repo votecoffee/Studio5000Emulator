@@ -1,9 +1,12 @@
 import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+from test_st_timers import combine_records, logic
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'InternalModelControlLab.L5X'
@@ -25,6 +28,37 @@ class InternalModelControlTests(unittest.TestCase):
             for name, expected in fields.items():
                 self.assertAlmostEqual(engine.memory.read(f'{prefix}State.{name}'), expected,
                                        places=5, msg=f'{prefix}State.{name}')
+
+    def test_advanced_controllers_guard_live_status_without_blocking_retained_autotune(self):
+        cases = (
+            ('IMC', SAMPLE, 'Status2', 'AtuneStatus'),
+            ('CC', SAMPLE.with_name('CoordinatedControlLab.L5X'), 'Status3CV3', 'AtuneCV3Status'),
+            ('MMC', SAMPLE.with_name('MultivariableControlLab.L5X'), 'Status3CV3', 'AtuneCV3PV2Status'),
+        )
+        for instruction, sample, status, retained in cases:
+            with self.subTest(instruction=instruction), TemporaryDirectory() as folder:
+                root = ET.parse(sample).getroot()
+                combine_records(root, 'Units', ('STState', 'STState'))
+                logic(root.find('.//Routine[@Name="Main"]'), [
+                    f'FOR Units[Choice].{status} := 0 TO 2 DO {instruction}(Units[0]); END_FOR;',
+                    f'FOR Units[Choice-1].{retained} := 0 TO 2 DO {instruction}(Units[0]); END_FOR;',
+                ])
+                path = Path(folder) / sample.name
+                ET.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+                engine = Engine(Project(path))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read(f'Units[1].{status}'), 3)
+                self.assertEqual(memory.read(f'Units[0].{retained}'), 3)
+                self.assertTrue(engine.last_timer)
 
     def test_model_prediction_and_measured_disturbance(self):
         engine = self.lab()
