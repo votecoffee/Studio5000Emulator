@@ -531,6 +531,8 @@ starts. A constant InOut may read the active counter.
 FLL, COP, CPS, and SRT check their resolved destination ranges before writing.
 A zero-length operation has no destination cells to check. COP and CPS use
 the actual copy size after clipping to the source and destination limits.
+GSV audit, change-detection, clock, and timing reads check each resolved
+destination cell, including multiword results and calendar records.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

@@ -160,9 +160,12 @@ def validate(engine,op,scope):
     finally:memory.structural=previous
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     number,count=specification(engine,op);memory=engine.memory
     key,paths,dtype=_clock_destination(memory,op.args[3],scope,number,count)
+    if check_destination is not None:
+        for path in paths:
+            check_destination(key, path)
     if number in DST_FORMATS:
         _, fmt = DST_FORMATS[number]
         value, = struct.unpack(fmt, engine.project.wall_clock.attributes()[number])

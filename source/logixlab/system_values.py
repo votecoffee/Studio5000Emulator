@@ -56,7 +56,7 @@ def validate(engine,op,scope,*,kind='RLL'):
         memory.structural = previous
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     if fault_log.matches(op):return fault_log.access(engine,op,scope,executing=True)
     if ladder_message.matches_attribute(op):return ladder_message.execute_attribute(engine,op,scope)
     if program_control.matches(op):return program_control.execute(engine,op,scope)
@@ -66,16 +66,19 @@ def execute(engine,op,scope):
     # Indirect indices are re-evaluated each execution; scan rollback retains
     # the previous values if a later instruction fails.
     if gsv_timing.matches(op):
-        gsv_timing.execute(engine,op,scope)
+        gsv_timing.execute(engine,op,scope,check_destination=check_destination)
         return
     if gsv_wall_clock.matches(op):
-        gsv_wall_clock.execute(engine,op,scope)
+        gsv_wall_clock.execute(engine,op,scope,check_destination=check_destination)
         return
     if not legacy(op):
         gsv_configuration.execute(engine,op,scope)
         return
     raw=source(engine,op)
     key,parts,dtype=destination(engine,op.args[3],scope)
+    if check_destination is not None:
+        for path in parts:
+            check_destination(key, path)
     values=struct.unpack('<q' if dtype=='LINT' else '<ii',raw)
     for part,value in zip(parts,values,strict=True):engine.memory.store(key,part,value)
 

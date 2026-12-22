@@ -161,9 +161,12 @@ def execute_reset(engine, op, scope):
     advance.reset(cls, name, number)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     cls,name,number=specification(engine,op,scope,executing=True);memory=engine.memory
     key,paths,dtype=destination(memory,op.args[3],scope,number)
+    if check_destination is not None:
+        for path in paths:
+            check_destination(key, path)
     reader=engine.task_scan_timing_attributes if cls=='task' else engine.program_timing_attributes
     advance=engine._timing_advance
     raw=advance.read_reset(cls,name,number) if advance is not None else None

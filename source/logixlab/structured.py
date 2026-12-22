@@ -597,6 +597,10 @@ class Structured:
                                         raise ModelError('JSR changed an active FOR counter')
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
+                            elif (active_counters and n.op.name == 'GSV'
+                                  and n.op.name not in self.engine.project.aois):
+                                system_values.execute(self.engine, n.op, scope,
+                                                      check_destination=protect_counter)
                             elif (active_counters and n.op.name in ('FLL', 'COP', 'CPS')
                                   and n.op.name not in self.engine.project.aois):
                                 self.engine.extensions.block(n.op, scope, execute=True,

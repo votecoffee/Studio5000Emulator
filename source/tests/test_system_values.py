@@ -118,6 +118,31 @@ class SystemValueTests(unittest.TestCase):
         self.assertEqual(e.memory.read('GsvWords')[:2],list(struct.unpack('<ii',struct.pack('<Q',MASK))))
         self.assertEqual(e.change_detection.description()['updates'],0)
 
+    def test_gsv_range_checks_both_words_against_the_live_for_counter(self):
+        for operands, dest in (('Controller,,ChangesToDetect', 0),
+                               ('WallClockTime,,CurrentValue', 0),
+                               ('Program,MainProgram,LastScanTime', 1)):
+            with self.subTest(operands=operands):
+                engine = self.engine(
+                    'FOR GsvWords[GsvIndex] := 0 TO 2 DO '
+                    f'GSV({operands},GsvWords[{dest}]); END_FOR;',
+                    st=True,
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('GsvIndex', 1)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('GsvIndex', 3)
+                engine.step()
+                self.assertEqual(memory.read('GsvWords[3]'), 3)
+                if dest == 0:
+                    self.assertNotEqual(memory.read('GsvWords[0]'), 91)
+
     def test_gsv_cannot_overwrite_either_word_of_a_for_bound_or_step(self):
         for expr in ('TO GsvWords[0]','TO GsvWords[1]','TO 2 BY GsvWords[1]'):
             e=self.engine('FOR GsvIndex:=0 '+expr+' DO GSV(Controller,,AuditValue,GsvWords[0]); END_FOR;',st=True)
