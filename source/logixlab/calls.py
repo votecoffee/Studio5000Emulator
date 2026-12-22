@@ -369,11 +369,12 @@ class Calls:
             frame['transition_result'] = True
         return result
 
-    def call(self,op,scope,depth,event=None,*,transition=False,wired_sources=None):
+    def call(self,op,scope,depth,event=None,*,transition=False,wired_sources=None,check_return=None):
         """Return the captured caller destinations or the SFC transition result."""
         if len(self.stack)>=MAX_NESTING:raise ModelError(f'JSR nesting limit of {MAX_NESTING} exceeded')
         key,sources,destinations=self.call_spec(op,scope,execute=True,wired_sources=wired_sources)
-        frame={'key':key,'sources':sources,'values':self.values(sources),'destinations':destinations,'received':False,'returned':False}
+        frame={'key':key,'sources':sources,'values':self.values(sources),'destinations':destinations,
+               'received':False,'returned':False,'check_return':check_return}
         if event is not None:
             frame['operand_samples'] = [None, None, *transfer_samples(sources, frame['values'])]
         if transition:
@@ -413,6 +414,9 @@ class Calls:
         sources = self._callee_operands(op, scope, indirect=indirect, wired_sources=wired_sources)
         self.check_pairs(sources,frame['destinations'])
         values = self.values(sources)
+        if frame['check_return'] is not None:
+            for dest in frame['destinations']:
+                frame['check_return'](dest.key, dest.parts)
         self.store(frame['destinations'],values);frame['returned']=True
         if event is not None and sources:
             event['operand_samples'] = transfer_samples(sources, values)

@@ -480,11 +480,11 @@ class Structured:
                 active_counters.pop()
                 active_loop_reads.pop()
 
-        def protect_counter(key, parts):
+        def protect_counter(key, parts, *, message='FOR body cannot write an active counter'):
             parts = counter_write_path(parts)
             if any(key == counter.key and loop_path_overlap(parts, counter.parts, indirect=False)
                    for counter in active_counters):
-                raise ModelError('FOR body cannot write an active counter')
+                raise ModelError(message)
 
         def protect_aoi_inouts(definition, bindings):
             for parameter in definition.inouts:
@@ -680,10 +680,17 @@ class Structured:
                                 )
                             elif n.op.name == 'MSG':
                                 ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
-                            elif n.op.name == 'JSR' and active_loop_reads:
-                                # Include nested routines and RET destination writes.
+                            elif (n.op.name == 'JSR' and active_loop_reads
+                                  and n.op.name not in self.engine.project.aois):
+                                # Check captured return addresses before storing, then check
+                                # for side effects from the called routine and its callees.
                                 before = [read() for read in active_loop_reads]
-                                self.engine._op(n.op, True, scope, depth)
+                                self.engine.calls.call(
+                                    n.op, scope, depth,
+                                    check_return=partial(
+                                        protect_counter, message='JSR changed an active FOR counter through a RET write',
+                                    ),
+                                )
                                 for previous, read in zip(before, active_loop_reads, strict=True):
                                     current = read()
                                     if current[0] != previous[0]:

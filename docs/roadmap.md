@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.093343` protects active Structured Text FOR counters from same-value RET writes to captured destinations.
+
 Version `26.1222.093034` protects active Structured Text FOR counters from ALM status writes.
 
 Version `26.1222.092747` protects active Structured Text FOR counters against both PIDE status words.
