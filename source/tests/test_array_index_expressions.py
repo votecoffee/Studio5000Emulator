@@ -227,15 +227,30 @@ class ArrayIndexExpressionTests(unittest.TestCase):
         engine.memory.write('Index', 2**64-1)
         self.fault(engine, 'ULINT overflow')
 
+    def test_integer_mod_subscript_selects_exact_slots_and_faults_on_zero(self):
+        for st in (False, True):
+            for dtype, index, expression in (
+                ('DINT', -5, '(Index MOD Divisor) + 2'),
+                ('ULINT', 9007199254740993, 'Index MOD 2UL'),
+            ):
+                with self.subTest(st=st, dtype=dtype):
+                    code = f'Results[{expression}] := Source;' if st else [f'MOV(Source,Results[{expression}]);']
+                    engine = self.checked(code, index=index, index_type=dtype, st=st)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                    if dtype == 'DINT':
+                        engine.memory.write('Divisor', 0)
+                        self.fault(engine, 'divide by zero')
+
     def test_other_index_types_functions_and_literals_stay_blocked(self):
         for dtype in ('BOOL','REAL','LREAL'):
             self.assertTrue(self.engine(['AFI()MOV(Source,Results[Index]);'],index=1,index_type=dtype).blockers,dtype)
-        for expr in ('Index MOD 2','SQRT(Index)','ABS(Index)','Index**2','Index/2.0','2147483648','Index<2'):
+        for expr in ('SQRT(Index)','ABS(Index)','Index**2','Index/2.0','2147483648','Index<2'):
             self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{expr}]);']).blockers,expr)
         def old(root):root.find('Controller').set('ProcessorType','1756-L75')
         self.assertTrue(self.engine(['AFI()MOV(Source,Results[Index/2]);'],mutate=old).blockers)
 
     def test_report_exposes_expression_and_simple_index_type_boundaries(self):
         d=self.checked().report()['integer_expression_execution']['array_indices']
-        self.assertEqual(len(d['simple_tag_types']),8);self.assertEqual(set(d['expression_types']),set(INT_BITS));self.assertEqual(len(d['operators']),8)
+        self.assertEqual(len(d['simple_tag_types']),8);self.assertEqual(set(d['expression_types']),set(INT_BITS));self.assertEqual(len(d['operators']),9)
         self.assertFalse(d['native_runtime_parity'])
