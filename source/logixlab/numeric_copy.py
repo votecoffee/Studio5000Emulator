@@ -532,7 +532,7 @@ def numeric_window(memory, ref, scope, byte_length, *, writable=False, base_tag=
     return NumericWindow(key, logical_paths(parts, candidate, count, compact=compact), dtype)
 
 
-def plan(engine,op,scope,count,*,ladder=False):
+def plan(engine,op,scope,count,*,ladder=False,defer_transfer_limit=False):
     memory = engine.memory
     source_key, _, st = memory.resolve(op.args[0], scope)
     dest_key, _, dt = memory.check_writable(op.args[1], scope)
@@ -551,8 +551,9 @@ def plan(engine,op,scope,count,*,ladder=False):
     dest = numeric_window(memory, op.args[1], scope, limit, writable=True, base_tag=ladder,
                           compact=st == dt, temporal_fields=ladder)
     size = min(requested, source.byte_size, dest.byte_size)
-    if size>MAX_BYTES:raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
-    return source,dest,size
+    if size > MAX_BYTES and not defer_transfer_limit:
+        raise ModelError('Numeric-copy transfer exceeds 32768 bytes')
+    return source, dest, min(size, MAX_BYTES)
 
 
 def encode(value,dtype,*,allow_nonfinite=False):
@@ -767,7 +768,9 @@ def write_effects(engine,op,scope):
         if immediate == 0:
             return []
     count=read_length(engine,op.args[2],scope)
-    spec=plan(engine,op,scope,count)
+    # Indirect operands use structural placeholders during validation.
+    spec = plan(engine, op, scope, count,
+                defer_transfer_limit=qualified and not (fixed_source and fixed_destination))
     if spec is None:key,parts,_=memory.region(op.args[1],count,scope)
     else:
         _, dest, size = spec

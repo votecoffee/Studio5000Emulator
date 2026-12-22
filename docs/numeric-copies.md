@@ -358,6 +358,9 @@ permissions and length syntax without reading saved numeric values, dynamic
 indices or a saved Length tag. Length tags remain scalar SINT/INT/DINT; immediate
 lengths remain integers in 0..100000. Literal index bounds and fully static
 transfer-cap violations are still diagnosed before execution.
+In ST loops, a transfer with an indirect start checks the limit when reached.
+The live starting index can leave a shorter region than the structural
+validation address.
 
 False ladder rungs and prescan skip live operands. When reached, copies consume
 the actual length and source/destination addresses, then apply the existing
