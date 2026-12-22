@@ -22,21 +22,24 @@ def validate(engine,op,scope):
     if dtype!='SCALE' or not isinstance(obj,dict) or set(obj)!=set(FIELDS):
         raise ModelError('SCL requires one writable logical SCALE record')
     if 'scale' in engine.project.udts:raise ModelError('Redefined SCALE structures remain unqualified')
-    return obj
+    return key, parts, obj
 
 
 def prescan(engine,op,scope):
-    validate(engine,op,scope).update(EnableIn=False,EnableOut=False)
+    _, _, obj = validate(engine,op,scope)
+    obj.update(EnableIn=False,EnableOut=False)
 
 
-def execute(engine,op,scope):
-    obj=validate(engine,op,scope)
+def execute(engine,op,scope,*,check_destination=None):
+    key,parts,obj=validate(engine,op,scope)
     def read(name):
         value=obj[name]
         if type(value) not in (int,float):raise ModelError('SCL '+name+' is unknown or has the wrong value type')
         try:return real(value)
         except ModelError as error:raise ModelError('SCL '+name+' is outside the finite REAL profile') from error
     minimum,maximum=read('InRawMin'),read('InRawMax')
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     if minimum>=maximum:
         obj.update(EnableIn=True,EnableOut=True,Status=3);return
     value,eu_min,eu_max=read('In'),read('InEUMin'),read('InEUMax')

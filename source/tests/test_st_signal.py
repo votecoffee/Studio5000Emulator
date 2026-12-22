@@ -9,7 +9,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_signal import SCHEMAS,TYPES,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -40,6 +40,26 @@ class StructuredSignalTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e):e.step(10);return e.memory.read('T')
+
+    def test_for_checks_signal_status_before_changing_outputs_or_history(self):
+        for instruction, field, value in (('HLL', 'In', 12.0), ('PMUL', 'Initialize', True)):
+            with self.subTest(instruction=instruction):
+                engine = self.checked(
+                    [f'FOR Signals[Choice].Status := 0 TO 2 DO {instruction}(Signals[0]); END_FOR;'],
+                    name=instruction, values={field: value},
+                    mutate=lambda root: combine_records(root, 'Signals', ('T', 'T')),
+                )
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read('Signals[1].Status'), 3)
+                self.assertEqual(memory.read('Signals[0].Out'), 10.0 if instruction == 'HLL' else 0.0)
 
     def test_hll_both_limits_clamp_and_have_inclusive_endpoint_alarms(self):
         e=self.checked()

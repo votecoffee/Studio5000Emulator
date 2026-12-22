@@ -576,8 +576,16 @@ class Structured:
                                 ALARM_MODELS[n.op.name].execute(self.engine, n.op, True, scope, kind='ST')
                             elif n.op.name == 'ASO' and n.op.name not in self.engine.project.aois:
                                 alarm_set.execute(self.engine, n.op, scope)
-                            elif n.op.name in st_scale.INSTRUCTIONS:st_scale.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_signal.INSTRUCTIONS:st_signal.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_scale.INSTRUCTIONS:
+                                st_scale.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
+                            elif n.op.name in st_signal.INSTRUCTIONS:
+                                st_signal.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_rate.INSTRUCTIONS:st_rate.execute(self.engine,n.op,scope)
                             elif n.op.name in st_moving.INSTRUCTIONS:
                                 st_moving.execute(

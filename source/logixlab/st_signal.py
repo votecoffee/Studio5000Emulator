@@ -96,7 +96,7 @@ def _pulse_multiplier(engine, key, parts, obj, read):
     obj.update(EnableIn=True, EnableOut=True, Out=out, Status=status)
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope);schema=SCHEMAS[TYPES[op.name]]
     def read(name):
         value=obj[name];kind=schema[name]
@@ -106,6 +106,8 @@ def execute(engine,op,scope):
         if kind=='DINT':return coerce(value,'DINT')
         try:return real(value)
         except ModelError as error:raise ModelError(op.name+' '+name+' is outside the finite REAL profile') from error
+    if check_destination is not None and 'Status' in schema:
+        check_destination(key, parts + ['Status'])
     if op.name=='PMUL':
         _pulse_multiplier(engine,key,parts,obj,read)
         return

@@ -8,7 +8,7 @@ from xml.etree import ElementTree as E
 from logixlab.model import ST_ONLY_ARITIES,ModelError,Project,coerce
 from logixlab.runtime import Engine
 from logixlab.st_scale import FIELDS,default
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 
@@ -36,6 +36,26 @@ class StructuredScaleTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e):e.step(10);return e.memory.read('T')
+
+    def test_for_checks_scale_status_on_invalid_and_valid_ranges(self):
+        for raw_max, expected_status in ((0.0, 3), (100.0, 0)):
+            with self.subTest(raw_max=raw_max):
+                engine = self.checked(
+                    ['FOR Scalers[Choice].Status := 0 TO 2 DO SCL(Scalers[0]); END_FOR;'],
+                    values={'InRawMax': raw_max, 'In': 50.0},
+                    mutate=lambda root: combine_records(root, 'Scalers', ('T', 'U')),
+                )
+                memory = engine.memory
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read('Scalers[0].Status'), expected_status)
+                self.assertEqual(memory.read('Scalers[1].Status'), 3)
 
     def test_endpoints_and_midpoint_scale_without_alarms(self):
         e=self.checked()
