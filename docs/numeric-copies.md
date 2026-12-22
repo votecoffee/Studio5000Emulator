@@ -405,7 +405,9 @@ With a fixed length and destination, an indirect source can shorten the copy.
 Validation checks the maximum destination window for that length. Dynamic
 lengths with fixed source and destination addresses are checked against the
 shorter region and the 32768-byte limit. Indirect destinations use broader
-protection. Literal zero has no write effect, and a reached copy still
+protection. With a fixed destination and an indirect source, a tag-supplied
+length protects the remaining destination cells up to the byte limit.
+Literal zero has no write effect, and a reached copy still
 validates its addresses.
 When the destination can select a different parent record, including through
 an alias, validation covers the enclosing parent array.

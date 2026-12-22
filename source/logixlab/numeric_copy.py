@@ -772,11 +772,13 @@ def write_effects(engine,op,scope):
     else:
         _, dest, size = spec
         key, parts = dest.key, dest.element_paths(dest.count_for_bytes(size))
-        if qualified and immediate is None and fixed_destination and fixed_source:
-            # A runtime length cannot write beyond either fixed region.
-            source = numeric_window(memory, op.args[0], scope, MAX_BYTES, compact=True)
+        if qualified and immediate is None and fixed_destination:
+            # A runtime length cannot write past the destination region.
             dest = numeric_window(memory, op.args[1], scope, MAX_BYTES, writable=True, compact=True)
-            size = min(source.byte_size, dest.byte_size)
+            size = dest.byte_size
+            if fixed_source:
+                source = numeric_window(memory, op.args[0], scope, MAX_BYTES, compact=True)
+                size = min(size, source.byte_size)
             return [(dest.key, path) for path in dest.element_paths(dest.count_for_bytes(size))]
     if qualified:
         static = immediate is not None and fixed_destination

@@ -53,8 +53,9 @@ fixed destination checks its clipped window for a literal count or the remaining
 records for a tag-supplied count. Literal zero has no write
 effect. When both addresses are fixed, a tag-supplied count still limits writes
 to the shorter region. If only the source is indirect, a literal count bounds
-the maximum destination window. An indirect destination, or an indirect source
-with a changing count, uses conservative coverage to protect loop control,
+the maximum destination window. With an indirect source and a changing count,
+the remaining records after a fixed destination start bound the write range.
+An indirect destination uses conservative coverage to protect loop control,
 bounds and step.
 
 ## Data lab

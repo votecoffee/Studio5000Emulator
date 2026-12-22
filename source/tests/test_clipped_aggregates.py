@@ -188,6 +188,20 @@ class ClippedAggregateTests(unittest.TestCase):
                 blocked = self.engine([], lambda root: project(root, bad))
                 self.assertIn('FOR body cannot modify tags used by its bounds/step', str(blocked.blockers))
 
+    def test_st_record_copy_with_live_source_and_count_preserves_fixed_destination_prefix(self):
+        text = ('FOR SpeedCommand:=0 TO CopyRecords[0].Count DO '
+                'CPS(Records[SourceIndex],CopyRecords[1L],Lengths[0]); END_FOR;')
+        engine = self.checked([], lambda root: self.st(root, text))
+        engine.memory.write('CopyRecords[0].Count', 1)
+        engine.memory.write('SourceIndex', 2)
+        engine.memory.write('Lengths[0]', 100000)
+        engine.step()
+        self.assertEqual(engine.memory.read('CopyRecords[0].Count'), 1)
+        self.assertEqual(engine.memory.read('CopyRecords[1].Count'), 777)
+        blocked = text.replace('TO CopyRecords[0]', 'TO CopyRecords[2]')
+        engine = self.engine([], lambda root: self.st(root, blocked))
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_dynamic_copy_and_fill_effects_conservatively_cover_the_member(self):
         for text in ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO CPS(Records[SourceIndex],CopyRecords[1],2); END_FOR;',
                      'FOR SpeedCommand:=0 TO Records[2].Count DO FLL(0,Records[Index],Lengths[0]); END_FOR;'):

@@ -754,6 +754,8 @@ With a fixed destination and copy count, an indirect COP/CPS source only
 protects the destination cells the copy could reach.
 With fixed numeric or record COP/CPS addresses, the shorter region also limits writes
 when the length comes from a tag. Literal zero has no write effect.
+An indirect source and tag-supplied count still leave cells before a fixed
+copy destination outside the write range.
 For record COP/CPS, it follows fixed source and destination aliases and checks
 only the records the shorter copy window can reach.
 Eligible ladder instructions route subscript power overflow to the existing
