@@ -466,7 +466,9 @@ Clear those two requests, set `ResumeRequest`, and step. The marker clears
 and `Complete` shows **Stopped**.
 
 Use `SFR(Chart,0)` to select the initial step or provide the backing tag
-of a step or Stop outside simultaneous paths. Ladder queues the reset
+of a step or Stop outside simultaneous paths. The target matches the resolved
+address, so a fixed alias or an equivalent literal subscript selects the same
+step. Ladder queues the reset
 on a true rung and ST queues it when reached. At its next invocation the
 chart clears its stored and pulse actions, resets elapsed timers, preserves
 presets and selects the new position. If the L5X includes the BOOL `Reset`

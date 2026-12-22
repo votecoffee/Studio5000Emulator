@@ -82,6 +82,29 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('StepStates[1].X'))
         self.assertTrue(memory.read('Running'))
 
+    @staticmethod
+    def indexed_reset_target(controller, chart, target):
+        SequentialChartTests.indexed_backing_steps(controller, chart)
+        rung = controller.find('.//Routine[@Name="MainRoutine"]/RLLContent/Rung[@Number="0"]/Text')
+        rung.text = f'SFR(Cycle,{target});'
+
+    def test_sfr_matches_fixed_step_addresses_independent_of_spelling(self):
+        for target in ('StepStates[1]', 'Working'):
+            with self.subTest(target=target):
+                engine = self.checked(lambda controller, chart: self.indexed_reset_target(controller, chart, target))
+                engine.step(10)
+                self.assertFalse(engine.memory.read('StepStates[0].X'))
+                self.assertTrue(engine.memory.read('StepStates[1].X'))
+                self.assertTrue(engine.memory.read('Running'))
+
+    def test_sfr_rejects_a_live_index_hidden_in_an_alias(self):
+        def edit(controller, chart):
+            self.indexed_reset_target(controller, chart, 'MovingTarget')
+            ET.SubElement(controller.find('Tags'), 'Tag', Name='MovingTarget', TagType='Alias',
+                          AliasFor='StepStates[WorkScans]')
+
+        self.assertIn('SFR target MovingTarget requires a fixed address', str(self.engine(edit).blockers))
+
     def test_chart_rejects_backing_alias_with_live_index(self):
         def edit(controller, chart):
             self.indexed_backing_steps(controller, chart, '1')

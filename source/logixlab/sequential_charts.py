@@ -907,11 +907,15 @@ class SequentialCharts:
     def reset_spec(self, op, scope):
         routine = self._control_target(op, scope)
         graph = routine.diagram
-        target = op.args[1].casefold()
+        target = op.args[1]
         if target == '0':
             return routine, graph['initial']
+        memory = self.engine.memory
+        if not static_reference(memory, target, scope, follow_aliases=True):
+            raise ModelError(f'SFR target {target} requires a fixed address')
+        address = memory.resolve(target, scope)
         for identity, node in graph['nodes'].items():
-            if node['kind'] in ('Step', 'Stop') and node['operand'].casefold() == target:
+            if node['kind'] in ('Step', 'Stop') and memory.resolve(node['operand'], scope) == address:
                 if any(identity in lane for group in graph['parallel'].values() for lane in group['lanes']):
                     raise ModelError('SFR target must be outside simultaneous paths')
                 return routine, identity
