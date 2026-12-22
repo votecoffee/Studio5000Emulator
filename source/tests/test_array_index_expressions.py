@@ -96,9 +96,23 @@ class ArrayIndexExpressionTests(unittest.TestCase):
         self.assertEqual(e.memory.read('SpeedCommand'),7)
 
     def test_direct_radix_indices_validate_range_even_in_skipped_logic(self):
-        for index in ('16#FFFF FFFF','16#00 03','16#1 0000 0000','8#8','2#02','16#1U'):
+        for index in ('16#FFFF FFFF','16#00 03','16#1 0000 0000','8#8','2#02','16#3U','16#1_0000_0000U'):
             with self.subTest(index=index):
                 self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{index}]);']).blockers)
+
+    def test_typed_radix_subscripts_reuse_exact_wide_arithmetic(self):
+        expression = 'Index - 16#0020 0000 0000 0000UL'
+        for st in (False, True):
+            with self.subTest(st=st):
+                code = f'Results[{expression}] := Source;' if st else [f'MOV(Source,Results[{expression}]);']
+                engine = self.checked(code, index=9007199254740993, index_type='ULINT', st=st)
+                engine.step()
+                self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                self.assertEqual(engine.memory.index('16#FFFF FFFF FFFF FFFFL + 2L', ''), 1)
+                self.assertEqual(engine.memory.index('2#10U / 8#2U', ''), 1)
+        engine = self.checked(['MOV(Source,Results[16#1U]);'])
+        engine.step()
+        self.assertEqual(engine.memory.read('Results'), [None, 7, None])
 
     def test_radix_expression_uses_checked_dint_arithmetic_and_lazy_selection(self):
         e=self.checked(['XIC(StartPB)MOV(Source,Results[Index + 16#FFFF FFFF]);'],index=0)

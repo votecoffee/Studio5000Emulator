@@ -9,7 +9,7 @@ import re
 from .model import INT_BITS, ModelError, UnknownValueError, coerce, literal, split_indices
 from .relations import EXPRESSION_RELATIONS
 from .real_math import BINARY_FUNCTIONS, FUNCTIONS as REAL_FUNCTIONS, square_root
-from .st_literals import DINT_RADIX_TOKEN, RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
+from .st_literals import RADIX_TOKEN as ST_RADIX_TOKEN, scan as typed_integer
 from . import time_values
 
 FUNCTIONS = {
@@ -153,10 +153,8 @@ class Expression:
                 continue
             if structured and text[pos]=='&':self.tokens.append(('AND','AND'));pos+=1;continue
             if (structured or subscript or radix_literals and integer_literals) and text[pos].isdigit():
-                if structured:
+                if structured or subscript:
                     radix = ST_RADIX_TOKEN.match(text, pos)
-                elif subscript:
-                    radix = DINT_RADIX_TOKEN.match(text, pos)
                 else:
                     radix = re.match(r'(?:2|8|16)#[0-9A-Fa-f_ ]+(?:[Uu][Ll]?|[Ll])(?![\w.])', text[pos:])
                 if radix:

@@ -45,10 +45,12 @@ A single scalar integer tag may also be a subscript: SINT, INT, DINT, LINT,
 USINT, UINT, UDINT or ULINT. Its exact declared value is checked against the
 array boundary; it is not rounded through REAL or truncated to DINT. Aliases,
 UDT members and selected integer array elements can supply that tag value.
-Wide tag and typed decimal integer operands can also participate in
+Wide tags and typed decimal or radix literals can also participate in
 subscript arithmetic. The shared integer evaluator checks each intermediate
 at the selected width before the array bounds check. For example,
-`Input[WideIndex - 9007199254740993L]` computes the difference exactly.
+`Input[WideIndex - 9007199254740993L]` computes the difference exactly. The L, U, and UL suffixes also work with
+binary, octal, and hexadecimal literals. A standalone typed literal is
+checked against array bounds during validation.
 In compatible mixed-width AND, OR and XOR expressions, a direct narrower
 tag is zero-extended from its declared width. For example, a SINT mask of
 -1 contributes 255 when combined with a LINT tag.

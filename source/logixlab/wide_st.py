@@ -132,7 +132,8 @@ def subscript(expression, memory, scope):
     profile = analyze(expression, memory, scope, consumer='array index', partial_integer_arithmetic=True)
     if profile is None or profile[1] != 'number':
         raise ModelError('Wide array index expressions require an integer result')
-    if memory.structural and (expression.refs or not memory.structural_constant_indices):
+    if memory.structural and (expression.refs or (
+            not memory.structural_constant_indices and expression.tree[0] != 'typed_literal')):
         return 0
     try:
         samples = {ref: memory.read(ref, scope) for ref in dict.fromkeys(expression.refs)}

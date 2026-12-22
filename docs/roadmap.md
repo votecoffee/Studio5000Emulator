@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.131513` supports typed radix literals in ladder and ST subscripts.
+
 Version `26.1222.131147` samples wide integer subscript references once per evaluation before arithmetic.
 
 Version `26.1222.130933` supports checked integer ABS in ladder and ST array subscripts.
