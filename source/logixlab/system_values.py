@@ -58,10 +58,10 @@ def validate(engine,op,scope,*,kind='RLL'):
 
 def execute(engine,op,scope,*,check_destination=None):
     if fault_log.matches(op):return fault_log.access(engine,op,scope,executing=True)
-    if ladder_message.matches_attribute(op):return ladder_message.execute_attribute(engine,op,scope)
-    if program_control.matches(op):return program_control.execute(engine,op,scope)
+    if ladder_message.matches_attribute(op):return ladder_message.execute_attribute(engine,op,scope,check_destination=check_destination)
+    if program_control.matches(op):return program_control.execute(engine,op,scope,check_destination=check_destination)
     if event_status.matches(op):
-        event_status.execute(engine,op,True,scope);return
+        event_status.execute(engine,op,True,scope,check_destination=check_destination);return
     # Resolve and validate the complete destination before the first write.
     # Indirect indices are re-evaluated each execution; scan rollback retains
     # the previous values if a later instruction fails.
@@ -72,7 +72,7 @@ def execute(engine,op,scope,*,check_destination=None):
         gsv_wall_clock.execute(engine,op,scope,check_destination=check_destination)
         return
     if not legacy(op):
-        gsv_configuration.execute(engine,op,scope)
+        gsv_configuration.execute(engine,op,scope,check_destination=check_destination)
         return
     raw=source(engine,op)
     key,parts,dtype=destination(engine,op.args[3],scope)

@@ -748,7 +748,7 @@ def _path_byte(value):
     return value & 0xFF
 
 
-def _execute_path_attribute(memory, op, scope, control):
+def _execute_path_attribute(memory, op, scope, control, *, check_destination=None):
     key, base, start = _path_window(memory, op, scope)
     ref = control + '.Path'
     if op.name == 'SSV':
@@ -764,6 +764,9 @@ def _execute_path_attribute(memory, op, scope, control):
     if len(raw) > PATH_BUFFER_SIZE - 2:
         raise ModelError('GSV Message ConnectionPath length exceeds 80 bytes')
     counted = (len(raw).to_bytes(2, 'little') + raw).ljust(PATH_BUFFER_SIZE, b'\x00')
+    if check_destination is not None:
+        for index in range(start, start + len(counted)):
+            check_destination(key, base + [index])
     for index, value in enumerate(counted, start):
         memory.store(key, base + [index], value if value < 128 else value - 256)
 
@@ -818,13 +821,13 @@ def attribute_write_effects(engine, op, scope):
         memory.structural = previous
 
 
-def execute_attribute(engine, op, scope):
+def execute_attribute(engine, op, scope, *, check_destination=None):
     attribute = op.args[2].casefold()
     memory = engine.memory
     control = _control_key(engine, op.args[1], scope, op.name)
     if attribute == 'connectionpath':
         try:
-            _execute_path_attribute(memory, op, scope, control)
+            _execute_path_attribute(memory, op, scope, control, check_destination=check_destination)
         except ArrayWindowTooSmall:
             code = SSV_SOURCE_TOO_SMALL if op.name == 'SSV' else GSV_DESTINATION_TOO_SMALL
             if not engine._record_instruction_minor_fault(code):
@@ -834,6 +837,8 @@ def execute_attribute(engine, op, scope):
     key, parts, dtype = _timing_operand(memory, op, scope, member, types)
     record = memory.values[control]
     if op.name == 'GSV':
+        if check_destination is not None:
+            check_destination(key, parts)
         memory.store(key, parts, coerce(record[member], dtype))
         return
 

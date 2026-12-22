@@ -65,6 +65,49 @@ class GsvConfigurationTests(unittest.TestCase):
             for st in (False,True):
                 e=self.checked([f'GSV(Task,{task},{attribute},Out);'],st=st);e.step();self.assertEqual(e.memory.read('Out'),expected)
 
+    def test_st_for_guards_live_gsv_configuration_and_status_destinations(self):
+        for operands, expected in (('Task,FastTask,Rate', 10000),
+                                   ('Task,FastTask,OverlapCount', 0),
+                                   ('Program,BackgroundProgram,DisableFlag', 0)):
+            with self.subTest(operands=operands):
+                def words(root):
+                    device_buffer(root, dtype='DINT', count=4)
+
+                engine = self.checked(
+                    'FOR DeviceBytes[Index] := 0 TO 2 DO '
+                    f'GSV({operands},DeviceBytes[1]); END_FOR;',
+                    st=True, mutate=words,
+                )
+                memory = engine.memory
+                memory.write('Index', 1)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Index', 3)
+                engine.step()
+                self.assertEqual(memory.read('DeviceBytes[1]'), expected)
+                self.assertEqual(memory.read('DeviceBytes[3]'), 3)
+
+    def test_st_for_gsv_string_guards_written_bytes_and_keeps_unused_tail_available(self):
+        engine = self.checked(
+            'FOR NameOut.DATA[Index] := 0 TO 2 DO '
+            'GSV(Task,FastTask,Name,NameOut); END_FOR;',
+            st=True,
+        )
+        memory = engine.memory
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+
+        memory.write('Index', 20)
+        engine.step()
+        self.assertEqual(memory.string('NameOut'), 'FastTask')
+        self.assertEqual(memory.read('NameOut.DATA[20]'), 3)
+
     def test_periodic_priority_uses_native_int_and_boolean_settings_use_dint(self):
         for task,priority in (('FastTask',2),('SlowTask',5)):
             e=self.checked([f'GSV(Task,{task},Priority,PriorityOut);']);e.step();self.assertEqual(e.memory.read('PriorityOut'),priority)

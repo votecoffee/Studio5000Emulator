@@ -827,7 +827,7 @@ def _structured_fault_values(words, layout):
     return (low, high, *type_code, *info)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     dtype,value=source(engine,op,scope,executing=True);memory=engine.memory
     try:
         key,paths,kind=destination(memory,op.args[3],scope,dtype,value,allow_dint=dtype=='INT' and op.args[0].casefold()=='module')
@@ -840,12 +840,17 @@ def execute(engine, op, scope):
         if dtype == MODULE_PATH:
             memory.store(short.array_key, [], [0] * len(memory.at(short.array_key, [])))
         return
+    if dtype == 'STRING':
+        memory.write_string(op.args[3], value, scope, check_destination=check_destination)
+        return
+    if check_destination is not None:
+        for path in paths:
+            check_destination(key, path)
     if dtype in (MAJOR_FAULT_RECORD, MINOR_FAULT_RECORD) and kind != 'DINT':
         value = _structured_fault_values(value, kind)
     if dtype in ('SINT[33]', MODULE_PATH, MAJOR_FAULT_RECORD, MINOR_FAULT_RECORD):
         for path, item in zip(paths, value, strict=True):
             memory.store(key, path, item)
-    elif dtype=='STRING':memory.write_string(op.args[3],value,scope)
     elif kind != dtype:
         old = memory.at(key, paths[0])
         if type(old) is not int:

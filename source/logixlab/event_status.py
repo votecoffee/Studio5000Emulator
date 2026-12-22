@@ -62,9 +62,11 @@ def overlap_counts(engine):
     return {t.name.casefold():counts[i] for i,t in enumerate(scheduler.tasks) if t.kind=='Event'}
 
 
-def execute(engine,op,power,scope):
+def execute(engine,op,power,scope, *, check_destination=None):
     if not power:return power
     index,name=target(engine,op,scope,executing=True);key,parts=operand(engine,op,scope)
+    if op.name == 'GSV' and check_destination is not None:
+        check_destination(key, parts)
     if engine._task_scheduler.tasks[index].kind == 'Periodic':
         # Periodic releases run serially and cannot overlap in this scheduler.
         if op.name == 'GSV':

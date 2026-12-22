@@ -114,7 +114,7 @@ def validate(engine, op, scope):
         memory.structural = previous
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     name, source_disabled = target(engine, op, scope, executing=True)
     memory = engine.memory
     key, parts = operand(memory, op, scope)
@@ -124,6 +124,8 @@ def execute(engine, op, scope):
     if advance is None and not aoi_prescan_read:
         raise ModelError('Program DisableFlag requires an active advance')
     if reading:
+        if check_destination is not None:
+            check_destination(key, parts)
         inactive_source = source_disabled and name not in engine._program_activation
         disabled = engine._disabled_programs if advance is None else advance.disabled
         memory.store(key, parts, int(inactive_source or name in disabled))

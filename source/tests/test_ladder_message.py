@@ -962,6 +962,34 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('MessagePathEcho[81]'), 0)
         self.assertEqual(engine.memory.read('MessagePathEcho[82]'), 1)
 
+    def test_st_message_path_gsv_checks_the_last_live_destination(self):
+        def configure(root):
+            echo = root.find('.//Tag[@Name="MessagePathEcho"]')
+            echo.set('Dimensions', '83')
+            saved = echo.find('Data/Array')
+            saved.set('Dimensions', '83')
+            ET.SubElement(saved, 'Element', Index='[82]', Value='7')
+            set_structured_text(root.find('.//Routine[@Name="Main"]'), (
+                'FOR MessagePathEcho[ReadLocalIndex] := 0 TO 2 DO',
+                'GSV(Message,ReadControl,ConnectionPath,MessagePathEcho[0]);',
+                'END_FOR;',
+            ))
+
+        engine = self.engine(configure)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('ReadLocalIndex', 81)
+        before = memory.read('MessagePathEcho').copy()
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.read('MessagePathEcho'), before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('ReadLocalIndex', 82)
+        engine.step()
+        self.assertEqual(memory.read('MessagePathEcho[81]'), 0)
+        self.assertEqual(memory.read('MessagePathEcho[82]'), 3)
+
     def test_generic_identity_read_uses_the_message_queue_and_preserves_neighbors(self):
         engine = self.engine()
         self.assertEqual(engine.blockers, [])

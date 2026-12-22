@@ -2262,7 +2262,7 @@ class Memory:
             raise StringCapacityError(f'String length {length} exceeds capacity {capacity} for {ref}')
         return key, parts
 
-    def write_string(self,ref,text,scope=''):
+    def write_string(self,ref,text,scope='',*,check_destination=None):
         try:data=text.encode('latin-1')
         except UnicodeEncodeError as e:raise ModelError('Strings require single-byte characters') from e
         key, parts = self._check_string_result_size(ref, len(data), scope)
@@ -2271,8 +2271,13 @@ class Memory:
             return
         data_path = parts + ['DATA']
         result = [byte if byte < 128 else byte - 256 for byte in data]
+        whole_data = len(result) >= MAX_TRACKED_CELLS_PER_TAG
+        if check_destination is not None:
+            check_destination(key, parts + ['LEN'])
+            for index in range(len(result)):
+                check_destination(key, data_path + [index])
         self.store(key, parts + ['LEN'], len(result))
-        if len(result) >= MAX_TRACKED_CELLS_PER_TAG:
+        if whole_data:
             # Journal one DATA replacement for a long result, preserving its tail.
             updated = backing.copy()
             updated[:len(result)] = result
