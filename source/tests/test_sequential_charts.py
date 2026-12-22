@@ -3893,6 +3893,25 @@ class SequentialChartTests(unittest.TestCase):
         self.assertFalse(memory.read('CountStored.A'))
         self.assertEqual(memory.read('StoredScans'), 3)
 
+    @staticmethod
+    def stored_reset_alias(controller, chart):
+        ET.SubElement(controller.find('Tags'), 'Tag', Name='HoldView', TagType='Alias', AliasFor='HoldStatus')
+        chart.find('.//Action[@ID="22"]').set('Operand', 'HoldView')
+
+    def test_stored_action_reset_matches_fixed_backing_alias(self):
+        engine = self.checked(self.stored_reset_alias, sample=STORED_SAMPLE)
+        memory = engine.memory
+        engine.step()
+        self.assertTrue(memory.read('HoldStatus.Q'))
+        memory.write('StartRequest', True)
+        engine.step()
+        self.assertTrue(memory.read('HoldStatus.Q'))
+        memory.write('ResetRequest', True)
+        engine.step()
+        engine.step()
+        self.assertFalse(memory.read('HoldStatus.Q'))
+        self.assertEqual(memory.read('StoredScans'), 3)
+
     def test_stored_actions_keep_running_at_stop_if_the_reset_step_is_skipped(self):
         engine = self.checked(sample=STORED_SAMPLE)
         engine.step()

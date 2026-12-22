@@ -510,13 +510,6 @@ def parse(source, routine):
         diagram['sbr_ret'] = transfer
     action_nodes = [action for node in nodes.values() for action in node.get('actions', ())]
     stored = {action['id']: action for action in action_nodes if action.get('qualifier') in STORED_QUALIFIERS}
-    targets = {action['operand'].casefold(): identity for identity, action in stored.items()}
-    for action in action_nodes:
-        if action.get('qualifier') == 'R':
-            target = targets.get(action['operand'].casefold())
-            if target is None:
-                raise ModelError(f"SFC Reset action {action['operand']} requires a matching Stored action in this chart")
-            action['target'] = target
     if stored:
         diagram['stored_actions'] = stored
     routine.sfc_actions = actions
@@ -611,6 +604,8 @@ class SequentialCharts:
         packed_limits = {}
         callees = []
         postscan_outputs = {}
+        stored_addresses = {}
+        resets = []
 
         def check(name, dtype, fields, *, shared_id=None):
             if not static_reference(memory, name, scope, follow_aliases=True):
@@ -682,6 +677,7 @@ class SequentialCharts:
                     self._validate_timing(expression, scope, f'{direction.lower()} limit')
                 for action in node['actions']:
                     if action.get('qualifier') == 'R':
+                        resets.append(action)
                         continue
                     timed = action.get('qualifier') in TIMED_QUALIFIERS
                     fields = TIMED_ACTION_FIELDS if timed else ACTION_FIELDS
@@ -692,6 +688,9 @@ class SequentialCharts:
                     body = routine.sfc_actions.get(action['id'])
                     shared_id = action['id'] if body is None and action.get('qualifier') is None else None
                     check(action['operand'], 'SFC_ACTION', fields, shared_id=shared_id)
+                    if action.get('qualifier') in STORED_QUALIFIERS:
+                        key, parts, _ = memory.resolve(action['operand'], scope)
+                        stored_addresses[key, tuple(parts)] = action['id']
                     self._validate_timing(action.get('preset'), scope, 'preset')
                     if body is not None:
                         callees.extend(self._validate_action(body, scope, action['operand']))
@@ -711,6 +710,15 @@ class SequentialCharts:
                     callees.append(callee)
                 elif structured.type(node['condition'], scope) != 'bool':
                     raise ModelError('SFC transition condition requires BOOL')
+        for action in resets:
+            name = action['operand']
+            target = None
+            if static_reference(memory, name, scope, follow_aliases=True):
+                key, parts, _ = memory.resolve(name, scope)
+                target = stored_addresses.get((key, tuple(parts)))
+            if target is None:
+                raise ModelError(f'SFC Reset action {name} requires a matching Stored action in this chart')
+            action['target'] = target
         self.backing_tags.update(claims)
         self.packed_status.update(packed)
         self.packed_alarm_limits.update(packed_limits)

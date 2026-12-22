@@ -76,6 +76,8 @@ signed infinity.
 handle NaN and signed infinity in ladder, Structured Text and SFC.
 SFC backing tags can use fixed typed array indices such as `StepStates[16#1U]`.
 `SFR` can target the same step through an equivalent literal index or a fixed alias.
+Stored SFC actions and their `R` actions can also refer to the same record
+through different fixed aliases.
 Direct Structured Text assignments of these values to integers report both
 declared types and roll back the scan.
 An integer assignment of `TRN(tag)` or `TRUNC(tag)` also identifies the

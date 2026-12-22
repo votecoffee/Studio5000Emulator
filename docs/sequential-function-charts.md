@@ -239,7 +239,9 @@ matched convergences, Stop and links back to earlier steps.
 Transitions use Boolean Structured Text expressions or a single JSR to a
 ladder or ST routine. Steps can contain
 non-stored and stored Boolean actions and actions with ST statement bodies and direct instruction calls.
-A reset references a stored action by its tag name in the same chart. Pulse,
+A reset references a stored action in the same chart by its fixed backing
+address. Fixed aliases and equivalent literal subscripts can name the same
+record. Pulse,
 time-delayed and time-limited qualifiers also support Boolean actions and ST bodies.
 A ladder, Structured Text, or FBD JSR can call a chart and pass parameters
 through its saved SBR/RET element.

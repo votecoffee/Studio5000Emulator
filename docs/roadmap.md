@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.144856` matches stored SFC actions and their Reset actions by fixed backing address.
+
 Version `26.1222.144548` resolves SFR targets by fixed backing address so aliases and equivalent literal subscripts select the same chart position.
 
 Version `26.1222.144241` accepts fixed typed SFC backing subscripts and blocks aliases that can change the chart state address.
