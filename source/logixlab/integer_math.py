@@ -109,10 +109,10 @@ def expression_description():
 
 
 def integer_power(base, exponent):
-    """Bounded exact DINT power; no floating conversion or negative exponent."""
+    """Calculate an exact power with a DINT exponent bound. The caller checks the result range."""
     if not 0 <= exponent <= 31:
         raise ModelError('Integer expression power exponent must be in 0..31')
-    return coerce(base ** exponent, 'DINT')
+    return base ** exponent
 
 
 def execute_zero_divisor(engine, op, scope, result):

@@ -58,7 +58,7 @@ class LadderIntegerPowerTests(unittest.TestCase):
         e=self.scalar.engine('Dest:=Source**Mask;',st=True,values=(-3,3,0));e.step();self.assertEqual(e.memory.read('Dest'),-27)
         e=self.scalar.engine('Dest:=Source**Mask;',st=True,values=(2,-1,13));self.files.fault(e,'exponent')
 
-    def test_wide_power_executes_while_old_profiles_and_array_indices_stay_blocked(self):
+    def test_wide_power_and_array_indices_execute_on_qualified_profile(self):
         def old(root):root.find('Controller').set('ProcessorType','1756-L75')
         import test_bit_transfer as fixture
         f=fixture.BitTransferTests();f.setUp();self.addCleanup(f.doCleanups)
@@ -66,7 +66,7 @@ class LadderIntegerPowerTests(unittest.TestCase):
         for dtype in ('LINT','USINT','UINT','UDINT','ULINT'):
             e=f.checked(['CPT(Dest,Source**Mask);'],types=(dtype,dtype,dtype),values=(2,3,0));e.step();self.assertEqual(e.memory.read('Dest'),8,dtype)
         e=self.engine()
-        with self.assertRaisesRegex(ModelError,'index'):Expression('2**3').validate(e.memory,index=True)
+        self.assertEqual(Expression('2**3').evaluate(e.memory,index=True), 8)
 
     def test_alias_udt_and_indexed_destinations_use_selected_cells(self):
         e=self.files.engine(['CPT(ResultView[1],SourceView[1]**2);','CMP(ResultView[1]=SourceView[1]**2)OTE(RunLatch);'],mutate=self.files.member_windows)

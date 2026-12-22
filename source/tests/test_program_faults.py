@@ -1195,7 +1195,8 @@ class ProgramFaultTests(unittest.TestCase):
         self.assertNotIn('s:minor', engine.memory.values)
 
     def test_array_subscript_overflow_skips_move_and_reuses_repaired_index(self):
-        for selector,index,repaired in (('LabIndex+1',2**31-1,0),('LabIndex/-1',-2**31,-1)):
+        for selector,index,repaired in (('LabIndex+1',2**31-1,0),('LabIndex/-1',-2**31,-1),
+                                        ('LabIndex**2',46341,1)):
             with self.subTest(selector=selector):
                 self.setUp()
                 def setup(root):

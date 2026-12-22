@@ -116,7 +116,7 @@ class IntegerExpressionTests(unittest.TestCase):
         e=self.engine(['NOP();'])
         self.assertFalse(Expression('Source/Mask').validate(e.memory,index=True))
         self.assertEqual(Expression('Source/Mask').evaluate(e.memory,index=True),-2)
-        with self.assertRaisesRegex(ModelError,'index'):Expression('Source MOD Mask').validate(e.memory,index=True)
+        self.assertEqual(Expression('Source MOD Mask').evaluate(e.memory,index=True), -1)
         from logixlab.model import Op
         for op in (Op('CPT',['Dest','Source**2']),Op('CMP',['Source**2>0'])):
             e.extensions.validate(op,'MainProgram')
