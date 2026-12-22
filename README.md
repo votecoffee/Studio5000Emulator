@@ -1022,6 +1022,7 @@ also check the active counters, live limits and increments across each call. The
 5580 profile supports [indirect FOR operands](docs/execution-model.md#indirect-structured-text-for-operands).
 The counter holds its selected element for the duration of the loop, and limits
 and increments can read runtime-selected elements.
+Indexed scalar instruction destinations, including SIZE and SWPB, also check for an active counter.
 Assignments and nested loops cannot overwrite an active counter.
 
 [System-value reads](docs/gsv-configuration.md) add explicit Task/Controller

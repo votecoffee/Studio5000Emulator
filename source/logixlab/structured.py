@@ -24,6 +24,11 @@ def loop_path_overlap(write, bound, *, indirect):
     )
 
 
+# Explicit scalar destination operands with no write span beyond the named tag.
+SCALAR_CALL_DESTINATIONS = {'SIZE': 2, 'DTOS': 1, 'STOD': 1, 'STOR': 1, 'RTOS': 1,
+                            'FIND': 3, 'SWPB': 2}
+
+
 def counter_write_path(parts):
     """A bit write changes the integer that holds the bit."""
     return parts[:-1] if parts and isinstance(parts[-1], tuple) else parts
@@ -298,8 +303,11 @@ class Structured:
                         raise ModelError(problem)
                     writes.append(op.args[1])
                 else:
-                    positions={'COP':[1],'CPS':[1],'FLL':[1],'SIZE':[2],'CONCAT':[2],'MID':[3],'DTOS':[1],'STOD':[1],'LOWER':[1],'UPPER':[1],'STOR':[1],'RTOS':[1],'FIND':[3],'INSERT':[3],'DELETE':[3],
-                               'SWPB':[2],'MSG':[0],'SBR':list(range(len(op.args)))}.get(op.name,[])
+                    positions = {'CONCAT': [2], 'MID': [3], 'LOWER': [1], 'UPPER': [1],
+                                 'INSERT': [3], 'DELETE': [3], 'MSG': [0],
+                                 'SBR': range(len(op.args))}.get(op.name, ())
+                    if op.name in SCALAR_CALL_DESTINATIONS:
+                        positions = (SCALAR_CALL_DESTINATIONS[op.name],)
                     writes.extend(op.args[i] for i in positions if i<len(op.args))
         effects = [(key, parts, False) for key, parts in extra_writes]
         indirect = numeric_copy.available(self.engine.project)
@@ -467,9 +475,7 @@ class Structured:
                 active_loop_reads.pop()
 
         def protect_counter(key, parts):
-            # Packed-bit writes change their backing integer cell.
-            if parts and isinstance(parts[-1], tuple):
-                parts = parts[:-1]
+            parts = counter_write_path(parts)
             if any(key == counter.key and loop_path_overlap(parts, counter.parts, indirect=False)
                    for counter in active_counters):
                 raise ModelError('FOR body cannot write an active counter')
@@ -516,6 +522,10 @@ class Structured:
                                    ('unknown' if value is None else str(value)))
                     elif n.kind=='call':
                         try:
+                            destination = SCALAR_CALL_DESTINATIONS.get(n.op.name)
+                            if active_counters and destination is not None and n.op.name not in self.engine.project.aois:
+                                key, parts, _ = self.memory.check_writable(n.op.args[destination], scope)
+                                protect_counter(key, parts)
                             if n.op.name=='SRT':array_sort.execute_st(self.memory,n.op,scope)
                             elif n.op.name in st_timers.INSTRUCTIONS:st_timers.execute(self.engine,n.op,scope)
                             elif n.op.name in st_counter.INSTRUCTIONS:st_counter.execute(self.engine,n.op,scope)

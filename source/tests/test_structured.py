@@ -894,6 +894,26 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('State'), 7)
 
+    def test_for_guards_indexed_scalar_instruction_destinations(self):
+        for instruction in ('SIZE(Values,0,Values[Step]);', 'SWPB(State,REVERSE,Values[Step]);'):
+            with self.subTest(instruction=instruction):
+                engine = self.engine(
+                    f'State:=7; FOR Values[Selector]:=0 TO 2 DO {instruction} END_FOR;'
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Selector', 0)
+                memory.write('Step', 0)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+                memory.write('Step', 1)
+                engine.step()
+                self.assertEqual(memory.read('Values[0]'), 3)
+                self.assertEqual(memory.read('Values[1]'), 5 if instruction.startswith('SIZE') else 0x07000000)
+
     def test_for_counter_guard_allows_reselection_to_an_independent_cell(self):
         engine = self.engine(
             'Sum:=0; FOR Values[Selector]:=0 TO 2 DO '
