@@ -72,7 +72,8 @@ def temporal_project(*, st=False, overrides=None, outputs=None):
     return root
 
 
-def floating_project(*, st=False, output_type='REAL', result_type='LREAL'):
+def floating_project(*, st=False, output_type='REAL', result_type='LREAL',
+                     input_type='REAL', source_type='LREAL'):
     root = E.parse(SAMPLE).getroot()
     controller = root.find('Controller')
     definition = controller.find('./AddOnInstructionDefinitions/AddOnInstructionDefinition')
@@ -81,11 +82,11 @@ def floating_project(*, st=False, output_type='REAL', result_type='LREAL'):
     for collection in (parameters, instance):
         for member in list(collection)[2:]:
             collection.remove(member)
-    for name, dtype, usage in (('Source', 'LREAL', 'Input'), ('Result', result_type, 'Output')):
+    for name, dtype, usage in (('Source', source_type, 'Input'), ('Result', result_type, 'Output')):
         E.SubElement(parameters, 'Parameter', Name=name, DataType=dtype, Usage=usage,
                      Required='true', Visible='true')
         E.SubElement(instance, 'DataValueMember', Name=name, DataType=dtype, Value='0')
-    for name, dtype in (('Incoming', 'REAL'), ('Published', output_type)):
+    for name, dtype in (('Incoming', input_type), ('Published', output_type)):
         tag = E.SubElement(controller.find('Tags'), 'Tag', Name=name, DataType=dtype)
         E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'DataValue', DataType=dtype, Value='0')
     main = controller.find('./Programs/Program/Routines/Routine')
@@ -181,6 +182,30 @@ class AOILiteralTests(unittest.TestCase):
                         self.assertEqual(engine.scan_count, 1)
                         self.assertEqual(memory.read('TypedInputs.Source'), 0)
                         self.assertEqual(memory.read('Published'), expected)
+
+    def test_wide_numeric_input_tags_convert_with_checked_range_and_direct_real_rounding(self):
+        for st in (False, True):
+            for source, dest, value, expected, overflow in (
+                ('ULINT', 'REAL', (1 << 60) + (1 << 36) + 1, float((1 << 60) + (1 << 37)), None),
+                ('LINT', 'UDINT', 4294967295, 4294967295, -1),
+                ('LREAL', 'ULINT', 3.5, 4, -1.0),
+                ('ULINT', 'LINT', (1 << 63) - 1, (1 << 63) - 1, 1 << 63),
+            ):
+                with self.subTest(st=st, source=source, dest=dest):
+                    self.root = floating_project(st=st, input_type=source, source_type=dest)
+                    engine = self.engine()
+                    self.assertEqual(engine.blockers, [])
+                    memory = engine.memory
+                    memory.write('Incoming', value)
+                    engine.step()
+                    self.assertEqual(memory.read('TypedInputs.Source'), expected)
+
+                    if overflow is not None:
+                        memory.write('Incoming', overflow)
+                        with self.assertRaisesRegex(ModelError, f'{dest} overflow'):
+                            engine.step()
+                        self.assertEqual(engine.scan_count, 1)
+                        self.assertEqual(memory.read('TypedInputs.Source'), expected)
 
     def test_temporal_inputs_and_outputs_preserve_exact_ticks_in_ladder_and_st(self):
         for st in (False, True):

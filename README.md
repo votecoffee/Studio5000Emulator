@@ -509,8 +509,9 @@ fixed SINT, INT and DINT bits and read exact wide integer literals.
 time and date values through nested AOIs. Named FBD AOI InOut bindings can
 also pass fixed or indexed time and date cells of the declared type.
 [Ladder and ST AOI parameters](docs/aoi-constants.md#numeric-output-conversions)
-can forward stored NaN and signed infinity. Copied Outputs support checked
-conversions across signed and unsigned integers, REAL and LREAL.
+can forward stored NaN and signed infinity. Copied numeric Input tags and
+Outputs support checked conversions across signed and unsigned integers,
+REAL and LREAL.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

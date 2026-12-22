@@ -136,12 +136,16 @@ the full call. See Rockwell's [AOI scan-mode guidance](https://literature.rockwe
 for parameter transfers. Index fault timing and monitor behavior remain
 unverified in native Studio 5000.
 
-## Numeric output conversions
+<a id="numeric-output-conversions"></a>
+
+## Numeric parameter conversions
 
 In the v35 ControlLogix 5580 profile, required scalar Outputs can copy to
 writable scalar numeric tags when both the declared Output and destination
-are signed or unsigned integers, REAL, or LREAL. This works in ladder and Structured
-Text. Each AOI instance retains the value in its declared type, and the
+are signed or unsigned integers, REAL, or LREAL. Required scalar Inputs
+accept the same conversions from tag operands. Suffixed literals still
+require the declared parameter type. These copies work in ladder and
+Structured Text. Each AOI instance retains the value in its declared type, and the
 destination receives the converted copy during prescan, enabled logic, or an
 executed EnableInFalse routine.
 

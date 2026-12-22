@@ -16,7 +16,7 @@ from .numeric_storage import available as numeric_available, convert, typed_lite
 
 
 FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
-NUMERIC_OUTPUT_TYPES = FLOAT_TYPES | INT_BITS.keys()
+NUMERIC_PARAMETER_TYPES = FLOAT_TYPES | INT_BITS.keys()
 
 
 class OmittedPrescanAddress(UnknownValueError):
@@ -164,7 +164,7 @@ class AddOns:
                 key, parts, dtype = parameter_address(self.memory.check_writable, argument)
                 if dtype != expected and not (
                     numeric_available(self.engine.project)
-                    and {expected, dtype} <= NUMERIC_OUTPUT_TYPES
+                    and {expected, dtype} <= NUMERIC_PARAMETER_TYPES
                 ):
                     raise ModelError(parameter.get('Name')+': Output destination type must match exactly')
                 if parts and isinstance(parts[-1], tuple):
@@ -191,7 +191,9 @@ class AddOns:
                     raise ModelError('BOOL Input requires BOOL or literal 0/1')
                 if expected!='BOOL' and source_type=='BOOL':raise ModelError('Numeric Input does not accept BOOL')
                 if source_type not in ('BOOL','SINT','INT','DINT','REAL') and source_type!=expected:
-                    raise ModelError('Unsupported Input conversion')
+                    if not (numeric_available(self.engine.project)
+                            and {source_type, expected} <= NUMERIC_PARAMETER_TYPES):
+                        raise ModelError('Unsupported Input conversion')
         return definition,frame,address,bindings
 
     def reference_present(self, scope, operand):
@@ -447,7 +449,7 @@ class AddOns:
                 continue
             immediate = input_immediate(self.engine.project, argument)
             if immediate is not None:
-                value = immediate[1]
+                source_type, value = immediate
             else:
                 temporal = parameter.get('DataType', '').upper() in time_values.TYPES
                 if defer_indices:
@@ -456,21 +458,23 @@ class AddOns:
                     except ValueError:
                         _check_prescan_copy_address(self.memory.resolve, argument, scope, 'input')
                 value = self.memory.read(argument, scope, allow_time=temporal, mutable=False)
+                try:
+                    literal(argument)
+                except ValueError:
+                    source_type = self.memory.resolve(argument, scope)[2]
+                else:
+                    source_type = 'REAL' if isinstance(value, float) else ''
                 if isinstance(value, float) and not nonfinite_float(value):
-                    try:
-                        literal(argument)
-                    except ValueError:
-                        source_type = self.memory.resolve(argument, scope)[2]
-                    else:
-                        source_type = 'REAL'
                     value = coerce(value, source_type)
             name = parameter.get('Name')
             if check_destination is not None:
                 key, parts, _ = self.memory.check_writable(name, frame)
                 check_destination(key, parts)
-            self._store_parameter(name, value, frame)
+            self._store_parameter(name, value, frame, source_type)
 
-    def _store_parameter(self, ref, value, scope):
+    def _store_parameter(self, ref, value, scope, source_type):
+        if source_type in ('LINT', 'ULINT') and self.memory.resolve(ref, scope)[2] == 'REAL':
+            value = convert(value, source_type, 'REAL')
         if (nonfinite_float(value) and numeric_available(self.engine.project)
                 and self.memory.resolve(ref, scope)[2] in FLOAT_TYPES):
             self.memory.write_floating_exception(ref, value, scope)
@@ -488,9 +492,7 @@ class AddOns:
                 if check_destination is not None:
                     key, parts, _ = self.memory.check_writable(argument, scope)
                     check_destination(key, parts)
-                if source_type in ('LINT', 'ULINT') and self.memory.resolve(argument, scope)[2] == 'REAL':
-                    value = convert(value, source_type, 'REAL')
-                self._store_parameter(argument, value, scope)
+                self._store_parameter(argument, value, scope, source_type)
 
     def report(self):
         project=self.engine.project
@@ -507,7 +509,7 @@ class AddOns:
                     contract='Grouped unsuffixed signed DINT words, with existing DINT input conversions',
                     lifecycle='Required scalar Inputs are copied in prescan and on reached calls, including false ladder calls',
                     native_runtime_parity=False),
-                'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_OUTPUT_TYPES),
+                'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_PARAMETER_TYPES),
                     contract='Scalar copied Outputs between integer and floating-point types; checked ranges and nearest-even rounding',
                     native_math_status=False,native_runtime_parity=False),
                 'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding or a later copy, including calls from an authored ladder Prescan routine. Required values at known addresses still follow normal copy rules.',
