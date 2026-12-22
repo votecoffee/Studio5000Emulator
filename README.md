@@ -188,7 +188,7 @@ Monitor to install or remove a simulation override.
 to repeat or stop.
 Use **Queue Step Through** in the Logic Monitor to override an eligible
 transition or release one held path on the next chart scan.
-Saved [SFC text boxes and attachments](docs/sequential-function-charts.md#chart-comments) appear in the Logic Monitor.
+Saved [SFC text boxes and attachments](docs/sequential-function-charts.md#chart-comments) appear in the Logic Monitor. Same-type copies preserve omitted bytes and length.
 
 **SFC reset lab** resets a chart to its initial step, a named step or a Stop,
 and shows the pending reset target while paused.

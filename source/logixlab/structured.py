@@ -498,9 +498,19 @@ class Structured:
                         if capacity is not None and numeric_storage.available(self.engine.project):
                             expression = self.expression(n.expr)
                             kind, operand = expression.tree[:2]
-                            if kind == 'ref' and operand not in expression.alarm_refs and self.memory.resolve(operand, scope)[2] != dtype:
-                                value, _ = string_operations.move_text(self.memory, n.target, scope, capacity, ref=operand)
-                                self.trace(routine, n, context, detail=f'{n.target} = {value}')
+                            if kind == 'ref' and operand not in expression.alarm_refs:
+                                source_key, source_parts, source_type = self.memory.resolve(operand, scope)
+                                if source_type == dtype:
+                                    string_operations.string_operand(self.memory, operand, scope)
+                                    record = self.memory.at(source_key, source_parts, mutable=False)
+                                    if record['LEN'] is not None:
+                                        # Check the stored length without interpreting the active bytes.
+                                        self.memory.string(operand, scope, limit=0)
+                                    self.memory.store(key, parts, copy.deepcopy(record))
+                                    self.trace(routine, n, context, detail=f'{n.target} copied from {operand}')
+                                else:
+                                    value, _ = string_operations.move_text(self.memory, n.target, scope, capacity, ref=operand)
+                                    self.trace(routine, n, context, detail=f'{n.target} = {value}')
                                 continue
                         value = self.value(n.expr, scope, dtype, assignment=True)
                         if isinstance(value,str):

@@ -1335,6 +1335,35 @@ class StructuredTests(unittest.TestCase):
     def test_comment_markers_inside_strings_are_data(self):
         e=self.engine("Message:='// (* /* '; ");e.step();self.assertEqual(e.memory.string('Message'),'// (* /* ')
 
+    def test_same_type_string_assignment_copies_partial_record_independently(self):
+        engine = self.engine("Shadow := Message; Message.DATA[0] := 88;")
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write_string('Message', 'abc')
+        memory.write('Message.DATA[20]', 42)
+        memory.values['message']['DATA'][1] = None
+        engine.step()
+        copied = memory.read('Shadow')
+        self.assertEqual(copied['LEN'], 3)
+        self.assertEqual(copied['DATA'][:3], [97, None, 99])
+        self.assertEqual(copied['DATA'][20], 42)
+        self.assertEqual(memory.read('Message.DATA[0]'), 88)
+
+    def test_same_type_string_assignment_preserves_omitted_length(self):
+        engine = self.engine('Shadow := Message;')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write_string('Message', 'abc')
+        memory.values['message']['LEN'] = None
+        engine.step()
+        self.assertEqual(memory.read('Shadow'), memory.read('Message'))
+        self.assertIsNone(memory.read('Shadow')['LEN'])
+        memory.write('Message.LEN', 83)
+        with self.assertRaisesRegex(ModelError, 'exceeds DATA capacity'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 1)
+        self.assertIsNone(memory.read('Shadow')['LEN'])
+
     def test_empty_string_and_nonretentive_string(self):
         e=self.engine("Prefix [:=] ''; Message:='';");self.assertEqual(e.memory.string('Prefix'),'');e.step();self.assertEqual(e.memory.string('Message'),'')
 
