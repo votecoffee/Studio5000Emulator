@@ -127,6 +127,14 @@ class STExpression(Expression):
         if self.alarm_refs and (ref := self.lint_alarm_read(scope, destination_type)) is not None:
             return self.read_alarm(ref, scope)[1]
         if not self.alarm_refs:
+            if (assignment and destination_type in ('REAL', 'LREAL') and self.tree[0] == 'ref'
+                    and comparisons.available(memory.project)):
+                ref = self.tree[1]
+                key, parts, source_type = memory.resolve(ref, scope)
+                if source_type in ('REAL', 'LREAL'):
+                    value = memory.at(key, parts, mutable=False)
+                    if comparisons.nonfinite_float(value):
+                        return value
             relations = self.boolean_comparisons(memory, scope, destination_type)
             if relations is not None:
                 return self.evaluate_boolean_relations(

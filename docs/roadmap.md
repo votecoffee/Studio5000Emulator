@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.103609` forwards stored NaN and signed infinity through direct Structured Text assignments between floating-point tags.
+
 Version `26.1222.103251` supports exact precision changes and raw date ticks on copied ladder and ST AOI parameters.
 
 Version `26.1222.102930` extends copied ladder and ST AOI Input tags to signed and unsigned integer and floating-point conversions.

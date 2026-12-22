@@ -1,4 +1,5 @@
 import copy
+import math
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
@@ -29,6 +30,34 @@ class StructuredTests(unittest.TestCase):
             tag = E.SubElement(tags, 'Tag', Name=name, TagType='Base', DataType=dtype)
             E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'DataValue',
                          DataType=dtype, Value=str(value))
+
+    def test_direct_floating_assignments_forward_exceptions_without_enabling_arithmetic(self):
+        self.scalar_tags('REAL', RawSignal=0, NarrowSignal=0)
+        self.scalar_tags('LREAL', WideSignal=0, Calculated=0)
+        engine = self.engine(
+            'WideSignal := (RawSignal); NarrowSignal := WideSignal; '
+            'IF Done THEN Calculated := WideSignal + 1.0L; END_IF;'
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Done', False)
+        for value in (math.inf, -math.inf, math.nan):
+            memory.write_floating_exception('RawSignal', value)
+            engine.step()
+            for name in ('WideSignal', 'NarrowSignal'):
+                actual = memory.read(name)
+                if math.isnan(value):
+                    self.assertTrue(math.isnan(actual), name)
+                else:
+                    self.assertEqual(actual, value, name)
+
+        memory.write_floating_exception('RawSignal', math.inf)
+        memory.write('Done', True)
+        with self.assertRaisesRegex(ModelError, 'Nonfinite LREAL'):
+            engine.step()
+        self.assertEqual(engine.scan_count, 3)
+        self.assertTrue(math.isnan(memory.read('WideSignal')))
+        self.assertEqual(memory.read('Calculated'), 0)
 
     def test_real_wide_expressions_use_binary32_and_yield_to_lreal(self):
         self.scalar_tags('LINT', IntegerSource=16777217)

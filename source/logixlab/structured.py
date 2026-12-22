@@ -555,6 +555,8 @@ class Structured:
                                 self.memory.write_string(n.target, value, scope, check_destination=check_destination)
                         elif value is None and (dtype in time_values.TYPES or dtype == 'LINT'):
                             self.memory.store(key, parts, None)
+                        elif dtype in ('REAL', 'LREAL') and comparisons.nonfinite_float(value):
+                            self.memory.write_floating_exception(n.target, value, scope)
                         else:
                             try:
                                 self.memory.write(n.target, value, scope)

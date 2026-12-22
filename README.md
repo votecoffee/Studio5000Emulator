@@ -70,6 +70,8 @@ with sequences, default and user-defined selection priorities, shared BOOL
 transition result tags, nested simultaneous
 paths, and stored, pulse and timed actions. Arithmetic, comparisons and bit operations use
 [shared calculations across languages](docs/execution-model.md#shared-arithmetic-and-routine-execution).
+Direct Structured Text copies between REAL and LREAL preserve stored NaN and
+signed infinity.
 [Direct REAL and LREAL comparisons](docs/numeric-comparisons.md#structured-text-and-sfc-comparisons)
 handle NaN and signed infinity in ladder, Structured Text and SFC.
 [ISNAN and ISINF](docs/numeric-comparisons.md#isnan-and-isinf-in-cmp-and-fsc-expressions)
