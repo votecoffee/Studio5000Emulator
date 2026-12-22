@@ -243,16 +243,41 @@ class AOILiteralTests(unittest.TestCase):
         e.step()
         self.assertEqual(e.memory.read('FineStampResult', allow_time=True), 1767225600000000002)
 
+    def test_temporal_aoi_converts_precision_and_bridges_date_ticks(self):
+        for st in (False, True):
+            with self.subTest(st=st):
+                self.root = temporal_project(st=st, overrides={
+                    'MicroDelay': 'FineDelayTag', 'FineStamp': 'RawDateTicks'},
+                    outputs={'MicroDelay': 'PublishedDelay', 'FineStamp': 'PublishedDateTicks'})
+                tags = self.root.find('./Controller/Tags')
+                for name, kind, value in (('RawDateTicks', 'LINT', 1767225600000000001),
+                                          ('PublishedDelay', 'LTIME', 0), ('PublishedDateTicks', 'LINT', 0)):
+                    tag = E.SubElement(tags, 'Tag', Name=name, DataType=kind)
+                    E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'),
+                                 'DataValue', DataType=kind, Value=str(value))
+                tags.find('Tag[@Name="FineDelayTag"]/Data/DataValue').set('Value', '25001000')
+                engine = self.engine()
+                self.assertEqual(engine.blockers, [])
+                self.enabled(engine)
+                self.assertEqual(engine.memory.read('Temporal.MicroDelay', allow_time=True), 25001)
+                self.assertEqual(engine.memory.read('PublishedDelay', allow_time=True), 25001000)
+                self.assertEqual(engine.memory.read('PublishedDateTicks'), 1767225600000000001)
+                engine.memory.write('FineDelayTag', 25001001)
+                with self.assertRaisesRegex(ModelError, 'would discard fractional ticks'):
+                    engine.step()
+                self.assertEqual(engine.scan_count, 1)
+                self.assertEqual(engine.memory.read('PublishedDelay', allow_time=True), 25001000)
+
     def test_temporal_aoi_rejects_mismatched_immediates_and_copied_tags(self):
         invalid_inputs = (
-            '1', '1L', 'T#1us', 'DateStampTag',
+            '1', '1L', 'T#1us', 'MicroDelayTag',
             'LDT#2026-01-01-00:00:00.000_000_0001',
         )
         for argument in invalid_inputs:
             with self.subTest(argument=argument):
                 self.root = temporal_project(overrides={'FineStamp': argument})
                 self.assertTrue(self.engine().blockers)
-        for destination in ('DateStampResult', 'SignedResult', 'LT#1ns'):
+        for destination in ('MicroDelayResult', 'UnsignedResult', 'LT#1ns'):
             with self.subTest(destination=destination):
                 self.root = temporal_project(outputs={'FineStamp': destination})
                 self.assertTrue(self.engine().blockers)

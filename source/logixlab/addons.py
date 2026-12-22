@@ -164,7 +164,8 @@ class AddOns:
                 key, parts, dtype = parameter_address(self.memory.check_writable, argument)
                 if dtype != expected and not (
                     numeric_available(self.engine.project)
-                    and {expected, dtype} <= NUMERIC_PARAMETER_TYPES
+                    and ({expected, dtype} <= NUMERIC_PARAMETER_TYPES
+                         or time_values.move_allowed(expected, dtype))
                 ):
                     raise ModelError(parameter.get('Name')+': Output destination type must match exactly')
                 if parts and isinstance(parts[-1], tuple):
@@ -185,12 +186,14 @@ class AddOns:
                         k, p, source_type = parameter_address(self.memory.resolve, argument)
                         value = self.memory.at(k, p, mutable=False) if not any(isinstance(x, tuple) for x in p) else False
                 if isinstance(value,(dict,list)):raise ModelError('Input requires a scalar value')
-                if expected in time_values.TYPES and source_type != expected:
-                    raise ModelError(parameter.get('Name')+': Time/date Input source type must match exactly')
+                temporal_move = (time_values.available(self.engine.project)
+                                 and time_values.move_allowed(source_type, expected))
+                if expected in time_values.TYPES and source_type != expected and not temporal_move:
+                    raise ModelError(parameter.get('Name')+': Time/date Input source type must match exactly or support an exact conversion')
                 if expected=='BOOL' and source_type!='BOOL' and argument.strip().upper() not in ('0','1'):
                     raise ModelError('BOOL Input requires BOOL or literal 0/1')
                 if expected!='BOOL' and source_type=='BOOL':raise ModelError('Numeric Input does not accept BOOL')
-                if source_type not in ('BOOL','SINT','INT','DINT','REAL') and source_type!=expected:
+                if source_type not in ('BOOL','SINT','INT','DINT','REAL') and source_type!=expected and not temporal_move:
                     if not (numeric_available(self.engine.project)
                             and {source_type, expected} <= NUMERIC_PARAMETER_TYPES):
                         raise ModelError('Unsupported Input conversion')
@@ -451,17 +454,17 @@ class AddOns:
             if immediate is not None:
                 source_type, value = immediate
             else:
-                temporal = parameter.get('DataType', '').upper() in time_values.TYPES
                 if defer_indices:
                     try:
                         literal(argument)
                     except ValueError:
                         _check_prescan_copy_address(self.memory.resolve, argument, scope, 'input')
-                value = self.memory.read(argument, scope, allow_time=temporal, mutable=False)
                 try:
-                    literal(argument)
+                    value = literal(argument)
                 except ValueError:
                     source_type = self.memory.resolve(argument, scope)[2]
+                    value = self.memory.read(argument, scope, allow_time=source_type in time_values.TYPES,
+                                             mutable=False)
                 else:
                     source_type = 'REAL' if isinstance(value, float) else ''
                 if isinstance(value, float) and not nonfinite_float(value):
@@ -473,10 +476,16 @@ class AddOns:
             self._store_parameter(name, value, frame, source_type)
 
     def _store_parameter(self, ref, value, scope, source_type):
-        if source_type in ('LINT', 'ULINT') and self.memory.resolve(ref, scope)[2] == 'REAL':
-            value = convert(value, source_type, 'REAL')
+        dest_type = self.memory.resolve(ref, scope)[2]
+        if source_type != dest_type and time_values.move_allowed(source_type, dest_type):
+            try:
+                value = time_values.convert_move(value, source_type, dest_type)
+            except ValueError as error:
+                raise ModelError(f'AOI parameter {ref}: {error}') from error
+        elif source_type in ('LINT', 'ULINT') and dest_type == 'REAL':
+            value = convert(value, source_type, dest_type)
         if (nonfinite_float(value) and numeric_available(self.engine.project)
-                and self.memory.resolve(ref, scope)[2] in FLOAT_TYPES):
+                and dest_type in FLOAT_TYPES):
             self.memory.write_floating_exception(ref, value, scope)
         else:
             self.memory.write(ref, value, scope)
@@ -503,7 +512,7 @@ class AddOns:
                     contract='Required scalar Input parameters only; exact declared type and literal range; ordinary copied-input lifecycle',
                     excluded='Aggregate literals, numeric promotion, Output/InOut constants and other controller profiles',native_runtime_parity=False),
                 'temporal_parameters':dict(available=time_values.available(project),types=sorted(time_values.TYPES),
-                    contract='Scalar Inputs accept exact-type tags or typed literals; scalar Outputs copy exact ticks to matching writable tags',
+                    contract='Scalar Input and Output tags support exact precision changes and raw date ticks through LINT; typed literals require matching Input types',
                     native_runtime_parity=False),
                 'dint_radix_inputs':dict(available=numeric_available(project),radix_bases=[2,8,16],
                     contract='Grouped unsuffixed signed DINT words, with existing DINT input conversions',

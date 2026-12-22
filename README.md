@@ -513,7 +513,8 @@ can forward stored NaN and signed infinity. Copied numeric Input tags and
 Outputs support checked conversions across signed and unsigned integers,
 REAL and LREAL.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
-support exact-type scalar Inputs and Outputs in ladder and Structured Text.
+support exact precision changes and LINT date-tick transfers in ladder and
+Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact
 timestamp update with a duration passed by reference.
 [Grouped DINT words](docs/aoi-constants.md#grouped-dint-inputs) also work for

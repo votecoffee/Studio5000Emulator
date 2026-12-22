@@ -51,11 +51,11 @@ uses its own exact routine-parameter contract.
 
 The v35 ControlLogix 5580 emulator supports scalar TIME32, TIME, LTIME, DT
 and LDT Inputs and Outputs in ladder and Structured Text AOIs. An Input can
-read a tag or typed literal of its exact declared type. An Output copies to a
-writable scalar tag of the same type. For example, an LDT Input accepts
-`LDT#2026-01-01-00:00:00.000_000_001` and passes all nanosecond ticks to a
-matching Output. A tag of another precision requires an explicit conversion
-before the call.
+read a typed literal of its exact declared type. For example, an LDT Input
+accepts `LDT#2026-01-01-00:00:00.000_000_001` and preserves every tick. Copied
+Input and Output tags can convert within the same duration or date family
+when the result is exact and in range. DT and LDT can also exchange raw ticks
+with LINT.
 
 Prescan and false ladder calls use the existing copied-input rules.
 A skipped ST branch bypasses the call. A fault later in the advance restores
