@@ -587,7 +587,8 @@ the call as a loop iteration.
 
 Direct loop statements retain the existing write-effect checks. Synchronous
 SBR and RET check resolved destination addresses before copying, including
-same-value writes in nested calls within the same task. Event dispatch within a call also checks the active counters under the
+same-value writes in nested calls within the same task. Structured Text
+callees also check reached writes against their callers’ active counters. Event dispatch within a call also checks the active counters under the
 [Event policy](event-tasks.md#structured-text-for-loops).
 Rockwell documents [FOR operand forms](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm007_-en-p.pdf).
 The subroutine check is an emulator policy. Native sampling and fault behavior

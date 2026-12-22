@@ -391,15 +391,16 @@ class Calls:
             return destinations
         finally:self.stack.pop()
 
-    def check_transfer(self, destinations, instruction):
-        # A nested call can copy into an enclosing ST loop's counter. An
-        # interrupting task keeps its own call context and uses the dispatch guard.
+    def counter_guards(self):
+        # An interrupting task uses its own call context and the dispatch guard.
         task = self.engine._executing_task
-        for frame in self.stack:
-            check = frame.get('check_transfer')
-            if check is not None and frame['task'] == task:
-                for dest in destinations:
-                    check(dest.key, dest.parts, message=f'JSR changed an active FOR counter through a {instruction} write')
+        return tuple(frame['check_transfer'] for frame in self.stack
+                     if frame.get('check_transfer') is not None and frame['task'] == task)
+
+    def check_transfer(self, destinations, instruction):
+        for check in self.counter_guards():
+            for dest in destinations:
+                check(dest.key, dest.parts, message=f'JSR changed an active FOR counter through a {instruction} write')
 
     def receive(self,op,scope,event=None):
         """Copy inputs and return the destinations selected at SBR entry."""

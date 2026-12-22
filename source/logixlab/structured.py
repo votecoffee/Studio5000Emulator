@@ -461,6 +461,7 @@ class Structured:
         dispatch = self.engine._event_dispatch
         active_loop_reads = []
         active_counters = []
+        enclosing_guards = self.engine.calls.counter_guards()
 
         def loop_bounds(loop):
             return self.integer(loop.step, scope), self.integer(loop.limit, scope)
@@ -486,17 +487,23 @@ class Structured:
                    for counter in active_counters):
                 raise ModelError(message)
 
+        def protect_write(key, parts):
+            protect_counter(key, parts)
+            for check in enclosing_guards:
+                check(key, parts, message='JSR changed an active FOR counter through a Structured Text write')
+
         def protect_aoi_inouts(definition, bindings):
             for parameter in definition.inouts:
                 name = parameter.get('Name').casefold()
                 binding = bindings[name]
                 if binding is not None and name not in definition.constant_inouts:
                     key, parts, _ = self.memory.resolve(*binding)
-                    protect_counter(key, parts)
+                    protect_write(key, parts)
 
         def run(nodes):
             for n in nodes:
                 self.tick()
+                check_destination = protect_write if active_counters or enclosing_guards else None
                 try:
                     if n.kind=='assign':
                         if alarm_operands.is_operand(n.target):
@@ -506,7 +513,6 @@ class Structured:
                             self.trace(routine, n, context, detail=f'{n.target} = {value}')
                             continue
                         key, parts, dtype = self.memory.check_writable(n.target, scope)
-                        check_destination = protect_counter if active_counters else None
                         capacity = self.engine.project.string_capacity(dtype)
                         if check_destination is not None and capacity is None:
                             check_destination(key, parts)
@@ -556,19 +562,19 @@ class Structured:
                     elif n.kind=='call':
                         try:
                             destination = SCALAR_CALL_DESTINATIONS.get(n.op.name)
-                            if active_counters and destination is not None and n.op.name not in self.engine.project.aois:
+                            if check_destination is not None and destination is not None and n.op.name not in self.engine.project.aois:
                                 key, parts, _ = self.memory.check_writable(n.op.args[destination], scope)
-                                protect_counter(key, parts)
+                                check_destination(key, parts)
                             if n.op.name == 'SRT':
                                 array_sort.execute_st(
                                     self.memory, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_timers.INSTRUCTIONS | st_counter.INSTRUCTIONS:
                                 handler = st_timers if n.op.name in st_timers.INSTRUCTIONS else st_counter
                                 handler.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_oneshot.INSTRUCTIONS:st_oneshot.execute(self.engine,n.op,scope)
                             elif n.op.name=='HMIBC':hmi_button.execute(self.engine,n.op,scope)
@@ -579,104 +585,104 @@ class Structured:
                             elif n.op.name in st_scale.INSTRUCTIONS:
                                 st_scale.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_signal.INSTRUCTIONS:
                                 st_signal.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_rate.INSTRUCTIONS:
                                 st_rate.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_moving.INSTRUCTIONS:
                                 st_moving.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_capture.INSTRUCTIONS:st_capture.execute(self.engine,n.op,scope)
                             elif n.op.name in st_filter.INSTRUCTIONS:
                                 st_filter.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_digital.INSTRUCTIONS:st_digital.execute(self.engine,n.op,scope)
                             elif n.op.name in st_accumulate.INSTRUCTIONS:
                                 st_accumulate.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_discrete.INSTRUCTIONS:
                                 st_discrete.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_select.INSTRUCTIONS:
                                 st_select.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_derivative.INSTRUCTIONS:
                                 st_derivative.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_curves.INSTRUCTIONS:
                                 st_curves.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_pi.INSTRUCTIONS:
                                 st_pi.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_split_range.INSTRUCTIONS:
                                 st_split_range.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_position_proportional.INSTRUCTIONS:
                                 st_position_proportional.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_ramp_soak.INSTRUCTIONS:
                                 st_ramp_soak.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_process_alarm.INSTRUCTIONS:
                                 st_process_alarm.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_pide.INSTRUCTIONS:
                                 st_pide.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_imc.INSTRUCTIONS:
                                 st_imc.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_cc.INSTRUCTIONS:
                                 st_cc.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_mmc.INSTRUCTIONS:
                                 st_mmc.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name in st_bit_moves.INSTRUCTIONS:
                                 st_bit_moves.execute(
                                     self.engine, n.op, scope,
-                                    check_destination=protect_counter if active_counters else None,
+                                    check_destination=check_destination,
                                 )
                             elif n.op.name == 'MSG':
                                 ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
@@ -692,25 +698,25 @@ class Structured:
                                         raise ModelError('JSR changed an active FOR counter')
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
-                            elif (active_counters and n.op.name in STRING_CALL_DESTINATIONS
+                            elif (check_destination is not None and n.op.name in STRING_CALL_DESTINATIONS
                                   and n.op.name not in self.engine.project.aois):
                                 self.engine.extensions.execute(
-                                    n.op, True, scope, check_destination=protect_counter,
+                                    n.op, True, scope, check_destination=check_destination,
                                 )
-                            elif (active_counters and n.op.name == 'GSV'
+                            elif (check_destination is not None and n.op.name == 'GSV'
                                   and n.op.name not in self.engine.project.aois):
                                 system_values.execute(self.engine, n.op, scope,
-                                                      check_destination=protect_counter)
-                            elif (active_counters and n.op.name in ('FLL', 'COP', 'CPS')
+                                                      check_destination=check_destination)
+                            elif (check_destination is not None and n.op.name in ('FLL', 'COP', 'CPS')
                                   and n.op.name not in self.engine.project.aois):
                                 self.engine.extensions.block(n.op, scope, execute=True,
-                                                             check_destination=protect_counter)
-                            elif active_counters and n.op.name in self.engine.project.aois:
+                                                             check_destination=check_destination)
+                            elif check_destination is not None and n.op.name in self.engine.project.aois:
                                 definition = self.engine.project.aois[n.op.name]
                                 self.engine.addons.call(
                                     n.op, True, scope, depth + 1,
                                     check_bindings=partial(protect_aoi_inouts, definition),
-                                    check_output=protect_counter,
+                                    check_output=check_destination,
                                 )
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:
@@ -757,8 +763,8 @@ class Structured:
                         # Keep the selected counter cell for this loop invocation.
                         references, dynamic_bounds = self.loop_references(n, scope)
                         counter, _ = self.loop_operands(n, scope, references)
-                        if active_counters:
-                            protect_counter(counter.key, counter.parts)
+                        if check_destination is not None:
+                            check_destination(counter.key, counter.parts)
                         self.memory.write(counter.ref, start, counter.scope)
                         with watch_loop(n, counter):
                             # Bounds and increment are re-evaluated at each loop test.

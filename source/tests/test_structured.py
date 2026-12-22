@@ -1301,6 +1301,27 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(memory.read('Values[0]'), 3)
         self.assertEqual(memory.read('Values[1]'), 2)
 
+    def test_nested_st_rejects_same_value_writes_to_the_outer_counter(self):
+        for write in ('Values[Selector] := Values[Selector];',
+                      'FLL(Values[Selector],Values[Selector],1);'):
+            with self.subTest(write=write):
+                self.text(f'SBR(AdjustInput); {write} RET(AdjustInput);', 'TextAdjust')
+                engine = self.engine(
+                    'FOR Values[0] := 0 TO 2 DO JSR(LadderScale,1,7,Scaled); END_FOR;'
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Selector', 0)
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'active FOR counter through a Structured Text write'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Selector', 1)
+                engine.step()
+                self.assertEqual(memory.read('Values[0]'), 3)
+
     def test_nested_jsr_protects_the_outer_counter_cell_after_selector_changes(self):
         tags = self.root.find('./Controller/Tags')
         E.SubElement(tags, 'Tag', Name='FirstCounter', TagType='Alias', AliasFor='Values[0]')
