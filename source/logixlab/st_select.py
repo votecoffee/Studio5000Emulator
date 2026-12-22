@@ -41,7 +41,7 @@ def program_control(program, prog, oper, op_prog, op_oper):
     return not op_oper if program else op_prog
 
 
-def execute(engine,op,scope):
+def execute(engine,op,scope,*,check_destination=None):
     key,parts,obj=validate(engine,op,scope);identity=('ST-ENHANCED-SELECT',key,tuple(parts))
     def read(name):
         value=obj[name];kind=FIELDS[name]
@@ -69,6 +69,10 @@ def execute(engine,op,scope):
             else:
                 ordered=sorted(v for _,v in values);middle={ordered[(len(ordered)-1)//2],ordered[len(ordered)//2]}
                 selected,out=next(row for row in values if row[1] in middle)
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
+        if selected is not None:
+            check_destination(key, parts + ['SelectedIn'])
     if selected is not None:obj.update(Out=out,SelectedIn=selected)
     obj.update(EnableIn=True,EnableOut=True,ProgOper=program,Override=override,Status=status,
                OperProgReq=False,OperOperReq=False)

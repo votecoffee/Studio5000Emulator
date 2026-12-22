@@ -538,7 +538,8 @@ and cross-type string assignments check LEN and the DATA bytes written by the
 result. Same-type assignments copy and check the entire string record.
 Structured Text timers and CTUD also protect active counters from accumulator
 writes. A timer branch that retains ACC can still update its status. BTDT
-and MVMT check Dest. MAVE, MSTD, SCL, HLL, PMUL, RLIM, SCRV, LPF, HPF, NTCH, LDL2, LDLG, INTG, TOT, DERV, FGEN, and DEDT check Status.
+and MVMT check Dest. MAVE, MSTD, SCL, HLL, PMUL, RLIM, SCRV, LPF, HPF, NTCH, LDL2, LDLG, INTG, TOT, DERV, FGEN, DEDT, ESEL, and SRTP check Status. ESEL also checks SelectedIn
+when the call selects an input or computes an average.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

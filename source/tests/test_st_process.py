@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
-from logixlab import st_select,st_derivative
+from logixlab import st_select,st_derivative,st_split_range
 from logixlab.model import ModelError,Project
 from logixlab.runtime import Engine
-from test_st_timers import logic
+from test_st_timers import combine_records, logic
 
 SAMPLES=Path(__file__).resolve().parents[1]/'samples'
 RECORDS={'S':('SELECT_ENHANCED',st_select),'D':('DERIVATIVE',st_derivative)}
@@ -38,6 +38,50 @@ class StructuredProcessTests(unittest.TestCase):
         e=self.engine(*args,**kwargs);self.assertEqual(e.blockers,[]);return e
 
     def step(self,e,dt=250):e.step(dt);return e.memory.read('S'),e.memory.read('D')
+
+    def test_esel_guards_status_and_only_checks_selected_input_when_written(self):
+        for field in ('Status', 'SelectedIn'):
+            with self.subTest(field=field):
+                engine = self.checked(
+                    [f'FOR Selectors[Choice].{field} := 0 TO 2 DO ESEL(Selectors[0]); END_FOR;'],
+                    mutate=lambda root: combine_records(root, 'Selectors', ('S', 'S')),
+                )
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                if field == 'Status':
+                    memory.write('Choice', 1)
+                else:
+                    for index in range(1, 4):
+                        memory.write(f'Selectors[0].In{index}Fault', True)
+                engine.step()
+                self.assertEqual(memory.read(f'Selectors[{1 if field == "Status" else 0}].{field}'), 3)
+
+    def test_srtp_guards_status_without_advancing_the_pulse_cycle(self):
+        def records(root):
+            record(root.find('./Controller/Tags'), 'Pulse', 'SPLIT_RANGE', st_split_range,
+                   {'CycleTime': 1.0})
+            combine_records(root, 'Pulses', ('Pulse', 'Pulse'))
+
+        engine = self.checked(
+            ['FOR Pulses[Choice].Status := 0 TO 2 DO SRTP(Pulses[0]); END_FOR;'],
+            mutate=records,
+        )
+        memory = engine.memory
+        before = copy.deepcopy((memory.values, engine.last_timer))
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual((memory.values, engine.last_timer), before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Choice', 1)
+        engine.step()
+        self.assertEqual(memory.read('Pulses[1].Status'), 3)
+        self.assertTrue(engine.last_timer)
 
     def test_esel_high_low_and_first_input_ties(self):
         for mode,expected,index in ((1,30,2),(2,10,1)):

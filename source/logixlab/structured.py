@@ -609,7 +609,11 @@ class Structured:
                                     check_destination=protect_counter if active_counters else None,
                                 )
                             elif n.op.name in st_discrete.INSTRUCTIONS:st_discrete.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_select.INSTRUCTIONS:st_select.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_select.INSTRUCTIONS:
+                                st_select.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_derivative.INSTRUCTIONS:
                                 st_derivative.execute(
                                     self.engine, n.op, scope,
@@ -621,7 +625,11 @@ class Structured:
                                     check_destination=protect_counter if active_counters else None,
                                 )
                             elif n.op.name in st_pi.INSTRUCTIONS:st_pi.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_split_range.INSTRUCTIONS:st_split_range.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_split_range.INSTRUCTIONS:
+                                st_split_range.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_position_proportional.INSTRUCTIONS:st_position_proportional.execute(self.engine,n.op,scope)
                             elif n.op.name in st_ramp_soak.INSTRUCTIONS:st_ramp_soak.execute(self.engine,n.op,scope)
                             elif n.op.name in st_process_alarm.INSTRUCTIONS:st_process_alarm.execute(self.engine,n.op,scope)

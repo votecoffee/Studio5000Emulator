@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.091228` checks active Structured Text FOR counters against reached ESEL and SRTP writes.
+
 Version `26.1222.090917` protects active Structured Text FOR counters from FGEN and DEDT status writes.
 
 Version `26.1222.090624` protects active Structured Text FOR counters from INTG, TOT, and DERV status writes.

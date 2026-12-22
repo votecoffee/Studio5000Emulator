@@ -60,7 +60,7 @@ def _pulse(read, channel, demand, cycle):
     return bounded_duration(duration, minimum, maximum), status
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-SRTP', key, tuple(parts))
     state = engine.last_timer.get(identity)
@@ -86,6 +86,8 @@ def execute(engine, op, scope):
     phase_ms, _ = advance_cycle('SRTP', now, state, cycle)
     if state is None or not cycle:
         heat, cool = 0.0, 0.0
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     record.update(EnableIn=True, EnableOut=True, Status=status,
                   HeatOut=0 < heat and phase_ms <= heat * 1000,
                   CoolOut=0 < cool and phase_ms <= cool * 1000,
