@@ -1,6 +1,6 @@
 """Tagless v35 FBD functions with typed inputs and one output."""
 
-from . import fbd_boolean
+from . import fbd_boolean, fbd_convert
 from .arithmetic import binary
 from .bitwise import BITWISE_BINARY, masked_match
 from .integer_math import bit_pattern, bit_value
@@ -9,8 +9,7 @@ from .numeric_storage import BITWISE_FLOATS, convert, floating_bitwise_pattern
 from .comparisons import nonfinite_float
 from .fbd_math import zero_divisor_result
 from .real_math import (BINARY_FUNCTIONS, FUNCTIONS, INTEGER_ROOT_POWER, floating_result,
-                        integer_power_result, real, rounded_integer_root,
-                        truncate_floating_source)
+                        integer_power_result, real, rounded_integer_root)
 from .relations import INSTRUCTION_RELATIONS, within_limits
 
 
@@ -92,7 +91,7 @@ def evaluate(engine, name, args, operand_type, result_type, input_types):
     if name in BOOL_INPUTS:
         return fbd_boolean.evaluate(operation, args)
     if operation == 'TRN':
-        return coerce(truncate_floating_source(args[0], operand_type), result_type)
+        return coerce(fbd_convert.truncate(name, args[0], operand_type, result_type), result_type)
     if operation in WORD_FUNCTIONS:
         # Preserve each source pattern at its own width before zero extension.
         args = [floating_bitwise_pattern(value, source) if source in BITWISE_FLOATS else bit_pattern(value, source)

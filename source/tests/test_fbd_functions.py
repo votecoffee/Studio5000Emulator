@@ -453,6 +453,19 @@ class FBDFunctionTests(unittest.TestCase):
         trn = next(row for row in engine.trace if row['detail'] == 'TRN_F')
         self.assertEqual(trn['pin_samples']['Dest'], {'type': 'LINT', 'value': '-5000000000'})
 
+    def test_tagless_truncation_reports_nonfinite_source_and_destination(self):
+        engine = self.lab(sample=ADVANCED_SAMPLE)
+        self.assertEqual(engine.blockers, [])
+        engine.memory.write('CounterSample', -4.75)
+        engine.step(10)
+        for value in (math.inf, -math.inf, math.nan):
+            with self.subTest(value=value):
+                engine.memory.write_floating_exception('CounterSample', value)
+                with self.assertRaisesRegex(ModelError, 'FBD TRN_F Source: Nonfinite LREAL cannot be stored in LINT'):
+                    engine.step(10)
+                self.assertEqual(engine.memory.read('WholeCounter'), -4)
+                self.assertEqual(engine.scan_count, 1)
+
     def test_advanced_unary_functions_keep_binary64_precision(self):
         for name, source, result in (
                 ('LN_F', 1.0000000000000002, math.log(1.0000000000000002)),

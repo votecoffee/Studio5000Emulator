@@ -177,7 +177,8 @@ class FBDConversionTests(unittest.TestCase):
         for ident,tag,pin in ((100,'RemainderState','SourceA'),(100,'RemainderState','SourceB'),(200,'TruncateState','Source')):
             for value in (float('nan'),float('inf'),float('-inf')):
                 e=self.checked(lambda root:self.unwire(root,ident,pin));self.corrupt(e,tag+'.'+pin,value)
-                with self.assertRaisesRegex(ModelError,'finite REAL'):self.step(e)
+                diagnostic = 'FBD TRN Source: Nonfinite REAL cannot be stored in DINT' if ident == 200 else 'finite REAL'
+                with self.assertRaisesRegex(ModelError, diagnostic):self.step(e)
                 self.assertEqual(e.scan_count,0)
 
     def test_bcd_rejects_unwired_bool_float_string_or_out_of_range_values(self):

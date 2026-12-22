@@ -153,6 +153,8 @@ conversions before the subroutine transfer. FBD SBR and JSR output pins
 can also publish exact time/date conversions to output references. Floating-
 point JSR, RET, and AOI wires preserve stored NaN and signed infinity. A
 nonfinite value sent to an integer faults with the wire and destination type.
+FBD `TRN` and `TRN_F` report the source pin and both types when rejecting
+NaN or infinity.
 Wired parameters, writable AOI InOut bindings, and output references can
 write distinct elements of the same array.
 Input references sample parameter tags before JSR or RET wires update them.

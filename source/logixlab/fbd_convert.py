@@ -1,4 +1,5 @@
 """Bounded FBD REAL truncation and DINT BCD conversions."""
+from .comparisons import nonfinite_float
 from .fbd_bitwise import SCHEMAS as BITWISE_SCHEMAS
 from .integer_math import CONTROLLERS
 from .model import ModelError
@@ -9,6 +10,12 @@ TYPES={'FRD':'FBD_CONVERT','TOD':'FBD_CONVERT','TRN':'FBD_TRUNCATE'}
 SCHEMAS={'FBD_CONVERT':BITWISE_SCHEMAS['FBD_CONVERT'],
          'FBD_TRUNCATE':{'EnableIn':'BOOL','Source':'REAL','EnableOut':'BOOL','Dest':'DINT'}}
 INSTRUCTIONS=frozenset(TYPES)
+
+
+def truncate(name, value, source_type, destination_type):
+    if nonfinite_float(value):
+        raise ModelError(f'FBD {name} Source: Nonfinite {source_type} cannot be stored in {destination_type}')
+    return truncate_floating_source(value, source_type)
 
 
 def default(dtype):
@@ -36,7 +43,7 @@ def execute(engine,op,scope):
     _,_,obj=validate(engine,op,scope);value=obj['Source']
     if op.name=='TRN':
         if type(value) not in (int,float):raise ModelError('FBD TRN Source is unknown or not REAL')
-        result=truncate_floating_source(value,'REAL')
+        result = truncate(op.name, value, 'REAL', 'DINT')
         if not -(1<<31)<=result<(1<<31):raise ModelError('FBD TRN result outside the signed DINT profile')
     else:
         if type(value) is not int or not -(1<<31)<=value<(1<<31):raise ModelError('FBD '+op.name+' Source is unknown or not a signed DINT')

@@ -26,6 +26,8 @@ TRN reads a finite float32 value and truncates toward zero. The result must fit
 signed DINT; overflow fails rather than wrapping or substituting a value. REAL
 representation matters: 2147483647 rounds to 2147483648 and is outside this
 destination profile; 2147483520 and -2147483648 are representable and accepted.
+TRN and TRN_F identify the Source pin and both declared types when they
+reject NaN or signed infinity. The failed scan rolls back.
 Missing exported fields remain unknown rather than taking declaration defaults.
 
 TOD accepts 0 through 99999999. Its eight packed digits may set the DINT sign bit;
