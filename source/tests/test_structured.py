@@ -59,6 +59,23 @@ class StructuredTests(unittest.TestCase):
         self.assertTrue(math.isnan(memory.read('WideSignal')))
         self.assertEqual(memory.read('Calculated'), 0)
 
+    def test_nonfinite_integer_assignment_reports_destination_and_rolls_back(self):
+        self.scalar_tags('REAL', RawSignal=0)
+        engine = self.engine('State := 7; Sum := RawSignal;')
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('State', 4)
+        memory.write('Sum', 5)
+        for value in (math.inf, -math.inf, math.nan):
+            with self.subTest(value=value):
+                memory.write_floating_exception('RawSignal', value)
+                with self.assertRaisesRegex(ModelError, 'Nonfinite REAL cannot be stored in DINT'):
+                    engine.step()
+                self.assertEqual((memory.read('State'), memory.read('Sum'), engine.scan_count), (4, 5, 0))
+        memory.write('RawSignal', 2.5)
+        engine.step()
+        self.assertEqual((memory.read('State'), memory.read('Sum')), (7, 2))
+
     def test_wide_for_counters_preserve_exact_bounds_and_signed_decrements(self):
         self.scalar_tags('LINT', SignedIndex=0, StartAt=9007199254740993)
         self.scalar_tags('ULINT', UnsignedIndex=0, High=9223372036854775810)

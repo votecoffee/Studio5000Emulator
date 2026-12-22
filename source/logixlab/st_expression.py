@@ -4,7 +4,7 @@ from .bitwise import BITWISE_BINARY
 from .expressions import Expression
 from .integer_math import expression_bitwise_operand
 from .relations import EXPRESSION_RELATIONS as RELATIONS
-from .model import ModelError,coerce
+from .model import INT_BITS, ModelError, coerce
 from . import alarm_operands, comparisons, lreal_expressions, string_operations, time_values, wide_st
 
 
@@ -127,13 +127,16 @@ class STExpression(Expression):
         if self.alarm_refs and (ref := self.lint_alarm_read(scope, destination_type)) is not None:
             return self.read_alarm(ref, scope)[1]
         if not self.alarm_refs:
-            if (assignment and destination_type in ('REAL', 'LREAL') and self.tree[0] == 'ref'
+            if (assignment and (destination_type in ('REAL', 'LREAL') or destination_type in INT_BITS)
+                    and self.tree[0] == 'ref'
                     and comparisons.available(memory.project)):
                 ref = self.tree[1]
                 key, parts, source_type = memory.resolve(ref, scope)
                 if source_type in ('REAL', 'LREAL'):
                     value = memory.at(key, parts, mutable=False)
                     if comparisons.nonfinite_float(value):
+                        if destination_type in INT_BITS:
+                            raise ModelError(f'Nonfinite {source_type} cannot be stored in {destination_type}')
                         return value
             relations = self.boolean_comparisons(memory, scope, destination_type)
             if relations is not None:
