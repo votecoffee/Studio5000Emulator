@@ -487,7 +487,6 @@ class FunctionBlocks:
             if (any(overlaps(region, other) for other in live_refs)
                     or any(overlaps(writer, other) for other in writers[:i])):
                 raise ModelError(conflict_message)
-        live_and_transfer_refs = live_refs + transfer_regions
         indexed_bases = [base for bindings in indexed_inouts.values() for base in bindings.values()]
         # A deferred subscript can select any cell under its fixed base.
         if any(overlaps(base, other) for base in indexed_output_bases for other in live_refs):
@@ -498,12 +497,12 @@ class FunctionBlocks:
         for value in readers:
             if any(overlaps(value, other) for other in records):
                 raise ModelError('FBD array or AOI binding overlaps a backing record or storage array')
-        graph_refs = live_and_transfer_refs + output_refs
+        graph_refs = live_refs + writers + output_refs
         for i, value in enumerate(inouts):
             if any(overlaps(value, other) for other in graph_refs + inouts[:i]):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         for value in indexed_bases:
-            if any(overlaps(value, other) for other in live_and_transfer_refs):
+            if any(overlaps(value, other) for other in live_refs):
                 raise ModelError('FBD AOI InOut has an overlapping graph reference')
         signatures = {}
         for ident in graph['order']:
@@ -544,8 +543,8 @@ class FunctionBlocks:
         # Compare resolved InOut writes across calls and with ORefs at publication.
         inout_writes = {
             ident: tuple(bindings) for ident, bindings in indexed_inouts.items()
-        } if len(indexed_bases) > 1 or output_refs or fixed_inouts else {}
-        if indexed_output_bases or indexed_bases:
+        } if len(indexed_bases) > 1 or output_refs or fixed_inouts or writers else {}
+        if indexed_output_bases or indexed_bases or any(writer.deferred_overlap for writer in writers):
             for ident, pins in fixed_inouts.items():
                 inout_writes[ident] = inout_writes.get(ident, ()) + pins
         self.inout_writes[routine.key] = inout_writes
@@ -636,7 +635,7 @@ class FunctionBlocks:
         except (ModelError, ValueError, OverflowError) as error:
             raise ModelError(f'FBD wire to {ref}: {error}') from error
 
-    def transfer_inputs(self, wires, values, prior, scope, claimed, *, published=()):
+    def transfer_inputs(self, wires, values, prior, scope, claimed, *, published=(), inout_claims=()):
         operands = {}
         pending = []
         for wire in wires:
@@ -646,6 +645,8 @@ class FunctionBlocks:
             if value is None:
                 raise ModelError('FBD parameter input is unknown: ' + ref)
             dest = self.engine.calls.operand(ref, scope, writable=True, indirect=True)
+            if any(overlaps(dest, other) for other in inout_claims):
+                raise ModelError(f'FBD wired parameter and InOut overlap at {dest.ref}')
             if any(overlaps(dest, other) for other in published):
                 raise ModelError(f'FBD ORef and wired parameter overlap at {dest.ref}')
             if any(overlaps(dest, other) for other in claimed):
@@ -661,7 +662,7 @@ class FunctionBlocks:
             samples[ref] = pin_sample(dest.dtype, value)
         return samples, operands
 
-    def execute_call(self, node, wires, output_pins, values, prior, scope, depth, claimed):
+    def execute_call(self, node, wires, output_pins, values, prior, scope, depth, claimed, inout_claims):
         # Decide enable before copying any parameter wires into their tags.
         samples={}
         enable=next((wire for wire in wires if wire['target_pin']=='EnableIn'),None)
@@ -673,7 +674,7 @@ class FunctionBlocks:
             samples['EnableIn']=pin_sample('BOOL',enabled)
         if enabled:
             inputs, sources = self.transfer_inputs((wire for wire in wires if wire is not enable),
-                                                   values, prior, scope, claimed)
+                                                   values, prior, scope, claimed, inout_claims=inout_claims)
             samples.update(inputs)
             destinations = self.engine.calls.call(jump(node), scope, depth, wired_sources=sources)
             operands = dict(zip(node['returns'], destinations, strict=True))
@@ -761,7 +762,7 @@ class FunctionBlocks:
             pin_samples=None
             if kind=='JSR':
                 enabled,pin_samples=self.execute_call(node, inputs[ident], outputs[ident], values,
-                                                      prior, scope, depth, transfer_writes)
+                                                      prior, scope, depth, transfer_writes, claimed)
             elif kind=='Function':
                 name=node['type'];samples={}
                 for wire in inputs[ident]:
@@ -800,7 +801,8 @@ class FunctionBlocks:
                     enabled = self.raw(node['operand']+'.EnableIn',scope) if wired_enable else True
                     if type(enabled) is not bool:raise ModelError(node['type']+' EnableIn is unknown or not BOOL')
                     pins = inout_writes.get(ident)
-                    check = partial(fbd_aois.claim_writes, self.engine, pins=pins, claimed=claimed) if pins else None
+                    check = partial(fbd_aois.claim_writes, self.engine, pins=pins, claimed=claimed,
+                                    transfer_writes=transfer_writes) if pins else None
                     enabled = self.engine.addons.call(fbd_aois.operation(node),enabled,scope,depth+1,
                                                       fbd=True,check_bindings=check)
                 else:
@@ -823,7 +825,7 @@ class FunctionBlocks:
             node=nodes[transfers['RET']]
             self.charge()
             pin_samples, sources = self.transfer_inputs(inputs[node['id']], values, prior, scope, transfer_writes,
-                                                        published=published)
+                                                        published=published, inout_claims=claimed)
             self.engine.calls.returned(Op('RET', node['parameters']), scope, wired_sources=sources)
             self.visit(routine,node,context,True,pin_samples or None)
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]

@@ -81,13 +81,15 @@ def validate(engine, node, scope, stack):
     return readers, writers, indexed_writes
 
 
-def claim_writes(engine, bindings, pins, claimed):
+def claim_writes(engine, bindings, pins, claimed, transfer_writes):
     for pin in pins:
         binding = bindings[pin]
         if binding is None:
             continue
         ref, scope = binding
         selected = engine.calls.operand(ref, scope, fbd_reference=True)
+        if any(overlaps(selected, previous) for previous in transfer_writes):
+            raise ModelError(f'FBD wired parameter and InOut overlap at {selected.ref}')
         if any(overlaps(selected, previous) for previous in claimed):
             raise ModelError(f'FBD indexed InOut overlap at {selected.ref}')
         claimed.append(selected)

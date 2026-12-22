@@ -337,6 +337,74 @@ class FBDAOITests(unittest.TestCase):
         self.assertEqual(engine.memory.read('SharedTotal'), [11, 22])
         self.assertEqual(engine.memory.read('Total'), 3)
 
+    def test_wired_jsr_input_and_indexed_aoi_inout_share_distinct_cells(self):
+        for call_id in ('9', '30'):
+            with self.subTest(call_id=call_id):
+                def edit(root, main, sheet):
+                    use_indexed_inout(root, main, sheet)
+                    routines = root.find('./Controller/Programs/Program/Routines')
+                    sub = ET.SubElement(routines, 'Routine', Name='ConsumeInput', Type='ST')
+                    ET.SubElement(ET.SubElement(sub, 'STContent'), 'Line', Number='0').text = 'SBR(Received);'
+                    for name, initial in (('Received', '0'), ('WireSlot', '0')):
+                        tag = ET.SubElement(root.find(TAGS), 'Tag', Name=name, DataType='DINT')
+                        ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                                      'DataValue', DataType='DINT', Value=initial)
+                    ref = 'SharedTotal[WireSlot]'
+                    ET.SubElement(sheet, 'JSR', ID=call_id, Routine='ConsumeInput', In=ref)
+                    ET.SubElement(sheet, 'Wire', FromID='2', ToID=call_id, ToParam=ref)
+
+                engine = self.lab(edit)
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Increment', 2)
+                engine.step(10)
+                self.assertEqual(memory.read('SharedTotal'), [2, 22])
+                self.assertEqual(memory.read('Received'), 2)
+
+                memory.write('WireSlot', 1)
+                with self.assertRaisesRegex(ModelError, r'FBD wired parameter and InOut overlap at SharedTotal\[1\]'):
+                    engine.step(10)
+                self.assertEqual(engine.scan_count, 1)
+                self.assertEqual(memory.read('SharedTotal'), [2, 22])
+                self.assertEqual(memory.read('Batch.Core.Count'), 2)
+
+                memory.write('WireSlot', 0)
+                engine.step(10)
+                self.assertEqual(memory.read('SharedTotal'), [2, 24])
+
+    def test_wired_ret_source_and_fixed_aoi_inout_share_distinct_cells(self):
+        def edit(root, main, sheet):
+            use_indexed_inout(root, main, sheet)
+            sheet.find('.//InOutParameter').set('Argument', 'SharedTotal[1]')
+            moved = [node for node in sheet if node.tag != 'Description']
+            for node in moved:
+                sheet.remove(node)
+            routines = root.find('./Controller/Programs/Program/Routines')
+            sub = ET.SubElement(routines, 'Routine', Name='CollectResult', Type='FBD')
+            graph = ET.SubElement(ET.SubElement(sub, 'FBDContent'), 'Sheet', Number='1')
+            graph.extend(moved)
+            for name in ('ResultSlot', 'Collected'):
+                tag = ET.SubElement(root.find(TAGS), 'Tag', Name=name, DataType='DINT')
+                ET.SubElement(ET.SubElement(tag, 'Data', Format='Decorated'),
+                              'DataValue', DataType='DINT', Value='0')
+            ref = 'SharedTotal[ResultSlot]'
+            ET.SubElement(graph, 'RET', ID='30', Ret=ref)
+            ET.SubElement(graph, 'Wire', FromID='10', FromParam='Result', ToID='30', ToParam=ref)
+            ET.SubElement(sheet, 'JSR', ID='31', Routine='CollectResult', Ret='Collected')
+
+        engine = self.lab(edit)
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        engine.step(10)
+        self.assertEqual(memory.read('SharedTotal'), [3, 23])
+        self.assertEqual(memory.read('Collected'), 3)
+        memory.write('ResultSlot', 1)
+        with self.assertRaisesRegex(ModelError, r'FBD wired parameter and InOut overlap at SharedTotal\[1\]'):
+            engine.step(10)
+        self.assertEqual(engine.scan_count, 1)
+        self.assertEqual(memory.read('SharedTotal'), [3, 23])
+        self.assertEqual(memory.read('Collected'), 3)
+
     def test_fixed_oref_shares_array_with_indexed_inout_until_collision(self):
         def use_fixed_oref(root, main, sheet):
             use_indexed_inout(root, main, sheet)
