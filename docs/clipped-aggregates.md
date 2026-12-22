@@ -49,7 +49,8 @@ extension shares zero-fill behavior. Installed v35 help lists FLL for ladder.
 ST FOR analysis includes every destination record. A copy with fixed source and
 destination addresses checks the destination window clipped to the remaining
 source records. Fixed addresses can be reached through aliases. A fill with a
-fixed destination and count checks its clipped window. Literal zero has no write
+fixed destination checks its clipped window for a literal count or the remaining
+records for a tag-supplied count. Literal zero has no write
 effect. When both addresses are fixed, a tag-supplied count still limits writes
 to the shorter region. If only the source is indirect, a literal count bounds
 the maximum destination window. An indirect destination, or an indirect source

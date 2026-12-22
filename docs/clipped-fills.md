@@ -132,15 +132,14 @@ region, using declared records and their separate scalar-member work budget.
 The emulator's ST FLL extension uses the same clipped window rules and checks
 that rounded REAL values fit the destination.
 
-ST FOR validation now protects the complete clipped numeric window. A static
-start and literal count identify exact cells, including through alias chains
-with fixed subscripts, including aliases to module-style tags such as
-`Local:2:O`. The `Program:` qualifier is case-insensitive. Dynamic lengths and
-indirect selections, including
-indirect aliases, conservatively cover the member and enclosing parent
-arrays. This can reject some disjoint live selections. Literal zero has an empty
-write effect, while runtime destination validation remains required. Other
-instruction types and native loop timing remain separate.
+ST FOR validation protects the complete clipped numeric window. A fixed start
+and literal count identify the exact cells. A tag-supplied count can reach
+only the elements remaining from that fixed start. Fixed starts include alias
+chains with fixed subscripts and module-style tags such as `Local:2:O`. The
+`Program:` qualifier is case-insensitive. Indirect destinations can select
+different members or records, so validation covers the enclosing region.
+Literal zero has an empty write effect, and a reached fill still validates its
+destination.
 
 ## Data lab
 

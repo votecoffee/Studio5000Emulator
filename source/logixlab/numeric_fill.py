@@ -133,9 +133,10 @@ def write_effects(engine,op,scope):
         if count is not None:
             if type(count) is not int or not 0<=count<=MAX_ELEMENTS:raise ModelError('Numeric FLL length must be an integer in 0..100000')
             if count==0:return []
-            if static_reference(memory, op.args[1], scope, follow_aliases=True):
-                key,paths,_=prefix(memory,op.args[1],scope,count,writable=True)
-                return [(key,path) for path in paths]
+        if static_reference(memory, op.args[1], scope, follow_aliases=True):
+            limit = MAX_ELEMENTS if count is None else count
+            key, paths, _ = prefix(memory, op.args[1], scope, limit, writable=True)
+            return [(key, path) for path in paths]
         key,parts,_,candidate=location(memory,op.args[1],scope,writable=True)
         path=candidate[0] if candidate is not None else parts
         path=path[:next((i for i,part in enumerate(path) if isinstance(part,int)),len(path))]

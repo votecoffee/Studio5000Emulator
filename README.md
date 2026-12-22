@@ -744,6 +744,8 @@ An ST loop may read a sibling record in its bounds when SRT sorts an array
 member at a fixed address.
 ST loop validation also follows fixed destination aliases to check the clipped
 FLL write range.
+With a fixed start and a tag-supplied FLL count, loop validation protects
+only elements from that start to the end of the destination region.
 Fixed-address validation accepts mixed-case `Program:` qualifiers and
 module-style tag names such as `Local:2:O` in aliases.
 Numeric COP/CPS validation protects ST loop bounds across parent records when

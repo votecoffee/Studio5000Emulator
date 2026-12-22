@@ -775,6 +775,19 @@ class ClippedFillTests(unittest.TestCase):
                          dest_type='DINT', mutate=fixed_view)
         self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
 
+    def test_st_runtime_fill_length_stays_in_the_fixed_destination_suffix(self):
+        text = 'FOR Dest:=0 TO Fills[0] DO FLL(Source,Fills[16#3U],Mask); END_FOR;'
+        engine = self.st(text, dest_type='DINT', value=3, count=0)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Fills'), [11, 22, 33, 44, 55])
+        engine.memory.write('Mask', 100000)
+        engine.step()
+        self.assertEqual(engine.memory.read('Fills'), [11, 22, 33, 3, 3])
+
+        engine = self.st(text.replace('TO Fills[0]', 'TO Fills[4L]'), dest_type='DINT', count=0)
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_st_fixed_fill_alias_accepts_case_insensitive_program_qualifier(self):
         def scoped_view(root):
             program = root.find('./Controller/Programs/Program')

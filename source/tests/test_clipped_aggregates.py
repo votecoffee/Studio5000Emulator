@@ -138,6 +138,20 @@ class ClippedAggregateTests(unittest.TestCase):
         text='FOR SpeedCommand:=0 TO Records[2].Count DO FLL(Zeros[SourceIndex],Records[1],0); END_FOR;'
         e=self.checked([],lambda root:self.st(root,text));e.memory.write('Records[2].Count',2);e.step();self.assertEqual(e.memory.read('SpeedCommand'),3);self.assertIsNone(e.memory.read('Records')[1]['Count'])
 
+    def test_st_runtime_record_fill_length_keeps_prefix_outside_write_range(self):
+        text = 'FOR SpeedCommand:=0 TO Records[0].Count DO FLL(0,Records[1L],Lengths[0]); END_FOR;'
+        engine = self.checked([], lambda root: self.st(root, text))
+        engine.memory.write('Records[0].Count', 1)
+        engine.memory.write('Lengths[0]', 100000)
+        engine.step()
+        self.assertEqual(engine.memory.read('Records[0].Count'), 1)
+        for index in (1, 2):
+            self.assert_cell_zero(engine.memory.read(f'Records[{index}]'))
+
+        bad = text.replace('TO Records[0]', 'TO Records[2]')
+        engine = self.engine([], lambda root: self.st(root, bad))
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_indirect_copy_source_keeps_the_fixed_destination_range(self):
         text = ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO '
                 'CPS(Records[SourceIndex],CopyRecords[1],1); END_FOR;')
