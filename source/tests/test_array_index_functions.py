@@ -93,8 +93,23 @@ class ArrayIndexFunctionTests(unittest.TestCase):
         for function in ('FRD','TOD','SQR'):
             with self.assertRaisesRegex(ModelError,'CONTROL.POS'):check_start_indices(e.memory,f'Queue[{function}(Ctl.POS)]','')
 
-    def test_wide_float_other_functions_and_generic_bcd_expressions_stay_blocked(self):
-        for dtype in ('LINT','USINT','UINT','UDINT','ULINT','BOOL','REAL','LREAL'):
+    def test_wide_subscript_functions_reuse_checked_integer_results(self):
+        square = (1 << 27) ** 2
+        for st in (False, True):
+            for expr, start, bad, diagnostic in (
+                ('SQR(Index)-134217727', square + 1, square + (1 << 30), 'outside bounds'),
+                ('FRD(TOD(Index))-9007199254740992L', 9007199254740993, -1, 'TOD source outside'),
+            ):
+                with self.subTest(st=st, expr=expr):
+                    code = f'Results[{expr}] := Source;' if st else [f'MOV(Source,Results[{expr}]);']
+                    engine = self.checked(code, index=start, index_type='LINT', st=st)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                    engine.memory.write('Index', bad)
+                    self.fault(engine, diagnostic)
+
+    def test_float_other_functions_and_generic_bcd_expressions_stay_blocked(self):
+        for dtype in ('BOOL','REAL','LREAL'):
             for function in ('FRD','TOD','SQR'):
                 self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{function}(Index)]);'],index_type=dtype).blockers,(dtype,function))
         for expr in ('SQRT(Index)','ABS(Index)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2)','SQR(Index**2)'):

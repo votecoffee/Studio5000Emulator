@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.105951` runs exact integer SQR and homogeneous-width FRD/TOD in wide ladder and ST array subscripts.
+
 Version `26.1222.105615` applies shared zero-extension rules to compatible mixed-width integer masks in ladder and ST subscripts.
 
 Version `26.1222.104754` evaluates checked wide integer subscript arithmetic on the shared ladder and ST address path.

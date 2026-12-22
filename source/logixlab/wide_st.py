@@ -43,7 +43,10 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
         raise ModelError(label+' numeric destination must match the expression type')
     ladder_math = consumer in ('CPT','CMP','FAL')
     bcd = {'FRD','TOD'} if expression.bcd and ladder_math and not mixed else set()
-    functions = {'ABS', 'SQR'} | bcd
+    if consumer == 'array index':
+        functions = {'SQR'} | ({'FRD', 'TOD'} if not mixed else set())
+    else:
+        functions = {'ABS', 'SQR'} | bcd
     if consumer in ('ST', 'CASE'):
         functions.update(('SQRT', 'TRUNC'))
     if expression.functions - functions:
@@ -124,7 +127,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
 def subscript(expression, memory, scope):
     from .expressions import SubscriptOverflowError
 
-    if expression.functions or expression.operators - {'+', '-', '*', '/', 'AND', 'OR', 'XOR', 'NOT'}:
+    if expression.operators - {'+', '-', '*', '/', 'AND', 'OR', 'XOR', 'NOT'}:
         raise ModelError('Wide array index expressions require supported integer arithmetic or bitwise operators')
     profile = analyze(expression, memory, scope, consumer='array index', partial_integer_arithmetic=True)
     if profile is None or profile[1] != 'number':

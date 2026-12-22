@@ -88,8 +88,10 @@ Other reached errors use scan rollback. Native status flags, partial effects,
 operand sampling, performance and lifecycle parity remain unqualified.
 
 [Subscript FRD/TOD/SQR](array-index-functions.md) additionally execute using
-checked DINT arguments/results. MOD, other functions, power, comparisons, floating/BOOL
-operands, wide subscript functions and untyped larger literals remain
+checked DINT arguments/results or the shared wide integer profile. Wide SQR
+rounds the exact integer root to the nearest integer, and wide FRD/TOD use
+one common declared width. MOD, other functions, power, comparisons,
+floating/BOOL operands and untyped larger literals remain
 excluded. Other controller profiles retain their existing restrictions. This
 extension adds no new FBD or SFC forms or native Studio/controller acceptance.
 
