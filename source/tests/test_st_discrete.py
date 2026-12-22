@@ -1,10 +1,13 @@
 """Discrete device commands, feedback diagnostics and transaction behavior."""
 import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
 import unittest
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+from test_st_timers import combine_records, logic
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'DiscreteDeviceLab.L5X'
@@ -15,6 +18,33 @@ class DiscreteDeviceTests(unittest.TestCase):
         engine = Engine(Project(SAMPLE))
         self.assertEqual(engine.blockers, [])
         return engine
+
+    def test_discrete_status_guard_rolls_back_history_and_preserves_input_fields(self):
+        for instruction, sample in (('D2SD', SAMPLE), ('D3SD', SAMPLE.with_name('ThreeStateDeviceLab.L5X'))):
+            with self.subTest(instruction=instruction), TemporaryDirectory() as folder:
+                root = ET.parse(sample).getroot()
+                combine_records(root, 'Devices', ('DeviceState', 'DeviceState'))
+                lines = [f'FOR Devices[Choice].Status := 0 TO 2 DO {instruction}(Devices[0]); END_FOR;']
+                if instruction == 'D3SD':
+                    lines.append('FOR Devices[Choice-1].OverrideState := 0 TO 2 DO D3SD(Devices[0]); END_FOR;')
+                logic(root.find('.//Routine[@Name="MainRoutine"]'), lines)
+                project = Path(folder) / sample.name
+                ET.ElementTree(root).write(project, encoding='utf-8', xml_declaration=True)
+                engine = Engine(Project(project))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read('Devices[1].Status'), 3)
+                self.assertTrue(engine.last_timer)
+                if instruction == 'D3SD':
+                    self.assertEqual(memory.read('Devices[0].OverrideState'), 3)
 
     def test_permissive_transition_and_feedback_timeout_match_both_languages(self):
         e = self.lab()

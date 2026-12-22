@@ -112,7 +112,7 @@ def _fault(previous, command, confirmed, duration_ms, elapsed):
     return (True, None) if waiting >= duration_ms else (False, waiting)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, obj = validate(engine, op, scope)
     dtype = TYPES[op.name]
     fields = SCHEMAS[dtype]
@@ -195,6 +195,8 @@ def execute(engine, op, scope):
             command = override_command
             confirmed = _feedback(read, command, feedback_count)
             waiting = None if confirmed or duration_ms == 0 else 0
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     if three_state:
         selected = tuple(command == i for i in POSITIONS)
         mismatch = desired != selected

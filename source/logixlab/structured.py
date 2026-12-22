@@ -608,7 +608,11 @@ class Structured:
                                     self.engine, n.op, scope,
                                     check_destination=protect_counter if active_counters else None,
                                 )
-                            elif n.op.name in st_discrete.INSTRUCTIONS:st_discrete.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_discrete.INSTRUCTIONS:
+                                st_discrete.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_select.INSTRUCTIONS:
                                 st_select.execute(
                                     self.engine, n.op, scope,
