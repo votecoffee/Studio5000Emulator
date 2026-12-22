@@ -750,7 +750,7 @@ Numeric COP/CPS validation protects ST loop bounds across parent records when
 an indirect destination can select different records.
 With a fixed destination and copy count, an indirect COP/CPS source only
 protects the destination cells the copy could reach.
-With fixed numeric COP/CPS addresses, the shorter region also limits writes
+With fixed numeric or record COP/CPS addresses, the shorter region also limits writes
 when the length comes from a tag. Literal zero has no write effect.
 For record COP/CPS, it follows fixed source and destination aliases and checks
 only the records the shorter copy window can reach.

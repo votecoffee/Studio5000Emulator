@@ -148,6 +148,32 @@ class ClippedAggregateTests(unittest.TestCase):
         self.assertEqual(engine.memory.read('CopyRecords[1].Count'), 777)
         self.assertEqual(engine.memory.read('CopyRecords[2].Count'), 1)
 
+    def test_runtime_copy_length_is_bounded_by_both_fixed_record_regions(self):
+        def project(root, text):
+            tags = root.find('./Controller/Tags')
+            E.SubElement(tags, 'Tag', Name='SourceView', TagType='Alias', AliasFor='Records[16#2U]')
+            E.SubElement(tags, 'Tag', Name='TargetView', TagType='Alias', AliasFor='CopyRecords[1L]')
+            self.st(root, text)
+
+        for op in ('COP', 'CPS'):
+            with self.subTest(op=op):
+                text = (f'FOR SpeedCommand:=0 TO CopyRecords[2].Count DO '
+                        f'{op}(SourceView,TargetView,Lengths[0]); END_FOR;')
+                engine = self.checked([], lambda root: project(root, text))
+                engine.memory.write('CopyRecords[2].Count', 1)
+                engine.memory.write('Lengths[0]', 0)
+                initial = engine.memory.read('CopyRecords[1]')
+                engine.step()
+                self.assertEqual(engine.memory.read('CopyRecords[1]'), initial)
+                engine.memory.write('Lengths[0]', 100000)
+                engine.step()
+                self.assertEqual(engine.memory.read('CopyRecords[1].Count'), 777)
+                self.assertEqual(engine.memory.read('CopyRecords[2].Count'), 1)
+
+                bad = text.replace('TO CopyRecords[2]', 'TO CopyRecords[1]')
+                blocked = self.engine([], lambda root: project(root, bad))
+                self.assertIn('FOR body cannot modify tags used by its bounds/step', str(blocked.blockers))
+
     def test_dynamic_copy_and_fill_effects_conservatively_cover_the_member(self):
         for text in ('FOR SpeedCommand:=0 TO CopyRecords[2].Count DO CPS(Records[SourceIndex],CopyRecords[1],2); END_FOR;',
                      'FOR SpeedCommand:=0 TO Records[2].Count DO FLL(0,Records[Index],Lengths[0]); END_FOR;'):

@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.140511` checks variable-length record COP/CPS against the shorter fixed region in ST loops.
+
 Version `26.1222.140144` limits variable-length numeric COP/CPS writes to the shorter fixed region in ST loops and recognizes literal zero as an empty write.
 
 Version `26.1222.135828` checks the maximum fixed COP/CPS destination range when the source index changes.

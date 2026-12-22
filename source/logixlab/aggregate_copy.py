@@ -130,12 +130,13 @@ def write_effects(engine,op,scope):
         try:count=block_literal(op.args[2])
         except ValueError:count=None
         if count==0:return []
-        if count is not None and static_reference(memory, op.args[1], scope, follow_aliases=True):
-            key,paths,_=prefix(memory,op.args[1],scope,count,writable=True)
+        if static_reference(memory, op.args[1], scope, follow_aliases=True):
             if static_reference(memory, op.args[0], scope, follow_aliases=True):
-                _, sources, _ = prefix(memory, op.args[0], scope, count)
-                paths = paths[:len(sources)]
-            return [(key, path) for path in paths]
+                _, sources, _ = prefix(memory, op.args[0], scope, MAX_ELEMENTS if count is None else count)
+                count = len(sources)
+            if count is not None:
+                key, paths, _ = prefix(memory, op.args[1], scope, count, writable=True)
+                return [(key, path) for path in paths]
         key,parts,_=memory.check_writable(op.args[1],scope)
         boundary=next((i for i,part in enumerate(parts) if isinstance(part,int)),len(parts))
         return [(key,parts[:boundary])]
@@ -153,7 +154,7 @@ def description(project):
                 execution='Capture length and clipped source/destination windows before sequential stores; copy the minimum remaining element count',
                 clipping=True,clipping_boundary='Logical copies clip to the selected array, member or scalar. Reached ladder byte spans clip at both qualified enclosing layouts.',
                 ladder_member_span='Matching ladder copies can extend beyond a structure member using aligned bytes and the starting record size.',
-                st_for_effects='Complete clipped static windows, including fixed aliases; indirect sources with fixed count and destination use the maximum destination window; indirect destinations and changing counts stay conservative',
+                st_for_effects='Fixed starts clip to both record regions even with a runtime count; an indirect source with fixed count and destination uses the maximum destination window; other selections stay conservative',
                 zero_length='Resolve both live addresses without reading record values',
                 unknowns='Copy logical unknowns, full records and all string DATA; each destination owns independent storage',
                 overlap='Forward propagation for logical records and overlapping ladder byte spans, including nested AOI bindings and partial or differently aligned fields.',
