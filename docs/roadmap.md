@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.092747` protects active Structured Text FOR counters against both PIDE status words.
+
 Version `26.1222.092508` protects active Structured Text FOR counters against modeled IMC, CC, and MMC status writes.
 
 Version `26.1222.092200` protects active Structured Text FOR counters against POSP status and RMPS status and segment writes.

@@ -1,9 +1,12 @@
 import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree as ET
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+from test_st_timers import combine_records, logic
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'EnhancedPIDLab.L5X'
@@ -25,6 +28,32 @@ class EnhancedPIDTests(unittest.TestCase):
             for key, expected in fields.items():
                 self.assertAlmostEqual(engine.memory.read(f'{prefix}State.{key}'), expected, places=5,
                                        msg=f'{prefix}State.{key}')
+
+    def test_for_guard_protects_both_status_words_and_preserves_timestamp_input(self):
+        for field in ('Status1', 'Status2'):
+            with self.subTest(field=field), TemporaryDirectory() as folder:
+                root = ET.parse(SAMPLE).getroot()
+                combine_records(root, 'Controllers', ('STState', 'STState'))
+                logic(root.find('.//Routine[@Name="Main"]'), [
+                    f'FOR Controllers[Choice].{field} := 0 TO 2 DO PIDE(Controllers[0]); END_FOR;',
+                    'FOR Controllers[Choice-1].RTSTimeStamp := 0 TO 2 DO PIDE(Controllers[0]); END_FOR;',
+                ])
+                path = Path(folder) / SAMPLE.name
+                ET.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+                engine = Engine(Project(path))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy((memory.values, engine.last_timer, engine.time_ms))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer, engine.time_ms), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read(f'Controllers[1].{field}'), 3)
+                self.assertEqual(memory.read('Controllers[0].RTSTimeStamp'), 3)
+                self.assertTrue(engine.last_timer)
 
     def test_velocity_proportional_saturation_and_unwind(self):
         engine = self.lab()

@@ -116,7 +116,7 @@ def _alarms(record, read, flag, previous, now, pv, sp, pv_ok):
     return result, roc
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-PIDE', key, tuple(parts))
     previous = engine.last_timer.get(identity)
@@ -133,6 +133,9 @@ def execute(engine, op, scope):
     if mode_value == 2 or read('DSmoothing') or any(map(read, AUTOTUNE)):
         raise ModelError('PIDE real-time sampling, derivative smoothing and autotune remain unqualified')
     now, dt, timing_status = _interval(engine, 'PIDE', mode_value, read, previous)
+    if check_destination is not None:
+        for field in ('Status1', 'Status2'):
+            check_destination(key, parts + [field])
     status = 0
 
     def flag(name, condition):

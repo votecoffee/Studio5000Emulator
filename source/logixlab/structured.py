@@ -649,7 +649,11 @@ class Structured:
                                     check_destination=protect_counter if active_counters else None,
                                 )
                             elif n.op.name in st_process_alarm.INSTRUCTIONS:st_process_alarm.execute(self.engine,n.op,scope)
-                            elif n.op.name in st_pide.INSTRUCTIONS:st_pide.execute(self.engine,n.op,scope)
+                            elif n.op.name in st_pide.INSTRUCTIONS:
+                                st_pide.execute(
+                                    self.engine, n.op, scope,
+                                    check_destination=protect_counter if active_counters else None,
+                                )
                             elif n.op.name in st_imc.INSTRUCTIONS:
                                 st_imc.execute(
                                     self.engine, n.op, scope,
