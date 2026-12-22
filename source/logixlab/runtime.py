@@ -1428,7 +1428,7 @@ class Engine:
         with self.memory.program_write_context(routine.program):
             self._execute_routine(routine,routine.program,depth)
 
-    def _execute_routine(self,routine,scope,depth,context=''):
+    def _execute_routine(self,routine,scope,depth,context='',*,check_destination=None):
         if depth>32:raise ModelError('Routine/AOI nesting limit exceeded')
         previous = self._executing_routine
         memory = self.memory
@@ -1439,7 +1439,9 @@ class Engine:
         try:
             if routine.kind=='FBD':self.function_blocks.execute(routine,scope,depth,context);return
             if routine.kind=='SFC':self.sequential_charts.execute(routine,scope,depth,context);return
-            if routine.kind=='ST':self.structured.execute(routine,scope,depth,context);return
+            if routine.kind == 'ST':
+                self.structured.execute(routine, scope, depth, context, check_caller=check_destination)
+                return
             pc=0;enabled=True;plan=self._mcr_plans.get(routine.key.lower(),{})
             model_math_flags = bit_logic.available(self.project)
             while pc<len(routine.rungs):

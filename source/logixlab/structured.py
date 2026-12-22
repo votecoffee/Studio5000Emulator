@@ -455,7 +455,7 @@ class Structured:
                                   'task':self.engine._executing_task,'release_ms':self.engine.time_ms})
         if len(self.engine.trace)>5000:self.engine.trace=self.engine.trace[-5000:]
 
-    def execute(self,routine,scope,depth,context=''):
+    def execute(self,routine,scope,depth,context='',*,check_caller=None):
         from .runtime import ReturnRoutine
         from .calls import BreakLoop
         dispatch = self.engine._event_dispatch
@@ -489,6 +489,8 @@ class Structured:
 
         def protect_write(key, parts):
             protect_counter(key, parts)
+            if check_caller is not None:
+                check_caller(key, parts)
             for check in enclosing_guards:
                 check(key, parts, message='JSR changed an active FOR counter through a Structured Text write')
 
@@ -503,7 +505,8 @@ class Structured:
         def run(nodes):
             for n in nodes:
                 self.tick()
-                check_destination = protect_write if active_counters or enclosing_guards else None
+                guard_writes = active_counters or enclosing_guards or check_caller is not None
+                check_destination = protect_write if guard_writes else None
                 try:
                     if n.kind=='assign':
                         if alarm_operands.is_operand(n.target):
@@ -716,7 +719,7 @@ class Structured:
                                 self.engine.addons.call(
                                     n.op, True, scope, depth + 1,
                                     check_bindings=partial(protect_aoi_inouts, definition),
-                                    check_output=check_destination,
+                                    check_destination=check_destination,
                                 )
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:

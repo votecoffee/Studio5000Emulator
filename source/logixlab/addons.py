@@ -365,7 +365,7 @@ class AddOns:
         finally:
             self.memory.validating = previous
 
-    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False,check_bindings=None,check_output=None):
+    def call(self,op,power,scope,depth,prescan=False,*,recover_prescan=False,fbd=False,check_bindings=None,check_destination=None):
         if depth>32:raise ModelError('AOI nesting limit exceeded')
         definition = self.engine.project.aois[op.name]
         copy_outputs = prescan or power or definition.modes['EnableInFalse']
@@ -403,7 +403,8 @@ class AddOns:
                 self.memory.write(address+'.EnableIn', enabled)
                 self.memory.write('EnableOut', enabled, frame)
                 if not fbd:
-                    self._copy_inputs(definition, op, scope, frame, defer_indices=defer_prescan_indices)
+                    self._copy_inputs(definition, op, scope, frame, defer_indices=defer_prescan_indices,
+                                      check_destination=check_destination)
         except (CallOperandBoundsError, OmittedPrescanAddress):
             self._set_frame(frame, previous)
             raise
@@ -417,11 +418,12 @@ class AddOns:
                             self.engine._execute_routine(definition.routines['prescan'],frame,depth+1,address)
                     else:
                         mode = 'logic' if power else 'enableinfalse'
-                        self.engine._execute_routine(definition.routines[mode],frame,depth+1,address)
+                        self.engine._execute_routine(definition.routines[mode],frame,depth+1,address,
+                                                     check_destination=check_destination)
                 if not fbd:
                     with self._transfer(op, 'output', recover_operands):
                         self._copy_outputs(definition, op, scope, frame, defer_indices=defer_prescan_indices,
-                                           check_output=check_output)
+                                           check_destination=check_destination)
             finally:
                 if not enabled:
                     self.memory.write('EnableOut', False, frame)
@@ -438,7 +440,7 @@ class AddOns:
                 raise CallOperandBoundsError(op, f'AOI {stage} transfer: {error}') from error
             raise
 
-    def _copy_inputs(self, definition, op, scope, frame, *, defer_indices=False):
+    def _copy_inputs(self, definition, op, scope, frame, *, defer_indices=False, check_destination=None):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') != 'Input':
                 continue
@@ -461,18 +463,22 @@ class AddOns:
                     else:
                         source_type = 'REAL'
                     value = coerce(value, source_type)
-            self.memory.write(parameter.get('Name'), value, frame)
+            name = parameter.get('Name')
+            if check_destination is not None:
+                key, parts, _ = self.memory.check_writable(name, frame)
+                check_destination(key, parts)
+            self.memory.write(name, value, frame)
 
-    def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False, check_output=None):
+    def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False, check_destination=None):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') == 'Output':
                 temporal = parameter.get('DataType', '').upper() in time_values.TYPES
                 value = self.memory.read(parameter.get('Name'), frame, allow_time=temporal, mutable=False)
                 if defer_indices:
                     _check_prescan_copy_address(self.memory.check_writable, argument, scope, 'output')
-                if check_output is not None:
+                if check_destination is not None:
                     key, parts, _ = self.memory.check_writable(argument, scope)
-                    check_output(key, parts)
+                    check_destination(key, parts)
                 self.memory.write(argument, value, scope)
 
     def report(self):

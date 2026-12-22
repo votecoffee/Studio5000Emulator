@@ -1027,6 +1027,30 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual(memory.read('Values[2]'), 19)
         self.assertEqual(memory.read('BitIndex'), 2)
 
+    def test_for_guards_aoi_instance_input_and_structured_body_writes(self):
+        from test_st_timers import combine_records
+
+        combine_records(self.root, 'Accumulators', ('Accumulator', 'Accumulator'))
+        for field in ('Step', 'Total'):
+            with self.subTest(field=field):
+                engine = self.engine(
+                    f'State := 7; FOR Accumulators[Choice].{field} := 0 TO 2 DO '
+                    'LabSTAccumulator(Accumulators[0],19,AOITotal); END_FOR;'
+                )
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                before = copy.deepcopy(memory.values)
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual(memory.values, before)
+                self.assertEqual(engine.scan_count, 0)
+
+                memory.write('Choice', 1)
+                engine.step()
+                self.assertEqual(memory.read(f'Accumulators[1].{field}'), 3)
+                self.assertEqual(memory.read('Accumulators[0].Step'), 19)
+                self.assertEqual(memory.read('AOITotal'), 57)
+
     def test_for_aoi_accepts_read_only_counter_and_unbound_nullable_argument(self):
         definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
         parameters = definition.find('Parameters')
