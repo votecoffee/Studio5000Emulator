@@ -139,11 +139,27 @@ class ArrayIndexFunctionTests(unittest.TestCase):
                     engine.memory.write('Index', 0)
                     self.fault(engine, 'outside bounds')
 
+    def test_truncation_subscripts_keep_integer_values_exact(self):
+        for st in (False, True):
+            for dtype, value, offset in (
+                ('DINT', -2, '+ 3'),
+                ('LINT', 9007199254740993, '- 9007199254740992L'),
+                ('ULINT', 18446744073709551613, '- 18446744073709551612UL'),
+            ):
+                with self.subTest(st=st, dtype=dtype):
+                    expr = f'TRN(TRUNC(Index)) {offset}'
+                    code = f'Results[{expr}] := Source;' if st else [f'MOV(Source,Results[{expr}]);']
+                    engine = self.checked(code, index=value, index_type=dtype, st=st)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                    engine.memory.write('Index', value + 2)
+                    self.fault(engine, 'outside bounds')
+
     def test_float_other_functions_and_generic_bcd_expressions_stay_blocked(self):
         for dtype in ('BOOL','REAL','LREAL'):
             for function in ('FRD','TOD','SQR'):
                 self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{function}(Index)]);'],index_type=dtype).blockers,(dtype,function))
-        for expr in ('SQRT(1.0)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2.0)'):
+        for expr in ('SQRT(1.0)','TRN(1.5)','TRUNC(Index/2.0)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2.0)'):
             self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{expr}]);']).blockers,expr)
         for call in ('CMP(FRD(Index)>0.0);','CMP(TOD(Index)>0.0);'):
             self.assertTrue(self.engine([call]).blockers,call)
@@ -153,4 +169,4 @@ class ArrayIndexFunctionTests(unittest.TestCase):
         self.assertTrue(self.engine(['AFI()MOV(Source,Results[FRD(Index)]);'],mutate=old).blockers)
 
     def test_report_records_conversion_width_root_rounding_and_native_boundary(self):
-        d=self.checked().report()['integer_expression_execution']['array_indices'];self.assertEqual(d['functions'],['ABS','FRD','TOD','SQR','SQRT']);self.assertIn('eight weighted nibbles',d['function_profile']);self.assertIn('nearest-even',d['function_profile']);self.assertFalse(d['native_runtime_parity'])
+        d=self.checked().report()['integer_expression_execution']['array_indices'];self.assertEqual(d['functions'],['ABS','FRD','TOD','SQR','SQRT','TRN','TRUNC']);self.assertIn('eight weighted nibbles',d['function_profile']);self.assertIn('nearest-even',d['function_profile']);self.assertFalse(d['native_runtime_parity'])

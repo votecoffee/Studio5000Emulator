@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.132249` accepts TRN and TRUNC in ladder and Structured Text integer array subscripts.
+
 Version `26.1222.132022` accepts SQRT alongside SQR in ladder and Structured Text array subscripts.
 
 Version `26.1222.131753` supports checked integer powers in ladder and ST array subscripts.

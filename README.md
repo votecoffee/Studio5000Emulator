@@ -735,7 +735,7 @@ includes nested conversions, rounded roots and fault recovery.
 [Array-index expressions](docs/array-index-expressions.md) support exact
 division and bitwise operators on checked narrow or wide integer operands,
 including zero-extension of narrower masks in compatible mixed-width expressions.
-Integer subscripts support MOD, ABS, checked powers, and typed radix literals. Wide subscripts also support exact integer
+Integer subscripts support MOD, ABS, TRN/TRUNC, checked powers, and typed radix literals. Wide subscripts also support exact integer
 SQR/SQRT and homogeneous-width FRD/TOD.
 Repeated subscripts reuse parsed syntax. Each evaluation reads distinct tag
 references before arithmetic.

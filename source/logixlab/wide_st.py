@@ -44,7 +44,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     ladder_math = consumer in ('CPT','CMP','FAL')
     bcd = {'FRD','TOD'} if expression.bcd and ladder_math and not mixed else set()
     if consumer == 'array index':
-        functions = {'ABS', 'SQR', 'SQRT'} | ({'FRD', 'TOD'} if not mixed else set())
+        functions = {'ABS', 'SQR', 'SQRT', 'TRN', 'TRUNC'} | ({'FRD', 'TOD'} if not mixed else set())
     else:
         functions = {'ABS', 'SQR'} | bcd
     if consumer in ('ST', 'CASE'):
@@ -167,7 +167,7 @@ def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
         if kind=='call':
             item=visit(node[2])
             if value=='ABS':return number(abs(item))
-            if value == 'TRUNC':
+            if value in ('TRN', 'TRUNC'):
                 # The operand already has an exact integer value at the selected width.
                 return item
             if value in ('SQR', 'SQRT'):

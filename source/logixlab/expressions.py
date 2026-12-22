@@ -21,7 +21,7 @@ FUNCTIONS = {
     'TRUNC': math.trunc,
 }
 BCD_FUNCTIONS = frozenset(('FRD','TOD'))
-INDEX_FUNCTIONS = BCD_FUNCTIONS | {'ABS', 'SQR', 'SQRT'}
+INDEX_FUNCTIONS = BCD_FUNCTIONS | {'ABS', 'SQR', 'SQRT', 'TRN', 'TRUNC'}
 
 
 class SubscriptOverflowError(ModelError):
@@ -30,6 +30,8 @@ class SubscriptOverflowError(ModelError):
 
 def index_function(name,value):
     value=coerce(value,'DINT')
+    if name in ('TRN', 'TRUNC'):
+        return value
     if name == 'ABS':
         return abs(value)
     if name in ('SQR', 'SQRT'):
