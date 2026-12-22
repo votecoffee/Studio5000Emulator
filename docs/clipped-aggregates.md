@@ -46,11 +46,12 @@ including earlier writes, AOI bindings, time and scheduling.
 ST COP/CPS use the logical record rules. The existing emulator ST FLL
 extension shares zero-fill behavior. Installed v35 help lists FLL for ladder.
 
-ST FOR analysis includes every destination record. A direct static copy uses
-the source-limited clipped destination window; a static fill uses its clipped
-window. Literal zero has no write effect. Changing lengths/indices, aliases and
-AOI bindings conservatively cover their enclosing array, protecting loop control,
-bounds and step from writes that a saved selection might hide.
+ST FOR analysis includes every destination record. A copy with fixed source and
+destination addresses checks the destination window clipped to the remaining
+source records. Fixed addresses can be reached through aliases. A fill with a
+fixed destination and count checks its clipped window. Literal zero has no write
+effect. Changing lengths, dynamic indices and AOI bindings conservatively cover
+the enclosing array to protect loop control, bounds and step.
 
 ## Data lab
 

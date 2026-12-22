@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.134442` follows fixed aliases when checking clipped COP/CPS record writes against ST loop bounds and steps.
+
 Version `26.1222.134136` uses the clipped FLL range through fixed alias chains when checking ST loop bounds and steps.
 
 Version `26.1222.133824` allows ST loop bounds to read sibling records when SRT has a fixed array-member address.

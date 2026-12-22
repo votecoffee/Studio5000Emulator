@@ -744,6 +744,8 @@ An ST loop may read a sibling record in its bounds when SRT sorts an array
 member at a fixed address.
 ST loop validation also follows fixed destination aliases to check the clipped
 FLL write range.
+For record COP/CPS, it follows fixed source and destination aliases and checks
+only the records the shorter copy window can reach.
 Eligible ladder instructions route subscript power overflow to the existing
 Type 4 Code 20 handler. Wide subscripts also support exact integer
 SQR/SQRT and homogeneous-width FRD/TOD.

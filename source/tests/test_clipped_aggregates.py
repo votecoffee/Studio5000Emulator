@@ -107,6 +107,31 @@ class ClippedAggregateTests(unittest.TestCase):
             e=self.checked([],lambda root:self.st(root,text));e.memory.write('CopyRecords[2].Count',2);e.step();self.assertEqual(e.memory.read('SpeedCommand'),3);self.assertEqual(e.memory.read('CopyRecords[1].Count'),777)
             bad=text.replace('TO CopyRecords[2].Count','TO CopyRecords[1].Count');self.assertTrue(any('bounds/step' in b for b in self.engine([],lambda root:self.st(root,bad)).blockers))
 
+    def test_st_copy_effects_follow_fixed_aliases_and_preserve_source_clipping(self):
+        def project(root, text, source, destination):
+            tags = root.find('./Controller/Tags')
+            E.SubElement(tags, 'Tag', Name='SourceView', TagType='Alias', AliasFor=source)
+            E.SubElement(tags, 'Tag', Name='TargetView', TagType='Alias', AliasFor=destination)
+            self.st(root, text)
+
+        for op in ('COP', 'CPS'):
+            text = (f'FOR SpeedCommand:=0 TO CopyRecords[2].Count DO '
+                    f'{op}(SourceView,TargetView,100000); END_FOR;')
+            with self.subTest(op=op):
+                engine = self.checked([], lambda root: project(root, text, 'Records[16#2U]', 'CopyRecords[1L]'))
+                engine.memory.write('CopyRecords[2].Count', 2)
+                engine.step()
+                self.assertEqual(engine.memory.read('CopyRecords[1].Count'), 777)
+                self.assertEqual(engine.memory.read('CopyRecords[2].Count'), 2)
+
+            for bound, source, target in ((1, 'Records[16#2U]', 'CopyRecords[1L]'),
+                                          (2, 'Records[SourceIndex]', 'CopyRecords[1L]'),
+                                          (2, 'Records[16#2U]', 'CopyRecords[Index]')):
+                with self.subTest(op=op, bound=bound, source=source, target=target):
+                    check = text.replace('TO CopyRecords[2]', f'TO CopyRecords[{bound}]')
+                    engine = self.engine([], lambda root: project(root, check, source, target))
+                    self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_st_fill_effects_protect_clipped_tail_and_zero_length_is_empty(self):
         text='FOR SpeedCommand:=0 TO Records[2].Count DO FLL(0,Records[1],100000); END_FOR;'
         self.assertTrue(any('bounds/step' in b for b in self.engine([],lambda root:self.st(root,text)).blockers))
