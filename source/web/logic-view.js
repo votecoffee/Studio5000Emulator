@@ -832,7 +832,7 @@
           if (action.indicator) {
             const indicator = html('div', 'lv-sfc-indicator');
             const value = html('span', 'lv-value');
-            value.dataset.sfcIndicator = action.indicator;
+            value.dataset.sfcIndicator = action.id;
             indicator.append(html('code', '', action.indicator), ' = ', value);
             row.append(indicator);
           }
@@ -950,7 +950,9 @@
           counter.textContent = counter.hidden ? '' : 'Count ' + count;
         }
         for (const indicator of canvas.querySelectorAll('[data-sfc-indicator]')) {
-          const row = snapshot.read(indicator.dataset.sfcIndicator);
+          const action = actions.get(indicator.dataset.sfcIndicator);
+          const row = action.indicator_address ? snapshot.readAddress(action.indicator_address) :
+            snapshot.read(action.indicator);
           indicator.textContent = valueText(row?.aggregate ? null : row);
         }
         for (const element of canvas.querySelectorAll('[data-sfc-id]')) {

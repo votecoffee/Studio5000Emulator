@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.145952` resolves fixed SFC action indicator aliases for live monitoring.
+
 Version `26.1222.145308` shows live SFC status for aliased and typed-index backing tags.
 
 Version `26.1222.144856` matches stored SFC actions and their Reset actions by fixed backing address.

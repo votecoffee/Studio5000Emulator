@@ -80,6 +80,7 @@ Stored SFC actions and their `R` actions can also refer to the same record
 through different fixed aliases.
 The chart monitor follows fixed backing addresses for live timers, alarms,
 counts, and action state while displaying the authored operands.
+SFC action indicators also show values through fixed aliases.
 Direct Structured Text assignments of these values to integers report both
 declared types and roll back the scan.
 An integer assignment of `TRN(tag)` or `TRUNC(tag)` also identifies the

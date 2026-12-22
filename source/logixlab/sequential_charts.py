@@ -681,6 +681,15 @@ class SequentialCharts:
                         raise ModelError(f'SFC Limit{direction} expression requires AlarmEn, Alarm{direction} and Limit{direction}')
                     self._validate_timing(expression, scope, f'{direction.lower()} limit')
                 for action in node['actions']:
+                    indicator = action.get('indicator')
+                    if indicator and static_reference(memory, indicator, scope, follow_aliases=True):
+                        try:
+                            key, parts, _ = memory.resolve(indicator, scope)
+                        except ModelError:
+                            # Indicators are optional display data, independent of chart execution.
+                            pass
+                        else:
+                            action['indicator_address'] = memory.address(key, parts)
                     if action.get('qualifier') == 'R':
                         resets.append(action)
                         continue

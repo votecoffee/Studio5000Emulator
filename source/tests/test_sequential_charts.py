@@ -3898,6 +3898,26 @@ class SequentialChartTests(unittest.TestCase):
         self.assertEqual(rows['StoredScans'], 1)
         self.assertTrue(rows['HoldStatus.Q'])
 
+    @staticmethod
+    def aliased_indicators(controller, chart):
+        tags = controller.find('Tags')
+        ET.SubElement(tags, 'Tag', Name='MessageView', TagType='Alias',
+                      AliasFor='Program:MainProgram.HoldMessage')
+        chart.find('.//Action[@ID="20"]').set('IndicatorTag', 'MessageView')
+        chart.find('.//Action[@ID="21"]').set('IndicatorTag', 'MissingIndicator')
+
+    def test_fixed_indicator_alias_resolves_without_requiring_missing_indicators(self):
+        engine = self.checked(self.aliased_indicators, sample=STORED_SAMPLE)
+        routine = engine.project.routines['mainprogram/storedsequence']
+        actions = routine.diagram['nodes'][routine.diagram['initial']]['actions']
+        self.assertEqual(actions[0]['indicator'], 'MessageView')
+        self.assertEqual(actions[0]['indicator_address'], 'Program:MainProgram.HoldMessage')
+        self.assertEqual(actions[1]['indicator'], 'MissingIndicator')
+        self.assertNotIn('indicator_address', actions[1])
+        engine.step()
+        values = {row['name']: row['value'] for row in engine.memory.leaves()}
+        self.assertEqual(values[actions[0]['indicator_address']], 'READY')
+
     def test_stored_actions_survive_the_origin_step_and_reset_without_rewriting_body_results(self):
         engine = self.checked(sample=STORED_SAMPLE)
         memory = engine.memory
