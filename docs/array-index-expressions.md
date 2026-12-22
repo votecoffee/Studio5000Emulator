@@ -91,7 +91,8 @@ operand sampling, performance and lifecycle parity remain unqualified.
 checked DINT arguments/results or the shared wide integer profile. Wide SQR
 rounds the exact integer root to the nearest integer, and wide FRD/TOD use
 one common declared width. Integer MOD uses a quotient truncated toward zero
-and faults on a zero divisor. Other functions, power, comparisons,
+and faults on a zero divisor. Integer ABS checks that the magnitude fits
+the intermediate type. Other functions, power, comparisons,
 floating/BOOL operands and untyped larger literals remain
 excluded. Other controller profiles retain their existing restrictions. This
 extension adds no new FBD or SFC forms or native Studio/controller acceptance.

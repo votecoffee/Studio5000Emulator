@@ -108,11 +108,25 @@ class ArrayIndexFunctionTests(unittest.TestCase):
                     engine.memory.write('Index', bad)
                     self.fault(engine, diagnostic)
 
+    def test_abs_subscripts_check_signed_minimum_and_preserve_wide_values(self):
+        for st in (False, True):
+            for dtype, index, expression, limit in (
+                ('DINT', -1, 'ABS(Index)', -(1 << 31)),
+                ('LINT', -9007199254740993, 'ABS(Index)-9007199254740992L', -(1 << 63)),
+            ):
+                with self.subTest(st=st, dtype=dtype):
+                    code = f'Results[{expression}] := Source;' if st else [f'MOV(Source,Results[{expression}]);']
+                    engine = self.checked(code, index=index, index_type=dtype, st=st)
+                    engine.step()
+                    self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                    engine.memory.write('Index', limit)
+                    self.fault(engine, f'{dtype} overflow')
+
     def test_float_other_functions_and_generic_bcd_expressions_stay_blocked(self):
         for dtype in ('BOOL','REAL','LREAL'):
             for function in ('FRD','TOD','SQR'):
                 self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{function}(Index)]);'],index_type=dtype).blockers,(dtype,function))
-        for expr in ('SQRT(Index)','ABS(Index)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2)'):
+        for expr in ('SQRT(Index)','TRN(Index)','FRD(1.0)','TOD(Index MOD 2.0)','SQR(Index**2)'):
             self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{expr}]);']).blockers,expr)
         for call in ('CMP(FRD(Index)>0.0);','CMP(TOD(Index)>0.0);'):
             self.assertTrue(self.engine([call]).blockers,call)
@@ -122,4 +136,4 @@ class ArrayIndexFunctionTests(unittest.TestCase):
         self.assertTrue(self.engine(['AFI()MOV(Source,Results[FRD(Index)]);'],mutate=old).blockers)
 
     def test_report_records_conversion_width_root_rounding_and_native_boundary(self):
-        d=self.checked().report()['integer_expression_execution']['array_indices'];self.assertEqual(d['functions'],['FRD','TOD','SQR']);self.assertIn('eight weighted nibbles',d['function_profile']);self.assertIn('nearest-even',d['function_profile']);self.assertFalse(d['native_runtime_parity'])
+        d=self.checked().report()['integer_expression_execution']['array_indices'];self.assertEqual(d['functions'],['ABS','FRD','TOD','SQR']);self.assertIn('eight weighted nibbles',d['function_profile']);self.assertIn('nearest-even',d['function_profile']);self.assertFalse(d['native_runtime_parity'])

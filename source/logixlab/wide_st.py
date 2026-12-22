@@ -44,7 +44,7 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     ladder_math = consumer in ('CPT','CMP','FAL')
     bcd = {'FRD','TOD'} if expression.bcd and ladder_math and not mixed else set()
     if consumer == 'array index':
-        functions = {'SQR'} | ({'FRD', 'TOD'} if not mixed else set())
+        functions = {'ABS', 'SQR'} | ({'FRD', 'TOD'} if not mixed else set())
     else:
         functions = {'ABS', 'SQR'} | bcd
     if consumer in ('ST', 'CASE'):

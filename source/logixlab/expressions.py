@@ -21,7 +21,7 @@ FUNCTIONS = {
     'TRUNC': math.trunc,
 }
 BCD_FUNCTIONS = frozenset(('FRD','TOD'))
-INDEX_FUNCTIONS = BCD_FUNCTIONS | {'SQR'}
+INDEX_FUNCTIONS = BCD_FUNCTIONS | {'ABS', 'SQR'}
 
 
 class SubscriptOverflowError(ModelError):
@@ -30,6 +30,8 @@ class SubscriptOverflowError(ModelError):
 
 def index_function(name,value):
     value=coerce(value,'DINT')
+    if name == 'ABS':
+        return abs(value)
     if name=='SQR':
         return coerce(coerce(square_root(coerce(value,'REAL')),'REAL'),'DINT')
     from .numeric_conversions import from_bcd,to_bcd

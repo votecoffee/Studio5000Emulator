@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.130933` supports checked integer ABS in ladder and ST array subscripts.
+
 Version `26.1222.130628` evaluates checked integer MOD in ladder and ST array subscripts.
 
 Version `26.1222.105951` runs exact integer SQR and homogeneous-width FRD/TOD in wide ladder and ST array subscripts.
