@@ -508,6 +508,8 @@ fixed SINT, INT and DINT bits and read exact wide integer literals.
 [FBD AOI wires](docs/function-blocks.md#time-and-date-wires) carry and convert
 time and date values through nested AOIs. Named FBD AOI InOut bindings can
 also pass fixed or indexed time and date cells of the declared type.
+[Ladder and ST AOI parameters](docs/aoi-constants.md#numeric-output-conversions)
+can forward stored NaN and signed infinity and convert REAL/LREAL outputs.
 [Time and date AOI parameters](docs/aoi-constants.md#time-and-date-parameters)
 support exact-type scalar Inputs and Outputs in ladder and Structured Text.
 Enable `RunTimeExample` in **AOI Constants Lab** to step through an exact

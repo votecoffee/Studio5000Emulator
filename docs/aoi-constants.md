@@ -148,7 +148,10 @@ executed EnableInFalse routine.
 REAL copies use binary32 precision. A REAL sent to an integer rounds to the
 nearest integer, with ties going to the even integer. An out-of-range integer
 result faults the advance and restores the AOI and caller values. Exact-type
-wide numeric copies remain supported. Mixed wide numeric types, mixed BOOL
+wide numeric copies remain supported. Required REAL and LREAL Outputs can
+also copy between the two floating-point types. Copied Inputs and Outputs
+preserve stored NaN and signed infinity when both operands are floating-point.
+Other mixed wide numeric types, mixed BOOL
 and numeric types, and native overflow flags are outside this profile.
 
 Rockwell documents [automatic numeric parameter conversion](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm010_-en-p.pdf)

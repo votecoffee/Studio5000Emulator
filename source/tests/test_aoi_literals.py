@@ -1,5 +1,6 @@
 """Exact typed AOI Inputs with existing copied-parameter lifecycle and rollback."""
 import copy
+import math
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as E
@@ -71,6 +72,34 @@ def temporal_project(*, st=False, overrides=None, outputs=None):
     return root
 
 
+def floating_project(*, st=False, output_type='REAL'):
+    root = E.parse(SAMPLE).getroot()
+    controller = root.find('Controller')
+    definition = controller.find('./AddOnInstructionDefinitions/AddOnInstructionDefinition')
+    parameters = definition.find('Parameters')
+    instance = controller.find('./Tags/Tag[@Name="TypedInputs"]/Data/Structure')
+    for collection in (parameters, instance):
+        for member in list(collection)[2:]:
+            collection.remove(member)
+    for name, dtype, usage in (('Source', 'LREAL', 'Input'), ('Result', 'LREAL', 'Output')):
+        E.SubElement(parameters, 'Parameter', Name=name, DataType=dtype, Usage=usage,
+                     Required='true', Visible='true')
+        E.SubElement(instance, 'DataValueMember', Name=name, DataType=dtype, Value='0')
+    for name, dtype in (('Incoming', 'REAL'), ('Published', output_type)):
+        tag = E.SubElement(controller.find('Tags'), 'Tag', Name=name, DataType=dtype)
+        E.SubElement(E.SubElement(tag, 'Data', Format='Decorated'), 'DataValue', DataType=dtype, Value='0')
+    main = controller.find('./Programs/Program/Routines/Routine')
+    call = 'LabTypedInputs(TypedInputs,Incoming,Published);'
+    if st:
+        main.remove(main.find('RLLContent'))
+        main.set('Type', 'ST')
+        E.SubElement(E.SubElement(main, 'STContent'), 'Line', Number='0').text = call
+    else:
+        main.find('RLLContent/Rung/Text').text = call
+    definition.find('./Routines/Routine/RLLContent/Rung/Text').text = 'NOP();'
+    return root
+
+
 class AOILiteralTests(unittest.TestCase):
     setUp=fixtures.AddOnTests.setUp
     engine=fixtures.AddOnTests.engine
@@ -96,6 +125,36 @@ class AOILiteralTests(unittest.TestCase):
                               e.scan_count,e.time_ms,e.trace,e.scheduler_description()))
 
     def enabled(self,e):e.memory.write('Enabled',True);e.step()
+
+    def test_floating_inputs_and_outputs_preserve_runtime_exceptions(self):
+        for st in (False, True):
+            with self.subTest(st=st):
+                self.root = floating_project(st=st)
+                engine = self.engine()
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                for value in (math.inf, -math.inf, math.nan):
+                    memory.write_floating_exception('Incoming', value)
+                    memory.write_floating_exception('TypedInputs.Result', value)
+                    engine.step()
+                    for ref in ('TypedInputs.Source', 'Published'):
+                        actual = memory.read(ref)
+                        if math.isnan(value):
+                            self.assertTrue(math.isnan(actual), ref)
+                        else:
+                            self.assertEqual(actual, value, ref)
+                memory.write('Incoming', 1.25)
+                memory.write('TypedInputs.Result', 1.0000000000000002)
+                engine.step()
+                self.assertEqual(memory.read('Published'), 1.0)
+                self.assertEqual(memory.read('TypedInputs.Result'), 1.0000000000000002)
+                memory.write('Incoming', 9.0)
+                memory.write('TypedInputs.Result', 1e100)
+                with self.assertRaisesRegex(ModelError, 'REAL.*(range|overflow|finite)|too large'):
+                    engine.step()
+                self.assertEqual(engine.scan_count, 4)
+                self.assertEqual(memory.read('TypedInputs.Source'), 1.25)
+                self.assertEqual(memory.read('Published'), 1.0)
 
     def test_temporal_inputs_and_outputs_preserve_exact_ticks_in_ladder_and_st(self):
         for st in (False, True):

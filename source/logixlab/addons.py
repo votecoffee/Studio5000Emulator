@@ -8,6 +8,7 @@ from copy import copy
 
 from . import time_values
 from .calls import CallOperandBoundsError
+from .comparisons import nonfinite_float
 from .model import (ArrayBoundsError, ModelError, Tag, UnknownArrayIndexError, UnknownValueError,
                     array_default, coerce, dimensions, literal, operations)
 from .numeric_copy import static_reference
@@ -15,6 +16,7 @@ from .numeric_storage import available as numeric_available, typed_literal
 
 
 NUMERIC_OUTPUT_TYPES = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
+FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
 
 
 class OmittedPrescanAddress(UnknownValueError):
@@ -162,8 +164,7 @@ class AddOns:
                 key, parts, dtype = parameter_address(self.memory.check_writable, argument)
                 if dtype != expected and not (
                     numeric_available(self.engine.project)
-                    and expected in NUMERIC_OUTPUT_TYPES
-                    and dtype in NUMERIC_OUTPUT_TYPES
+                    and ({expected, dtype} <= NUMERIC_OUTPUT_TYPES or {expected, dtype} <= FLOAT_TYPES)
                 ):
                     raise ModelError(parameter.get('Name')+': Output destination type must match exactly')
                 if parts and isinstance(parts[-1], tuple):
@@ -455,7 +456,7 @@ class AddOns:
                     except ValueError:
                         _check_prescan_copy_address(self.memory.resolve, argument, scope, 'input')
                 value = self.memory.read(argument, scope, allow_time=temporal, mutable=False)
-                if isinstance(value, float):
+                if isinstance(value, float) and not nonfinite_float(value):
                     try:
                         literal(argument)
                     except ValueError:
@@ -467,7 +468,14 @@ class AddOns:
             if check_destination is not None:
                 key, parts, _ = self.memory.check_writable(name, frame)
                 check_destination(key, parts)
-            self.memory.write(name, value, frame)
+            self._store_parameter(name, value, frame)
+
+    def _store_parameter(self, ref, value, scope):
+        if (nonfinite_float(value) and numeric_available(self.engine.project)
+                and self.memory.resolve(ref, scope)[2] in FLOAT_TYPES):
+            self.memory.write_floating_exception(ref, value, scope)
+        else:
+            self.memory.write(ref, value, scope)
 
     def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False, check_destination=None):
         for parameter, argument in zip(definition.required, op.args[1:]):
@@ -479,7 +487,7 @@ class AddOns:
                 if check_destination is not None:
                     key, parts, _ = self.memory.check_writable(argument, scope)
                     check_destination(key, parts)
-                self.memory.write(argument, value, scope)
+                self._store_parameter(argument, value, scope)
 
     def report(self):
         project=self.engine.project
