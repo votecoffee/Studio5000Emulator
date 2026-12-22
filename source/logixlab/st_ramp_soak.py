@@ -86,7 +86,7 @@ def _mirror(record, suffix, state):
     record['Out' + suffix] = real(state['out'])
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record, tables = validate(engine, op, scope)
     identity = ('ST-RMPS', key, tuple(parts))
     previous = engine.last_timer.get(identity)
@@ -150,13 +150,20 @@ def execute(engine, op, scope):
     # Check BOOL inputs before using them in the ramp/soak solver.
     for name in ('GuarRamp', 'GuarSoak', 'TimeRate'):
         read(name)
-    if previous is None or (initialize and mode == 'manual'):
+    reset_segments = initialize and mode == 'manual'
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
+        check_destination(key, parts + ['CurrentSeg'])
+        if reset_segments:
+            check_destination(key, parts + ['CurrentSegProg'])
+            check_destination(key, parts + ['CurrentSegOper'])
+    if previous is None or reset_segments:
         initial_soak = real(tables[2][0])
         if initial_soak >= 0:
             record.update(SoakTimeProg=initial_soak, SoakTimeOper=initial_soak)
             state['left'] = initial_soak
         state['segment'] = 0
-        if initialize and mode == 'manual':
+        if reset_segments:
             record.update(CurrentSegProg=0, CurrentSegOper=0)
             state['complete'] = False
             if manual_hold and program:

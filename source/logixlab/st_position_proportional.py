@@ -65,7 +65,7 @@ def _scaled_inputs(record):
             real(setpoint) if setpoint_fits else 0.0, status, position_fits)
 
 
-def execute(engine, op, scope):
+def execute(engine, op, scope, *, check_destination=None):
     key, parts, record = validate(engine, op, scope)
     identity = ('ST-POSP', key, tuple(parts))
     state = engine.last_timer.get(identity)
@@ -114,6 +114,8 @@ def execute(engine, op, scope):
 
     if status:
         status |= 1 << STATUS_ALIASES['InstructFault']
+    if check_destination is not None:
+        check_destination(key, parts + ['Status'])
     record.update(EnableIn=True, EnableOut=position_fits, Status=status,
                   PositionPercent=position, SPPercent=setpoint, OpenTime=open_time,
                   CloseTime=close_time, OpenOut=open_out, CloseOut=close_out)

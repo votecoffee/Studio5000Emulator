@@ -5,6 +5,8 @@ import unittest
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+from test_st_timers import combine_records, logic
+from xml.etree import ElementTree as ET
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'RampSoakLab.L5X'
@@ -20,6 +22,33 @@ class RampSoakTests(unittest.TestCase):
         for prefix in ('ST', 'Graph'):
             for key, expected in fields.items():
                 self.assertEqual(engine.memory.read(prefix + key), expected, (prefix, key))
+
+    def test_segment_guard_checks_reset_fields_only_for_manual_initialization(self):
+        for field in ('Status', 'CurrentSeg', 'CurrentSegProg', 'CurrentSegOper'):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as folder:
+                root = ET.parse(SAMPLE).getroot()
+                combine_records(root, 'Profiles', ('STState', 'STState'))
+                logic(root.find('.//Routine[@Name="Main"]'), [
+                    f'FOR Profiles[Choice].{field} := 0 TO 1 DO '
+                    'RMPS(Profiles[0],Ramps,Targets,Soaks); END_FOR;',
+                ])
+                path = Path(folder) / SAMPLE.name
+                ET.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+                engine = Engine(Project(path))
+                self.assertEqual(engine.blockers, [])
+                memory = engine.memory
+                memory.write('Profiles[0].Initialize', True)
+                before = copy.deepcopy((memory.values, engine.last_timer))
+                with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                    engine.step()
+                self.assertEqual((memory.values, engine.last_timer), before)
+                self.assertEqual(engine.scan_count, 0)
+
+                reset_only = field in ('CurrentSegProg', 'CurrentSegOper')
+                memory.write('Profiles[0].Initialize', False)
+                memory.write('Choice', 0 if reset_only else 1)
+                engine.step()
+                self.assertEqual(memory.read(f'Profiles[{0 if reset_only else 1}].{field}'), 2)
 
     def test_time_profile_finishes_and_requires_a_new_auto_request(self):
         engine = self.lab()

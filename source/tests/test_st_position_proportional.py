@@ -1,9 +1,12 @@
 import copy
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
 
 from logixlab.model import ModelError, Project
 from logixlab.runtime import Engine
+from test_st_timers import combine_records, logic
+from xml.etree import ElementTree as ET
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / 'samples' / 'PositionProportionalLab.L5X'
@@ -19,6 +22,29 @@ class PositionProportionalTests(unittest.TestCase):
         for prefix in ('ST', 'Graph'):
             for name, value in fields.items():
                 self.assertEqual(engine.memory.read(prefix + name), value, (prefix, name))
+
+    def test_status_collision_preserves_position_pulse_state(self):
+        with TemporaryDirectory() as folder:
+            root = ET.parse(SAMPLE).getroot()
+            combine_records(root, 'Positioners', ('STState', 'STState'))
+            logic(root.find('.//Routine[@Name="Main"]'), [
+                'FOR Positioners[Choice].Status := 0 TO 2 DO POSP(Positioners[0]); END_FOR;',
+            ])
+            path = Path(folder) / SAMPLE.name
+            ET.ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
+            engine = Engine(Project(path))
+            self.assertEqual(engine.blockers, [])
+            memory = engine.memory
+            before = copy.deepcopy((memory.values, engine.last_timer))
+            with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+                engine.step()
+            self.assertEqual((memory.values, engine.last_timer), before)
+            self.assertEqual(engine.scan_count, 0)
+
+            memory.write('Choice', 1)
+            engine.step()
+            self.assertEqual(memory.read('Positioners[1].Status'), 3)
+            self.assertTrue(engine.last_timer)
 
     def test_pulse_sample_and_reversal_happen_at_cycle_edges(self):
         engine = self.lab()
