@@ -682,15 +682,10 @@ class Structured:
                                 ladder_message.execute(self.engine,n.op,True,scope,one_shot=True)
                             elif (n.op.name == 'JSR' and active_loop_reads
                                   and n.op.name not in self.engine.project.aois):
-                                # Check captured return addresses before storing, then check
+                                # Check SBR/RET destinations before copying, then check
                                 # for side effects from the called routine and its callees.
                                 before = [read() for read in active_loop_reads]
-                                self.engine.calls.call(
-                                    n.op, scope, depth,
-                                    check_return=partial(
-                                        protect_counter, message='JSR changed an active FOR counter through a RET write',
-                                    ),
-                                )
+                                self.engine.calls.call(n.op, scope, depth, check_transfer=protect_counter)
                                 for previous, read in zip(before, active_loop_reads, strict=True):
                                     current = read()
                                     if current[0] != previous[0]:

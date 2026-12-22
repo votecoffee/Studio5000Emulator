@@ -586,8 +586,8 @@ advance and restores its writes. Prescan and skipped branches do not execute
 the call as a loop iteration.
 
 Direct loop statements retain the existing write-effect checks. Synchronous
-RET checks the captured destination addresses before copying results, including
-same-value writes. Event dispatch within a call also checks the active counters under the
+SBR and RET check resolved destination addresses before copying, including
+same-value writes in nested calls within the same task. Event dispatch within a call also checks the active counters under the
 [Event policy](event-tasks.md#structured-text-for-loops).
 Rockwell documents [FOR operand forms](https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/1756-pm007_-en-p.pdf).
 The subroutine check is an emulator policy. Native sampling and fault behavior
