@@ -9,14 +9,14 @@ from copy import copy
 from . import time_values
 from .calls import CallOperandBoundsError
 from .comparisons import nonfinite_float
-from .model import (ArrayBoundsError, ModelError, Tag, UnknownArrayIndexError, UnknownValueError,
+from .model import (ArrayBoundsError, INT_BITS, ModelError, Tag, UnknownArrayIndexError, UnknownValueError,
                     array_default, coerce, dimensions, literal, operations)
 from .numeric_copy import static_reference
-from .numeric_storage import available as numeric_available, typed_literal
+from .numeric_storage import available as numeric_available, convert, typed_literal
 
 
-NUMERIC_OUTPUT_TYPES = frozenset(('SINT', 'INT', 'DINT', 'REAL'))
 FLOAT_TYPES = frozenset(('REAL', 'LREAL'))
+NUMERIC_OUTPUT_TYPES = FLOAT_TYPES | INT_BITS.keys()
 
 
 class OmittedPrescanAddress(UnknownValueError):
@@ -164,7 +164,7 @@ class AddOns:
                 key, parts, dtype = parameter_address(self.memory.check_writable, argument)
                 if dtype != expected and not (
                     numeric_available(self.engine.project)
-                    and ({expected, dtype} <= NUMERIC_OUTPUT_TYPES or {expected, dtype} <= FLOAT_TYPES)
+                    and {expected, dtype} <= NUMERIC_OUTPUT_TYPES
                 ):
                     raise ModelError(parameter.get('Name')+': Output destination type must match exactly')
                 if parts and isinstance(parts[-1], tuple):
@@ -480,13 +480,16 @@ class AddOns:
     def _copy_outputs(self, definition, op, scope, frame, *, defer_indices=False, check_destination=None):
         for parameter, argument in zip(definition.required, op.args[1:]):
             if parameter.get('Usage') == 'Output':
-                temporal = parameter.get('DataType', '').upper() in time_values.TYPES
-                value = self.memory.read(parameter.get('Name'), frame, allow_time=temporal, mutable=False)
+                source_type = parameter.get('DataType', '').upper()
+                value = self.memory.read(parameter.get('Name'), frame,
+                                         allow_time=source_type in time_values.TYPES, mutable=False)
                 if defer_indices:
                     _check_prescan_copy_address(self.memory.check_writable, argument, scope, 'output')
                 if check_destination is not None:
                     key, parts, _ = self.memory.check_writable(argument, scope)
                     check_destination(key, parts)
+                if source_type in ('LINT', 'ULINT') and self.memory.resolve(argument, scope)[2] == 'REAL':
+                    value = convert(value, source_type, 'REAL')
                 self._store_parameter(argument, value, scope)
 
     def report(self):
@@ -505,7 +508,7 @@ class AddOns:
                     lifecycle='Required scalar Inputs are copied in prescan and on reached calls, including false ladder calls',
                     native_runtime_parity=False),
                 'numeric_outputs':dict(available=numeric_available(project),types=sorted(NUMERIC_OUTPUT_TYPES),
-                    contract='Scalar copied Outputs between classic numeric types; binary32 REAL and checked nearest-even integer results',
+                    contract='Scalar copied Outputs between integer and floating-point types; checked ranges and nearest-even rounding',
                     native_math_status=False,native_runtime_parity=False),
                 'prescan_parameter_binding':'Whole-project v35 5580 ladder prescan can skip an AOI when an omitted parameter index prevents binding or a later copy, including calls from an authored ladder Prescan routine. Required values at known addresses still follow normal copy rules.',
                 'local_state_policy':'Hidden saved local values remain unknown; Prescan or normal writes must establish them before reads',

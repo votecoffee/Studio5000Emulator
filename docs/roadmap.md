@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.102630` extends copied ladder and ST AOI Outputs to signed and unsigned integer and floating-point conversions.
+
 Version `26.1222.102319` preserves floating exceptions across copied ladder and ST AOI parameters and supports REAL/LREAL output conversions.
 
 Version `26.1222.101950` forwards stored NaN and signed infinity through nested FBD AOI floating-point pins.
