@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.134136` uses the clipped FLL range through fixed alias chains when checking ST loop bounds and steps.
+
 Version `26.1222.133824` allows ST loop bounds to read sibling records when SRT has a fixed array-member address.
 
 Version `26.1222.133439` uses the shared fixed-address check to determine which numeric COP/CPS destination cells can overlap Structured Text loop bounds.

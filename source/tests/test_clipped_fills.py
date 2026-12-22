@@ -759,6 +759,22 @@ class ClippedFillTests(unittest.TestCase):
         e = self.st('FOR Dest:=0 TO Fills[0] DO FLL(Source,View,1); END_FOR;', dest_type='DINT', count=3, mutate=view); self.assertTrue(e.blockers)
         e = self.st('FOR Dest:=0 TO Fills[0] DO FLL(Source,View,2#0000 0000); END_FOR;', dest_type='DINT', count=3, mutate=view); self.assertEqual(e.blockers, []); e.step(); self.assertEqual(e.memory.read('Fills'), [11, 22, 33, 44, 55])
 
+    def test_st_fixed_alias_uses_clipped_fill_window(self):
+        def fixed_view(root):
+            tags = root.find('./Controller/Tags')
+            E.SubElement(tags, 'Tag', Name='FillStart', TagType='Alias', AliasFor='Fills[16#3U]')
+            E.SubElement(tags, 'Tag', Name='View', TagType='Alias', AliasFor='FillStart')
+
+        engine = self.st('FOR Dest:=0 TO Fills[0] DO FLL(Source,View,3); END_FOR;',
+                         dest_type='DINT', value=3, mutate=fixed_view)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Fills'), [11, 22, 33, 3, 3])
+
+        engine = self.st('FOR Dest:=0 TO Fills[4L] DO FLL(Source,View,3); END_FOR;',
+                         dest_type='DINT', mutate=fixed_view)
+        self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_aggregate_clipping_other_profiles_and_wide_types_stay_separate(self):
         import test_aggregate_fill as aggregate
         helper = aggregate.AggregateFillTests(); helper.setUp(); self.addCleanup(helper.doCleanups)

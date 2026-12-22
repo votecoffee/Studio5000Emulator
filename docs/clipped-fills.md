@@ -133,8 +133,9 @@ The emulator's ST FLL extension uses the same clipped window rules and checks
 that rounded REAL values fit the destination.
 
 ST FOR validation now protects the complete clipped numeric window. A static
-start and literal count identify exact cells. Dynamic lengths, aliases and
-indirect selections conservatively cover the member and enclosing parent
+start and literal count identify exact cells, including through alias chains
+with fixed subscripts. Dynamic lengths and indirect selections, including
+indirect aliases, conservatively cover the member and enclosing parent
 arrays. This can reject some disjoint live selections. Literal zero has an empty
 write effect, while runtime destination validation remains required. Other
 instruction types and native loop timing remain separate.
