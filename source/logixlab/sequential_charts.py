@@ -631,6 +631,10 @@ class SequentialCharts:
                     raise ModelError(f'SFC operand {name}.{field} requires {expected}')
             return value
 
+        def monitor_address(item):
+            key, parts, _ = memory.resolve(item['operand'], scope)
+            item['address'] = memory.address(key, parts)
+
         step_fields = STEP_FIELDS.copy()
         stop_fields = {'X': 'BOOL'}
         if 'Step' in self.reset_members:
@@ -659,6 +663,7 @@ class SequentialCharts:
             if node['kind'] == 'Step':
                 name = node['operand']
                 record = check(name, 'SFC_STEP', step_fields)
+                monitor_address(node)
                 key = self._status_key(node, scope)
                 directions = self.alarm_limits
                 if key in packed:
@@ -688,6 +693,7 @@ class SequentialCharts:
                     body = routine.sfc_actions.get(action['id'])
                     shared_id = action['id'] if body is None and action.get('qualifier') is None else None
                     check(action['operand'], 'SFC_ACTION', fields, shared_id=shared_id)
+                    monitor_address(action)
                     if action.get('qualifier') in STORED_QUALIFIERS:
                         key, parts, _ = memory.resolve(action['operand'], scope)
                         stored_addresses[key, tuple(parts)] = action['id']
@@ -702,6 +708,7 @@ class SequentialCharts:
                                 raise ModelError(f"SFC action {action['operand']}: {error}") from error
             elif node['kind'] == 'Stop':
                 check(node['operand'], 'SFC_STOP', stop_fields)
+                monitor_address(node)
             else:
                 if node['operand']:
                     check(node['operand'], 'BOOL', {})

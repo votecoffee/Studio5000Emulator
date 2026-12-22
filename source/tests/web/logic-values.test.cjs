@@ -2,6 +2,17 @@ const {test} = require('node:test'), assert = require('node:assert/strict');
 const {create} = require('../../web/logic-values.js');
 const row = (name, value, type = 'DINT') => ({name, value, type});
 
+test('resolved chart addresses bypass local shadowing and retain explicit scope', () => {
+  const view = create([
+    row('StepStates[1].T', 12),
+    row('Program:Main.StepStates[1].T', 77),
+  ], {routine: 'Main/Chart'});
+  assert.equal(view.read('StepStates[1].T').value, 77);
+  assert.equal(view.readAddress('StepStates[1].T').value, 12);
+  assert.equal(view.readAddress('Program:Main.StepStates[1].T').value, 77);
+  assert.equal(view.readAddress('StepStates[2].T'), null);
+});
+
 test('MOV DINT radix monitoring is scoped and retains entered references', () => {
   const tags=[row('Value',7)], before=structuredClone(tags), view=create(tags);
   for(const [ref,value] of [['16#FFFF','65535'],['16#ffff ffff','-1'],['16#8000_0000','-2147483648'],['8#37777777777','-1'],['2#1010','10']]) {

@@ -981,6 +981,8 @@ Program-to-Run clears these diagnostics with **Restart at Initial Step**.
 Use decorated backing tags with fixed addresses. Array elements accept plain,
 typed decimal, and radix literal subscripts. Aliases must resolve to a fixed
 address so successive scans update the same chart state record.
+The monitor displays the exported operand and reads live status fields from
+the resolved backing record.
 The runtime updates `X`, `FS`, `T` and `DN` on
 steps, using the tag or computed `PRE`. It updates `A` and `Q` on actions,
 `X` on Stop, and optional scalar BOOL result tags that transitions may share

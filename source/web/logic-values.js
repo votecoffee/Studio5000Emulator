@@ -189,7 +189,7 @@
       }
       return null;
     }
-    return {read, resolve};
+    return {read, resolve, readAddress: at};
   }
   return {create};
 });

@@ -82,6 +82,32 @@ class SequentialChartTests(unittest.TestCase):
         self.assertTrue(memory.read('StepStates[1].X'))
         self.assertTrue(memory.read('Running'))
 
+    def test_monitor_uses_resolved_state_addresses_and_retains_authored_operands(self):
+        from logixlab.server import Application
+
+        def edit(controller, chart):
+            self.indexed_backing_steps(controller, chart)
+            chart.find('.//Action[@ID="3"]').set('Operand', 'ActionView')
+            ET.SubElement(controller.find('Tags'), 'Tag', Name='ActionView',
+                          TagType='Alias', AliasFor='RunAction')
+
+        engine = self.checked(edit)
+        work = self.enterContext(tempfile.TemporaryDirectory())
+        app = Application(work)
+        app.engine = engine
+        engine.memory.write('StartRequest', True)
+        engine.step(10)
+        engine.step(10)
+        state = app.state()
+        routine = next(item for item in state['routines'] if item['kind'] == 'SFC')
+        step = routine['diagram']['nodes']['2']
+        action = step['actions'][0]
+        self.assertEqual((step['operand'], step['address']), ('StepStates[16#1U]', 'StepStates[1]'))
+        self.assertEqual((action['operand'], action['address']), ('ActionView', 'RunAction'))
+        values = {row['name']: row['value'] for row in state['tags']}
+        self.assertTrue(values[step['address'] + '.X'])
+        self.assertTrue(values[action['address'] + '.A'])
+
     @staticmethod
     def indexed_reset_target(controller, chart, target):
         SequentialChartTests.indexed_backing_steps(controller, chart)

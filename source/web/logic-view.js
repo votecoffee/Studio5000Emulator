@@ -795,13 +795,13 @@
         if (node.kind === 'Step') {
           const alarm = html('div', 'lv-sfc-alarm', '');
           alarm.setAttribute('aria-live', 'polite');
-          alarm.dataset.sfcStepAlarm = node.operand;
+          alarm.dataset.sfcStepAlarm = id;
           alarm.hidden = true;
           item.append(alarm);
         }
         if (node.preset) {
           const timer = html('div', 'lv-sfc-step-timer', '');
-          timer.dataset.sfcStepTimer = node.operand;
+          timer.dataset.sfcStepTimer = id;
           timer.title = 'Preset expression · ' + node.preset;
           item.append(timer);
         }
@@ -814,19 +814,19 @@
           const row = html('div', 'lv-sfc-action', label);
           if (action.qualifier !== 'R') {
             const counter = html('span', 'lv-sfc-action-time', '');
-            counter.dataset.sfcActionCount = action.operand;
+            counter.dataset.sfcActionCount = action.id;
             counter.hidden = true;
             row.append(counter);
           }
           const timed = ['D', 'L', 'DS', 'SD', 'SL'].includes(action.qualifier);
           if (timed || ['S', 'P', 'P1', 'P0'].includes(action.qualifier)) {
             if (timed) {
-              row.dataset.sfcTimed = action.operand;
+              row.dataset.sfcTimed = action.id;
               const timer = html('span', 'lv-sfc-action-time', '');
               if (action.preset) timer.title = 'Preset expression · ' + action.preset;
               row.append(timer);
-            } else if (action.qualifier === 'S') row.dataset.sfcStored = action.operand;
-            else row.dataset.sfcPulse = action.operand;
+            } else if (action.qualifier === 'S') row.dataset.sfcStored = action.id;
+            else row.dataset.sfcPulse = action.id;
             row.append(html('span', 'lv-sfc-action-state', ''));
           }
           if (action.indicator) {
@@ -898,22 +898,29 @@
       if (!canvas.children.length) canvas.append(html('p', 'lv-empty', current.routine.problems.join('\n') || 'This routine has no displayable logic.'));
       canvas.scrollLeft = scroll.left;canvas.scrollTop = scroll.top;update();
     }
-    function sfcTimerText(operand) {
-      const elapsed = read(operand + '.T')?.value ?? '—';
-      const preset = read(operand + '.PRE')?.value ?? '—';
+    function readSfcMember(element, member) {
+      return element.address ? snapshot.readAddress(element.address + '.' + member) :
+        read(element.operand + '.' + member);
+    }
+    function sfcTimerText(element) {
+      const elapsed = readSfcMember(element, 'T')?.value ?? '—';
+      const preset = readSfcMember(element, 'PRE')?.value ?? '—';
       return `${elapsed} / ${preset} ms`;
     }
     function update() {
       if (current.routine.kind === 'SFC') {
+        const nodes = current.routine.diagram.nodes;
+        const actions = new Map(Object.values(nodes).flatMap(node =>
+          (node.actions || []).map(action => [action.id, action])));
         const activeSteps = new Set(current.routine.sfc_active_steps || [current.routine.sfc_active]);
         const heldSteps = new Set(current.routine.sfc_held_steps || []);
         for (const timer of canvas.querySelectorAll('[data-sfc-step-timer]')) {
-          timer.textContent = sfcTimerText(timer.dataset.sfcStepTimer);
+          timer.textContent = sfcTimerText(nodes[timer.dataset.sfcStepTimer]);
         }
         for (const summary of canvas.querySelectorAll('[data-sfc-diagnostics]')) {
           const node = current.routine.diagram.nodes[summary.dataset.sfcDiagnostics];
-          const count = read(node.operand + '.Count')?.value;
-          const maximum = node.kind === 'Step' ? read(node.operand + '.TMax')?.value : undefined;
+          const count = readSfcMember(node, 'Count')?.value;
+          const maximum = node.kind === 'Step' ? readSfcMember(node, 'TMax')?.value : undefined;
           const values = [];
           if (Number.isInteger(count)) values.push('Count ' + count);
           if (Number.isInteger(maximum)) values.push('Max ' + maximum + ' ms');
@@ -921,24 +928,24 @@
           summary.hidden = values.length === 0;
         }
         for (const alarm of canvas.querySelectorAll('[data-sfc-step-alarm]')) {
-          const operand = alarm.dataset.sfcStepAlarm;
+          const node = nodes[alarm.dataset.sfcStepAlarm];
           const labels = [];
-          if (read(operand + '.AlarmHigh')?.value === true) labels.push('High time alarm');
-          if (read(operand + '.AlarmLow')?.value === true) labels.push('Low time alarm');
+          if (readSfcMember(node, 'AlarmHigh')?.value === true) labels.push('High time alarm');
+          if (readSfcMember(node, 'AlarmLow')?.value === true) labels.push('Low time alarm');
           alarm.textContent = labels.join(' · ');
           alarm.hidden = labels.length === 0;
         }
         for (const action of canvas.querySelectorAll('[data-sfc-stored], [data-sfc-pulse], [data-sfc-timed]')) {
-          const operand = action.dataset.sfcStored ?? action.dataset.sfcPulse ?? action.dataset.sfcTimed;
-          const active = read(operand + '.A')?.value === true;
+          const state = actions.get(action.dataset.sfcStored ?? action.dataset.sfcPulse ?? action.dataset.sfcTimed);
+          const active = readSfcMember(state, 'A')?.value === true;
           action.classList.toggle('lv-sfc-action-active', active);
           action.querySelector('.lv-sfc-action-state').textContent = active ? 'Active' : '';
           if (action.dataset.sfcTimed) {
-            action.querySelector('.lv-sfc-action-time').textContent = sfcTimerText(operand);
+            action.querySelector('.lv-sfc-action-time').textContent = sfcTimerText(state);
           }
         }
         for (const counter of canvas.querySelectorAll('[data-sfc-action-count]')) {
-          const count = read(counter.dataset.sfcActionCount + '.Count')?.value;
+          const count = readSfcMember(actions.get(counter.dataset.sfcActionCount), 'Count')?.value;
           counter.hidden = !Number.isInteger(count);
           counter.textContent = counter.hidden ? '' : 'Count ' + count;
         }
@@ -952,7 +959,7 @@
           const active = activeSteps.has(id);
           const stopped = node.kind === 'Stop';
           const paused = active && !stopped && current.routine.sfc_paused;
-          const resetTarget = (node.kind === 'Step' || stopped) && read(node.operand + '.Reset')?.value === true;
+          const resetTarget = (node.kind === 'Step' || stopped) && readSfcMember(node, 'Reset')?.value === true;
           element.classList.toggle('lv-sfc-active', active);
           element.classList.toggle('lv-sfc-paused', Boolean(paused));
           element.querySelector('.lv-sfc-status').textContent = resetTarget ? 'Reset target' :
