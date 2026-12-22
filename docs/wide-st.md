@@ -170,8 +170,8 @@ LREAL selects binary64 and the exact integer profiles still handle standalone
 [Wide integer CASE selection](st-case-selection.md#exact-wide-integer-selectors)
 supports declared-width comparisons and range-preserving mixed integer
 selectors. [Structured Text FOR loops](execution-model.md#indirect-structured-text-for-operands)
-accept wide integer counters and bounds. Wide array-index expressions remain
-blocked.
+accept wide integer counters and bounds. [Wide array-index expressions](array-index-expressions.md)
+use the shared checked integer evaluator.
 [Narrow ST/CPT/CMP integer division](integer-expressions.md) has a
 separate DINT-intermediate profile. Additional wide math functions, mixed
 bitwise operations, additional literal forms, wide file-expression consumers, LREAL/time types

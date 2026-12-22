@@ -52,7 +52,7 @@ def has_real_literal(node):
 @lru_cache(maxsize=512)
 def parse_subscript(text):
     """Cache syntax only. Validation and evaluation still use live memory and scope."""
-    return Expression(text, subscript=True)
+    return Expression(text, subscript=True, integer_literals=True)
 
 
 def selector_references(memory, ref, scope, seen=()):

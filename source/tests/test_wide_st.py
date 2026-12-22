@@ -334,8 +334,18 @@ class WideStructuredTests(unittest.TestCase):
         for source in ('WideDest:=SQRT(StartPB);','WideDest:=TRUNC(StartPB);','Result:=WideA=StartPB;'):
             self.assertTrue(self.engine(source).blockers,source)
 
-    def test_wide_array_index_remains_blocked(self):
-        self.assertTrue(self.engine('WideDest:=Samples[WideA];').blockers)
+    def test_wide_expression_can_read_a_sample_selected_by_wide_index(self):
+        def add_samples(root):
+            tags = root.find('./Controller/Tags')
+            tag = E.SubElement(tags, 'Tag', Name='WideSamples', DataType='LINT', Dimensions='2')
+            data = E.SubElement(tag, 'Data', Format='Decorated')
+            array = E.SubElement(data, 'Array', DataType='LINT', Dimensions='2')
+            E.SubElement(array, 'Element', Index='[0]', Value='7')
+            E.SubElement(array, 'Element', Index='[1]', Value='19')
+
+        engine = self.checked('WideDest:=WideSamples[WideA-1];', a=2, mutate=add_samples)
+        engine.step()
+        self.assertEqual(engine.memory.read('WideDest'), 19)
 
     def test_other_controller_and_firmware_profiles_are_rejected(self):
         for kwargs in (dict(processor='1756-L75'),dict(revision='34'),dict(processor='5069-L340ERM')):

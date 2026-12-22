@@ -1372,6 +1372,11 @@ class Memory:
                 value=self.read(parsed.tree[1],scope)
                 if type(value) is not int:raise ModelError('Array index tag requires a known integer')
                 return coerce(value,dtype)
+        if parsed.refs or parsed.typed_types:
+            from . import wide_st
+            from .integer_math import WIDE_TYPES
+            if parsed.typed_types or any(self.resolve(ref, scope)[2] in WIDE_TYPES for ref in parsed.refs):
+                return wide_st.subscript(parsed, self, scope)
         if self.structural:
             from .st_literals import DINT_RADIX_TOKEN
             token=expr.strip()

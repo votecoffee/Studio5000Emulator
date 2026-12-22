@@ -121,6 +121,24 @@ def analyze(expression,memory,scope='',destination_type=None,*,consumer='ST',par
     return dtype,infer(expression.tree),types
 
 
+def subscript(expression, memory, scope):
+    from .expressions import SubscriptOverflowError
+
+    if expression.functions or expression.operators - {'+', '-', '*', '/', 'AND', 'OR', 'XOR', 'NOT'}:
+        raise ModelError('Wide array index expressions require supported integer arithmetic or bitwise operators')
+    profile = analyze(expression, memory, scope, consumer='array index', partial_integer_arithmetic=True)
+    if profile is None or profile[1] != 'number':
+        raise ModelError('Wide array index expressions require an integer result')
+    if memory.structural and (expression.refs or not memory.structural_constant_indices):
+        return 0
+    try:
+        return evaluate(expression, memory, scope, profile)
+    except ModelError as error:
+        if str(error).startswith(profile[0] + ' overflow:'):
+            raise SubscriptOverflowError(str(error)) from error
+        raise
+
+
 def evaluate(expression,memory,scope,profile,*,partial_integer_arithmetic=False,
              partial_integer_relations=False,partial_string_relations=False,zero_extend_bitwise=False):
     dtype,_,types=profile

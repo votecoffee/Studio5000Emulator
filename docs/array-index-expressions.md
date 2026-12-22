@@ -45,8 +45,10 @@ A single scalar integer tag may also be a subscript: SINT, INT, DINT, LINT,
 USINT, UINT, UDINT or ULINT. Its exact declared value is checked against the
 array boundary; it is not rounded through REAL or truncated to DINT. Aliases,
 UDT members and selected integer array elements can supply that tag value.
-This does not enable wide arithmetic expressions: `Input[WideIndex]` qualifies,
-while `Input[WideIndex+0]` remains excluded, even if its saved value is small.
+Wide tag and typed decimal integer operands can also participate in
+subscript arithmetic. The shared integer evaluator checks each intermediate
+at the selected width before the array bounds check. For example,
+`Input[WideIndex - 9007199254740993L]` computes the difference exactly.
 
 ```text
 MOV(Input[UnsignedIndex],Selected);
@@ -84,7 +86,7 @@ operand sampling, performance and lifecycle parity remain unqualified.
 
 [Subscript FRD/TOD/SQR](array-index-functions.md) additionally execute using
 checked DINT arguments/results. MOD, other functions, power, comparisons, floating/BOOL
-operands, wide arithmetic subexpressions and larger/typed literals remain
+operands, wide subscript functions and untyped larger literals remain
 excluded. Other controller profiles retain their existing restrictions. This
 extension adds no new FBD or SFC forms or native Studio/controller acceptance.
 

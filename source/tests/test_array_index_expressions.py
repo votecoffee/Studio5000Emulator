@@ -189,17 +189,33 @@ class ArrayIndexExpressionTests(unittest.TestCase):
         self.assertEqual((e.memory.read('BufferA[1]'),e.memory.read('BufferB[2]'),e.memory.read('DriverA.Stack[1]'),e.memory.read('DriverB.Stack[2]')),(4,9,4,9))
         e.memory.write('FaultDivisor',0);self.fault(e,'zero');e.memory.write('FaultDivisor',1);e.step();self.assertEqual(e.memory.read('DriverB.Stack[2]'),9)
 
-    def test_other_index_types_functions_literals_and_wide_expressions_stay_blocked(self):
+    def test_wide_index_arithmetic_uses_exact_values_in_ladder_and_st(self):
+        expr = '(Index - 9007199254740993L) / 2'
+        for st in (False, True):
+            with self.subTest(st=st):
+                code = f'Results[{expr}] := Source;' if st else [f'MOV(Source,Results[{expr}]);']
+                engine = self.checked(code, index=9007199254740995, index_type='LINT', st=st)
+                engine.step()
+                self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+                engine.memory.write('Index', 9007199254740999)
+                self.fault(engine, 'outside bounds')
+
+    def test_wide_index_arithmetic_checks_intermediate_overflow(self):
+        engine = self.checked(['MOV(Source,Results[(Index+1)-Index]);'], index=0, index_type='ULINT')
+        engine.step()
+        self.assertEqual(engine.memory.read('Results'), [None, 7, None])
+        engine.memory.write('Index', 2**64-1)
+        self.fault(engine, 'ULINT overflow')
+
+    def test_other_index_types_functions_and_literals_stay_blocked(self):
         for dtype in ('BOOL','REAL','LREAL'):
             self.assertTrue(self.engine(['AFI()MOV(Source,Results[Index]);'],index=1,index_type=dtype).blockers,dtype)
         for expr in ('Index MOD 2','SQRT(Index)','ABS(Index)','Index**2','Index/2.0','2147483648','Index<2'):
             self.assertTrue(self.engine([f'AFI()MOV(Source,Results[{expr}]);']).blockers,expr)
-        for dtype in ('LINT','USINT','UINT','UDINT','ULINT'):
-            self.assertTrue(self.engine(['AFI()MOV(Source,Results[Index+0]);'],index=1,index_type=dtype).blockers,dtype)
         def old(root):root.find('Controller').set('ProcessorType','1756-L75')
         self.assertTrue(self.engine(['AFI()MOV(Source,Results[Index/2]);'],mutate=old).blockers)
 
     def test_report_exposes_expression_and_simple_index_type_boundaries(self):
         d=self.checked().report()['integer_expression_execution']['array_indices']
-        self.assertEqual(len(d['simple_tag_types']),8);self.assertEqual(len(d['expression_types']),3);self.assertEqual(len(d['operators']),8)
+        self.assertEqual(len(d['simple_tag_types']),8);self.assertEqual(set(d['expression_types']),set(INT_BITS));self.assertEqual(len(d['operators']),8)
         self.assertFalse(d['native_runtime_parity'])
