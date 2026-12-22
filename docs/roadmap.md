@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.141102` checks ST loop bounds against the maximum fixed SRT window along the selected dimension.
+
 Version `26.1222.140755` checks the remaining destination elements for a variable-length numeric or record FLL with a fixed start in an ST loop.
 
 Version `26.1222.140511` checks variable-length record COP/CPS against the shorter fixed region in ST loops.

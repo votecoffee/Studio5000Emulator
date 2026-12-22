@@ -42,9 +42,10 @@ Both arrays and CONTROL must be writable, including alias targets and AOI actual
 
 ## ST FOR write protection
 
-FOR validation treats the entire selected array member as a possible write,
-including guards outside the current LEN. When the address is fixed, including
-typed literal subscripts, a bound or step may read a field in a sibling record.
+For a fixed start, FOR validation checks the largest valid window along the
+selected sort dimension. That window includes cells beyond the current LEN
+because LEN can change. A bound or step can read an earlier element, a different
+row or column, or a sibling record when the sort cannot reach it.
 An indirect address, including one reached through an alias, can select a
 different record during execution, so validation covers the enclosing parent
 array. CONTROL EN/DN writes are tracked separately, and unchanged LEN/POS can

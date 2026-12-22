@@ -740,8 +740,8 @@ Fixed typed indices also participate in load-time checks for overlapping FBD
 outputs and writes to active ST loop counters.
 ST also uses the clipped numeric COP/CPS destination window to check fixed
 loop bounds when source and destination use typed literal indices.
-An ST loop may read a sibling record in its bounds when SRT sorts an array
-member at a fixed address.
+An ST loop bound may read cells outside the largest range SRT can reach along
+its selected dimension when the sort start is fixed.
 ST loop validation also follows fixed destination aliases to check the clipped
 FLL write range.
 With a fixed start and a tag-supplied FLL count, loop validation protects

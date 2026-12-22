@@ -19,16 +19,20 @@ def validate(memory, op, scope):
 
 
 def write_effects(memory, op, scope):
-    """Protect the selected member and CONTROL EN/DN during ST validation."""
+    """Protect the reachable sort cells and CONTROL EN/DN during ST validation."""
     validate(memory, op, scope)
-    key, _, prefix, _ = geometry.region(memory, op, scope, writable=True, structural=True, references=True)
+    fixed = static_reference(memory, op.args[0], scope, follow_aliases=True,
+                             follow_bindings=scope in memory.validation_bindings)
+    key, paths, prefix, _ = geometry.region(
+        memory, op, scope, None if fixed else 0, writable=True, structural=True, references=True
+    )
     # Structural addresses use placeholders for dynamic indices. Widen those
     # effects to cover any parent record that execution might select.
-    if not static_reference(memory, op.args[0], scope, follow_aliases=True,
-                            follow_bindings=scope in memory.validation_bindings):
-        prefix = prefix[:next((i for i, part in enumerate(prefix) if isinstance(part, int)), len(prefix))]
+    if not fixed:
+        boundary = next((i for i, part in enumerate(prefix) if isinstance(part, int)), len(prefix))
+        paths = [prefix[:boundary]]
     ck, cp, _ = memory.resolve(op.args[2], scope)
-    return [(key, prefix), (ck, cp + ['EN']), (ck, cp + ['DN'])]
+    return [(key, path) for path in paths] + [(ck, cp + ['EN']), (ck, cp + ['DN'])]
 
 
 def ordered_window(memory, key, paths, dtype):
@@ -103,7 +107,7 @@ def description():
                 structured_text='Three operands; each executed call performs false then true',
                 starting_references='Aliases and bounded indirect starts; structural preflight; false/EN/ER-inhibited ladder calls skip live source indices; no CONTROL.POS-dependent starts',
                 aoi='RLL/ST bodies with exact one/two/three-dimensional numeric InOut arrays or represented saved locals; existing copied-input/Prescan/EnableInFalse/binding rollback rules',
-                write_effects='Whole selected array member for fixed addresses; indirect starts conservatively cover enclosing parent arrays; CONTROL EN/DN tracked separately',
+                write_effects='Maximum window along the selected dimension for fixed addresses; indirect starts conservatively cover enclosing parent arrays; CONTROL EN/DN tracked separately',
                 position='Qualified POS zero retained; nonnegative LEN, at most 4096 values in selected dimension/member',
                 empty='LEN zero completes with EN and DN set after checking the live starting address. No array values are compared or written.',
                 singleton='LEN one can complete with an omitted element after checking the selected address.',

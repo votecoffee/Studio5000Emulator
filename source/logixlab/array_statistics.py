@@ -25,7 +25,8 @@ class StatisticsExtentError(ModelError):
 
 
 def region(memory, op, scope, count=0, *, writable=False, structural=False, references=False):
-    if type(count) is not int or not 0 <= count <= controls.MAX_ELEMENTS:
+    """Resolve a region. A None count requests the largest valid window."""
+    if count is not None and (type(count) is not int or not 0 <= count <= controls.MAX_ELEMENTS):
         raise ModelError('Statistics exceed the 4096-element software limit')
     previous=memory.structural
     try:
@@ -67,6 +68,8 @@ def selected_region(memory, op, scope, count, *, writable, references):
     if type(dimension) is not int or not 0 <= dimension < len(shape):
         raise ModelError('Statistics dimension must select a declared array dimension')
     available = shape[dimension] - indices[dimension]
+    if count is None:
+        count = min(available, controls.MAX_ELEMENTS)
     if count > available:
         if op.name == 'SRT':
             fault = SortMemberExtentError if prefix else ArrayBoundsError

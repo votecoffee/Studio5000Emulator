@@ -312,6 +312,22 @@ class ArraySortTests(unittest.TestCase):
         self.assertEqual(e.blockers,[]);e.step();self.assertEqual(e.memory.read('Incoming'),5)
         self.assertEqual(e.memory.read('Queue'),[2,4,6,8,999])
 
+    def test_st_for_fixed_sort_protects_only_reachable_cells_in_selected_dimension(self):
+        shape = self.multidimensional((2, 3), (1, 7, 9, 8, 4, 2))
+        text = 'FOR Incoming:=0 TO Queue[0,0] DO SRT(Queue[1,1],1,Ctl); END_FOR;'
+        engine = self.st(text, length=2, mutate=shape)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('Queue'), [[1, 7, 9], [8, 2, 4]])
+
+        for bound in ('Queue[1,0]', 'Queue[1,2]'):
+            with self.subTest(bound=bound):
+                engine = self.st(text.replace('Queue[0,0]', bound), length=1, mutate=shape)
+                if bound == 'Queue[1,0]':
+                    self.assertEqual(engine.blockers, [])
+                else:
+                    self.assertIn('FOR body cannot modify tags used by its bounds/step', str(engine.blockers))
+
     def test_st_for_protects_fixed_sort_parent_without_blocking_other_records(self):
         def add_packets(root):
             controller = root.find('Controller')
