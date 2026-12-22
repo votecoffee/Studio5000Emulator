@@ -914,6 +914,34 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('Values[1]'), 5 if instruction.startswith('SIZE') else 0x07000000)
 
+    def test_for_guards_an_aoi_inout_at_its_selected_address(self):
+        self.root.find('./Controller/Tags/Tag[@Name="BitIndex"]/Data/DataValue').set('Value', '1')
+        definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
+        E.SubElement(definition.find('Parameters'), 'Parameter', Name='SelectedValue',
+                     DataType='DINT', Usage='InOut', Required='true', Visible='true')
+        logic = definition.find('./Routines/Routine[@Name="Logic"]/STContent')
+        logic.clear()
+        E.SubElement(logic, 'Line', Number='0').text = 'SelectedValue := 19;'
+        engine = self.engine(
+            'State := 7; FOR Values[Selector] := 0 TO 2 DO '
+            'BitIndex := Step; '
+            'LabSTAccumulator(Accumulator,Step,AOITotal,Values[BitIndex]); END_FOR;'
+        )
+        self.assertEqual(engine.blockers, [])
+        memory = engine.memory
+        memory.write('Selector', 0)
+        memory.write('Step', 0)
+        before = copy.deepcopy(memory.values)
+        with self.assertRaisesRegex(ModelError, 'FOR body cannot write an active counter'):
+            engine.step()
+        self.assertEqual(memory.values, before)
+        self.assertEqual(engine.scan_count, 0)
+
+        memory.write('Step', 1)
+        engine.step()
+        self.assertEqual(memory.read('Values[0]'), 3)
+        self.assertEqual(memory.read('Values[1]'), 19)
+
     def test_for_guards_aoi_output_after_a_callee_reselects_its_destination(self):
         self.root.find('./Controller/Tags/Tag[@Name="BitIndex"]/Data/DataValue').set('Value', '1')
         definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')

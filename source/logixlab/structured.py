@@ -486,6 +486,14 @@ class Structured:
                    for counter in active_counters):
                 raise ModelError('FOR body cannot write an active counter')
 
+        def protect_aoi_inouts(definition, bindings):
+            for parameter in definition.inouts:
+                name = parameter.get('Name').casefold()
+                binding = bindings[name]
+                if binding is not None and name not in definition.constant_inouts:
+                    key, parts, _ = self.memory.resolve(*binding)
+                    protect_counter(key, parts)
+
         def run(nodes):
             for n in nodes:
                 self.tick()
@@ -586,7 +594,12 @@ class Structured:
                                     if current[1:] != previous[1:]:
                                         raise ModelError('JSR changed an active FOR limit or increment')
                             elif active_counters and n.op.name in self.engine.project.aois:
-                                self.engine.addons.call(n.op, True, scope, depth + 1, check_output=protect_counter)
+                                definition = self.engine.project.aois[n.op.name]
+                                self.engine.addons.call(
+                                    n.op, True, scope, depth + 1,
+                                    check_bindings=partial(protect_aoi_inouts, definition),
+                                    check_output=protect_counter,
+                                )
                             else:self.engine._op(n.op,True,scope,depth)
                         except ReturnRoutine:
                             detail = {'TND': 'temporary end', 'EOT': 'transition complete'}.get(n.op.name, 'return')

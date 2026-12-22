@@ -1023,7 +1023,7 @@ also check the active counters, live limits and increments across each call. The
 The counter holds its selected element for the duration of the loop, and limits
 and increments can read runtime-selected elements.
 Indexed scalar instruction destinations, including SIZE and SWPB, also check for an active counter.
-Assignments and nested loops cannot overwrite an active counter. Indexed AOI Outputs are checked when the value is copied back.
+Assignments and nested loops cannot overwrite an active counter. Indexed AOI Outputs are checked when the value is copied back. Writable InOut bindings are checked at call entry.
 
 [System-value reads](docs/gsv-configuration.md) add explicit Task/Controller
 configuration through GSV in ladder and ST. **System lab** shows task rates and
