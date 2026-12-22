@@ -623,6 +623,8 @@ class FunctionBlocks:
         try:
             if preserve_floating_exception and source in FLOAT_TYPES and dest in FLOAT_TYPES and nonfinite_float(value):
                 return value
+            if source in FLOAT_TYPES and dest in INT_BITS and nonfinite_float(value):
+                raise ModelError(f'Nonfinite {source} cannot be stored in {dest}')
             if source in time_values.TYPES or dest in time_values.TYPES:
                 return time_values.convert_move(value, source, dest)
             if source in INT_BITS and dest in INT_BITS:

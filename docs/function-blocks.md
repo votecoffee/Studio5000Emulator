@@ -280,6 +280,10 @@ names listed in the Import/Export manual when only one list is populated.
 
 ### Wired subroutine parameters
 
+A wire that converts NaN or signed infinity to an integer reports the
+destination and both declared types. The scan rolls back before the failed
+transfer can publish a result.
+
 Open **Examples → FBD wired subroutine lab** and step once. The caller's
 JSR sends 7 into the subroutine, where SBR feeds `MUL_F`. RET sends
 21 back to the JSR output wire and `Published`. Clear `ExecuteCall` to

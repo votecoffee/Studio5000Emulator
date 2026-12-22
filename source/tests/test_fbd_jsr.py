@@ -445,6 +445,26 @@ class FunctionBlockCallTests(unittest.TestCase):
             engine.step()
         self.assertEqual(engine.scan_count, 3)
 
+    def test_wired_jsr_reports_nonfinite_conversion_to_integer(self):
+        def edit(root):
+            tag = root.find('.//Tag[@Name="RawValue"]')
+            tag.set('DataType', 'REAL')
+            tag.find('Data/DataValue').attrib.update(DataType='REAL', Value='2.5')
+
+        engine = self.engine(edit, sample='FBDWiredCallLab')
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        memory = engine.memory
+        before = [memory.read(name) for name in ('Program:MainProgram.CallValue', 'Published')]
+        for value in (math.inf, -math.inf, math.nan):
+            with self.subTest(value=value):
+                memory.write_floating_exception('RawValue', value)
+                with self.assertRaisesRegex(ModelError, 'FBD wire to CallValue: Nonfinite REAL cannot be stored in DINT'):
+                    engine.step()
+                self.assertEqual([memory.read(name) for name in ('Program:MainProgram.CallValue', 'Published')], before)
+                self.assertEqual(engine.scan_count, 1)
+                self.assertEqual(engine.calls.stack, [])
+
     def test_wired_jsr_and_ret_forward_floating_exceptions(self):
         def edit(root):
             for name, dtype in (('RawValue', 'REAL'), ('CallValue', 'LREAL'), ('Sample', 'LREAL'),

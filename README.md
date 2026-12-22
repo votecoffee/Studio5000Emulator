@@ -149,7 +149,9 @@ JSR, SBR and RET wires support indexed scalar array elements.
 FBD JSR and RET input wires use checked numeric and exact time/date
 conversions before the subroutine transfer. FBD SBR and JSR output pins
 can also publish exact time/date conversions to output references. Floating-
-point JSR, RET, and AOI wires preserve stored NaN and signed infinity. Wired parameters, writable AOI InOut bindings, and output references can
+point JSR, RET, and AOI wires preserve stored NaN and signed infinity. A
+nonfinite value sent to an integer faults with the wire and destination type.
+Wired parameters, writable AOI InOut bindings, and output references can
 write distinct elements of the same array.
 Input references sample parameter tags before JSR or RET wires update them.
 Feedback wires can feed JSR enable and parameter inputs and wired RET sources.
