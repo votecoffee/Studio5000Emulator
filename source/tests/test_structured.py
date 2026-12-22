@@ -914,6 +914,29 @@ class StructuredTests(unittest.TestCase):
                 self.assertEqual(memory.read('Values[0]'), 3)
                 self.assertEqual(memory.read('Values[1]'), 5 if instruction.startswith('SIZE') else 0x07000000)
 
+    def test_for_aoi_accepts_read_only_counter_and_unbound_nullable_argument(self):
+        definition = self.root.find('./Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition')
+        parameters = definition.find('Parameters')
+        required = dict(DataType='DINT', Usage='InOut', Required='true', Visible='true')
+        readonly = E.SubElement(parameters, 'Parameter', Name='CurrentIndex', Constant='true', **required)
+        optional = E.SubElement(parameters, 'Parameter', Name='OptionalSlot', CanBeNull='true', **required)
+        logic = definition.find('./Routines/Routine[@Name="Logic"]/STContent')
+        logic.clear()
+        E.SubElement(logic, 'Line', Number='0').text = 'Total := CurrentIndex;'
+        source = ('FOR Index := 0 TO 2 DO '
+                  'LabSTAccumulator(Accumulator,Step,AOITotal,Index,0); END_FOR;')
+        engine = self.engine(source)
+        self.assertEqual(engine.blockers, [])
+        engine.step()
+        self.assertEqual(engine.memory.read('AOITotal'), 2)
+        self.assertEqual(engine.memory.read('Index'), 3)
+
+        readonly.set('Constant', 'false')
+        self.assertIn('FOR body cannot write its active counter', str(self.engine(source).blockers))
+        readonly.set('Constant', 'true')
+        optional.set('CanBeNull', 'false')
+        self.assertIn('requires CanBeNull', str(self.engine(source).blockers))
+
     def test_for_counter_guard_allows_reselection_to_an_independent_cell(self):
         engine = self.engine(
             'Sum:=0; FOR Values[Selector]:=0 TO 2 DO '

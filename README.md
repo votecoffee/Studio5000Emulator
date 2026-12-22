@@ -506,7 +506,7 @@ timestamp update with a duration passed by reference.
 [Grouped DINT words](docs/aoi-constants.md#grouped-dint-inputs) also work for
 required scalar Inputs in ladder and Structured Text.
 [Constant InOut parameters](docs/aoi-constants.md#constant-inout-parameters)
-give AOI logic read-only access to referenced caller data.
+give AOI logic read-only access to referenced caller data. Inside a Structured Text FOR loop, a constant InOut can read the counter.
 [Nullable AOI InOut parameters](docs/aoi-constants.md#tag-backed-can-be-null-parameters)
 accept a matching tag or literal `0`. Ladder `XRP` and `XRN` guard accesses based
 on whether the caller supplied a reference. Supported ladder instructions,

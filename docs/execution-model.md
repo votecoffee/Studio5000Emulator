@@ -521,7 +521,9 @@ the active counter. This includes aliases, packed bits and a nested FOR
 using the same counter. When an assignment or nested FOR selects its
 destination at runtime, it checks the actual cell before writing. A collision
 rolls back the advance. The body can still write other elements of the same
-array.
+array. An AOI with a constant InOut can read the active counter or a tag used
+by the limit or increment. Passing literal zero to a nullable InOut adds no
+write destination. The AOI binder still validates both arguments.
 
 A selected counter must be scalar SINT, INT or DINT. If it overlaps a tag used
 by the limit or increment, the emulator faults before initializing the counter.

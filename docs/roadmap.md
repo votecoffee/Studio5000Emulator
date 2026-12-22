@@ -4,6 +4,8 @@ Prioritize core execution across **ladder, Structured Text, FBD and SFC**.
 Fill missing execution paths and validate mixed-language projects before
 expanding detailed operands, edge cases and native conformance.
 
+Version `26.1222.075914` supports read-only and unbound AOI arguments in Structured Text FOR bodies.
+
 Version `26.1222.074702` preserves omitted string data in same-type Structured Text assignments.
 
 Version `26.1222.074046` checks indexed scalar instruction destinations against active Structured Text FOR counters.

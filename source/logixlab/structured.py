@@ -292,8 +292,14 @@ class Structured:
                 elif op.name in st_timers.INSTRUCTIONS|st_counter.INSTRUCTIONS|st_oneshot.INSTRUCTIONS|st_scale.INSTRUCTIONS|st_signal.INSTRUCTIONS|st_rate.INSTRUCTIONS|st_capture.INSTRUCTIONS|st_filter.INSTRUCTIONS|st_digital.INSTRUCTIONS|st_accumulate.INSTRUCTIONS|st_discrete.INSTRUCTIONS|st_select.INSTRUCTIONS|st_derivative.INSTRUCTIONS|st_curves.INSTRUCTIONS|st_pi.INSTRUCTIONS|st_split_range.INSTRUCTIONS|st_position_proportional.INSTRUCTIONS|st_ramp_soak.INSTRUCTIONS|st_process_alarm.INSTRUCTIONS|st_pide.INSTRUCTIONS|st_imc.INSTRUCTIONS|st_cc.INSTRUCTIONS|st_mmc.INSTRUCTIONS|st_bit_moves.INSTRUCTIONS:writes.append(op.args[0])
                 elif op.name in self.engine.project.aois:
                     writes.append(op.args[0])
-                    for p,arg in zip(self.engine.project.aois[op.name].required,op.args[1:]):
-                        if p.get('Usage') in ('Output','InOut'):writes.append(arg)
+                    definition = self.engine.project.aois[op.name]
+                    for parameter, argument in zip(definition.required, op.args[1:]):
+                        usage = parameter.get('Usage')
+                        name = parameter.get('Name').casefold()
+                        # The AOI binder checks whether a null binding is allowed.
+                        if usage == 'Output' or (usage == 'InOut'
+                                and name not in definition.constant_inouts and argument.strip() != '0'):
+                            writes.append(argument)
                 elif op.name in ALARM_MODELS:
                     if problem := operand_problem(op, kind='ST'):
                         raise ModelError(problem)
